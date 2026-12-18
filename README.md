@@ -6,7 +6,7 @@ Built for the BNB Chain Privacy Hackathon, NEAR Intents track (confidential agen
 
 ## Status
 
-**v0.5.2: the full defense loop.** The watcher plans each protected loan every minute; when the loan would cross its trigger at a forecast reopening price, the agent pays the loan's ShieldVault from its NEAR Intents confidential balance and a keeper calls `defend`, which repays the loan on Lista. It starts in simulation mode. The agent can only pay inside a policy its owner signs with a passkey. Live at https://shield.h10xindex.xyz.
+**v0.5.3: the full defense loop, with verifiable contract source.** The watcher plans each protected loan every minute; when the loan would cross its trigger at a forecast reopening price, the agent pays the loan's ShieldVault from its NEAR Intents confidential balance and a keeper calls `defend`, which repays the loan on Lista. It starts in simulation mode. The agent can only pay inside a policy its owner signs with a passkey. Live at https://shield.h10xindex.xyz.
 
 Lista prices its bStocks markets through `StockOracle`, which has a market-hours switch per stock. While a stock is closed, borrowing, withdrawing collateral and liquidating revert, but repaying still works. That window is where Shield acts: it forecasts the reopening price and repays just enough before anyone can liquidate.
 
@@ -94,6 +94,22 @@ cd contracts && npm run integracion   # local Hardhat chain with Lista's Moolah:
 
 [`contracts/`](contracts/README.md) holds `ShieldVault` and its factory, with tests that run against Lista's real Moolah code.
 
+| Contract | BNB Smart Chain |
+| --- | --- |
+| `ShieldVaultFactory` | [`0x17920D91FebF729B55Dce74F8fFf92F2e1f0e9c3`](https://bscscan.com/address/0x17920D91FebF729B55Dce74F8fFf92F2e1f0e9c3#code) |
+
+### Verifying the source
+
+[`contracts/verificacion/entrada-estandar.json`](contracts/verificacion/) is the solc standard JSON input for both contracts: only the ten source files they use, with the same settings as the build (solc 0.8.34, via-IR, 20 optimizer runs, Cancun). `npm test` recompiles it on its own and fails unless the bytecode is identical, byte for byte, to the one the agent deploys.
+
+`deploy/verificar.sh` publishes it on [Sourcify](https://sourcify.dev), with no key, and on BscScan with a free Etherscan API key typed at a hidden prompt and never stored. Before sending anything it checks on-chain that the factory's deployment transaction carries exactly this bytecode; for a vault, it rebuilds the constructor arguments from the vault's own immutables.
+
+```bash
+bash deploy/verificar.sh              # the factory the agent deployed
+bash deploy/verificar.sh 0xVAULT      # a vault
+cd contracts && npm run integracion   # also runs it against fake Sourcify and Etherscan servers that recompile the input
+```
+
 ## Website
 
 `web/` is the public page. `shield web` writes `datos/shield.json` from the watcher's database: public on-chain data only (prices, switch state, block numbers), never RPC URLs or keys. A separate `shield-web` service runs it every minute with no network access, and Caddy serves the static files with a strict Content-Security-Policy and no inline code. `deploy/instalar_web.sh` installs it and adds the site to Caddy, validating the config first and rolling back if the reload fails.
@@ -103,7 +119,7 @@ cd contracts && npm run integracion   # local Hardhat chain with Lista's Moolah:
 1. Watcher of Lista's market switch and prices, and the live page. Done.
 2. `ShieldVault`: minimal per-loan contract on BSC that can only repay that loan or refund the owner. Built and tested against Lista's Moolah code ([contracts/](contracts/README.md)).
 3. Agent on the NEAR Intents Agent API: confidential reserve, passkey-signed policy whose only destination is the vault, verifiable proof per execution. Done, and run on mainnet: agent created with Face ID, a payment outside the policy refused, a deposit and a 0.5 USDT payment to BNB Chain with its proof verified.
-4. Keeper, vault factory and automatic defense. Built (this version); next, the factory, a vault and a demo loan on mainnet.
+4. Keeper, vault factory and automatic defense. Built; factory deployed on mainnet with verifiable source. Next, a demo loan on mainnet.
 5. Risk copilot that tunes trigger levels inside owner-set bounds; it never holds keys.
 6. Dashboard with loan health, reopening forecast and execution proofs.
 

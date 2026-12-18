@@ -16,7 +16,8 @@ const RPC = `http://127.0.0.1:${PUERTO}`;
 const art = (n) => JSON.parse(readFileSync(join(raiz, 'artifacts', `${n}.json`), 'utf8'));
 const E18 = 10n ** 18n;
 
-const nodo = spawn('npx', ['hardhat', 'node', '--port', String(PUERTO)], { cwd: raiz, env: { ...process.env, HARDHAT_DISABLE_TELEMETRY_PROMPT: 'true' } });
+// en su propio grupo de procesos, para pararlo entero al terminar (npx deja vivo al hijo si no)
+const nodo = spawn('npx', ['hardhat', 'node', '--port', String(PUERTO)], { cwd: raiz, detached: true, env: { ...process.env, HARDHAT_DISABLE_TELEMETRY_PROMPT: 'true' } });
 let salida = '';
 nodo.stdout.on('data', (d) => (salida += d));
 const listo = new Promise((ok, mal) => {
@@ -136,6 +137,44 @@ try {
   assert.match(r.salida, /Fabrica: 0x/);
   console.log('  orden shield-agente: keeper, fabrica, vault y defend terminan solas y bien');
 
+  // verificacion del codigo (deploy/verificar.mjs) contra un Sourcify y un Etherscan de mentira que recompilan
+  const { arrancarExploradores } = await import('./exploradores-falsos.mjs');
+  const ex = await arrancarExploradores({ rpc: RPC });
+  const verificar = (args, clave = 'clave-falsa') => new Promise((ok) => execFile(process.execPath, [join(raiz, '..', 'deploy', 'verificar.mjs'), ...args], {
+    env: { ...process.env, SHIELD_ENV: join(conf, 'shield.env'), SHIELD_AGENTE_DATOS: datosCli, SHIELD_CADENA: '31337', SHIELD_SOURCIFY_URL: ex.sourcifyUrl, SHIELD_ETHERSCAN_URL: ex.etherscanUrl, SHIELD_VERIFICAR_ESPERA_MS: '20', ETHERSCAN_API_KEY: clave },
+    timeout: 120000,
+  }, (e, stdout, stderr) => ok({ codigo: e ? (e.code ?? 1) : 0, salida: stdout + stderr })));
+  try {
+    r = await verificar([]);
+    assert.equal(r.codigo, 0, r.salida);
+    assert.match(r.salida, /lleva exactamente el bytecode de esta version/);
+    assert.match(r.salida, /verificada en Sourcify \(coincidencia exacta\)/);
+    assert.match(r.salida, /verificada en BscScan/);
+    assert.ok(!r.salida.includes('clave-falsa'), 'la clave no debe salir en pantalla');
+    const env = ex.registro.find((x) => x.servicio === 'etherscan');
+    assert.equal(env.chainid, '31337');
+    r = await verificar([]);
+    assert.equal(r.codigo, 0, r.salida);
+    assert.match(r.salida, /ya estaba verificada en Sourcify/);
+    r = await verificar([vaultCli]);
+    assert.equal(r.codigo, 0, r.salida);
+    assert.match(r.salida, /vault del prestatario/);
+    assert.match(r.salida, /verificada en Sourcify \(coincidencia exacta\)/);
+    assert.match(r.salida, /verificada en BscScan/);
+    r = await verificar([vaultCli], '');
+    assert.equal(r.codigo, 0, r.salida);
+    assert.match(r.salida, /sin clave: me lo salto/);
+    assert.match(r.salida, /Argumentos del constructor: [0-9a-f]{256}\n/);
+    r = await verificar([vaultCli], 'otra-clave');
+    assert.match(r.salida, /BscScan no la acepta: Invalid API Key/);
+    r = await verificar([await prestatario.getAddress()]);
+    assert.equal(r.codigo, 1, r.salida);
+    assert.match(r.salida, /no tiene codigo/);
+    console.log('  verificacion: Sourcify y BscScan recompilan la entrada y coincide con la fabrica y la vault');
+  } finally {
+    ex.cerrar();
+  }
+
   // un keeper en otra cadena no hace nada
   const malo = new Keeper({ rpc: RPC, datos, cadena: 56n, moolah: moolah.target, usdt: usdt.target });
   await assert.rejects(malo.defend(v.vault), /cadena 31337, no de la 56/);
@@ -146,6 +185,6 @@ try {
   console.error('FALLO:', e);
   process.exitCode = 1;
 } finally {
-  nodo.kill();
+  try { process.kill(-nodo.pid, 'SIGTERM'); } catch { nodo.kill(); }
   setTimeout(() => process.exit(), 500);
 }

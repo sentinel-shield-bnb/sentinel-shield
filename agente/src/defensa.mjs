@@ -11,7 +11,7 @@ import { Aviso, describirError } from "./agente.mjs";
 import { activosDe, deAtomico, direccion, destinosDe } from "./politica.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
-const VERSION = "0.5.2";
+const VERSION = "0.5.3";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });

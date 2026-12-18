@@ -1,0 +1,28 @@
+{
+ "compilador": "0.8.34+commit.80d5c536",
+ "compilador_bscscan": "v0.8.34+commit.80d5c536",
+ "licencia": "MIT",
+ "licencia_bscscan": 3,
+ "ficheros": [
+  "node_modules/@openzeppelin/contracts/interfaces/IERC1363.sol",
+  "node_modules/@openzeppelin/contracts/interfaces/IERC165.sol",
+  "node_modules/@openzeppelin/contracts/interfaces/IERC20.sol",
+  "node_modules/@openzeppelin/contracts/token/ERC20/IERC20.sol",
+  "node_modules/@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol",
+  "node_modules/@openzeppelin/contracts/utils/ReentrancyGuard.sol",
+  "node_modules/@openzeppelin/contracts/utils/introspection/IERC165.sol",
+  "src/ShieldVault.sol",
+  "src/ShieldVaultFactory.sol",
+  "src/interfaces/IMoolahMin.sol"
+ ],
+ "contratos": {
+  "ShieldVaultFactory": {
+   "identificador": "src/ShieldVaultFactory.sol:ShieldVaultFactory",
+   "bytes_despliegue": 6225
+  },
+  "ShieldVault": {
+   "identificador": "src/ShieldVault.sol:ShieldVault",
+   "bytes_despliegue": 5178
+  }
+ }
+}

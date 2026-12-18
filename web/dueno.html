@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shield · owner</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#060807">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%2366df9c' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23eef3ef' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/archivo@5.3.0/wdth.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter-tight@5.3.0/wght.css">
+<link rel="stylesheet" href="estilo.css">
+<script type="module" src="dueno.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="marca" href="./">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="m23 32 6.5 6.5L42 26" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Shield</span>
+  </a>
+  <nav><a href="./">Live data</a></nav>
+</header>
+
+<main class="dueno">
+  <section class="paso" id="nada">
+    <p class="eyebrow">Owner</p>
+    <h1>The owner signs with a passkey.</h1>
+    <p class="lead">Shield's agent can only act inside the rules its owner signs. This page creates the owner's passkey and signs owner actions with Face ID or Touch ID. Open it from a link printed by the Shield server.</p>
+    <p class="nota">Everything this page needs travels in the part of the link after <span class="mono">#</span>, which the browser never sends to any server. Nothing here can move funds.</p>
+  </section>
+
+  <section class="paso" id="registro" hidden>
+    <p class="eyebrow">Owner · step 1</p>
+    <h1>Create the owner's passkey</h1>
+    <p class="lead">The private key stays in this device's keychain. The Shield server only gets the public key, so it can never change the agent's rules by itself.</p>
+    <button class="boton" id="crear" type="button">Create passkey</button>
+  </section>
+
+  <section class="paso" id="firma" hidden>
+    <p class="eyebrow">Owner · signature</p>
+    <h1>Review and sign</h1>
+    <div class="caja">
+      <div class="tipo" id="tipo"></div>
+      <ul id="resumen"></ul>
+      <p class="nota" id="caduca"></p>
+    </div>
+    <p class="nota">Sign only if you started this from the Shield server and the rules above are what you want.</p>
+    <button class="boton" id="firmar" type="button">Sign with passkey</button>
+  </section>
+
+  <section class="paso" id="resultado" hidden>
+    <p class="eyebrow">Done</p>
+    <h2>Copy this and paste it into the Shield server</h2>
+    <textarea id="salida" readonly></textarea>
+    <button class="boton" id="copiar" type="button">Copy</button>
+    <p class="nota">It contains a public key or a signature, never a secret.</p>
+  </section>
+
+  <p class="error" id="error" hidden></p>
+</main>
+
+<footer>
+  <p>A project by <a href="https://h10xindex.xyz">H10X</a> for the BNB Chain Privacy Hackathon</p>
+</footer>
+</body>
+</html>

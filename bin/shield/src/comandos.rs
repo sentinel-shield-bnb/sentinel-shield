@@ -13,14 +13,15 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use alloy::primitives::{Address, B256, U256};
+use alloy::primitives::{Address, B256};
 use alloy::providers::Provider;
 use anyhow::{bail, Context, Result};
 use crate::config::load_dotenv;
 use crate::rpc::{http_provider, CUPS};
+use crate::plan;
 use crate::secretos;
 use shield_lista::cadena::{Dir, BSTOCKS};
-use shield_lista::defensa::{self, a_f64, WAD};
+use shield_lista::defensa::{self, a_f64};
 use shield_lista::horario::{cierres, efectivo, es_fin_de_semana, estado_inicial, hora_mas_repetida, hora_ny, hora_utc, mediana, Cambio, Cierre};
 use shield_lista::lectura::{self, EventoInt, Foto};
 use shield_lista::registro::{huecos, Registro};
@@ -94,6 +95,12 @@ pub enum Cmd {
         /// El objetivo va estos puntos por debajo del LLTV
         #[arg(long, default_value_t = 10.0)]
         objetivo_puntos: f64,
+        /// Caida de precio prevista a la reapertura, en %: el LTV y el repago se calculan a ese precio
+        #[arg(long, default_value_t = 0.0)]
+        caida: f64,
+        /// Salida en JSON, para el agente
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -213,10 +220,18 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
             tracing::info!("web: {} ({} acciones, {} muestras)", salida.display(), v["stocks"].as_array().map_or(0, Vec::len), v["watcher"]["samples"]);
             Ok(())
         }
-        Cmd::Posicion { mercado, prestatario, disparo_puntos, objetivo_puntos } => {
+        Cmd::Posicion { mercado, prestatario, disparo_puntos, objetivo_puntos, caida, json } => {
             let (rpc, _) = rpc_bsc(env)?;
             let p = http_provider(&rpc, CUPS)?;
-            posicion(&p, &d, mercado, prestatario, disparo_puntos, objetivo_puntos).await
+            let k = plan::Parametros { disparo_puntos, objetivo_puntos, caida_pct: caida };
+            if json {
+                let bloque = p.get_block_number().await?;
+                let x = lectura::posicion(&p, &d, mercado, prestatario).await?;
+                let pl = plan::calcular(&x, k);
+                println!("{}", plan::json(&x, mercado, prestatario, k, &pl, bloque));
+                return Ok(());
+            }
+            posicion(&p, &d, mercado, prestatario, k).await
         }
     }
 }
@@ -465,8 +480,10 @@ fn informe(db: &Path, horas: f64) -> Result<()> {
     Ok(())
 }
 
-async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: Address, disparo_puntos: f64, objetivo_puntos: f64) -> Result<()> {
+async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: Address, k: plan::Parametros) -> Result<()> {
+    let (disparo_puntos, objetivo_puntos) = (k.disparo_puntos, k.objetivo_puntos);
     let x = lectura::posicion(p, d, mercado, prestatario).await?;
+    let pl = plan::calcular(&x, k);
     let lltv = a_f64(x.lltv, 18) * 100.0;
     let incentivo = (a_f64(defensa::factor_incentivo(x.lltv), 18) - 1.0) * 100.0;
     println!(
@@ -509,9 +526,7 @@ async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: Addre
         x.precio_de,
         a_f64(ltv, 18) * 100.0
     );
-    let puntos = |n: f64| WAD * U256::from((n.max(0.0) * 1e6) as u64) / U256::from(100_000_000u64);
-    let disparo = x.lltv.saturating_sub(puntos(disparo_puntos));
-    let objetivo = x.lltv.saturating_sub(puntos(objetivo_puntos));
+    let (disparo, objetivo) = (pl.disparo, pl.objetivo);
     println!(
         "Disparo: {:.1} % (LLTV - {disparo_puntos}) · objetivo: {:.1} % (LLTV - {objetivo_puntos}) · {}",
         a_f64(disparo, 18) * 100.0,
@@ -524,8 +539,19 @@ async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: Addre
             "por debajo del disparo"
         }
     );
-    let minimo = x.prestamo_minimo.unwrap_or(U256::ZERO);
-    let def = defensa::repago(x.deuda, valor, objetivo, minimo);
+    if k.caida_pct > 0.0 {
+        if let (Some(pp), Some(lp)) = (pl.precio_previsto, pl.ltv_previsto) {
+            println!(
+                "Con una caida del {:.2} % a la reapertura: colateral a {:.4} {} · LTV previsto {:.2} %",
+                k.caida_pct,
+                a_f64(defensa::valor_colateral(x.colateral, pp), x.dec_prestado as u32),
+                x.prestado_simbolo,
+                a_f64(lp, 18) * 100.0
+            );
+        }
+    }
+    let Some(def) = pl.defensa else { return Ok(()) };
+    println!("Decision: {}", pl.decision.clave());
     if def.repago.is_zero() {
         println!("Repago para volver al objetivo: ninguno, ya esta por debajo.");
     } else {
@@ -563,6 +589,7 @@ async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: Addre
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloy::primitives::U256;
     use alloy::primitives::{Bytes, Log as LogPrim};
     use alloy::providers::ProviderBuilder;
     use alloy::rpc::types::{Block, Log, Transaction};

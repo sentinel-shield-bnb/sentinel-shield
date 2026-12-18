@@ -34,7 +34,7 @@
     <p class="lead">Shield watches Lista Lending on BNB Chain. When a loan backed by tokenized stocks nears liquidation, an AI agent repays just enough from a NEAR Intents confidential balance, through a contract that can do nothing else.</p>
     <div class="pills">
       <span class="pill" id="vivo">Connecting to the watcher…</span>
-      <span class="pill tenue">In development · read-only for now</span>
+      <span class="pill tenue">In development · no live defenses yet</span>
     </div>
   </section>
 
@@ -73,11 +73,11 @@
     <ol class="pasos">
       <li>
         <h3>Hidden reserve</h3>
-        <p>The owner funds a NEAR Intents confidential balance from any chain, ahead of time. Its size and assets never appear on BNB Chain.</p>
+        <p>The owner funds a NEAR Intents confidential balance with USDT, ahead of time. Its size never appears on BNB Chain.</p>
       </li>
       <li>
         <h3>Owner-signed agent</h3>
-        <p>An AI agent account acts under a policy the owner signs: swap and withdraw only, a daily budget, and a single destination, the loan's ShieldVault.</p>
+        <p>An agent account acts under a policy the owner signs with a passkey (Face ID): withdraw USDT only, a daily budget, and a single destination, the loan's ShieldVault. The server can act inside those rules, never change them.</p>
       </li>
       <li>
         <h3>Watch and forecast</h3>
@@ -114,15 +114,15 @@
       <li class="hecho"><span class="ver">v0.1 · Dec 18</span><span>Watcher of Lista's market switch and prices, on BNB Smart Chain mainnet</span><span class="est">Live</span></li>
       <li class="hecho"><span class="ver">v0.2 · Dec 18</span><span>This page, with live data from the watcher</span><span class="est">Live</span></li>
       <li class="hecho"><span class="ver">v0.3 · Dec 18</span><span>ShieldVault: a per-loan contract that can only repay that loan or refund its owner, tested against Lista's Moolah code</span><span class="est">Tested</span></li>
-      <li class="curso"><span class="ver">v0.4 · Dec 28</span><span>Agent on the NEAR Intents Agent API: confidential reserve, owner-signed policy, execution proofs</span><span class="est">Building</span></li>
-      <li><span class="ver">v0.5 · Jan 4</span><span>Vault on mainnet, end-to-end defense and AI risk copilot</span><span class="est">Next</span></li>
+      <li class="hecho"><span class="ver">v0.4 · Dec 18</span><span>Agent on the NEAR Intents Agent API: confidential reserve, passkey-signed policy, execution proofs</span><span class="est">Built</span></li>
+      <li class="curso"><span class="ver">v0.5 · Jan 4</span><span>Vault on mainnet, end-to-end defense and AI risk copilot</span><span class="est">Building</span></li>
       <li><span class="ver">v1.0 · Jan 15</span><span>Dashboard, threat model and demo</span><span class="est">Next</span></li>
     </ol>
   </section>
 </main>
 
 <footer>
-  <p>Shield <span id="version">v0.2</span> · data read from BNB Smart Chain mainnet · the watcher signs and sends nothing</p>
+  <p>Shield <span id="version">v0.4</span> · data read from BNB Smart Chain mainnet · the watcher signs and sends nothing · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">code on GitHub</a></p>
   <p>A project by <a href="https://h10xindex.xyz">H10X</a> for the BNB Chain Privacy Hackathon · not financial advice</p>
 </footer>
 </body>

@@ -104,7 +104,7 @@ echo "  autor: $(git -C "$COPIA" config --local user.name) <$(git -C "$COPIA" co
 find "$COPIA" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 tar -C "$AQUI" --exclude=./target --exclude='*.db' --exclude='*.db-*' --exclude='*.env' --exclude='.env*' \
   --exclude=./contracts/node_modules --exclude=./contracts/vendor --exclude=./contracts/artifacts \
-  --exclude=./contracts/cache -cf - . | tar -C "$COPIA" -xf -
+  --exclude=./contracts/cache --exclude=./agente/node_modules -cf - . | tar -C "$COPIA" -xf -
 git -C "$COPIA" add -A
 echo "  $(git -C "$COPIA" ls-files | grep -c .) ficheros"
 
@@ -128,7 +128,8 @@ ficheros=$(git -C "$COPIA" ls-files | grep -E '(^|/)(\.env[^/]*|[^/]*\.env|[^/]*
 if git -C "$COPIA" grep -qIE --cached -e '-----BEGIN [A-Z ]*PRIVATE KEY-----'; then aviso "una clave privada PEM/OpenSSH"; fi
 if git -C "$COPIA" grep -qIiE --cached -e '(priv(ate)?_?key|secret|mnemonic)[^=:]{0,20}[=:][[:space:]]*["'"'"']?(0x)?[0-9a-f]{64}'; then aviso "algo que parece una clave privada"; fi
 if git -C "$COPIA" grep -qIiE --cached -e 'https?://[a-z0-9.-]*(chainstack\.com|alchemy\.com|quiknode\.pro|infura\.io|ankr\.com|blastapi\.io|nodereal\.io)/[^[:space:]"'"'"')]*[0-9a-z]{20,}'; then aviso "una URL de RPC con clave"; fi
-if git -C "$COPIA" grep -qIiE --cached -e '(api[_-]?key|token|bearer)[^=:]{0,20}[=:][[:space:]]*["'"'"'][A-Za-z0-9_-]{24,}'; then aviso "algo que parece una clave de API"; fi
+# (las direcciones 0x... de contratos no cuentan)
+if git -C "$COPIA" grep -IiE --cached -e '(api[_-]?key|token|bearer)[^=:]{0,20}[=:][[:space:]]*["'"'"'][A-Za-z0-9_-]{24,}' | grep -vE '["'"'"']0x[0-9a-fA-F]{40}["'"'"']' >/dev/null; then aviso "algo que parece una clave de API"; fi
 if [ "$MALOS" != 0 ]; then
   git -C "$COPIA" reset -q
   fallo "no se ha subido nada; revisa lo de arriba"

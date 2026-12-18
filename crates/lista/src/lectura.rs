@@ -445,6 +445,8 @@ pub async fn eventos<P: Provider>(p: &P, interruptor: Address, desde: u64, hasta
 /// Posicion de un prestatario en un mercado de Moolah, con lo necesario para defenderla.
 #[derive(Debug, Clone)]
 pub struct Posicion {
+    pub colateral_token: Address,
+    pub prestado: Address,
     pub colateral_simbolo: String,
     pub prestado_simbolo: String,
     pub dec_colateral: u8,
@@ -521,6 +523,8 @@ pub async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: A
         }
     };
     Ok(Posicion {
+        colateral_token: mp.collateralToken,
+        prestado: mp.loanToken,
         colateral_simbolo: dec::<IERC20Meta::symbolCall>(&r2[6]).unwrap_or_else(|| corta(mp.collateralToken)),
         prestado_simbolo: dec::<IERC20Meta::symbolCall>(&r2[7]).unwrap_or_else(|| corta(mp.loanToken)),
         dec_colateral,

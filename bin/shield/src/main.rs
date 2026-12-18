@@ -5,6 +5,7 @@
 //! calcula la salud de un prestamo y el repago que lo devuelve al objetivo. No firma ni envia.
 
 mod comandos;
+mod plan;
 mod config;
 mod rpc;
 mod secretos;

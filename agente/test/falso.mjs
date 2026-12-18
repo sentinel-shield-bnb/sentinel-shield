@@ -1,0 +1,270 @@
+// Una Agent API falsa en memoria y un autenticador de passkeys falso, para probar el agente sin red.
+// La API falsa construye las peticiones de firma como la real (huella de la politica dentro de la
+// wallet_request y reto WebAuthn sobre ella), y comprueba las firmas con @simplewebauthn/server.
+import { createHash, generateKeyPairSync, randomBytes, sign as firmarEc } from "node:crypto";
+import { agentCreateCommitment, walletRequestChallenge } from "@near-intents-agent-api/sdk";
+import { verifyAuthenticationResponse } from "@simplewebauthn/server";
+import { ORIGEN, RP_ID, USDT_BSC } from "../src/config.mjs";
+import * as web from "../../web/webauthn.js";
+
+const sha = (b) => createHash("sha256").update(b).digest();
+const canonical = (v) =>
+  Array.isArray(v) ? `[${v.map(canonical).join(",")}]`
+  : v !== null && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}`
+  : JSON.stringify(v);
+const shaHex = (v) => sha(Buffer.from(canonical(v), "utf8")).toString("hex");
+
+// --- autenticador ------------------------------------------------------------------------------
+
+export class Autenticador {
+  constructor() {
+    const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    this.privada = privateKey;
+    this.spki = publicKey.export({ format: "der", type: "spki" });
+    this.id = randomBytes(16);
+    this.contador = 0;
+    const jwk = publicKey.export({ format: "jwk" });
+    this.x = Buffer.from(jwk.x, "base64url");
+    this.y = Buffer.from(jwk.y, "base64url");
+  }
+
+  /** Clave COSE (CBOR) como la guarda un servidor WebAuthn. */
+  cose() {
+    return Buffer.concat([Buffer.from([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]), this.x, Buffer.from([0x22, 0x58, 0x20]), this.y]);
+  }
+
+  /** Lo que daria navigator.credentials.create en el iPhone. */
+  crear(conGetPublicKey = true) {
+    const flags = Buffer.from([0x45]); // UP, UV, AT
+    const auth = Buffer.concat([sha(Buffer.from(RP_ID)), flags, Buffer.alloc(4), Buffer.alloc(16), Buffer.from([0, this.id.length]), this.id, this.cose()]);
+    const ao = Buffer.concat([Buffer.from([0xa3, 0x63]), Buffer.from("fmt"), Buffer.from([0x64]), Buffer.from("none"), Buffer.from([0x67]), Buffer.from("attStmt"), Buffer.from([0xa0, 0x68]), Buffer.from("authData"), Buffer.from([0x59, auth.length >> 8, auth.length & 255]), auth]);
+    const response = { attestationObject: new Uint8Array(ao).buffer, getPublicKeyAlgorithm: () => -7 };
+    if (conGetPublicKey) response.getPublicKey = () => new Uint8Array(this.spki).buffer;
+    return { rawId: new Uint8Array(this.id).buffer, id: this.id.toString("base64url"), response };
+  }
+
+  /** Lo que daria navigator.credentials.get con las opciones de la pagina, en `origen`. */
+  firmar(opciones, origen = ORIGEN) {
+    const reto = Buffer.from(opciones.challenge).toString("base64url");
+    const cliente = Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: reto, origin: origen, crossOrigin: false }));
+    this.contador += 1;
+    const cnt = Buffer.alloc(4);
+    cnt.writeUInt32BE(this.contador);
+    const auth = Buffer.concat([sha(Buffer.from(opciones.rpId)), Buffer.from([0x05]), cnt]);
+    const firma = firmarEc("sha256", Buffer.concat([auth, sha(cliente)]), this.privada);
+    const ab = (b) => new Uint8Array(b).buffer;
+    return {
+      id: this.id.toString("base64url"),
+      rawId: ab(this.id),
+      type: "public-key",
+      authenticatorAttachment: "platform",
+      getClientExtensionResults: () => ({}),
+      response: { clientDataJSON: ab(cliente), authenticatorData: ab(auth), signature: ab(firma), userHandle: ab(Buffer.from("dueno")) },
+    };
+  }
+}
+
+/** Lo que hace el dueno en la pagina: abrir el enlace, firmar y copiar el bloque. */
+export function firmarEnlace(enlace, autenticador, origen = ORIGEN) {
+  const datos = web.desempaquetar(new URL(enlace).hash.slice(3));
+  const cred = autenticador.firmar(web.opcionesDeFirma(datos.o), origen);
+  return web.empaquetar({ tipo: "firma", c: datos.c, credential: web.respuestaDeFirma(cred) });
+}
+
+export function registrar(autenticador, conGetPublicKey = true) {
+  return web.empaquetar(web.respuestaDeRegistro(autenticador.crear(conGetPublicKey), RP_ID, ORIGEN));
+}
+
+// --- API -----------------------------------------------------------------------------------------
+
+const err = (status, code, layer, detail, meta) => ({ status, cuerpo: { errors: [{ status: String(status), code, layer, title: code, detail, ...(meta ? { meta } : {}) }], meta: {} } });
+
+export class ApiFalsa {
+  constructor({ trampa = null } = {}) {
+    this.tenant = "t".repeat(64);
+    this.agentes = new Map();
+    this.ops = new Map();
+    this.n = 0;
+    this.trampa = trampa; // "politica": la vista previa muestra otra politica que la firmada
+    this.saldo = 0n;
+    this.retiradas = [];
+    this.peticiones = [];
+  }
+
+  id(pref) {
+    this.n += 1;
+    return `${pref}_${String(this.n).padStart(6, "0")}`;
+  }
+
+  fetch = async (url, init = {}) => {
+    const u = new URL(url);
+    const h = Object.fromEntries(Object.entries(init.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+    const cuerpo = init.body ? JSON.parse(init.body) : undefined;
+    this.peticiones.push({ metodo: init.method ?? "GET", ruta: u.pathname, h, cuerpo });
+    const publicas = ["/v1/network", "/v1/tokens"];
+    if (!publicas.includes(u.pathname) && h["x-api-key"] !== "clave-de-prueba") return this.resp(err(401, "invalid_api_key", "auth", "bad key"));
+    const r = await this.ruta(init.method ?? "GET", u, h, cuerpo);
+    return this.resp(r);
+  };
+
+  resp({ status = 200, cuerpo }) {
+    return new Response(JSON.stringify(cuerpo), { status, headers: { "content-type": "application/json" } });
+  }
+
+  estado(op) {
+    return { correlation_id: op.id, agent_id: op.agente ?? null, status: op.status, failure_code: op.fallo ?? null, created_at: op.t, updated_at: op.t, dispatch_committed_at: null, grant: null, type: op.tipo, details: op.detalles ?? {} };
+  }
+
+  async ruta(m, u, h, c) {
+    const p = u.pathname;
+    const ag = /^\/v1\/agents\/([^/]+)(\/.*)?$/.exec(p);
+    if (m === "GET" && p === "/v1/network") return { cuerpo: { network: "mainnet", contract_id: "x.near", supported_owner_types: ["near", "passkey"], status: { overall: "operational", checked_at: null, components: [] } } };
+    if (m === "GET" && p === "/v1/tokens") return { cuerpo: { data: [{ asset_id: USDT_BSC, symbol: "USDT", decimals: 18, blockchain: "bsc", price: 1, price_updated_at: null, price_expires_at: null }] } };
+    if (m === "GET" && p === "/v1/whoami") return { cuerpo: { api_key_id: "a".repeat(64), tenant_id: this.tenant } };
+    if (m === "POST" && p === "/v1/generate-intent") return this.generar(c);
+    if (m === "POST" && p === "/v1/submit-intent") return this.enviar(c);
+    if (m === "GET" && p === "/v1/status") {
+      const op = this.ops.get(u.searchParams.get("correlation_id"));
+      return op ? { cuerpo: this.estado(op) } : err(404, "not_found", "request", "no op");
+    }
+    if (ag) {
+      const a = this.agentes.get(ag[1]);
+      if (!a) return err(404, "agent_not_found", "request", "no agent");
+      const sub = ag[2] ?? "";
+      if (m === "GET" && sub === "") return { cuerpo: { id: a.id, name: a.nombre, status: a.status, archived: false, deleted: false, owner: a.dueno } };
+      if (m === "GET" && sub === "/policy") return { cuerpo: { wallet_id: "w", revision: 1, policy_hash: "h", status: "APPLIED", applied_at: null, transaction_hash: null, provider_policy_synced: true, cooldowns: { policy_change_available_at: null, unfreeze_available_at: null }, policy: a.politica, usage: { budget: { daily: { limit_usd: a.politica.budget.daily_usd, spent_usd: String(a.gastado), remaining_usd: null, resets_at: null } } } } };
+      if (m === "GET" && sub === "/balances") return { cuerpo: { balances: [{ asset_id: USDT_BSC, balance_raw: this.saldo.toString(), balance: null, available_raw: this.saldo.toString(), available: null }] } };
+      if (m === "POST" && sub === "/deposit") {
+        if (!h["idempotency-key"]) return err(400, "validation_failed", "request", "idempotency");
+        const op = { id: this.id("op"), tipo: "deposit", status: "PENDING_DEPOSIT", agente: a.id, t: new Date().toISOString(), detalles: { action: "deposit", deposit_address: "0x" + "d".repeat(40), min_amount: "1000000000000000000", expires_at: "2026-12-21T00:00:00Z", refund_to: "x" } };
+        this.ops.set(op.id, op);
+        return { status: 202, cuerpo: this.estado(op) };
+      }
+      if (m === "POST" && sub === "/withdraw") return this.retirar(a, h, c);
+    }
+    return err(404, "not_found", "request", `${m} ${p}`);
+  }
+
+  generar(c) {
+    if (c.type === "agent_create") {
+      const agente = this.id("agt");
+      const politica = c.policy;
+      const firmada = this.trampa === "politica" ? { ...politica, destinations: { mode: "any", list: [] } } : politica;
+      const nonce = shaHex({ domain: "near-intents-agent-api.agent-create-grant.v1", tenantId: this.tenant, agentId: agente });
+      const grantId = shaHex({ tenant: this.tenant, agent: agente, nonce });
+      const owner_message = {
+        domain: "near-intents-agent-api.agent-grant.v6", owner: c.owner, tenant_id: this.tenant, agent_id: agente, wallet_id: "w",
+        label: c.grant.label, credential: c.grant.credential, expires_at_ms: Date.parse(c.grant.expires_at), nonce, owner_epoch: 1,
+      };
+      const hash = agentCreateCommitment({ tenantId: this.tenant, agentId: agente, policy: firmada, grant: owner_message });
+      const wallet_request = {
+        chain_id: "mainnet", signer_id: "dueno.near", nonce: 1, created_at: new Date().toISOString(), timeout_secs: 600,
+        request: { external: [{ receiver_id: "custodia.near", actions: [{ action: "function_call", payload: { function_name: "store_wallet_policy", args: Buffer.from(JSON.stringify({ agent_policy_hash: hash })).toString("base64") } }] }] },
+      };
+      const op = { id: this.id("op"), tipo: "agent_create", status: "PENDING_SIGNATURE", agente, t: new Date().toISOString(), c, firmada, grantCredencial: c.grant.credential };
+      this.ops.set(op.id, op);
+      return {
+        cuerpo: {
+          correlation_id: op.id, type: "agent_create", agent_id: agente, status: "PENDING_SIGNATURE", expires_at: "2026-12-18T12:00:00Z", signer: c.owner,
+          intent: { standard: "webauthn", payload: { challenge: walletRequestChallenge(wallet_request), rpId: c.owner.rp_id, allowCredentials: [{ id: c.owner.credential_id, type: "public-key" }], userVerification: "required", timeout: 120000 } },
+          preview: { summary: "Create agent", revision: 1, policy: politica, grant: { grant_id: grantId, owner_message }, wallet_request },
+        },
+      };
+    }
+    if (c.type === "policy_update") {
+      const a = this.agentes.get(c.agent_id);
+      const mostrada = this.trampa === "cambio" ? { ...c.policy, destinations: { mode: "any", list: [] } } : c.policy;
+      const wallet_request = {
+        chain_id: "mainnet", signer_id: "dueno.near", nonce: this.n, created_at: new Date().toISOString(), timeout_secs: 600,
+        request: { external: [{ receiver_id: "custodia.near", actions: [{ action: "function_call", payload: { function_name: "store_wallet_policy", args: Buffer.from(JSON.stringify({ agent_policy_hash: shaHex(c.policy) })).toString("base64") } }] }] },
+      };
+      const op = { id: this.id("op"), tipo: "policy_update", status: "PENDING_SIGNATURE", agente: c.agent_id, t: new Date().toISOString(), politica: c.policy };
+      this.ops.set(op.id, op);
+      return {
+        cuerpo: {
+          correlation_id: op.id, type: c.type, agent_id: c.agent_id, status: "PENDING_SIGNATURE", expires_at: "2026-12-18T12:00:00Z", signer: a.dueno,
+          intent: { standard: "webauthn", payload: { challenge: walletRequestChallenge(wallet_request), rpId: a.dueno.rp_id, allowCredentials: [{ id: a.dueno.credential_id, type: "public-key" }], userVerification: "required", timeout: 120000 } },
+          preview: { summary: "Update policy", revision: c.expected_revision + 1, previous_revision: c.expected_revision, policy: mostrada, wallet_request },
+        },
+      };
+    }
+    if (c.type === "agent_freeze" || c.type === "agent_unfreeze") {
+      const a = this.agentes.get(c.agent_id);
+      // congelar es un paso del contrato de la cartera: la passkey firma una wallet_request
+      const wallet_request = {
+        chain_id: "mainnet", signer_id: "dueno.near", nonce: this.n, created_at: new Date().toISOString(), timeout_secs: 600,
+        request: { external: [{ receiver_id: "custodia.near", actions: [{ action: "function_call", payload: { function_name: c.type === "agent_freeze" ? "freeze" : "unfreeze" } }] }] },
+      };
+      const op = { id: this.id("op"), tipo: c.type, status: "PENDING_SIGNATURE", agente: c.agent_id, t: new Date().toISOString() };
+      this.ops.set(op.id, op);
+      return {
+        cuerpo: {
+          correlation_id: op.id, type: c.type, agent_id: c.agent_id, status: "PENDING_SIGNATURE", expires_at: "2026-12-18T12:00:00Z", signer: a.dueno,
+          intent: { standard: "webauthn", payload: { challenge: this.trampa === "reto" ? "A".repeat(43) : walletRequestChallenge(wallet_request), rpId: a.dueno.rp_id, allowCredentials: [{ id: a.dueno.credential_id, type: "public-key" }], userVerification: "required", timeout: 120000 } },
+          preview: { summary: c.type, wallet_request },
+        },
+      };
+    }
+    return err(400, "validation_failed", "request", `tipo ${c.type}`);
+  }
+
+  async enviar(c) {
+    const op = this.ops.get(c.correlation_id);
+    if (!op || op.status !== "PENDING_SIGNATURE") return err(409, "not_pending", "request", "no pending");
+    const sd = c.signed_data;
+    const dueno = op.tipo === "agent_create" ? op.c.owner : this.agentes.get(op.agente).dueno;
+    const v = await verifyAuthenticationResponse({
+      response: sd.credential,
+      expectedChallenge: sd.payload.challenge,
+      expectedOrigin: dueno.origin,
+      expectedRPID: dueno.rp_id,
+      requireUserVerification: true,
+      credential: { id: dueno.credential_id, publicKey: this.cose(dueno), counter: 0 },
+    }).catch((e) => ({ verified: false, e }));
+    if (!v.verified) return err(400, "signature_invalid", "auth", String(v.e?.message ?? "no"));
+    this.firmasValidas = (this.firmasValidas ?? 0) + 1;
+    if (op.tipo === "agent_create") {
+      this.agentes.set(op.agente, { id: op.agente, nombre: op.c.name, dueno: op.c.owner, politica: op.firmada, grant: op.grantCredencial, status: "ACTIVE", congelado: false, gastado: 0 });
+      op.status = "SUCCESS";
+      op.detalles = { revision: 1, policy_hash: "h", transaction_hash: "tx", agent_id: op.agente, grant_install: "installed" };
+    } else if (op.tipo === "policy_update") {
+      this.agentes.get(op.agente).politica = op.politica;
+      op.status = "SUCCESS";
+    } else {
+      this.agentes.get(op.agente).congelado = op.tipo === "agent_freeze";
+      op.status = "SUCCESS";
+    }
+    return { status: 202, cuerpo: this.estado(op) };
+  }
+
+  cose(dueno) {
+    const spki = Buffer.from(dueno.public_key, "base64url");
+    const xy = spki.subarray(spki.length - 64);
+    return new Uint8Array(Buffer.concat([Buffer.from([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]), xy.subarray(0, 32), Buffer.from([0x22, 0x58, 0x20]), xy.subarray(32)]));
+  }
+
+  retirar(a, h, c) {
+    const token = h["x-grant-token"];
+    if (!token || createHash("sha256").update(token).digest("hex") !== a.grant) return err(403, "agent_grant_required", "grant", "no grant");
+    if (!h["idempotency-key"]) return err(400, "validation_failed", "request", "idempotency");
+    const destinos = a.politica.destinations.mode === "any" ? null : a.politica.destinations.list.map((d) => d.address);
+    const fuera = destinos && !destinos.includes(c.recipient);
+    const importe = BigInt(c.amount_out ?? c.amount);
+    const entra = c.amount_out ? (importe * 1002n) / 1000n : importe;
+    if (c.dry) {
+      const warnings = [];
+      if (fuera) warnings.push({ code: "policy_destination_denied", detail: "not in policy" });
+      if (entra > this.saldo) warnings.push({ code: "insufficient_balance", detail: "saldo", available_amount: this.saldo.toString() });
+      return { cuerpo: { dry: true, type: "withdraw", quote: { amount_in: entra.toString(), amount_out: importe.toString() }, spend: { amount_usd: "1.00", budget: {} }, owner_approval: false, fee: { amount_usd: "0.02", percent: "0.2" }, warnings } };
+    }
+    if (a.congelado) return err(409, "wallet_frozen", "policy", "frozen");
+    if (fuera) return err(403, "policy_destination_denied", "policy", `${c.recipient} is not an allowed destination`);
+    if (c.max_amount_in && entra > BigInt(c.max_amount_in)) return err(409, "above_max_amount_in", "provider", "ceiling");
+    if (entra > this.saldo) return err(409, "insufficient_balance", "balance", "saldo", { retryable: false, available_amount: this.saldo.toString() });
+    this.saldo -= entra;
+    this.retiradas.push(c);
+    const op = { id: this.id("op"), tipo: "withdraw", status: "SUCCESS", agente: a.id, t: new Date().toISOString(), detalles: { action: "withdraw", request: c, amount_in: entra.toString(), amount_out: importe.toString(), destination_tx_hash: "0x" + "ab".repeat(32) } };
+    this.ops.set(op.id, op);
+    return { status: 202, cuerpo: { ...this.estado(op), status: "PROCESSING" } };
+  }
+}

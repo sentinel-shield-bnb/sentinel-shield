@@ -1,0 +1,19 @@
+{
+  "name": "shield-agente",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Shield's NEAR Intents agent: pays a Lista Lending loan's defense from a confidential balance, under an owner-signed policy",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "bin": { "shield-agente": "src/cli.mjs" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@near-intents-agent-api/sdk": "0.9.8"
+  },
+  "devDependencies": {
+    "@simplewebauthn/server": "13.2.2"
+  }
+}

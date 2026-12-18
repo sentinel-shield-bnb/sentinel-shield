@@ -122,3 +122,23 @@ footer p { margin: 4px 0; }
 .chispa .txt { fill: var(--text-3); font-size: 11px; font-family: var(--font); }
 .cambios .det { color: var(--text-2); }
 .cambios li.vacio { justify-content: center; }
+
+/* Pagina del dueno (dueno.html): passkey y firmas con Face ID */
+.dueno { max-width: 640px; }
+.dueno h1 { font-size: clamp(28px, 4vw, 40px); max-width: none; }
+.dueno .paso { padding-top: 28px; }
+.dueno .caja { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; margin: 14px 0; }
+.dueno .caja ul { margin: 6px 0 0; padding-left: 18px; color: var(--text-2); font-size: 14px; }
+.dueno .caja li { margin: 2px 0; overflow-wrap: anywhere; }
+.dueno .tipo { font-family: var(--mono); color: var(--mint); font-size: 14px; }
+.boton {
+  display: inline-block; font: inherit; font-weight: 600; font-size: 16px; color: #04140b; background: var(--mint);
+  border: 0; border-radius: 999px; padding: 12px 22px; cursor: pointer; margin: 6px 8px 6px 0;
+}
+.boton.secundario { color: var(--text); background: var(--card-2); border: 1px solid var(--line-2); }
+.boton:disabled { opacity: 0.5; cursor: default; }
+.dueno textarea {
+  width: 100%; min-height: 120px; font-family: var(--mono); font-size: 12px; color: var(--text); background: var(--bg-2);
+  border: 1px solid var(--line-2); border-radius: 8px; padding: 10px; overflow-wrap: anywhere;
+}
+.dueno .error { color: var(--down); }

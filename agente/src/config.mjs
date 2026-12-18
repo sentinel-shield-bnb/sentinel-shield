@@ -1,0 +1,39 @@
+// Constantes y rutas del agente de Shield. Las rutas se pueden cambiar por variables de entorno
+// solo para las pruebas; en el VPS valen las de /srv/shield.
+import { readFileSync } from "node:fs";
+
+/** USDT de BNB Smart Chain en NEAR Intents (GET /v1/tokens, blockchain "bsc", 18 decimales). */
+export const USDT_BSC = "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near";
+export const USDT_DECIMALES = 18;
+export const CADENA = "bsc";
+
+/** Donde vive la passkey del dueno: la pagina de firma de Shield. */
+export const RP_ID = "shield.h10xindex.xyz";
+export const ORIGEN = "https://shield.h10xindex.xyz";
+export const PAGINA_DUENO = `${ORIGEN}/dueno.html`;
+
+/** Registro de transparencia de la Agent API y clave del testigo, fijados aqui y no leidos de la API. */
+export const LOG_ORIGEN = "api.agentsonintents.com/log";
+export const TESTIGO_CLAVE = "598165a18b588f504e159c0e2573d73983ae22bf15cf80d36902276d63a11101";
+export const API_URL = "https://api.agentsonintents.com";
+
+export const rutas = () => ({
+  env: process.env.SHIELD_AGENTE_ENV ?? "/srv/shield/config/agente.env",
+  datos: process.env.SHIELD_AGENTE_DATOS ?? "/srv/shield/data/agente",
+  shield: process.env.SHIELD_BIN ?? "/srv/shield/bin/shield",
+});
+
+/** Lee la clave de la Agent API del fichero de configuracion, sin pasarla por el entorno ni mostrarla. */
+export function claveApi(ruta = rutas().env) {
+  let texto;
+  try {
+    texto = readFileSync(ruta, "utf8");
+  } catch (e) {
+    throw new Error(`no puedo leer ${ruta}: ${e.code ?? e.message}`);
+  }
+  for (const linea of texto.split("\n")) {
+    const m = /^\s*NEAR_INTENTS_AGENT_API_KEY\s*=\s*"?([^"\s]+)"?\s*$/.exec(linea);
+    if (m) return m[1];
+  }
+  throw new Error(`${ruta} no tiene NEAR_INTENTS_AGENT_API_KEY`);
+}

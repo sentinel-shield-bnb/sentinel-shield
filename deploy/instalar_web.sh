@@ -5,7 +5,7 @@
 # `shield` que apunte a la misma IP que sentinel.h10xindex.xyz.
 #
 # Uso, como root, desde la copia del paquete:
-#   bash /root/shield-v0.3.0/deploy/instalar_web.sh
+#   bash /root/shield-v0.4.0/deploy/instalar_web.sh
 #
 # Que hace:
 #   1. Comprueba el DNS (si aun no resuelve, sigue: Caddy pedira el certificado cuando resuelva).
@@ -40,10 +40,10 @@ carpeta() { # dueno grupo modo ruta
 }
 
 [ "$(id -u)" -eq 0 ] || fallo "ejecutalo como root"
-for f in web/index.html web/estilo.css web/app.js deploy/shield-web.service deploy/shield-web.timer deploy/shield.caddy; do
+for f in web/index.html web/estilo.css web/app.js web/dueno.html web/dueno.js web/webauthn.js deploy/shield-web.service deploy/shield-web.timer deploy/shield.caddy; do
   [ -f "$AQUI/$f" ] || fallo "falta $AQUI/$f"
 done
-case "$AQUI/" in /srv/*) fallo "ejecutalo desde la copia de root (por ejemplo /root/shield-v0.3.0)" ;; esac
+case "$AQUI/" in /srv/*) fallo "ejecutalo desde la copia de root (por ejemplo /root/shield-v0.4.0)" ;; esac
 id "$USR" >/dev/null 2>&1 || fallo "no existe el usuario $USR: instala antes Shield con deploy/instalar.sh"
 [ -x "$BIN" ] || fallo "falta $BIN: instala antes Shield con deploy/instalar.sh"
 "$BIN" web --help >/dev/null 2>&1 || fallo "$BIN no tiene el comando web: instala antes esta version con deploy/instalar.sh"
@@ -71,9 +71,9 @@ fi
 
 paso "2/6 carpetas de la web"
 carpeta root caddy 750 "$WEB"
-install -o root -g caddy -m 640 "$AQUI/web/index.html" "$AQUI/web/estilo.css" "$AQUI/web/app.js" "$WEB/"
+install -o root -g caddy -m 640 "$AQUI/web/index.html" "$AQUI/web/estilo.css" "$AQUI/web/app.js" "$AQUI/web/dueno.html" "$AQUI/web/dueno.js" "$AQUI/web/webauthn.js" "$WEB/"
 carpeta "$USR" caddy 2750 "$WEB/datos"
-stat -c '  %U:%G %a %n' "$WEB" "$WEB"/index.html "$WEB"/estilo.css "$WEB"/app.js "$WEB"/datos
+stat -c '  %U:%G %a %n' "$WEB" "$WEB"/index.html "$WEB"/estilo.css "$WEB"/app.js "$WEB"/dueno.html "$WEB"/dueno.js "$WEB"/webauthn.js "$WEB"/datos
 
 paso "3/6 datos de la web cada minuto (sin red)"
 install -o root -g root -m 644 "$AQUI/deploy/shield-web.service" /etc/systemd/system/shield-web.service

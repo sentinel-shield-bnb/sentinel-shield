@@ -167,7 +167,7 @@ export class ApiFalsa {
         cuerpo: {
           correlation_id: op.id, type: "agent_create", agent_id: agente, status: "PENDING_SIGNATURE", expires_at: "2026-12-18T12:00:00Z", signer: c.owner,
           intent: { standard: "webauthn", payload: { challenge: walletRequestChallenge(wallet_request), rpId: c.owner.rp_id, allowCredentials: [{ id: c.owner.credential_id, type: "public-key" }], userVerification: "required", timeout: 120000 } },
-          preview: { summary: "Create agent", revision: 1, policy: politica, grant: { grant_id: grantId, owner_message }, wallet_request },
+          preview: { summary: "Create agent Shield.\nOwner Terms: https://example.org/terms\nRisk notice: funds can be lost.", revision: 1, policy: politica, grant: { grant_id: grantId, owner_message }, wallet_request },
         },
       };
     }

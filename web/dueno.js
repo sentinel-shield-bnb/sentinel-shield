@@ -83,6 +83,10 @@ function iniciar() {
       $("resumen").append(li);
     }
     if (datos.e) $("caduca").textContent = `Valid until ${new Date(datos.e).toLocaleString()}.`;
+    if (typeof datos.s === "string" && datos.s.trim()) {
+      $("avisotexto").textContent = datos.s;
+      $("aviso").hidden = false;
+    }
     mostrar("firma");
     $("firmar").addEventListener("click", () => firmar(datos));
     return;

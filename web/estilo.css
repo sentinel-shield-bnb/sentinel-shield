@@ -142,3 +142,4 @@ footer p { margin: 4px 0; }
   border: 1px solid var(--line-2); border-radius: 8px; padding: 10px; overflow-wrap: anywhere;
 }
 .dueno .error { color: var(--down); }
+.dueno .aviso p { white-space: pre-line; color: var(--text-2); font-size: 14px; margin: 8px 0 0; overflow-wrap: anywhere; }

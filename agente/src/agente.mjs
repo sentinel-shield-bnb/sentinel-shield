@@ -98,10 +98,19 @@ export class Agente {
     if (!verifyPasskeyChallenge(generado)) {
       throw new Aviso("el reto de la passkey no corresponde a lo que la API dice que se firma: no se firma nada");
     }
+    const aviso = generado.preview?.summary;
+    if (aviso) this.decir("", "Lo que dice NEAR Intents de esta firma (la pagina lo muestra antes del boton):", ...String(aviso).split("\n").map((l) => `  ${l}`));
+    const mostrado = new Date().toISOString();
     this.decir("", `Abre este enlace en el iPhone y firma con Face ID (${generado.type}, valido hasta ${generado.expires_at}):`, "", enlaceFirma(generado, lineas), "");
     const pegado = await this.io.preguntar("Pega aqui el bloque que te da la pagina: ");
     const firmado = leerFirma(pegado, generado);
     await this.api.submitIntent({ type: generado.type, correlation_id: generado.correlation_id, signed_data: firmado });
+    // constancia de lo que se enseno al dueno y de que lo firmo (las condiciones de la API piden guardarla)
+    mkdirSync(this.ruta("aceptaciones"), { recursive: true, mode: 0o700 });
+    escribirJson(this.ruta(join("aceptaciones", `${generado.correlation_id}.json`)), {
+      tipo: generado.type, correlation_id: generado.correlation_id, agent_id: generado.agent_id, aviso: aviso ?? null, lineas,
+      reto: generado.intent.payload.challenge, credencial: firmado.credential.id, mostrado, firmado: new Date().toISOString(),
+    });
     this.decir("Firma enviada. Esperando a que se aplique en NEAR...");
     return this.esperar(generado.correlation_id);
   }

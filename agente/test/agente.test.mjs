@@ -100,6 +100,13 @@ test("crear: el dueno firma con la passkey y la API acepta la firma (verificada 
   assert.equal(datosEnlace.t, "agent_create");
   assert.ok(datosEnlace.r.some((l) => l.includes(`withdraw on bsc to ${VAULT}`)));
   assert.ok(datosEnlace.r.some((l) => l.includes("50 USD per day")));
+  // el aviso de la API llega a la pagina tal cual, y queda constancia de lo mostrado y firmado
+  assert.match(datosEnlace.s, /Risk notice: funds can be lost/);
+  const constancia = JSON.parse(readFileSync(join(datos, "aceptaciones", `${datosEnlace.c}.json`), "utf8"));
+  assert.equal(constancia.tipo, "agent_create");
+  assert.match(constancia.aviso, /Owner Terms/);
+  assert.equal(constancia.reto, datosEnlace.o.challenge);
+  assert.ok(constancia.mostrado <= constancia.firmado);
   await assert.rejects(ag.crear({ destinos: [VAULT], presupuesto: "50", maximo: "100" }), /ya hay un agente/);
 });
 

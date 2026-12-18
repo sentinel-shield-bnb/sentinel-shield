@@ -6,7 +6,7 @@ Built for the BNB Chain Privacy Hackathon, NEAR Intents track (confidential agen
 
 ## Status
 
-**v0.4.0: watcher, live page, the ShieldVault contract and the NEAR Intents agent.** The agent can pay a defense from its confidential balance, but only inside a policy its owner signs with a passkey. Live at https://shield.h10xindex.xyz.
+**v0.4.1: watcher, live page, the ShieldVault contract and the NEAR Intents agent.** The agent can pay a defense from its confidential balance, but only inside a policy its owner signs with a passkey. Live at https://shield.h10xindex.xyz.
 
 Lista prices its bStocks markets through `StockOracle`, which has a market-hours switch per stock. While a stock is closed, borrowing, withdrawing collateral and liquidating revert, but repaying still works. That window is where Shield acts: it forecasts the reopening price and repays just enough before anyone can liquidate.
 

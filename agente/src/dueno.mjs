@@ -21,7 +21,8 @@ export const enlaceRegistro = () => `${PAGINA_DUENO}#registro`;
 /** Enlace que abre la pagina del dueno con la peticion de firma y su resumen. */
 export function enlaceFirma(generado, lineas) {
   if (generado?.intent?.standard !== "webauthn") throw new Error(`se esperaba una firma con passkey, no ${generado?.intent?.standard}`);
-  return `${PAGINA_DUENO}#f=${empaquetar({ v: 1, t: generado.type, c: generado.correlation_id, r: lineas, o: generado.intent.payload, e: generado.expires_at })}`;
+  const aviso = typeof generado.preview?.summary === "string" ? generado.preview.summary : null;
+  return `${PAGINA_DUENO}#f=${empaquetar({ v: 1, t: generado.type, c: generado.correlation_id, r: lineas, s: aviso, o: generado.intent.payload, e: generado.expires_at })}`;
 }
 
 /** Valida el bloque que devuelve la pagina tras crear la passkey. */

@@ -70,6 +70,9 @@ pub enum Cmd {
         /// Ultimas horas a resumir (0 = todo)
         #[arg(long, default_value_t = 0.0)]
         horas: f64,
+        /// Solo los huecos de reapertura, en JSON (lo lee el copiloto)
+        #[arg(long)]
+        json: bool,
     },
     /// Escribe el JSON publico de la web con lo grabado por `vigilar` (sin red)
     Web {
@@ -272,7 +275,7 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
             let reg = Registro::abrir(&db)?;
             vigia::vigilar(&p, &d, &lista, &reg, Duration::from_secs(cada.max(10))).await
         }
-        Cmd::Informe { db, horas } => informe(&db, horas),
+        Cmd::Informe { db, horas, json } => if json { informe_json(&db, horas) } else { informe(&db, horas) },
         Cmd::Web { db, salida, dias } => {
             let reg = Registro::abrir_lectura(&db)?;
             let ahora_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis() as i64;
@@ -483,6 +486,35 @@ async fn interruptor_en<P: Provider, PL: Provider>(
         println!();
         println!("Eventos guardados en {}", ruta.display());
     }
+    Ok(())
+}
+
+/// Los huecos de reapertura grabados, en JSON: lo que el copiloto usa como historial.
+fn informe_json(db: &Path, horas: f64) -> Result<()> {
+    let reg = Registro::abrir_lectura(db)?;
+    let (n, t0, t1) = reg.resumen()?;
+    let desde_ms = match (horas > 0.0, t1) {
+        (true, Some(t1)) => t1 - (horas * 3_600_000.0) as i64,
+        _ => 0,
+    };
+    let mut v = Vec::new();
+    if t1.is_some() {
+        for (token, simbolo) in reg.tokens()? {
+            for h in huecos(&reg.muestras(&token, desde_ms)?) {
+                v.push(serde_json::json!({
+                    "simbolo": simbolo,
+                    "token": format!("{token}"),
+                    "cierre_ms": h.cierre_ms,
+                    "apertura_ms": h.apertura_ms,
+                    "horas": (h.apertura_ms - h.cierre_ms) as f64 / 3_600_000.0,
+                    "precio_cierre": h.precio_cierre,
+                    "precio_apertura": h.precio_apertura,
+                    "salto_pct": h.salto_pct(),
+                }));
+            }
+        }
+    }
+    println!("{}", serde_json::json!({ "muestras": n, "desde_ms": t0, "hasta_ms": t1, "huecos": v }));
     Ok(())
 }
 

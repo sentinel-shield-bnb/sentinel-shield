@@ -64,6 +64,11 @@
     </div>
   </section>
 
+  <section id="copilot">
+    <h2>A risk copilot that cannot leak</h2>
+    <p class="intro">Before each weekend the owner can ask a copilot how much risk the loan carries and which rules to use. It runs on NEAR AI Cloud inside a trusted execution environment, so the loan, the rules and the reserve's size stay private. Shield checks every answer: NEAR AI's signature must cover the exact request and response, and the signing key must be attested on the spot, with a fresh nonce, by Intel TDX and NVIDIA's GPU attestation service. The numbers come from Shield's own code; the model explains and proposes, and a proposal only takes effect when the owner signs it with a passkey. The copilot never holds keys or moves money.</p>
+  </section>
+
   <section id="history">
     <h2>Switch history</h2>
     <p class="intro">Every open and close the watcher has seen, in New York time.</p>
@@ -129,9 +134,10 @@
       <li class="hecho"><span class="ver">v0.3 · Dec 18</span><span>ShieldVault: a per-loan contract that can only repay that loan or refund its owner, tested against Lista's Moolah code</span><span class="est">Tested</span></li>
       <li class="hecho"><span class="ver">v0.4 · Dec 18</span><span>Agent on the NEAR Intents Agent API: confidential reserve, passkey-signed policy, execution proofs</span><span class="est">Built</span></li>
       <li class="hecho"><span class="ver">v0.5 · Dec 18</span><span>Keeper, vault factory and automatic defense; factory source verified on Sourcify</span><span class="est">Built</span></li>
-      <li class="curso"><span class="ver">v0.6 · Dec 18</span><span>Invisible vaults: sealed addresses, deployed and used in the single transaction that rescues the loan</span><span class="est">Built</span></li>
-      <li><span class="ver">v0.6.x · Dec 23</span><span>Public rescue verifier in the browser, and a risk copilot on NEAR AI private inference</span><span class="est">Next</span></li>
-      <li><span class="ver">v0.7 · Jan 4</span><span>Demo loan on mainnet and an end-to-end rescue</span><span class="est">Next</span></li>
+      <li class="hecho"><span class="ver">v0.6 · Dec 18</span><span>Invisible vaults: sealed addresses, deployed and used in the single transaction that rescues the loan; factory verified on BscScan and Sourcify</span><span class="est">Live</span></li>
+      <li class="curso"><span class="ver">v0.7 · Dec 18</span><span>Risk copilot on NEAR AI private inference: each answer signed inside a TEE and verified (Intel TDX, NVIDIA GPU)</span><span class="est">Built</span></li>
+      <li><span class="ver">v0.7.x · Dec 23</span><span>Public rescue verifier in the browser</span><span class="est">Next</span></li>
+      <li><span class="ver">v0.8 · Jan 4</span><span>Demo loan on mainnet and an end-to-end rescue</span><span class="est">Next</span></li>
       <li><span class="ver">v1.0 · Jan 15</span><span>Dashboard, threat model and demo</span><span class="est">Next</span></li>
     </ol>
   </section>

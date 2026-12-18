@@ -208,17 +208,31 @@ export class Agente {
     return r;
   }
 
-  async saldo() {
+  /** Saldo confidencial disponible. Con `callado`, solo lo devuelve: { usdt: "0.49", usdc: "4" }. */
+  async saldo({ callado = false } = {}) {
     const { agent_id } = this.agente();
     const b = await this.api.getBalances(agent_id);
     const filas = b.balances ?? b.data ?? [];
     const out = {};
+    const disponible = {};
     for (const m of Object.values(MONEDAS)) {
       const u = filas.find((x) => x.asset_id === m.asset || x.asset === m.asset);
       out[m.clave] = u ?? null;
-      this.decir(`Saldo confidencial en ${m.simbolo}: ${importeDe(u?.balance_raw ?? "0", m)} · disponible ${importeDe(u?.available_raw ?? u?.balance_raw ?? "0", m)}`);
+      disponible[m.clave] = deAtomico(u?.available_raw ?? u?.balance_raw ?? "0", m.decimales);
+      if (!callado) this.decir(`Saldo confidencial en ${m.simbolo}: ${importeDe(u?.balance_raw ?? "0", m)} · disponible ${importeDe(u?.available_raw ?? u?.balance_raw ?? "0", m)}`);
     }
-    return out;
+    return callado ? disponible : out;
+  }
+
+  /** Los saltos de precio de las reaperturas que ha grabado el vigia (`shield informe --json`). */
+  async historial() {
+    try {
+      const { stdout } = await this.ejecutar(this.shield, ["informe", "--json"], { timeout: 60_000, maxBuffer: 4 << 20 });
+      const j = JSON.parse(stdout);
+      return Array.isArray(j.huecos) ? j.huecos : [];
+    } catch {
+      return [];
+    }
   }
 
   /** Lee el plan de defensa que calcula el vigia (`shield posicion --json`). */

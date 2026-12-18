@@ -21,7 +21,7 @@ BindReadOnlyPaths=/srv/shield/bin /srv/shield/config
 BindPaths=/srv/shield/data
 ProtectHome=true
 # La clave de la Agent API y la concesion del agente tampoco: el vigia no puede pagar nada.
-InaccessiblePaths=-/etc/sentinel -/var/www -/opt -/srv/shield/config/agente.env -/srv/shield/data/agente
+InaccessiblePaths=-/etc/sentinel -/var/www -/opt -/srv/shield/config/agente.env -/srv/shield/data/agente -/srv/shield/config/copiloto.env
 ProtectSystem=strict
 PrivateTmp=true
 PrivateDevices=true

@@ -21,7 +21,7 @@ BindReadOnlyPaths=/srv/shield/bin /srv/shield/config /srv/shield/node /srv/shiel
 BindPaths=/srv/shield/data/agente -/srv/shield-web/datos
 ProtectHome=true
 # No ve la base del vigia ni otros proyectos.
-InaccessiblePaths=-/etc/sentinel -/var/www -/opt
+InaccessiblePaths=-/etc/sentinel -/var/www -/opt -/srv/shield/config/copiloto.env
 ProtectSystem=strict
 PrivateTmp=true
 PrivateDevices=true

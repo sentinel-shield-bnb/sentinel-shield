@@ -6,7 +6,7 @@ Built for the BNB Chain Privacy Hackathon, NEAR Intents track (confidential agen
 
 ## Status
 
-**v0.6.0: invisible vaults.** A protected loan leaves no trace on BNB Chain: its vault's address is sealed with a secret, the owner signs it into the agent's policy with a passkey, and the vault appears on-chain only in the transaction that rescues the loan, which deploys it and repays the debt at once. Every minute the watcher plans each protected loan; when it would cross its trigger at a forecast reopening price, the agent pays the sealed address from its NEAR Intents confidential balance and a keeper calls `createAndDefend`. After a rescue Shield publishes the seal, nonce and rules, so anyone can recompute the address: private before, provable after. It starts in simulation mode. Live at https://shield.h10xindex.xyz.
+**v0.7.0: invisible vaults and a verifiable private risk copilot.** A protected loan leaves no trace on BNB Chain: its vault's address is sealed with a secret, the owner signs it into the agent's policy with a passkey, and the vault appears on-chain only in the transaction that rescues the loan, which deploys it and repays the debt at once. Every minute the watcher plans each protected loan; when it would cross its trigger at a forecast reopening price, the agent pays the sealed address from its NEAR Intents confidential balance and a keeper calls `createAndDefend`. After a rescue Shield publishes the seal, nonce and rules, so anyone can recompute the address: private before, provable after. A risk copilot on NEAR AI private inference explains each loan's risk and proposes rules; every answer is checked against a fresh TEE attestation (Intel TDX and NVIDIA GPU) before the owner can apply it. It starts in simulation mode. Live at https://shield.h10xindex.xyz.
 
 Lista prices its bStocks markets through `StockOracle`, which has a market-hours switch per stock. While a stock is closed, borrowing, withdrawing collateral and liquidating revert, but repaying still works. That window is where Shield acts: it forecasts the reopening price and repays just enough before anyone can liquidate.
 
@@ -68,7 +68,7 @@ Before showing the owner anything to sign, the agent checks with the SDK that th
 | `congelar`, `descongelar` | The owner stops or resumes the agent |
 
 ```bash
-cd agente && npm ci && npm test   # Node 24: 26 tests against an in-memory Agent API, passkey signatures checked with @simplewebauthn/server
+cd agente && npm ci && npm test   # Node 24: 32 tests against an in-memory Agent API, passkey signatures checked with @simplewebauthn/server
 ```
 
 ## Invisible vaults
@@ -103,13 +103,23 @@ Gas on a local chain with Lista's Moolah: factory 1,414,345; rescue that deploys
 cd contracts && npm run integracion   # local Hardhat chain with Lista's Moolah: factory, sealed address, rescue in one transaction, CLI and verification
 ```
 
+## Risk copilot
+
+`shield-agente copiloto --mercado <id> --prestatario <addr> [--pregunta "..."]` asks a model on [NEAR AI Cloud](https://near.ai) how risky a loan is and which rules to use. The model (`z-ai/glm-5.3-flash`, from NEAR AI's own TEE fleet) runs inside an Intel TDX confidential VM with NVIDIA confidential GPUs, so the loan, the rules and the confidential reserve's size stay private.
+
+- **Facts from code.** Shield computes the loan at today's price and at drops of 5 to 30 %, the reserve, and the reopening gaps the watcher measured, and sends only numbers: no addresses, market id or vault. The model explains, rates the risk and proposes rules in strict JSON; Shield recomputes the proposal with its own engine.
+- **Every answer verified,** as in NEAR AI's own verifier: the ECDSA signature must cover the SHA-256 of the exact request and response; the signing key must then be attested with a fresh nonce: an Intel-signed TDX quote (checked with Phala's `dcap-qvl` against Intel's collateral) whose `report_data` holds that key and the nonce, and NVIDIA NRAS accepting the GPU evidence with the same nonce. The evidence is kept on the server.
+- **Owner in charge.** `--aplicar` only works on a verified answer with a proposal inside Shield's limits; it seals a new invisible vault with those rules and the owner signs it with a passkey. The copilot never holds keys or moves money.
+
+`shield-agente copiloto-tee` checks the model's TEE without asking anything. The key goes in `/srv/shield/config/copiloto.env`, typed at a hidden prompt by the installer and hidden from both services.
+
 ## Contracts
 
 [`contracts/`](contracts/README.md) holds `ShieldVault` and its factory, with tests that run against Lista's real Moolah code.
 
 | Contract | BNB Smart Chain |
 | --- | --- |
-| `ShieldVaultFactory` v2 (invisible vaults) | deployed with `shield-agente fabrica` |
+| `ShieldVaultFactory` v2 (invisible vaults) | [`0x93C4565eBB6996BC030525E4a87787A46AdDefED`](https://bscscan.com/address/0x93c4565ebb6996bc030525e4a87787a46addefed#code), source verified on BscScan and [Sourcify](https://repo.sourcify.dev/56/0x93c4565ebb6996bc030525e4a87787a46addefed) |
 | `ShieldVaultFactory` v1 (superseded) | [`0x17920D91FebF729B55Dce74F8fFf92F2e1f0e9c3`](https://repo.sourcify.dev/56/0x17920d91febf729b55dce74f8fff92f2e1f0e9c3), source verified on Sourcify |
 
 ### Verifying the source
@@ -134,8 +144,8 @@ cd contracts && npm run integracion   # also runs it against fake Sourcify and E
 2. `ShieldVault`: minimal per-loan contract on BSC that can only repay that loan or refund the owner. Built and tested against Lista's Moolah code ([contracts/](contracts/README.md)).
 3. Agent on the NEAR Intents Agent API: confidential reserve, passkey-signed policy whose only destination is the vault, verifiable proof per execution. Done, and run on mainnet: agent created with Face ID, a payment outside the policy refused, a deposit and a 0.5 USDT payment to BNB Chain with its proof verified.
 4. Keeper, vault factory and automatic defense. Built; factory deployed on mainnet with its source verified.
-5. Invisible vaults: sealed addresses, deployed and used in the single transaction that rescues a loan. Built (this version). Next, a public rescue verifier in the browser and a demo loan on mainnet.
-6. Risk copilot on NEAR AI private inference (TEE, attested and signed responses) that proposes trigger levels for the owner to sign; it never holds keys.
+5. Invisible vaults: sealed addresses, deployed and used in the single transaction that rescues a loan. Built; factory deployed on mainnet with its source verified on BscScan and Sourcify. Next, a public rescue verifier in the browser and a demo loan on mainnet.
+6. Risk copilot on NEAR AI private inference that proposes rules for the owner to sign; every answer verified against a fresh TEE attestation. Built (this version).
 7. Dashboard with loan health, reopening forecast and execution proofs.
 
 ## License

@@ -5,7 +5,7 @@
 # `shield` que apunte a la misma IP que sentinel.h10xindex.xyz.
 #
 # Uso, como root, desde la copia del paquete:
-#   bash /root/shield-v0.6.0/deploy/instalar_web.sh
+#   bash /root/shield-v0.7.0/deploy/instalar_web.sh
 #
 # Que hace:
 #   1. Comprueba el DNS (si aun no resuelve, sigue: Caddy pedira el certificado cuando resuelva).
@@ -43,7 +43,7 @@ carpeta() { # dueno grupo modo ruta
 for f in web/index.html web/estilo.css web/app.js web/dueno.html web/dueno.js web/webauthn.js deploy/shield-web.service deploy/shield-web.timer deploy/shield.caddy; do
   [ -f "$AQUI/$f" ] || fallo "falta $AQUI/$f"
 done
-case "$AQUI/" in /srv/*) fallo "ejecutalo desde la copia de root (por ejemplo /root/shield-v0.6.0)" ;; esac
+case "$AQUI/" in /srv/*) fallo "ejecutalo desde la copia de root (por ejemplo /root/shield-v0.7.0)" ;; esac
 id "$USR" >/dev/null 2>&1 || fallo "no existe el usuario $USR: instala antes Shield con deploy/instalar.sh"
 [ -x "$BIN" ] || fallo "falta $BIN: instala antes Shield con deploy/instalar.sh"
 "$BIN" web --help >/dev/null 2>&1 || fallo "$BIN no tiene el comando web: instala antes esta version con deploy/instalar.sh"

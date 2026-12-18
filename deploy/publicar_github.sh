@@ -2,7 +2,7 @@
 # Sube el codigo de Shield a su repositorio de GitHub desde el VPS, con la clave de despliegue
 # de ese repositorio (/root/.ssh/sentinel_shield). Nadie mas firma ni sube nada.
 #
-#   bash /root/shield-v0.6.0/deploy/publicar_github.sh
+#   bash /root/shield-v0.7.0/deploy/publicar_github.sh
 #
 # Que hace:
 #   1. Comprueba la clave y la huella de github.com contra la que publica GitHub.
@@ -123,6 +123,19 @@ if [ -r "$ENV_SHIELD" ]; then
     esac
   done < "$ENV_SHIELD"
 fi
+# las claves del agente y del copiloto, sin mostrarlas
+for f in /srv/shield/config/agente.env /srv/shield/config/copiloto.env; do
+  [ -r "$f" ] || continue
+  while IFS= read -r linea; do
+    case "$linea" in *_KEY=*)
+      valor=${linea#*=}; valor=${valor%\"}; valor=${valor#\"}
+      [ ${#valor} -ge 12 ] || continue
+      if git -C "$COPIA" grep -qF -e "$valor" --cached; then aviso "aparece el valor de ${linea%%=*} de $f"
+      else echo "  el valor de ${linea%%=*} de $f no aparece"; fi
+      ;;
+    esac
+  done < "$f"
+done
 ficheros=$(git -C "$COPIA" ls-files | grep -E '(^|/)(\.env[^/]*|[^/]*\.env|[^/]*\.db|id_[a-z0-9]+|[^/]*\.pem|[^/]*\.key)$' || true)
 [ -z "$ficheros" ] || aviso "ficheros que no deben subirse: $ficheros"
 if git -C "$COPIA" grep -qIE --cached -e '-----BEGIN [A-Z ]*PRIVATE KEY-----'; then aviso "una clave privada PEM/OpenSSH"; fi

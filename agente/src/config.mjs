@@ -38,6 +38,7 @@ export const API_URL = "https://api.agentsonintents.com";
 
 export const rutas = () => ({
   env: process.env.SHIELD_AGENTE_ENV ?? "/srv/shield/config/agente.env",
+  envCopiloto: process.env.SHIELD_COPILOTO_ENV ?? "/srv/shield/config/copiloto.env",
   envBsc: process.env.SHIELD_ENV ?? "/srv/shield/config/shield.env",
   datos: process.env.SHIELD_AGENTE_DATOS ?? "/srv/shield/data/agente",
   shield: process.env.SHIELD_BIN ?? "/srv/shield/bin/shield",
@@ -81,3 +82,13 @@ export function claveApi(ruta = rutas().env) {
   }
   throw new Error(`${ruta} no tiene NEAR_INTENTS_AGENT_API_KEY`);
 }
+
+/** NEAR AI Cloud: inferencia privada en TEE (Intel TDX + GPU NVIDIA), compatible con la API de OpenAI. */
+export const NEAR_AI_URL = "https://cloud-api.near.ai";
+/** Servicio de atestacion de GPU de NVIDIA. */
+export const NRAS_URL = "https://nras.attestation.nvidia.com";
+/** Modelo del copiloto: de la flota propia de NEAR AI (TEE confidencial), con salida JSON estructurada. */
+export const MODELO_COPILOTO = "z-ai/glm-5.3-flash";
+
+/** La clave de NEAR AI Cloud del copiloto, sin pasarla por el entorno ni mostrarla. */
+export const claveCopiloto = (ruta = rutas().envCopiloto) => deEnv(ruta, "NEAR_AI_API_KEY");

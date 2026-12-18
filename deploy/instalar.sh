@@ -2,7 +2,7 @@
 # Instala o actualiza Shield en el VPS, aislado del resto de proyectos.
 #
 # Uso, como root, con el paquete extraido en una carpeta de root:
-#   bash /root/shield-v0.6.0/deploy/instalar.sh
+#   bash /root/shield-v0.7.0/deploy/instalar.sh
 #
 # Que hace:
 #   1. Crea el usuario de sistema `shield`, sin contrasena, sin shell de acceso y sin grupos extra.
@@ -43,10 +43,11 @@ como() { sudo -u "$USR" -H "$@"; }
 
 [ "$(id -u)" -eq 0 ] || fallo "ejecutalo como root"
 [ -f "$AQUI/Cargo.toml" ] && [ -f "$AQUI/deploy/$UNIT" ] || fallo "no encuentro el paquete en $AQUI"
-case "$AQUI/" in "$RAIZ"/*) fallo "ejecutalo desde la copia de root (por ejemplo /root/shield-v0.6.0), no desde $RAIZ" ;; esac
+case "$AQUI/" in "$RAIZ"/*) fallo "ejecutalo desde la copia de root (por ejemplo /root/shield-v0.7.0), no desde $RAIZ" ;; esac
 [ "$(uname -m)" = x86_64 ] || fallo "este instalador es para x86_64"
 NODE=$RAIZ/node
 AENV=$RAIZ/config/agente.env
+CENV=$RAIZ/config/copiloto.env
 for c in systemctl journalctl curl tar xz sha256sum sudo useradd getent; do command -v "$c" >/dev/null || fallo "falta $c"; done
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$AQUI/Cargo.toml" | head -1)
 echo "Shield $VERSION desde $AQUI"
@@ -157,6 +158,25 @@ if [ -f "$AENV" ] && grep -q '^NEAR_INTENTS_AGENT_API_KEY=.' "$AENV"; then
 else
   echo "  Falta la clave de la Agent API en $AENV: el agente queda instalado pero sin usar."
 fi
+# copiloto de riesgo: clave de NEAR AI Cloud (opcional; se escribe sin verse y no sale de este fichero)
+if ! { [ -f "$CENV" ] && grep -q '^NEAR_AI_API_KEY=.' "$CENV"; } && [ -t 0 ]; then
+  read -rsp "  Clave de NEAR AI Cloud para el copiloto (no se ve al escribir; Enter para dejarlo sin copiloto): " CLAVE_IA
+  echo
+  if [ -n "$CLAVE_IA" ]; then
+    [[ "$CLAVE_IA" =~ ^[^[:space:]]+$ ]] || fallo "la clave no puede llevar espacios"
+    install -o root -g "$USR" -m 640 /dev/null "$CENV"
+    printf 'NEAR_AI_API_KEY=%s\n' "$CLAVE_IA" > "$CENV"
+    echo "  guardada en $CENV (root:$USR 640)"
+  fi
+  unset CLAVE_IA
+fi
+if [ -f "$CENV" ] && grep -q '^NEAR_AI_API_KEY=.' "$CENV"; then
+  chown root:"$USR" "$CENV"
+  chmod 640 "$CENV"
+  como "$RAIZ/bin/shield-agente" copiloto-tee 2>&1 | sed 's/^/  /' || echo "  AVISO: no se ha podido comprobar el TEE del copiloto ahora; el resto se instala igual."
+else
+  echo "  Sin clave de NEAR AI en $CENV: el copiloto queda instalado pero sin usar."
+fi
 
 paso "9/11 configuracion y comprobacion de los contratos"
 [ -f "$ENVF" ] || : > "$ENVF"
@@ -205,6 +225,13 @@ if [ -e "/proc/$PID/root$AENV" ]; then
     echo "  La clave del agente, vista desde el servicio: tapada (vacia y sin permisos)"
   else
     echo "  AVISO: el servicio ve $AENV"
+  fi
+fi
+if [ -e "/proc/$PID/root$CENV" ]; then
+  if [ "$(stat -c '%a %s' "/proc/$PID/root$CENV")" = "0 0" ]; then
+    echo "  La clave del copiloto, vista desde el servicio: tapada (vacia y sin permisos)"
+  else
+    echo "  AVISO: el servicio ve $CENV"
   fi
 fi
 

@@ -6,7 +6,8 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { createAgentApi } from "@near-intents-agent-api/sdk";
 import { Agente, Aviso, describirError } from "./agente.mjs";
-import { claveApi, monedaDeToken, rpcBsc, rutas } from "./config.mjs";
+import { claveApi, claveCopiloto, monedaDeToken, rpcBsc, rutas } from "./config.mjs";
+import { Copiloto, analizar, aplicarPropuesta, mostrar } from "./copiloto.mjs";
 import { Defensa } from "./defensa.mjs";
 import { FABRICA_VERSION, Keeper, bnbTexto, importeTexto } from "./keeper.mjs";
 import { existsSync, readFileSync } from "node:fs";
@@ -43,6 +44,11 @@ BNB Chain (keeper: cartera solo para gas, no puede llevarse nada):
   vault --mercado 0x.. --prestatario 0x..
                               crea ya la vault de un prestamo protegido (revela su sello); p. ej. para que el dueno retire
   defend --vault 0x..         el keeper llama a defend con lo que haya en una vault ya creada
+Copiloto de riesgo (IA privada de NEAR AI, dentro de un TEE):
+  copiloto --mercado 0x.. --prestatario 0x.. [--pregunta "..."] [--aplicar]
+                              valora el riesgo del prestamo y propone reglas; cada respuesta se verifica
+                              (firma de NEAR AI, Intel TDX y GPU NVIDIA). Con --aplicar, el dueno firma la propuesta
+  copiloto-tee                comprueba ahora el TEE del modelo, sin preguntar nada
 Defensa automatica (vaults invisibles):
   proteger --mercado 0x.. --prestatario 0x.. [--dueno 0x..] [--caida 10] [--disparo 5] [--objetivo 10]
                               sella la direccion de su vault y el dueno la firma como destino: en BSC no aparece nada
@@ -76,10 +82,13 @@ const opciones = {
   vault: { type: "string" },
   disparo: { type: "string" },
   objetivo: { type: "string" },
+  pregunta: { type: "string" },
+  aplicar: { type: "boolean" },
+  modelo: { type: "string" },
   ayuda: { type: "boolean", short: "h" },
 };
 
-export async function main(argv, { io, api, keeper } = {}) {
+export async function main(argv, { io, api, keeper, copiloto } = {}) {
   const { values: o, positionals } = parseArgs({ args: argv, options: opciones, allowPositionals: true });
   const [cmd, arg] = positionals;
   const decir = (...l) => l.forEach((x) => io.decir(x));
@@ -94,6 +103,7 @@ export async function main(argv, { io, api, keeper } = {}) {
   keeper ??= () => new Keeper({ rpc: rpcBsc(), datos: rutas().datos, cadena: process.env.SHIELD_CADENA ? BigInt(process.env.SHIELD_CADENA) : undefined, moolah: process.env.SHIELD_MOOLAH });
   const defensa = (k) => new Defensa({ agente: ag, keeper: k, datos: rutas().datos, web: rutas().web });
   const numero = (x, def) => (x == null ? def : Number(x));
+  copiloto ??= () => new Copiloto({ clave: claveCopiloto(), modelo: o.modelo });
   switch (cmd) {
     case "red": await ag.red(); break;
     case "dueno": await ag.registrarDueno(); break;
@@ -171,6 +181,39 @@ export async function main(argv, { io, api, keeper } = {}) {
       if (!o.mercado || !o.prestatario) throw new Aviso("rescatar necesita --mercado y --prestatario");
       const k = keeper();
       await defensa(k).rescatar({ mercado: o.mercado, prestatario: o.prestatario, cantidad: o.cantidad });
+      break;
+    }
+    case "copiloto": {
+      if (!o.mercado || !o.prestatario) throw new Aviso("copiloto necesita --mercado y --prestatario");
+      const k = o.aplicar ? keeper() : null;
+      const d = defensa(k);
+      decir("Reuniendo los hechos del prestamo y preguntando al modelo en su TEE...");
+      const a = await analizar({ agente: ag, defensa: d, copiloto: copiloto(), mercado: o.mercado, prestatario: o.prestatario, pregunta: o.pregunta ?? "", datos: rutas().datos });
+      decir("");
+      mostrar(decir, a);
+      if (!o.aplicar) {
+        if (a.informe.propuesta && a.verificacion.ok) decir("", "Para aplicar la propuesta: repite la orden con --aplicar (sellara una vault nueva con esas reglas y firmaras con Face ID).");
+        break;
+      }
+      await aplicarPropuesta({ analisis: a, defensa: d, dueno: o.dueno, decir });
+      break;
+    }
+    case "copiloto-tee": {
+      const c = copiloto();
+      decir(`Comprobando el TEE de ${c.modelo} en NEAR AI, con un nonce nuevo...`);
+      const t = await c.comprobarTee();
+      if (!t.claves.length) throw new Aviso("NEAR AI no ha dado ninguna atestacion para ese modelo");
+      let todas = true;
+      for (const x of t.claves) {
+        const ok = x.tdx.ok && x.gpu.ok;
+        todas &&= ok;
+        decir(
+          `Clave ${x.clave}: ${ok ? "verificada" : "SIN VERIFICAR"}`,
+          `  Intel TDX: ${x.tdx.estado ? `cita firmada por Intel (${x.tdx.estado}); report_data ${x.tdx.liga_clave ? "lleva la clave" : "NO lleva la clave"} y ${x.tdx.liga_nonce ? "nuestro nonce" : "NO nuestro nonce"}` : x.tdx.motivo}`,
+          `  GPU NVIDIA: ${x.gpu.gpus ? `NRAS ${x.gpu.veredicto ? "la da por buena" : "NO la da por buena"} (${x.gpu.gpus.map((g) => g.modelo ?? g.id).join(", ")}), nonce ${x.gpu.nonce_ok && x.gpu.eat_nonce_ok ? "nuestro" : "DISTINTO"}` : x.gpu.motivo}`,
+        );
+      }
+      decir(todas ? "El modelo corre en un TEE atestado ahora mismo." : "Alguna clave no se ha podido verificar.");
       break;
     }
     case "sello": {

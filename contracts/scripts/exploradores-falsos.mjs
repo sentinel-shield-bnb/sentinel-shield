@@ -86,17 +86,20 @@ export async function arrancarExploradores({ rpc }) {
       const f = Object.fromEntries(new URLSearchParams(await leerCuerpo(req)));
       registro.push({ servicio: 'etherscan', chainid: url.searchParams.get('chainid'), campos: f });
       if (f.apikey !== 'clave-falsa') return responder(res, 200, { status: '0', message: 'NOTOK', result: 'Invalid API Key (#err2)|10' });
-      if (f.module !== 'contract' || f.action !== 'verifysourcecode' || f.codeformat !== 'solidity-standard-json-input' || !/^v\d+\.\d+\.\d+\+commit\.[0-9a-f]{8}$/.test(f.compilerversion) || f.constructorArguements !== f.constructorArguments || f.licenseType !== '3') {
+      if (f.module !== 'contract' || f.action !== 'verifysourcecode' || f.codeformat !== 'solidity-standard-json-input' || !/^v\d+\.\d+\.\d+\+commit\.[0-9a-f]{8}$/.test(f.compilerversion) || f.constructorArguements === undefined || f.constructorArguments !== undefined || f.licenseType !== '3') {
         return responder(res, 200, { status: '0', message: 'NOTOK', result: 'campos mal formados' });
       }
       const entrada = JSON.parse(f.sourceCode);
+      // como BscScan: compila con la seleccion de salida que trae la entrada
+      const sel = entrada.settings?.outputSelection?.['*']?.['*'] ?? [];
+      if (!sel.includes('evm.deployedBytecode') || !sel.includes('metadata')) return responder(res, 200, { status: '1', message: 'OK', result: (guids.set('guid-roto', { consultas: 1, fallo: 'Other Exception - Please contact us for more information.' }), 'guid-roto') });
       const esFabrica = f.contractname.endsWith(':ShieldVaultFactory');
       let fallo;
       if (esFabrica) {
         const t = registro.find((r) => r.servicio === 'sourcify' && r.cuerpo.creationTransactionHash)?.cuerpo.creationTransactionHash;
-        fallo = await comprobar({ entrada, identificador: f.contractname, direccion: f.contractaddress, args: f.constructorArguments, tx: t });
+        fallo = await comprobar({ entrada, identificador: f.contractname, direccion: f.contractaddress, args: f.constructorArguements, tx: t });
       } else {
-        fallo = await comprobar({ entrada, identificador: f.contractname, direccion: f.contractaddress, args: f.constructorArguments });
+        fallo = await comprobar({ entrada, identificador: f.contractname, direccion: f.contractaddress, args: f.constructorArguements });
       }
       const guid = `guid${guids.size + 1}`;
       guids.set(guid, { consultas: 0, fallo });
@@ -106,7 +109,7 @@ export async function arrancarExploradores({ rpc }) {
       const g = guids.get(url.searchParams.get('guid'));
       if (!g || url.searchParams.get('apikey') !== 'clave-falsa') return responder(res, 200, { status: '0', message: 'NOTOK', result: 'Unknown UID' });
       if (g.consultas++ === 0) return responder(res, 200, { status: '0', message: 'NOTOK', result: 'Pending in queue' });
-      return responder(res, 200, g.fallo ? { status: '0', message: 'NOTOK', result: `Fail - Unable to verify. ${g.fallo}` } : { status: '1', message: 'OK', result: 'Pass - Verified' });
+      return responder(res, 200, g.fallo ? { status: '0', message: 'NOTOK', result: g.fallo.startsWith('Other Exception') ? g.fallo : `Fail - Unable to verify. ${g.fallo}` } : { status: '1', message: 'OK', result: 'Pass - Verified' });
     }
     responder(res, 404, { status: '0', result: 'no existe' });
   });

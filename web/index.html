@@ -31,7 +31,7 @@
   <section class="hero">
     <p class="eyebrow">BNB Chain Privacy Hackathon · NEAR Intents track · Confidential agents</p>
     <h1>Defend tokenized-stock loans before liquidation, from a reserve nobody can see.</h1>
-    <p class="lead">Shield watches Lista Lending on BNB Chain. When a loan backed by tokenized stocks nears liquidation, an AI agent repays just enough from a NEAR Intents confidential balance, through a contract that can do nothing else.</p>
+    <p class="lead">Shield watches Lista Lending on BNB Chain. When a loan backed by tokenized stocks nears liquidation, an agent repays just enough from a NEAR Intents confidential balance, through an invisible vault that appears on-chain only in the transaction that rescues the loan.</p>
     <div class="pills">
       <span class="pill" id="vivo">Connecting to the watcher…</span>
       <span class="pill tenue">In development · no live defenses yet</span>
@@ -52,13 +52,14 @@
   </section>
 
   <section id="defense">
-    <h2>Protected loans</h2>
-    <p class="intro">Loans whose defense Shield runs. Each minute it checks the loan at a forecast reopening price; above the trigger, the agent pays the ShieldVault from its confidential balance and the vault repays the loan. The reserve's size is never shown.</p>
+    <h2>Invisible vaults</h2>
+    <p class="intro">A protected loan leaves no trace on BNB Chain. Its vault's address is sealed with a secret, so nothing links it to the loan, and the owner signs it into the agent's policy with a passkey. The vault appears on-chain only in the transaction that rescues the loan, which deploys it and repays the debt at once. Then Shield publishes the seal, the nonce and the rules, so anyone can recompute the address. Private before, provable after.</p>
     <p class="pill tenue" id="modo-defensa" hidden></p>
+    <p class="nota" id="sellados"></p>
     <div class="tabla">
       <table id="prestamos">
-        <thead><tr><th>Loan</th><th>Stock</th><th class="num">LTV</th><th class="num">At forecast</th><th class="num">Trigger</th><th>Status</th><th>Last defense</th></tr></thead>
-        <tbody><tr><td class="vacio" colspan="7">No loans protected yet.</td></tr></tbody>
+        <thead><tr><th>Loan</th><th>Rescued</th><th class="num">Repaid</th><th class="num">Debt</th><th>Seal and rules</th><th>Transactions</th></tr></thead>
+        <tbody><tr><td class="vacio" colspan="6">No rescues yet.</td></tr></tbody>
       </table>
     </div>
   </section>
@@ -127,8 +128,10 @@
       <li class="hecho"><span class="ver">v0.2 · Dec 18</span><span>This page, with live data from the watcher</span><span class="est">Live</span></li>
       <li class="hecho"><span class="ver">v0.3 · Dec 18</span><span>ShieldVault: a per-loan contract that can only repay that loan or refund its owner, tested against Lista's Moolah code</span><span class="est">Tested</span></li>
       <li class="hecho"><span class="ver">v0.4 · Dec 18</span><span>Agent on the NEAR Intents Agent API: confidential reserve, passkey-signed policy, execution proofs</span><span class="est">Built</span></li>
-      <li class="curso"><span class="ver">v0.5 · Dec 18</span><span>Keeper, vault factory and automatic defense: the watcher plans, the agent pays the vault, the vault repays</span><span class="est">Built</span></li>
-      <li><span class="ver">v0.5.x · Jan 4</span><span>Vault and a demo loan on mainnet, end-to-end defense and AI risk copilot</span><span class="est">Next</span></li>
+      <li class="hecho"><span class="ver">v0.5 · Dec 18</span><span>Keeper, vault factory and automatic defense; factory source verified on Sourcify</span><span class="est">Built</span></li>
+      <li class="curso"><span class="ver">v0.6 · Dec 18</span><span>Invisible vaults: sealed addresses, deployed and used in the single transaction that rescues the loan</span><span class="est">Built</span></li>
+      <li><span class="ver">v0.6.x · Dec 23</span><span>Public rescue verifier in the browser, and a risk copilot on NEAR AI private inference</span><span class="est">Next</span></li>
+      <li><span class="ver">v0.7 · Jan 4</span><span>Demo loan on mainnet and an end-to-end rescue</span><span class="est">Next</span></li>
       <li><span class="ver">v1.0 · Jan 15</span><span>Dashboard, threat model and demo</span><span class="est">Next</span></li>
     </ol>
   </section>

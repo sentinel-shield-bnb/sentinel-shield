@@ -169,8 +169,7 @@ async function bscscan(o) {
     codeformat: "solidity-standard-json-input",
     contractname: resumen.contratos[o.nombre].identificador,
     compilerversion: resumen.compilador_bscscan,
-    // Etherscan documenta los dos nombres; se mandan ambos
-    constructorArguments: o.args,
+    // el nombre (con la errata) que mandan Hardhat y Foundry
     constructorArguements: o.args,
     licenseType: String(resumen.licencia_bscscan),
   });

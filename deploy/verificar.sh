@@ -2,8 +2,8 @@
 # Publica el codigo de los contratos de Shield en Sourcify y BscScan, para que cualquiera pueda
 # leerlo en el explorador y comprobar que es exactamente lo desplegado.
 #
-#   bash /root/shield-v0.5.3/deploy/verificar.sh              la fabrica del agente
-#   bash /root/shield-v0.5.3/deploy/verificar.sh 0xDIRECCION  la fabrica o una vault
+#   bash /root/shield-v0.6.0/deploy/verificar.sh              la fabrica del agente
+#   bash /root/shield-v0.6.0/deploy/verificar.sh 0xDIRECCION  la fabrica o una vault
 #
 # Que hace:
 #   1. Comprueba en BSC que la transaccion de despliegue lleva exactamente el bytecode de esta version.

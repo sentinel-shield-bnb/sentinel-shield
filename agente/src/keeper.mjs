@@ -1,9 +1,10 @@
-// El keeper de Shield: una cartera de BNB Smart Chain que solo paga gas. Despliega la fabrica,
-// crea la vault de cada prestamo y llama a `defend`. Aunque alguien la robe, no puede llevarse
-// nada: `defend` solo repaga la deuda del prestatario y `withdraw` solo envia al dueno de la vault.
+// El keeper de Shield: una cartera de BNB Smart Chain que solo paga gas. Despliega la fabrica y, en
+// cada rescate, crea la vault invisible del prestamo y repaga en la misma transaccion
+// (`createAndDefend`). Aunque alguien la robe, no puede llevarse nada: `defend` solo repaga la deuda
+// del prestatario y `withdraw` solo envia al dueno de la vault.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Contract, ContractFactory, Interface, JsonRpcProvider, MaxUint256, NonceManager, Wallet, formatEther, getAddress, isAddress } from "ethers";
+import { AbiCoder, Contract, ContractFactory, Interface, JsonRpcProvider, MaxUint256, NonceManager, Wallet, concat, formatEther, getAddress, getCreate2Address, isAddress, keccak256 } from "ethers";
 import { CADENA_ID, MOOLAH, USDT_BSC_CONTRATO } from "./config.mjs";
 import { deAtomico } from "./politica.mjs";
 
@@ -13,6 +14,10 @@ export const FABRICA = leer("ShieldVaultFactory");
 const ERC20 = new Interface(["function balanceOf(address) view returns (uint256)"]);
 const iVault = new Interface(VAULT.abi);
 const iFabrica = new Interface(FABRICA.abi);
+const abi = AbiCoder.defaultAbiCoder();
+/** Version de la fabrica que lleva este codigo: la 2 sella la direccion de cada vault. */
+export const FABRICA_VERSION = 2;
+const HEX32 = /^0x[0-9a-fA-F]{64}$/;
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -93,43 +98,109 @@ export class Keeper {
     return (await this.proveedor.getCode(a)) !== "0x";
   }
 
-  /** Despliega la fabrica una sola vez (cualquiera puede usarla despues). */
+  /** Despliega la fabrica una sola vez (cualquiera puede usarla despues). Si la guardada es de una
+   * version anterior, despliega la nueva y apunta la vieja en `anteriores`. */
   async desplegarFabrica() {
     await this.comprobarRed();
     const c = this.contratos();
-    if (c.fabrica && (await this.tieneCodigo(c.fabrica))) return { fabrica: c.fabrica, nueva: false };
+    if (c.fabrica && c.fabrica_version === FABRICA_VERSION && (await this.tieneCodigo(c.fabrica))) return { fabrica: c.fabrica, nueva: false };
+    const anteriores = [...(c.anteriores ?? [])];
+    if (c.fabrica && c.fabrica_version !== FABRICA_VERSION) anteriores.push({ fabrica: c.fabrica, fabrica_tx: c.fabrica_tx ?? null, fabrica_bloque: c.fabrica_bloque ?? null, version: c.fabrica_version ?? 1 });
     const f = new ContractFactory(FABRICA.abi, FABRICA.bytecode, this.cartera());
     const contrato = await f.deploy(this.moolah);
     const tx = contrato.deploymentTransaction();
     const r = await tx.wait(this.confirmaciones);
     const fabrica = await contrato.getAddress();
     if (getAddress(await new Contract(fabrica, FABRICA.abi, this.proveedor).MOOLAH()) !== this.moolah) throw new Error("la fabrica desplegada no apunta a Moolah");
-    guardar(this.ruta("contratos.json"), { ...c, fabrica, fabrica_tx: tx.hash, fabrica_bloque: r.blockNumber, moolah: this.moolah });
-    return { fabrica, nueva: true, tx: tx.hash, gas: r.gasUsed };
+    guardar(this.ruta("contratos.json"), { ...c, fabrica, fabrica_tx: tx.hash, fabrica_bloque: r.blockNumber, fabrica_version: FABRICA_VERSION, moolah: this.moolah, anteriores });
+    return { fabrica, nueva: true, tx: tx.hash, gas: r.gasUsed, sustituye: anteriores.at(-1)?.fabrica ?? null };
   }
 
   fabrica() {
     const c = this.contratos();
     if (!c.fabrica) throw new Error("no hay fabrica: despliegala con «fabrica»");
+    if (c.fabrica_version !== FABRICA_VERSION) throw new Error(`la fabrica guardada (${c.fabrica}) es de una version anterior: despliega la nueva con «fabrica»`);
     return new Contract(c.fabrica, FABRICA.abi, this.cartera());
   }
 
-  /** La vault de un prestamo: la crea si aun no existe. La direccion se conoce antes de crearla. */
-  async vault({ mercado, prestatario, dueno }) {
-    await this.comprobarRed();
+  /** Direccion de la vault invisible de un prestamo con su sello. La calcula la fabrica y tambien
+   * este codigo, con CREATE2, y tienen que coincidir. No despliega nada. */
+  async direccionSellada({ mercado, prestatario, dueno, sello }) {
     for (const [n, a] of [["prestatario", prestatario], ["dueno", dueno]]) if (!isAddress(a)) throw new Error(`${n} no es una direccion: ${a}`);
-    if (!/^0x[0-9a-fA-F]{64}$/.test(mercado)) throw new Error(`mercado no valido: ${mercado}`);
+    if (!HEX32.test(mercado)) throw new Error(`mercado no valido: ${mercado}`);
+    if (!HEX32.test(sello)) throw new Error("sello no valido");
     const f = this.fabrica();
-    const vault = await f.vaultAddress(mercado, getAddress(prestatario), getAddress(dueno));
+    const enCadena = getAddress(await f.vaultAddress(mercado, getAddress(prestatario), getAddress(dueno), sello));
+    const sal = keccak256(abi.encode(["bytes32", "address", "address", "bytes32"], [mercado, getAddress(prestatario), getAddress(dueno), sello]));
+    const init = concat([VAULT.bytecode, abi.encode(["address", "bytes32", "address", "address"], [this.moolah, mercado, getAddress(prestatario), getAddress(dueno)])]);
+    const local = getCreate2Address(getAddress(f.target), sal, keccak256(init));
+    if (local !== enCadena) throw new Error("la fabrica calcula otra direccion para la vault: no coincide con el bytecode de esta version");
+    return enCadena;
+  }
+
+  /** Despliega la vault sellada de un prestamo (para que el dueno retire lo que haya), o la devuelve si ya existe. */
+  async vault({ mercado, prestatario, dueno, sello }) {
+    await this.comprobarRed();
+    const vault = await this.direccionSellada({ mercado, prestatario, dueno, sello });
     if (await this.tieneCodigo(vault)) return { vault, nueva: false };
+    const f = this.fabrica();
     try {
-      await f.createVault.staticCall(mercado, getAddress(prestatario), getAddress(dueno));
+      await f.createVault.staticCall(mercado, getAddress(prestatario), getAddress(dueno), sello);
     } catch (e) {
       throw new Error(`la fabrica no puede crear esa vault: ${motivo(e)}`);
     }
-    const tx = await f.createVault(mercado, getAddress(prestatario), getAddress(dueno));
+    const tx = await f.createVault(mercado, getAddress(prestatario), getAddress(dueno), sello);
     const r = await tx.wait(this.confirmaciones);
     return { vault, nueva: true, tx: tx.hash, gas: r.gasUsed };
+  }
+
+  /** Saldo de un token en cualquier direccion, tenga codigo o no (una vault invisible aun no lo tiene). */
+  async saldoEn(direccion, token) {
+    return new Contract(token, ERC20, this.proveedor).balanceOf(direccion);
+  }
+
+  /** Espera a que `direccion` tenga al menos `minimo` de `token` (el pago del agente ya liquidado en BSC). */
+  async esperarSaldoEn(direccion, token, minimo, maxMs = 180_000) {
+    const fin = Date.now() + maxMs;
+    for (;;) {
+      const s = await this.saldoEn(direccion, token);
+      if (s >= minimo || Date.now() > fin) return s;
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
+
+  /** El rescate: despliega la vault invisible si aun no existe y repaga desde ella, en una sola transaccion. */
+  async crearYDefender({ mercado, prestatario, dueno, sello, maximo = MaxUint256 }) {
+    await this.comprobarRed();
+    const vault = await this.direccionSellada({ mercado, prestatario, dueno, sello });
+    const f = this.fabrica();
+    const args = [mercado, getAddress(prestatario), getAddress(dueno), sello, maximo];
+    try {
+      await f.createAndDefend.staticCall(...args);
+    } catch (e) {
+      throw new Error(`el rescate no se puede hacer ahora: ${motivo(e)}`);
+    }
+    const tx = await f.createAndDefend(...args);
+    const r = await tx.wait(this.confirmaciones);
+    let creada = false;
+    let ev = null;
+    for (const l of r.logs) {
+      if (l.address.toLowerCase() === String(f.target).toLowerCase()) {
+        try { if (iFabrica.parseLog(l)?.name === "VaultCreated") creada = true; } catch {}
+      } else if (l.address.toLowerCase() === vault.toLowerCase()) {
+        try { const x = iVault.parseLog(l); if (x?.name === "Defended") ev = x; } catch {}
+      }
+    }
+    return {
+      tx: tx.hash,
+      gas: r.gasUsed,
+      bloque: r.blockNumber,
+      vault,
+      creada,
+      repagado: ev?.args.assets ?? 0n,
+      deudaAntes: ev?.args.debtBefore ?? 0n,
+      deudaDespues: ev?.args.debtAfter ?? 0n,
+    };
   }
 
   /** Lo que hay en una vault: si es de Shield, su deuda y su saldo en la moneda del prestamo. */

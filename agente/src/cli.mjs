@@ -8,7 +8,7 @@ import { createAgentApi } from "@near-intents-agent-api/sdk";
 import { Agente, Aviso, describirError } from "./agente.mjs";
 import { claveApi, monedaDeToken, rpcBsc, rutas } from "./config.mjs";
 import { Defensa } from "./defensa.mjs";
-import { Keeper, bnbTexto, importeTexto } from "./keeper.mjs";
+import { FABRICA_VERSION, Keeper, bnbTexto, importeTexto } from "./keeper.mjs";
 import { existsSync, readFileSync } from "node:fs";
 
 const AYUDA = `shield-agente: el agente de Shield en NEAR Intents
@@ -39,12 +39,17 @@ Control:
   congelar | descongelar      el dueno para o reanuda el agente (firma con la passkey)
 BNB Chain (keeper: cartera solo para gas, no puede llevarse nada):
   keeper [crear]              direccion y saldo de BNB del keeper (crear: la primera vez)
-  fabrica                     despliega la fabrica de vaults (una vez)
-  vault --mercado 0x.. --prestatario 0x.. --dueno 0x..
-                              crea (o muestra) la vault de un prestamo; el dueno recibe lo que sobre
-  defend --vault 0x..         el keeper llama a defend con lo que haya en la vault
-Defensa automatica:
-  proteger --mercado 0x.. --prestatario 0x.. --vault 0x.. [--caida 10] [--disparo 5] [--objetivo 10]
+  fabrica                     despliega la fabrica de vaults invisibles (una vez; sustituye a una anterior)
+  vault --mercado 0x.. --prestatario 0x..
+                              crea ya la vault de un prestamo protegido (revela su sello); p. ej. para que el dueno retire
+  defend --vault 0x..         el keeper llama a defend con lo que haya en una vault ya creada
+Defensa automatica (vaults invisibles):
+  proteger --mercado 0x.. --prestatario 0x.. [--dueno 0x..] [--caida 10] [--disparo 5] [--objetivo 10]
+                              sella la direccion de su vault y el dueno la firma como destino: en BSC no aparece nada
+  rescatar --mercado 0x.. --prestatario 0x.. [--cantidad 2]
+                              rescate ahora: paga a la vault invisible y el keeper la crea y repaga en una transaccion
+  sello --mercado 0x.. --prestatario 0x..
+                              codigo de recuperacion de la vault de un prestamo (privado: no lo compartas)
   desproteger --mercado 0x.. --prestatario 0x..
   prestamos                   prestamos protegidos y su ultimo estado
   modo [real|simulacion]      en simulacion calcula y avisa, no paga (es lo que hay al instalar)
@@ -122,25 +127,31 @@ export async function main(argv, { io, api, keeper } = {}) {
       } else {
         await k.comprobarRed();
         const c = k.contratos();
-        decir(`Keeper: ${k.direccion()} · ${bnbTexto(await k.saldo())}`, `Fabrica: ${c.fabrica ?? "sin desplegar («fabrica»)"}`);
+        const version = c.fabrica && c.fabrica_version !== FABRICA_VERSION ? " (version anterior: despliega la nueva con «fabrica»)" : "";
+        decir(`Keeper: ${k.direccion()} · ${bnbTexto(await k.saldo())}`, `Fabrica: ${c.fabrica ?? "sin desplegar («fabrica»)"}${version}`);
       }
       break;
     }
     case "fabrica": {
       const k = keeper();
       const f = await k.desplegarFabrica();
-      decir(f.nueva ? `Fabrica desplegada: ${f.fabrica} (${f.gas} de gas) · https://bscscan.com/tx/${f.tx}` : `La fabrica ya estaba: ${f.fabrica}`);
+      decir(f.nueva ? `Fabrica de vaults invisibles desplegada: ${f.fabrica} (${f.gas} de gas) · https://bscscan.com/tx/${f.tx}` : `La fabrica ya estaba: ${f.fabrica}`);
+      if (f.sustituye) decir(`  Sustituye a la fabrica anterior ${f.sustituye}: sus vaults, si las hay, siguen funcionando igual.`);
       break;
     }
     case "vault": {
-      if (!o.mercado || !o.prestatario || !o.dueno) throw new Aviso("vault necesita --mercado, --prestatario y --dueno");
+      if (!o.mercado || !o.prestatario) throw new Aviso("vault necesita --mercado y --prestatario de un prestamo protegido");
       const k = keeper();
-      const v = await k.vault({ mercado: o.mercado, prestatario: o.prestatario, dueno: o.dueno });
+      const d = defensa(k);
+      const x = d.buscar(o.mercado, o.prestatario);
+      if (!x?.sello) throw new Aviso("ese prestamo no esta protegido con una vault invisible: «proteger»");
+      const v = await k.vault({ mercado: x.mercado, prestatario: x.prestatario, dueno: x.dueno, sello: x.sello });
       decir(v.nueva ? `Vault creada: ${v.vault} (${v.gas} de gas) · https://bscscan.com/tx/${v.tx}` : `La vault ya existia: ${v.vault}`);
+      if (v.nueva && !x.revelado) d.guardarPrestamo({ ...x, revelado: { cuando: new Date().toISOString(), tx: v.tx, bloque: null } });
       const e = await k.estadoVault(v.vault);
       const sim = monedaDeToken(e.token)?.simbolo ?? "";
       decir(`  Prestatario ${e.prestatario} · dueno ${e.dueno} · deuda ${importeTexto(e.deuda, sim)} · saldo ${importeTexto(e.saldo, sim)}`);
-      decir("  Para que el agente pueda pagarle, anadela a la politica con «cambiar --destino <vault> ...» (firma el dueno).");
+      decir("  Lo que haya en ella solo puede repagar ese prestamo (defend) o volver al dueno (withdraw, firmado por el dueno).");
       break;
     }
     case "defend": {
@@ -150,9 +161,23 @@ export async function main(argv, { io, api, keeper } = {}) {
       break;
     }
     case "proteger": {
-      if (!o.mercado || !o.prestatario || !o.vault) throw new Aviso("proteger necesita --mercado, --prestatario y --vault");
+      if (!o.mercado || !o.prestatario) throw new Aviso("proteger necesita --mercado y --prestatario");
+      if (o.vault) throw new Aviso("proteger ya no lleva --vault: la vault invisible se sella sola");
       const k = keeper();
-      await defensa(k).proteger({ mercado: o.mercado, prestatario: o.prestatario, vault: o.vault, caida: numero(o.caida, 10), disparo: numero(o.disparo, 5), objetivo: numero(o.objetivo, 10) });
+      await defensa(k).proteger({ mercado: o.mercado, prestatario: o.prestatario, dueno: o.dueno, caida: numero(o.caida, 10), disparo: numero(o.disparo, 5), objetivo: numero(o.objetivo, 10) });
+      break;
+    }
+    case "rescatar": {
+      if (!o.mercado || !o.prestatario) throw new Aviso("rescatar necesita --mercado y --prestatario");
+      const k = keeper();
+      await defensa(k).rescatar({ mercado: o.mercado, prestatario: o.prestatario, cantidad: o.cantidad });
+      break;
+    }
+    case "sello": {
+      if (!o.mercado || !o.prestatario) throw new Aviso("sello necesita --mercado y --prestatario");
+      const x = defensa(null).buscar(o.mercado, o.prestatario);
+      if (!x?.sello) throw new Aviso("ese prestamo no esta protegido con una vault invisible");
+      decir(`Vault ${x.vault} (${x.revelado ? "ya creada: su sello es publico" : "invisible: no lo compartas"})`, `  fabrica ${x.fabrica}`, `  mercado ${x.mercado}`, `  prestatario ${x.prestatario} · dueno ${x.dueno}`, `  sello ${x.sello}`, `  nonce ${x.nonce}`, `  reglas ${x.estrategia}`);
       break;
     }
     case "desproteger": {
@@ -169,9 +194,9 @@ export async function main(argv, { io, api, keeper } = {}) {
       const est = existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : {};
       for (const x of lista) {
         const e = est[`${x.mercado}:${x.prestatario.toLowerCase()}`] ?? {};
-        decir(`  ${x.simbolo} · vault ${x.vault} · caida ${x.caida} %`);
+        decir(`  ${x.simbolo} · ${x.estado ?? "-"} · ${x.revelado ? "vault creada" : "vault invisible"} ${x.vault} · caida ${x.caida} %`);
         if (e.plan) decir(`    ${e.revisado}: LTV ${e.plan.ltv ?? "-"} % · previsto ${e.plan.ltv_previsto ?? "-"} % · disparo ${e.plan.disparo} % · ${e.plan.decision}`);
-        if (e.ultima) decir(`    ultima defensa ${e.ultima.cuando}: ${e.ultima.repagado} USDT repagados · https://bscscan.com/tx/${e.ultima.tx_defend}`);
+        if (e.ultima) decir(`    ultimo rescate ${e.ultima.cuando}: ${e.ultima.repagado} ${e.ultima.moneda ?? ""} repagados · https://bscscan.com/tx/${e.ultima.tx_rescate ?? e.ultima.tx_defend}`);
         if (e.error) decir(`    ultimo error: ${e.error}`);
       }
       break;

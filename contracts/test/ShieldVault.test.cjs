@@ -11,6 +11,7 @@ const USD8 = (x) => ethers.parseUnits(String(x), 8);
 const MAX = ethers.MaxUint256;
 const LLTV = 625n * 10n ** 15n; // 62,5 %
 const MIN_LOAN_USD = USD8(15); // prestamo minimo de Moolah en BSC
+const SELLO = ethers.id('sello secreto de prueba'); // el agente lo saca al azar
 
 const artefacto = (n) => JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'artifacts', n + '.json'), 'utf8'));
 const coder = ethers.AbiCoder.defaultAbiCoder();
@@ -95,8 +96,8 @@ async function entorno() {
   await moolah.connect(prestatario).borrow(params, E18(85_000), 0, prestatario.address, prestatario.address);
 
   const fabrica = await desplegar('ShieldVaultFactory', [moolah.target], {}, admin);
-  const dirVault = await fabrica.vaultAddress(id, prestatario.address, dueno.address);
-  await fabrica.createVault(id, prestatario.address, dueno.address);
+  const dirVault = await fabrica.vaultAddress(id, prestatario.address, dueno.address, SELLO);
+  await fabrica.createVault(id, prestatario.address, dueno.address, SELLO);
   const vault = new ethers.Contract(dirVault, artefacto('ShieldVault').abi, cualquiera);
 
   // el agente de NEAR Intents retira a la vault: aqui, un USDT acunado para ella
@@ -130,10 +131,10 @@ describe('ShieldVault con el Moolah real de Lista', function () {
   it('su direccion se conoce antes de desplegarla y lo que llega antes se puede usar', async () => {
     const e = await entorno();
     const otroDueno = e.liquidador.address;
-    const prevista = await e.fabrica.vaultAddress(e.id, e.prestatario.address, otroDueno);
+    const prevista = await e.fabrica.vaultAddress(e.id, e.prestatario.address, otroDueno, SELLO);
     expect(await ethers.provider.getCode(prevista)).to.equal('0x');
     await e.usdt.mint(prevista, E18(100)); // el agente retira antes de que exista
-    await (await e.fabrica.createVault(e.id, e.prestatario.address, otroDueno)).wait();
+    await (await e.fabrica.createVault(e.id, e.prestatario.address, otroDueno, SELLO)).wait();
     const v = new ethers.Contract(prevista, artefacto('ShieldVault').abi, e.cualquiera);
     expect(await v.BORROWER()).to.equal(e.prestatario.address);
     expect(await v.OWNER()).to.equal(otroDueno);
@@ -142,7 +143,45 @@ describe('ShieldVault con el Moolah real de Lista', function () {
     await (await v.defend(MAX)).wait();
     expect(antes - (await e.deuda()).up).to.equal(E18(100));
     // repetir la creacion devuelve la misma y no cambia nada
-    expect(await e.fabrica.createVault.staticCall(e.id, e.prestatario.address, otroDueno)).to.equal(prevista);
+    expect(await e.fabrica.createVault.staticCall(e.id, e.prestatario.address, otroDueno, SELLO)).to.equal(prevista);
+  });
+
+  it('vault invisible: sin el sello nada la liga al prestamo, y se crea y repaga en una sola transaccion', async () => {
+    const e = await entorno();
+    const sello = ethers.hexlify(ethers.randomBytes(32));
+    const dueno = e.liquidador.address;
+    const dir = await e.fabrica.vaultAddress(e.id, e.prestatario.address, dueno, sello);
+    // la direccion no es la de otro sello ni la de un sello cero (la que cualquiera podria calcular)
+    expect(dir).to.not.equal(await e.fabrica.vaultAddress(e.id, e.prestatario.address, dueno, ethers.ZeroHash));
+    expect(dir).to.not.equal(await e.fabrica.vaultAddress(e.id, e.prestatario.address, dueno, ethers.id('otro')));
+    // la misma cuenta fuera de la cadena (la que hace el agente y la pagina de verificacion)
+    const sal = ethers.keccak256(coder.encode(['bytes32', 'address', 'address', 'bytes32'], [e.id, e.prestatario.address, dueno, sello]));
+    const init = ethers.concat([artefacto('ShieldVault').bytecode, coder.encode(['address', 'bytes32', 'address', 'address'], [e.moolah.target, e.id, e.prestatario.address, dueno])]);
+    expect(ethers.getCreate2Address(e.fabrica.target, sal, ethers.keccak256(init))).to.equal(dir);
+    // sin dinero no se despliega nada: la transaccion entera se revierte
+    await falla(e.fabrica.createAndDefend(e.id, e.prestatario.address, dueno, sello, MAX), 'NoFunds');
+    expect(await ethers.provider.getCode(dir)).to.equal('0x');
+    // el pago llega a una direccion sin codigo; luego, una transaccion despliega y repaga
+    await e.usdt.mint(dir, E18(250));
+    const antes = (await e.deuda()).up;
+    const r = await (await e.fabrica.connect(e.cualquiera).createAndDefend(e.id, e.prestatario.address, dueno, sello, MAX)).wait();
+    expect(antes - (await e.deuda()).up).to.equal(E18(250));
+    expect(await e.usdt.balanceOf(dir)).to.equal(0n);
+    const creada = r.logs.map((l) => { try { return e.fabrica.interface.parseLog(l); } catch { return null; } }).find((x) => x && x.name === 'VaultCreated');
+    expect(creada.args.vault).to.equal(dir);
+    expect(creada.args.seal).to.equal(sello); // el sello queda a la vista despues del rescate
+    const iv = new ethers.Interface(artefacto('ShieldVault').abi);
+    const def = r.logs.filter((l) => l.address === dir).map((l) => iv.parseLog(l)).find((x) => x && x.name === 'Defended');
+    expect(def.args.caller).to.equal(e.fabrica.target);
+    expect(def.args.assets).to.equal(E18(250));
+    // con la vault ya creada, createAndDefend solo repaga
+    await e.usdt.mint(dir, E18(10));
+    const r2 = await (await e.fabrica.createAndDefend(e.id, e.prestatario.address, dueno, sello, MAX)).wait();
+    expect(r2.logs.some((l) => { try { return e.fabrica.interface.parseLog(l)?.name === 'VaultCreated'; } catch { return false; } })).to.equal(false);
+    expect(antes - (await e.deuda()).up).to.equal(E18(260));
+    // y lo que sobre sigue siendo solo del dueno
+    await e.usdt.mint(dir, E18(1));
+    await falla(new ethers.Contract(dir, iv, e.cualquiera).withdraw(e.usdt.target), 'OnlyOwner');
   });
 
   it('una defensa parcial deja el LTV en el objetivo: R = D - T x V', async () => {
@@ -184,8 +223,8 @@ describe('ShieldVault con el Moolah real de Lista', function () {
     await e.nvdab.connect(justo).approve(e.moolah.target, MAX);
     await e.moolah.connect(justo).supplyCollateral(e.params, E18(1), justo.address, '0x');
     await e.moolah.connect(justo).borrow(e.params, E18(15) + 1n, 0, justo.address, justo.address);
-    await e.fabrica.createVault(e.id, justo.address, e.dueno.address);
-    const v = new ethers.Contract(await e.fabrica.vaultAddress(e.id, justo.address, e.dueno.address), artefacto('ShieldVault').abi, e.cualquiera);
+    await e.fabrica.createVault(e.id, justo.address, e.dueno.address, SELLO);
+    const v = new ethers.Contract(await e.fabrica.vaultAddress(e.id, justo.address, e.dueno.address, SELLO), artefacto('ShieldVault').abi, e.cualquiera);
     await e.usdt.mint(v.target, E18(1));
     await falla(v.defend(MAX), 'NotEnoughToRepay');
     expect(await e.usdt.balanceOf(v.target)).to.equal(E18(1)); // no se ha movido nada
@@ -217,8 +256,8 @@ describe('ShieldVault con el Moolah real de Lista', function () {
     await e.moolah.accrueInterest(e.params);
     const minimo = await e.moolah.minLoan(e.params);
     expect(minimo).to.equal(E18(15));
-    await e.fabrica.createVault(e.id, chico.address, e.dueno.address);
-    const v = new ethers.Contract(await e.fabrica.vaultAddress(e.id, chico.address, e.dueno.address), artefacto('ShieldVault').abi, e.cualquiera);
+    await e.fabrica.createVault(e.id, chico.address, e.dueno.address, SELLO);
+    const v = new ethers.Contract(await e.fabrica.vaultAddress(e.id, chico.address, e.dueno.address, SELLO), artefacto('ShieldVault').abi, e.cualquiera);
 
     let semilla = 12345n;
     const azar = (n) => {
@@ -362,11 +401,11 @@ describe('ShieldVault con el Moolah real de Lista', function () {
 
   it('rechaza mercados que no existen y mercados con broker', async () => {
     const e = await entorno();
-    await falla(e.fabrica.createVault(ethers.id('no existe'), e.prestatario.address, e.dueno.address), 'UnknownMarket');
-    await falla(e.fabrica.createVault(e.id, ethers.ZeroAddress, e.dueno.address), 'ZeroAddress');
+    await falla(e.fabrica.createVault(ethers.id('no existe'), e.prestatario.address, e.dueno.address, SELLO), 'UnknownMarket');
+    await falla(e.fabrica.createVault(e.id, ethers.ZeroAddress, e.dueno.address, SELLO), 'ZeroAddress');
     const broker = await desplegar('MockBroker', [e.usdt.target, e.nvdab.target, e.id], {}, e.admin);
     await e.moolah.setMarketBroker(e.id, broker.target, true);
-    await falla(e.fabrica.createVault(e.id, e.prestatario.address, e.liquidador.address), 'MarketHasBroker');
+    await falla(e.fabrica.createVault(e.id, e.prestatario.address, e.liquidador.address, SELLO), 'MarketHasBroker');
     // y una vault ya creada no puede repagar en un mercado al que luego le ponen broker
     await e.fondear(E18(10));
     await falla(e.vault.defend(MAX), 'not broker');

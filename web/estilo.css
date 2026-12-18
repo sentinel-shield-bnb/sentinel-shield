@@ -143,3 +143,5 @@ footer p { margin: 4px 0; }
 }
 .dueno .error { color: var(--down); }
 .dueno .aviso p { white-space: pre-line; color: var(--text-2); font-size: 14px; margin: 8px 0 0; overflow-wrap: anywhere; }
+
+.reglas { font-family: var(--mono); font-size: 11px; color: var(--text-3); white-space: nowrap; }

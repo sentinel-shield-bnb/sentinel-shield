@@ -1,6 +1,8 @@
 // Prueba de integracion del keeper del agente contra una cadena local de Hardhat con el Moolah real:
-// el agente despliega la fabrica con el bytecode que lleva, crea la vault de un prestamo y llama a
-// defend, como hara en BNB Smart Chain. Uso: node scripts/integracion-keeper.mjs
+// el agente despliega la fabrica con el bytecode que lleva, sella la direccion de la vault invisible de
+// un prestamo, y en el rescate la crea y repaga en una transaccion, como hara en BNB Smart Chain.
+// Despues verifica el codigo contra un Sourcify y un Etherscan de mentira que recompilan.
+// Uso: node scripts/integracion-keeper.mjs
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -73,40 +75,66 @@ try {
   assert.equal(k.crear(), direccion, 'crear dos veces no cambia la cartera');
   await (await admin.sendTransaction({ to: direccion, value: E18 })).wait();
 
+  // como en el VPS antes de esta version: una fabrica vieja apuntada sin version
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(join(datos, 'contratos.json'), JSON.stringify({ fabrica: usdt.target, fabrica_tx: '0x' + '00'.repeat(32), fabrica_bloque: 1, moolah: moolah.target }));
+  await assert.rejects(async () => k.fabrica(), /version anterior/);
   const f = await k.desplegarFabrica();
   assert.equal(f.nueva, true);
+  assert.equal(f.sustituye, usdt.target, 'la vieja queda apuntada');
+  assert.equal(k.contratos().fabrica_version, 2);
+  assert.deepEqual(k.contratos().anteriores.map((x) => x.fabrica), [usdt.target]);
   assert.equal((await k.desplegarFabrica()).nueva, false, 'la fabrica no se despliega dos veces');
-  console.log(`  fabrica desplegada por el keeper: ${f.fabrica} (${f.gas} de gas)`);
+  console.log(`  fabrica de vaults invisibles desplegada por el keeper: ${f.fabrica} (${f.gas} de gas)`);
 
-  const v = await k.vault({ mercado: id, prestatario: await prestatario.getAddress(), dueno: await dueno.getAddress() });
-  assert.equal(v.nueva, true);
-  const otra = await k.vault({ mercado: id, prestatario: await prestatario.getAddress(), dueno: await dueno.getAddress() });
-  assert.equal(otra.vault, v.vault);
-  assert.equal(otra.nueva, false);
-  console.log(`  vault del prestamo: ${v.vault} (${v.gas} de gas)`);
-  await assert.rejects(k.vault({ mercado: ethers.id('no existe'), prestatario: await prestatario.getAddress(), dueno: await dueno.getAddress() }), /UnknownMarket/);
+  // proteger: la direccion sellada se calcula sin tocar la cadena
+  const { nuevoSello, sellar } = await import('../../agente/src/sello.mjs');
+  const s = nuevoSello({ caida: 10, disparo: 5, objetivo: 10 });
+  const prestamo = { mercado: id, prestatario: await prestatario.getAddress(), dueno: await dueno.getAddress(), sello: s.sello };
+  const vault = await k.direccionSellada(prestamo);
+  assert.equal(vault, await k.direccionSellada(prestamo));
+  assert.notEqual(vault, await k.direccionSellada({ ...prestamo, sello: nuevoSello({ caida: 10, disparo: 5, objetivo: 10 }).sello }), 'otro sello, otra direccion');
+  assert.equal(await prov.getCode(vault), '0x', 'no existe en la cadena');
+  assert.equal(sellar(s.nonce, s.texto), s.sello);
+  await assert.rejects(k.crearYDefender(prestamo), /NoFunds/);
+  assert.equal(await prov.getCode(vault), '0x', 'un rescate sin dinero no deja nada desplegado');
+  console.log(`  vault invisible del prestamo: ${vault} (sin codigo en la cadena)`);
 
-  let e = await k.estadoVault(v.vault);
+  // llega el pago del agente a la direccion sellada (aqui, acunado) y el keeper rescata en una transaccion
+  await (await usdt.mint(vault, 8_875n * E18)).wait();
+  assert.equal(await k.saldoEn(vault, usdt.target), 8_875n * E18);
+  assert.equal(await k.esperarSaldoEn(vault, usdt.target, 8_875n * E18, 10000), 8_875n * E18);
+  const d = await k.crearYDefender(prestamo);
+  assert.equal(d.creada, true);
+  assert.equal(d.vault, vault);
+  assert.equal(d.repagado, 8_875n * E18);
+  assert.ok(d.deudaAntes - d.deudaDespues >= 8_875n * E18 - 2n);
+  let e = await k.estadoVault(vault);
   assert.equal(e.prestatario, await prestatario.getAddress());
   assert.equal(e.dueno, await dueno.getAddress());
   assert.equal(e.saldo, 0n);
-  assert.ok(e.deuda >= 85_000n * E18);
+  // la transaccion del rescate revela el sello: con el, cualquiera recalcula la direccion
+  const rc = await prov.getTransactionReceipt(d.tx);
+  const iFab = new ethers.Interface(JSON.parse(readFileSync(join(raiz, '..', 'agente', 'contratos', 'ShieldVaultFactory.json'), 'utf8')).abi);
+  const ev = rc.logs.map((l) => { try { return iFab.parseLog(l); } catch { return null; } }).find((x) => x?.name === 'VaultCreated');
+  assert.equal(ev.args.seal, s.sello);
+  console.log(`  rescate: vault creada y ${ethers.formatUnits(d.repagado, 18)} USDT repagados en una transaccion, deuda ${ethers.formatUnits(d.deudaAntes, 18)} -> ${ethers.formatUnits(d.deudaDespues, 18)} (${d.gas} de gas)`);
+  // la segunda vez solo repaga
+  await (await usdt.mint(vault, 100n * E18)).wait();
+  const d2 = await k.crearYDefender({ ...prestamo, maximo: 40n * E18 });
+  assert.equal(d2.creada, false);
+  assert.equal(d2.repagado, 40n * E18);
   assert.equal(await k.estadoVault(usdt.target), null, 'un token no es una vault');
-  await assert.rejects(k.defend(v.vault), /NoFunds/);
-
-  // llega el pago del agente (aqui, acunado) y el keeper defiende
-  await (await usdt.mint(v.vault, 8_875n * E18)).wait();
-  assert.equal(await k.esperarSaldo(v.vault, 8_875n * E18, 10000), 8_875n * E18);
-  const d = await k.defend(v.vault);
-  assert.equal(d.repagado, 8_875n * E18);
-  assert.ok(d.deudaAntes - d.deudaDespues >= 8_875n * E18 - 2n);
-  e = await k.estadoVault(v.vault);
-  assert.equal(e.saldo, 0n);
-  console.log(`  defend: ${ethers.formatUnits(d.repagado, 18)} USDT repagados, deuda ${ethers.formatUnits(d.deudaAntes, 18)} -> ${ethers.formatUnits(d.deudaDespues, 18)} (${d.gas} de gas)`);
+  await assert.rejects(k.vault({ ...prestamo, mercado: ethers.id('no existe') }), /UnknownMarket/);
+  const vk = await k.vault(prestamo);
+  assert.deepEqual([vk.vault, vk.nueva], [vault, false]);
+  // y el keeper de siempre sigue sabiendo llamar a defend en una vault ya creada
+  const d3 = await k.defend(vault);
+  assert.equal(d3.repagado, 60n * E18);
+  console.log(`  segundo rescate (${d2.gas} de gas) y defend directo (${d3.gas} de gas)`);
 
   // la orden shield-agente, como en el VPS: cada una termina sola y con codigo 0
   const { execFile } = await import('node:child_process');
-  const { writeFileSync } = await import('node:fs');
   const conf = mkdtempSync(join(tmpdir(), 'shield-cli-'));
   writeFileSync(join(conf, 'shield.env'), `BSC_RPC_URL=${RPC}\n`);
   writeFileSync(join(conf, 'agente.env'), 'NEAR_INTENTS_AGENT_API_KEY=clave-de-prueba\n');
@@ -122,12 +150,23 @@ try {
   await (await admin.sendTransaction({ to: dirCli, value: E18 })).wait();
   r = await cli(['fabrica']);
   assert.equal(r.codigo, 0, r.salida);
-  assert.match(r.salida, /Fabrica desplegada: 0x/);
+  assert.match(r.salida, /Fabrica de vaults invisibles desplegada: 0x/);
   assert.ok(!/provider destroyed|ERROR/.test(r.salida), r.salida);
-  r = await cli(['vault', '--mercado', id, '--prestatario', await prestatario.getAddress(), '--dueno', await dueno.getAddress()]);
+  // un prestamo protegido (lo que deja «proteger» tras la firma del dueno) y su vault creada a mano
+  const s2 = nuevoSello({ caida: 10, disparo: 5, objetivo: 10 });
+  const kCli = new Keeper({ rpc: RPC, datos: datosCli, cadena: 31337n, moolah: moolah.target });
+  const vaultCli = await kCli.direccionSellada({ ...prestamo, sello: s2.sello });
+  writeFileSync(join(datosCli, 'prestamos.json'), JSON.stringify([{ ...prestamo, sello: s2.sello, nonce: s2.nonce, estrategia: s2.texto, vault: vaultCli, fabrica: kCli.contratos().fabrica, estado: 'armado', simbolo: 'NVDAB/USDT', caida: 10, disparo: 5, objetivo: 10, moneda: 'usdt' }]));
+  kCli.cerrar();
+  r = await cli(['sello', '--mercado', id, '--prestatario', prestamo.prestatario]);
   assert.equal(r.codigo, 0, r.salida);
-  const vaultCli = r.salida.match(/Vault (?:creada|ya existia): (0x[0-9a-fA-F]{40})/)[1];
+  assert.match(r.salida, new RegExp(`invisible: no lo compartas[\\s\\S]*sello ${s2.sello}`));
+  r = await cli(['vault', '--mercado', id, '--prestatario', prestamo.prestatario]);
+  assert.equal(r.codigo, 0, r.salida);
+  assert.equal(r.salida.match(/Vault (?:creada|ya existia): (0x[0-9a-fA-F]{40})/)[1], vaultCli);
   assert.match(r.salida, /deuda \d/);
+  r = await cli(['sello', '--mercado', id, '--prestatario', prestamo.prestatario]);
+  assert.match(r.salida, /ya creada: su sello es publico/);
   await (await usdt.mint(vaultCli, 100n * E18)).wait();
   r = await cli(['defend', '--vault', vaultCli]);
   assert.equal(r.codigo, 0, r.salida);
@@ -135,7 +174,7 @@ try {
   r = await cli(['keeper']);
   assert.equal(r.codigo, 0, r.salida);
   assert.match(r.salida, /Fabrica: 0x/);
-  console.log('  orden shield-agente: keeper, fabrica, vault y defend terminan solas y bien');
+  console.log('  orden shield-agente: keeper, fabrica, sello, vault y defend terminan solas y bien');
 
   // verificacion del codigo (deploy/verificar.mjs) contra un Sourcify y un Etherscan de mentira que recompilan
   const { arrancarExploradores } = await import('./exploradores-falsos.mjs');
@@ -156,7 +195,7 @@ try {
     r = await verificar([]);
     assert.equal(r.codigo, 0, r.salida);
     assert.match(r.salida, /ya estaba verificada en Sourcify/);
-    r = await verificar([vaultCli]);
+    r = await verificar([vault]);
     assert.equal(r.codigo, 0, r.salida);
     assert.match(r.salida, /vault del prestatario/);
     assert.match(r.salida, /verificada en Sourcify \(coincidencia exacta\)/);
@@ -177,7 +216,7 @@ try {
 
   // un keeper en otra cadena no hace nada
   const malo = new Keeper({ rpc: RPC, datos, cadena: 56n, moolah: moolah.target, usdt: usdt.target });
-  await assert.rejects(malo.defend(v.vault), /cadena 31337, no de la 56/);
+  await assert.rejects(malo.defend(vault), /cadena 31337, no de la 56/);
   k.cerrar();
   malo.cerrar();
   console.log('  integracion del keeper: todo bien');

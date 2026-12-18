@@ -18,7 +18,7 @@
  "contratos": {
   "ShieldVaultFactory": {
    "identificador": "src/ShieldVaultFactory.sol:ShieldVaultFactory",
-   "bytes_despliegue": 6225
+   "bytes_despliegue": 6463
   },
   "ShieldVault": {
    "identificador": "src/ShieldVault.sol:ShieldVault",

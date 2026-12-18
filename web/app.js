@@ -211,25 +211,39 @@
 
   // Defensa: datos/defensa.json, escrito por el servicio de defensa. Sin saldos de la reserva.
   const enlaceTx = (h, texto) => el('a', { href: 'https://bscscan.com/tx/' + h, target: '_blank', rel: 'noopener' }, texto);
+  // las reglas selladas, en corto: puntos bajo el LLTV y caida prevista con la accion cerrada
+  function reglas(texto) {
+    try {
+      const r = JSON.parse(texto);
+      return `trigger LLTV−${r.disparo} · target LLTV−${r.objetivo} · drop ${r.caida} %`;
+    } catch (e) {
+      return 'rules';
+    }
+  }
+
   function pintarDefensa(d) {
     const tb = $('prestamos').tBodies[0];
     const m = $('modo-defensa');
     m.hidden = false;
     m.textContent = d.mode === 'live' ? 'Automatic defense: live' : 'Automatic defense: simulation (computes and logs, does not pay yet)';
-    if (!d.loans.length) {
-      tb.replaceChildren(el('tr', {}, el('td', { class: 'vacio', colspan: 7 }, 'No loans protected yet.')));
+    const n = d.sealedLoans || 0;
+    $('sellados').textContent = n === 0 ? 'No loans protected by sealed vaults right now.'
+      : `${n} loan${n === 1 ? '' : 's'} protected by sealed vaults. Which ones is not published until a rescue.`;
+    if (!d.loans || !d.loans.length) {
+      tb.replaceChildren(el('tr', {}, el('td', { class: 'vacio', colspan: 6 }, 'No rescues yet.')));
       return;
     }
-    const estado = { defender: 'Defending', vigilar: 'Healthy', sin_deuda: 'No debt', sin_precio: 'No price', con_broker: 'Not supported' };
-    tb.replaceChildren(...d.loans.map((x) => el('tr', {},
-      el('td', {}, el('span', { class: 'simbolo' }, x.pair), ' ', enlace(x.vault, 'vault ' + corta(x.vault))),
-      el('td', {}, x.stockOpen === false ? 'closed' : x.stockOpen ? 'open' : '-'),
-      el('td', { class: 'num' }, x.ltvPct == null ? '-' : x.ltvPct.toFixed(2) + ' %'),
-      el('td', { class: 'num' }, x.forecastLtvPct == null ? '-' : x.forecastLtvPct.toFixed(2) + ' %' + (x.forecastDropPct ? ' (−' + x.forecastDropPct + ' %)' : '')),
-      el('td', { class: 'num' }, x.triggerPct == null ? '-' : x.triggerPct.toFixed(1) + ' %'),
-      el('td', {}, x.error ? 'Check failed' : (estado[x.decision] || '-')),
-      el('td', {}, x.lastDefense ? [hace(Date.parse(x.lastDefense.at)), ': ', x.lastDefense.repaid, ' ', x.lastDefense.asset || '', ' repaid · ', enlaceTx(x.lastDefense.defendTx, 'tx')] : '-'),
-    )));
+    tb.replaceChildren(...d.loans.map((x) => {
+      const r = x.lastRescue;
+      return el('tr', {},
+        el('td', {}, el('span', { class: 'simbolo' }, x.pair), ' ', enlace(x.vault, 'vault ' + corta(x.vault))),
+        el('td', {}, r ? hace(Date.parse(r.at)) : hace(Date.parse(x.revealedAt))),
+        el('td', { class: 'num' }, r ? r.repaid + ' ' + (r.asset || '') : '-'),
+        el('td', { class: 'num' }, r ? r.debtBefore + ' → ' + r.debtAfter : '-'),
+        el('td', {}, el('code', { title: 'nonce ' + x.nonce }, 'seal ' + corta(x.seal)), el('br', {}), el('span', { class: 'reglas', title: x.strategy }, reglas(x.strategy))),
+        el('td', {}, r && r.rescueTx ? enlaceTx(r.rescueTx, 'rescue') : enlaceTx(x.revealTx, 'rescue'), r && r.paymentTx ? [' · ', enlaceTx(r.paymentTx, 'payment')] : ''),
+      );
+    }));
   }
 
   async function cargarDefensa() {

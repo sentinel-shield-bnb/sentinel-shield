@@ -30,7 +30,9 @@ const AJUSTES = {
   optimizer: { enabled: true, runs: 20 },
   evmVersion: 'cancun',
   remappings: REMAPEOS,
-  outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object', 'evm.deployedBytecode.object'] } },
+  // La salida completa que pide Hardhat: BscScan compara el codigo desplegado con ella, inmutables
+  // incluidos, y no se fia de una seleccion corta. No entra en los metadatos ni cambia el bytecode.
+  outputSelection: { '*': { '*': ['abi', 'evm.bytecode', 'evm.deployedBytecode', 'evm.methodIdentifiers', 'metadata'], '': ['ast'] } },
 };
 
 function leer(rel) {

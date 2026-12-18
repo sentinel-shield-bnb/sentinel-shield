@@ -16,7 +16,7 @@ import {
   verifyOperationProof,
   verifyPasskeyChallenge,
 } from "@near-intents-agent-api/sdk";
-import { API_URL, CADENA, LOG_ORIGEN, MONEDAS, TESTIGO_CLAVE, moneda, monedaDeToken, rutas } from "./config.mjs";
+import { API_URL, CADENA, LOG_ORIGEN, MONEDAS, TESTIGO_CLAVE, moneda, monedaDeAsset, monedaDeToken, rutas } from "./config.mjs";
 import { enlaceFirma, enlaceRegistro, leerFirma, leerRegistro } from "./dueno.mjs";
 import { aAtomico, activosDe, construirPolitica, deAtomico, destinosDe, direccion, resumir } from "./politica.mjs";
 
@@ -282,7 +282,8 @@ export class Agente {
     const peticion = {
       ...base,
       max_amount_in: ((entra * 101n) / 100n).toString(),
-      reference: `shield-${a.slice(2, 10)}-${Date.now()}`,
+      // sin la direccion: la de una vault invisible no debe aparecer en ningun registro
+      reference: `shield-${Date.now()}`,
       ...(razon ? { note: unaLinea(razon, 500) } : {}),
     };
     // la clave se guarda antes de enviar: si se corta, se reintenta con la misma y no se paga dos veces
@@ -369,21 +370,51 @@ export class Agente {
   }
 
   /** Nuevas reglas (por ejemplo, la direccion de la vault ya desplegada). El dueno firma la politica entera. */
-  async cambiar({ destinos, presupuesto, maximo, porHora, monedas }) {
+  /** El dueno firma una politica entera nueva (la ve antes de firmar, linea a linea). */
+  async firmarPolitica(politica, extra = []) {
     const a = this.agente();
     const actual = await this.api.getPolicy(a.agent_id);
     if (actual.policy === null || actual.revision === null) throw new Aviso("la politica actual aun no esta lista (policy_not_ready)");
-    const politica = construirPolitica({ destinos, presupuestoDiarioUsd: presupuesto, maximoPorPago: maximo, accionesPorHora: porHora, monedas });
     const g = await this.api.generateIntent({ type: "policy_update", agent_id: a.agent_id, expected_revision: actual.revision, policy: politica });
     // lo que se muestra al dueno tiene que ser exactamente lo que se ha pedido
     if (canonico(g.preview?.policy) !== canonico(politica)) throw new Aviso("la API propone otra politica distinta de la pedida: no se firma nada");
-    const lineas = [`Revision ${actual.revision} -> ${g.preview?.revision ?? actual.revision + 1}`, ...resumir(politica)];
+    const lineas = [...extra, `Revision ${actual.revision} -> ${g.preview?.revision ?? actual.revision + 1}`, ...resumir(politica)];
     this.decir("Reglas nuevas que vas a firmar:", ...lineas.map((l) => `  ${l}`));
     const s = await this.firmarComoDueno(g, lineas);
     if (s.status !== "SUCCESS") throw new Aviso(`el cambio termino en ${s.status}${s.failure_code ? ` (${s.failure_code})` : ""}`);
     escribirJson(this.ruta("agente.json"), { ...a, destinos: destinosDe(politica), cambiado: new Date().toISOString() });
+    return s;
+  }
+
+  async cambiar({ destinos, presupuesto, maximo, porHora, monedas }) {
+    const politica = construirPolitica({ destinos, presupuestoDiarioUsd: presupuesto, maximoPorPago: maximo, accionesPorHora: porHora, monedas });
+    const s = await this.firmarPolitica(politica);
     this.decir("Politica cambiada.");
     return s;
+  }
+
+  /** Anade un destino, y su moneda si falta, a la politica firmada sin tocar lo demas
+   * (presupuesto, maximo por pago, acciones por hora). El dueno firma. */
+  async agregarDestino({ destino, moneda: clave, lineas = [] }) {
+    const a = this.agente();
+    const actual = (await this.api.getPolicy(a.agent_id)).policy;
+    if (!actual) throw new Aviso("la politica actual aun no esta lista (policy_not_ready)");
+    const d = direccion(destino);
+    const m = moneda(clave);
+    const destinos = destinosDe(actual);
+    const claves = activosDe(actual).map((x) => monedaDeAsset(x)?.clave).filter(Boolean);
+    if (destinos.includes(d) && claves.includes(m.clave)) return { status: "SUCCESS", sinCambios: true };
+    const maximos = Object.values(actual.limits?.per_transaction ?? {}).map((x) => BigInt(x));
+    if (!maximos.length) throw new Aviso("la politica actual no tiene maximo por pago: usa «cambiar»");
+    const maximo = maximos.reduce((x, y) => (y > x ? y : x));
+    const politica = construirPolitica({
+      destinos: [...destinos, d],
+      presupuestoDiarioUsd: actual.budget?.daily_usd,
+      maximoPorPago: deAtomico(maximo, m.decimales),
+      accionesPorHora: actual.max_actions_per_hour ?? undefined,
+      monedas: [...new Set([...claves, m.clave])],
+    });
+    return this.firmarPolitica(politica, lineas);
   }
 
   async congelar() {

@@ -98,7 +98,15 @@ pub enum Cmd {
         /// Caida de precio prevista a la reapertura, en %: el LTV y el repago se calculan a ese precio
         #[arg(long, default_value_t = 0.0)]
         caida: f64,
+        /// Aplicar la caida solo si la accion esta cerrada
+        #[arg(long)]
+        solo_cerrada: bool,
         /// Salida en JSON, para el agente
+        #[arg(long)]
+        json: bool,
+    },
+    /// Busca en Moolah los mercados con bStocks como colateral (sin API de terceros)
+    Mercados {
         #[arg(long)]
         json: bool,
     },
@@ -117,6 +125,59 @@ fn rpc_bsc(env: &Path) -> Result<(String, String)> {
 
 fn host(url: &str) -> &str {
     url.split('/').nth(2).unwrap_or("?")
+}
+
+async fn mercados<P: Provider>(p: &P, d: &Dir, json: bool) -> Result<()> {
+    let b = shield_lista::mercados::buscar(p, d, &BSTOCKS).await?;
+    let usd = |x: alloy::primitives::U256| a_f64(x, 18);
+    if json {
+        let v: Vec<serde_json::Value> = b
+            .mercados
+            .iter()
+            .map(|m| {
+                serde_json::json!({
+                    "id": m.id.to_string(), "colateral": m.colateral.0, "colateral_token": m.colateral.1.to_checksum(None),
+                    "prestado": m.prestado.0, "prestado_token": m.prestado.1.to_checksum(None),
+                    "oraculo": m.oraculo.to_checksum(None), "irm": m.irm.to_checksum(None), "lltv_pct": a_f64(m.lltv, 16),
+                    "suministrado": usd(m.suministrado), "prestado_total": usd(m.prestado_total),
+                    "broker": m.broker.map(|x| x.to_checksum(None)), "liquidadores_en_lista_blanca": m.liquidadores,
+                })
+            })
+            .collect();
+        println!("{}", serde_json::json!({ "candidatos": b.candidatos, "mercados": v }));
+        return Ok(());
+    }
+    println!(
+        "Mercados de Moolah con bStocks como colateral: {} de {} combinaciones ({} IRM, {} LLTV habilitados)",
+        b.mercados.len(),
+        b.candidatos,
+        b.irms.len(),
+        b.lltvs.len()
+    );
+    println!("{:<14} {:>6} {:>12} {:>12} {:<10} {:<14} id", "mercado", "LLTV", "prestado", "suministro", "oraculo", "defensa");
+    for m in &b.mercados {
+        let oraculo = if m.oraculo == d.oraculo { "acciones" } else if m.oraculo == d.precios { "precios" } else { "otro" };
+        let defensa = match (m.broker, m.liquidadores) {
+            (Some(_), _) => "NO: broker",
+            (None, Some(0)) => "si (liq. libre)",
+            (None, Some(_)) => "si (liq. lista)",
+            (None, None) => "si",
+        };
+        println!(
+            "{:<14} {:>5.1}% {:>12.2} {:>12.2} {:<10} {:<14} {}",
+            format!("{}/{}", m.colateral.0, m.prestado.0),
+            a_f64(m.lltv, 16),
+            usd(m.prestado_total),
+            usd(m.suministrado),
+            oraculo,
+            defensa,
+            m.id
+        );
+    }
+    if b.mercados.is_empty() {
+        println!("Ninguno con estos parametros: puede que usen otro IRM u oraculo.");
+    }
+    Ok(())
 }
 
 fn palabra(abierta: Option<bool>) -> &'static str {
@@ -220,10 +281,10 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
             tracing::info!("web: {} ({} acciones, {} muestras)", salida.display(), v["stocks"].as_array().map_or(0, Vec::len), v["watcher"]["samples"]);
             Ok(())
         }
-        Cmd::Posicion { mercado, prestatario, disparo_puntos, objetivo_puntos, caida, json } => {
+        Cmd::Posicion { mercado, prestatario, disparo_puntos, objetivo_puntos, caida, solo_cerrada, json } => {
             let (rpc, _) = rpc_bsc(env)?;
             let p = http_provider(&rpc, CUPS)?;
-            let k = plan::Parametros { disparo_puntos, objetivo_puntos, caida_pct: caida };
+            let k = plan::Parametros { disparo_puntos, objetivo_puntos, caida_pct: caida, solo_cerrada };
             if json {
                 let bloque = p.get_block_number().await?;
                 let x = lectura::posicion(&p, &d, mercado, prestatario).await?;
@@ -232,6 +293,11 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
                 return Ok(());
             }
             posicion(&p, &d, mercado, prestatario, k).await
+        }
+        Cmd::Mercados { json } => {
+            let (rpc, _) = rpc_bsc(env)?;
+            let p = http_provider(&rpc, CUPS)?;
+            mercados(&p, &d, json).await
         }
     }
 }
@@ -539,11 +605,11 @@ async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: Addre
             "por debajo del disparo"
         }
     );
-    if k.caida_pct > 0.0 {
+    if k.caida_para(&x) > 0.0 {
         if let (Some(pp), Some(lp)) = (pl.precio_previsto, pl.ltv_previsto) {
             println!(
                 "Con una caida del {:.2} % a la reapertura: colateral a {:.4} {} · LTV previsto {:.2} %",
-                k.caida_pct,
+                k.caida_para(&x),
                 a_f64(defensa::valor_colateral(x.colateral, pp), x.dec_prestado as u32),
                 x.prestado_simbolo,
                 a_f64(lp, 18) * 100.0

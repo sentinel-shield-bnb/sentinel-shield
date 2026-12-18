@@ -1,0 +1,66 @@
+[Unit]
+Description=Shield - defensa automatica (agente de NEAR Intents y keeper de BSC)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=shield
+Group=shield
+ExecStart=/srv/shield/node/bin/node /srv/shield/agente/src/cli.mjs vigilar
+WorkingDirectory=/srv/shield/data/agente
+Environment=NODE_ENV=production
+Restart=always
+RestartSec=30
+TimeoutStopSec=20
+
+# Ficheros: /srv aparece vacio salvo lo que usa. Programas y config en lectura; escribe solo sus datos y defensa.json de la web.
+# /home, /root y las carpetas de otros proyectos no existen para el servicio.
+TemporaryFileSystem=/srv:ro
+BindReadOnlyPaths=/srv/shield/bin /srv/shield/config /srv/shield/node /srv/shield/agente
+BindPaths=/srv/shield/data/agente -/srv/shield-web/datos
+ProtectHome=true
+# No ve la base del vigia ni otros proyectos.
+InaccessiblePaths=-/etc/sentinel -/var/www -/opt
+ProtectSystem=strict
+PrivateTmp=true
+PrivateDevices=true
+PrivateIPC=true
+UMask=0027
+
+# Procesos: no ve los de otros usuarios
+ProtectProc=invisible
+ProcSubset=pid
+
+# Red: solo salida a Internet y el DNS local. Sin acceso a servicios locales de otros proyectos
+# ni a las redes privadas o de metadatos del proveedor.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressAllow=127.0.0.53 127.0.0.54
+IPAddressDeny=localhost link-local multicast 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10
+
+# Privilegios y nucleo
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+# Node necesita compilar JavaScript en memoria: sin MemoryDenyWriteExecute
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+# Recursos
+MemoryMax=320M
+CPUQuota=25%
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

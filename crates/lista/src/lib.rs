@@ -9,5 +9,6 @@ pub mod cadena;
 pub mod defensa;
 pub mod horario;
 pub mod lectura;
+pub mod mercados;
 pub mod registro;
 pub mod vigia;

@@ -51,6 +51,18 @@
     <p class="nota" id="fuente"></p>
   </section>
 
+  <section id="defense">
+    <h2>Protected loans</h2>
+    <p class="intro">Loans whose defense Shield runs. Each minute it checks the loan at a forecast reopening price; above the trigger, the agent pays the ShieldVault from its confidential balance and the vault repays the loan. The reserve's size is never shown.</p>
+    <p class="pill tenue" id="modo-defensa" hidden></p>
+    <div class="tabla">
+      <table id="prestamos">
+        <thead><tr><th>Loan</th><th>Stock</th><th class="num">LTV</th><th class="num">At forecast</th><th class="num">Trigger</th><th>Status</th><th>Last defense</th></tr></thead>
+        <tbody><tr><td class="vacio" colspan="7">No loans protected yet.</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
   <section id="history">
     <h2>Switch history</h2>
     <p class="intro">Every open and close the watcher has seen, in New York time.</p>
@@ -115,7 +127,8 @@
       <li class="hecho"><span class="ver">v0.2 · Dec 18</span><span>This page, with live data from the watcher</span><span class="est">Live</span></li>
       <li class="hecho"><span class="ver">v0.3 · Dec 18</span><span>ShieldVault: a per-loan contract that can only repay that loan or refund its owner, tested against Lista's Moolah code</span><span class="est">Tested</span></li>
       <li class="hecho"><span class="ver">v0.4 · Dec 18</span><span>Agent on the NEAR Intents Agent API: confidential reserve, passkey-signed policy, execution proofs</span><span class="est">Built</span></li>
-      <li class="curso"><span class="ver">v0.5 · Jan 4</span><span>Vault on mainnet, end-to-end defense and AI risk copilot</span><span class="est">Building</span></li>
+      <li class="curso"><span class="ver">v0.5 · Dec 18</span><span>Keeper, vault factory and automatic defense: the watcher plans, the agent pays the vault, the vault repays</span><span class="est">Built</span></li>
+      <li><span class="ver">v0.5.x · Jan 4</span><span>Vault and a demo loan on mainnet, end-to-end defense and AI risk copilot</span><span class="est">Next</span></li>
       <li><span class="ver">v1.0 · Jan 15</span><span>Dashboard, threat model and demo</span><span class="est">Next</span></li>
     </ol>
   </section>

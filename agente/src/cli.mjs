@@ -6,7 +6,10 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { createAgentApi } from "@near-intents-agent-api/sdk";
 import { Agente, Aviso, describirError } from "./agente.mjs";
-import { claveApi } from "./config.mjs";
+import { claveApi, rpcBsc, rutas } from "./config.mjs";
+import { Defensa } from "./defensa.mjs";
+import { Keeper, bnbTexto, usdtTexto } from "./keeper.mjs";
+import { existsSync, readFileSync } from "node:fs";
 
 const AYUDA = `shield-agente: el agente de Shield en NEAR Intents
 
@@ -22,8 +25,9 @@ Dinero:
   plan --mercado 0x.. --prestatario 0x.. [--caida 15]
                               lo que el vigia calcula que hay que repagar
   defender --destino 0x.. (--cantidad 10 | --mercado 0x.. --prestatario 0x.. [--caida 15])
-           [--motivo "..."] [--simular]
-                              paga la defensa desde el saldo confidencial a la vault
+           [--motivo "..."] [--simular] [--defend]
+                              paga la defensa desde el saldo confidencial a la vault;
+                              con --defend, el keeper llama despues a defend en la vault
   probar-destino --destino 0x.. [--cantidad 1]
                               intenta pagar fuera de la politica: debe rechazarse
 Control:
@@ -33,6 +37,19 @@ Control:
   estado <op_...>             estado de una operacion
   prueba <op_...>             verifica la prueba criptografica de una operacion
   congelar | descongelar      el dueno para o reanuda el agente (firma con la passkey)
+BNB Chain (keeper: cartera solo para gas, no puede llevarse nada):
+  keeper [crear]              direccion y saldo de BNB del keeper (crear: la primera vez)
+  fabrica                     despliega la fabrica de vaults (una vez)
+  vault --mercado 0x.. --prestatario 0x.. --dueno 0x..
+                              crea (o muestra) la vault de un prestamo; el dueno recibe lo que sobre
+  defend --vault 0x..         el keeper llama a defend con lo que haya en la vault
+Defensa automatica:
+  proteger --mercado 0x.. --prestatario 0x.. --vault 0x.. [--caida 10] [--disparo 5] [--objetivo 10]
+  desproteger --mercado 0x.. --prestatario 0x..
+  prestamos                   prestamos protegidos y su ultimo estado
+  modo [real|simulacion]      en simulacion calcula y avisa, no paga (es lo que hay al instalar)
+  revisar                     una pasada ahora (la hace el servicio cada minuto)
+  vigilar                     el bucle del servicio shield-defensa
 `;
 
 const opciones = {
@@ -48,10 +65,15 @@ const opciones = {
   caida: { type: "string" },
   motivo: { type: "string" },
   simular: { type: "boolean" },
+  defend: { type: "boolean" },
+  dueno: { type: "string" },
+  vault: { type: "string" },
+  disparo: { type: "string" },
+  objetivo: { type: "string" },
   ayuda: { type: "boolean", short: "h" },
 };
 
-export async function main(argv, { io, api } = {}) {
+export async function main(argv, { io, api, keeper } = {}) {
   const { values: o, positionals } = parseArgs({ args: argv, options: opciones, allowPositionals: true });
   const [cmd, arg] = positionals;
   if (!cmd || o.ayuda || cmd === "ayuda") {
@@ -61,6 +83,9 @@ export async function main(argv, { io, api } = {}) {
   api ??= createAgentApi({ apiKey: claveApi() });
   const ag = new Agente({ api, io });
   const uno = (x) => x?.[0];
+  keeper ??= () => new Keeper({ rpc: rpcBsc(), datos: rutas().datos });
+  const defensa = (k) => new Defensa({ agente: ag, keeper: k, datos: rutas().datos, web: rutas().web });
+  const numero = (x, def) => (x == null ? def : Number(x));
   switch (cmd) {
     case "red": await ag.red(); break;
     case "dueno": await ag.registrarDueno(); break;
@@ -81,8 +106,98 @@ export async function main(argv, { io, api } = {}) {
       break;
     case "defender":
       if (!uno(o.destino)) throw new Aviso("defender necesita --destino (la vault)");
-      await ag.defender({ destino: uno(o.destino), cantidad: o.cantidad, mercado: o.mercado, prestatario: o.prestatario, caida: o.caida ?? 0, motivo: o.motivo, simular: o.simular });
+      await ag.defender({ destino: uno(o.destino), cantidad: o.cantidad, mercado: o.mercado, prestatario: o.prestatario, caida: o.caida ?? 0, motivo: o.motivo, simular: o.simular, keeper: o.defend ? keeper() : null });
       break;
+    case "keeper": {
+      const k = keeper();
+      if (arg === "crear") {
+        const nueva = !k.existe();
+        const d = k.crear();
+        io.decir(nueva ? `Keeper creado: ${d}` : `Ya habia keeper: ${d}`, "Envia a esa direccion unos 0,003 BNB por BNB Smart Chain, solo para gas. Su clave queda en el servidor y no se muestra.");
+      } else if (!k.existe()) {
+        io.decir("Todavia no hay keeper: «keeper crear».");
+      } else {
+        await k.comprobarRed();
+        const c = k.contratos();
+        io.decir(`Keeper: ${k.direccion()} · ${bnbTexto(await k.saldo())}`, `Fabrica: ${c.fabrica ?? "sin desplegar («fabrica»)"}`);
+      }
+      k.cerrar();
+      break;
+    }
+    case "fabrica": {
+      const k = keeper();
+      const f = await k.desplegarFabrica();
+      io.decir(f.nueva ? `Fabrica desplegada: ${f.fabrica} (${f.gas} de gas) · https://bscscan.com/tx/${f.tx}` : `La fabrica ya estaba: ${f.fabrica}`);
+      k.cerrar();
+      break;
+    }
+    case "vault": {
+      if (!o.mercado || !o.prestatario || !o.dueno) throw new Aviso("vault necesita --mercado, --prestatario y --dueno");
+      const k = keeper();
+      const v = await k.vault({ mercado: o.mercado, prestatario: o.prestatario, dueno: o.dueno });
+      io.decir(v.nueva ? `Vault creada: ${v.vault} (${v.gas} de gas) · https://bscscan.com/tx/${v.tx}` : `La vault ya existia: ${v.vault}`);
+      const e = await k.estadoVault(v.vault);
+      io.decir(`  Prestatario ${e.prestatario} · dueno ${e.dueno} · deuda ${usdtTexto(e.deuda)} · saldo ${usdtTexto(e.saldo)}`);
+      io.decir("  Para que el agente pueda pagarle, anadela a la politica con «cambiar --destino <vault> ...» (firma el dueno).");
+      k.cerrar();
+      break;
+    }
+    case "defend": {
+      if (!o.vault) throw new Aviso("defend necesita --vault");
+      const k = keeper();
+      await ag.llamarDefend(k, o.vault, 0n);
+      k.cerrar();
+      break;
+    }
+    case "proteger": {
+      if (!o.mercado || !o.prestatario || !o.vault) throw new Aviso("proteger necesita --mercado, --prestatario y --vault");
+      const k = keeper();
+      await defensa(k).proteger({ mercado: o.mercado, prestatario: o.prestatario, vault: o.vault, caida: numero(o.caida, 10), disparo: numero(o.disparo, 5), objetivo: numero(o.objetivo, 10) });
+      k.cerrar();
+      break;
+    }
+    case "desproteger": {
+      if (!o.mercado || !o.prestatario) throw new Aviso("desproteger necesita --mercado y --prestatario");
+      const n = defensa(null).desproteger({ mercado: o.mercado, prestatario: o.prestatario });
+      io.decir(n ? "Prestamo quitado de la defensa automatica." : "Ese prestamo no estaba protegido.");
+      break;
+    }
+    case "prestamos": {
+      const d = defensa(null);
+      const lista = d.prestamos();
+      io.decir(`Modo: ${d.modo()} · ${lista.length} prestamos protegidos`);
+      const f = `${rutas().datos}/defensa-estado.json`;
+      const est = existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : {};
+      for (const x of lista) {
+        const e = est[`${x.mercado}:${x.prestatario.toLowerCase()}`] ?? {};
+        io.decir(`  ${x.simbolo} · vault ${x.vault} · caida ${x.caida} %`);
+        if (e.plan) io.decir(`    ${e.revisado}: LTV ${e.plan.ltv ?? "-"} % · previsto ${e.plan.ltv_previsto ?? "-"} % · disparo ${e.plan.disparo} % · ${e.plan.decision}`);
+        if (e.ultima) io.decir(`    ultima defensa ${e.ultima.cuando}: ${e.ultima.repagado} USDT repagados · https://bscscan.com/tx/${e.ultima.tx_defend}`);
+        if (e.error) io.decir(`    ultimo error: ${e.error}`);
+      }
+      break;
+    }
+    case "modo": {
+      const d = defensa(null);
+      if (arg) {
+        d.ponerModo(arg);
+        io.decir(arg === "real" ? "Modo real: el servicio pagara y llamara a defend cuando toque, dentro de la politica firmada." : "Modo simulacion: el servicio calcula y avisa, no paga.");
+      } else {
+        io.decir(`Modo: ${d.modo()}`);
+      }
+      break;
+    }
+    case "revisar": {
+      const k = keeper();
+      await defensa(k).ciclo();
+      k.cerrar();
+      break;
+    }
+    case "vigilar": {
+      const k = keeper();
+      await defensa(k).bucle();
+      break;
+    }
     case "probar-destino":
       if (!uno(o.destino)) throw new Aviso("probar-destino necesita --destino");
       await ag.probarDestino({ destino: uno(o.destino), cantidad: o.cantidad });
@@ -104,15 +219,22 @@ export async function main(argv, { io, api } = {}) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("/cli.mjs")) {
-  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
-  const io = { decir: (t) => console.log(t), preguntar: (t) => rl.question(t) };
+  // la terminal solo se abre si hay que preguntar algo (sin el «>» suelto de antes)
+  let rl = null;
+  const io = {
+    decir: (t) => console.log(t),
+    preguntar: (t) => {
+      rl ??= createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
+      return rl.question(t);
+    },
+  };
   main(process.argv.slice(2), { io })
     .then((c) => {
-      rl.close();
+      rl?.close();
       process.exitCode = c;
     })
     .catch((e) => {
-      rl.close();
+      rl?.close();
       console.error(`ERROR: ${describirError(e)}`);
       process.exitCode = 1;
     });

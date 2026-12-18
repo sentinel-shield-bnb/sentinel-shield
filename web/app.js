@@ -209,6 +209,36 @@
     )));
   }
 
+  // Defensa: datos/defensa.json, escrito por el servicio de defensa. Sin saldos de la reserva.
+  const enlaceTx = (h, texto) => el('a', { href: 'https://bscscan.com/tx/' + h, target: '_blank', rel: 'noopener' }, texto);
+  function pintarDefensa(d) {
+    const tb = $('prestamos').tBodies[0];
+    const m = $('modo-defensa');
+    m.hidden = false;
+    m.textContent = d.mode === 'live' ? 'Automatic defense: live' : 'Automatic defense: simulation (computes and logs, does not pay yet)';
+    if (!d.loans.length) {
+      tb.replaceChildren(el('tr', {}, el('td', { class: 'vacio', colspan: 7 }, 'No loans protected yet.')));
+      return;
+    }
+    const estado = { defender: 'Defending', vigilar: 'Healthy', sin_deuda: 'No debt', sin_precio: 'No price', con_broker: 'Not supported' };
+    tb.replaceChildren(...d.loans.map((x) => el('tr', {},
+      el('td', {}, el('span', { class: 'simbolo' }, x.pair), ' ', enlace(x.vault, 'vault ' + corta(x.vault))),
+      el('td', {}, x.stockOpen === false ? 'closed' : x.stockOpen ? 'open' : '-'),
+      el('td', { class: 'num' }, x.ltvPct == null ? '-' : x.ltvPct.toFixed(2) + ' %'),
+      el('td', { class: 'num' }, x.forecastLtvPct == null ? '-' : x.forecastLtvPct.toFixed(2) + ' %' + (x.forecastDropPct ? ' (−' + x.forecastDropPct + ' %)' : '')),
+      el('td', { class: 'num' }, x.triggerPct == null ? '-' : x.triggerPct.toFixed(1) + ' %'),
+      el('td', {}, x.error ? 'Check failed' : (estado[x.decision] || '-')),
+      el('td', {}, x.lastDefense ? [hace(Date.parse(x.lastDefense.at)), ': ', x.lastDefense.repaid, ' USDT repaid · ', enlaceTx(x.lastDefense.defendTx, 'tx')] : '-'),
+    )));
+  }
+
+  async function cargarDefensa() {
+    try {
+      const r = await fetch('datos/defensa.json?t=' + Date.now(), { cache: 'no-store' });
+      if (r.ok) pintarDefensa(await r.json());
+    } catch (e) { /* sin servicio de defensa: la seccion se queda como esta */ }
+  }
+
   function pintar(d) {
     pintarVivo(d);
     pintarGlobal(d);
@@ -233,6 +263,8 @@
   }
 
   cargar();
+  cargarDefensa();
   setInterval(cargar, REFRESCO_MS);
+  setInterval(cargarDefensa, REFRESCO_MS);
   setInterval(() => { if (ultimo) pintarVivo(ultimo); }, 10_000);
 })();

@@ -18,6 +18,15 @@ pub struct Parametros {
     pub disparo_puntos: f64,
     pub objetivo_puntos: f64,
     pub caida_pct: f64,
+    /// Aplicar la caida solo si la accion esta cerrada (con el mercado abierto, el precio es el real).
+    pub solo_cerrada: bool,
+}
+
+impl Parametros {
+    /// La caida que vale para esta posicion.
+    pub fn caida_para(&self, x: &Posicion) -> f64 {
+        if self.solo_cerrada && x.abierta != Some(false) { 0.0 } else { self.caida_pct }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,7 +87,7 @@ pub fn calcular(x: &Posicion, k: Parametros) -> Plan {
     }
     let Some(precio) = x.precio else { return plan };
     plan.ltv = defensa::ltv(x.deuda, defensa::valor_colateral(x.colateral, precio));
-    let previsto = con_caida(precio, k.caida_pct);
+    let previsto = con_caida(precio, k.caida_para(x));
     let valor = defensa::valor_colateral(x.colateral, previsto);
     plan.precio_previsto = Some(previsto);
     let Some(ltv_previsto) = defensa::ltv(x.deuda, valor) else { return plan };
@@ -132,7 +141,8 @@ pub fn json(x: &Posicion, mercado: B256, prestatario: Address, k: Parametros, p:
         "deuda_raw": x.deuda.to_string(),
         "precio": x.precio.map(|v| precio_legible(v, x.dec_colateral, x.dec_prestado)),
         "precio_de": x.precio_de,
-        "caida_pct": k.caida_pct,
+        "caida_pct": k.caida_para(x),
+        "caida_pedida_pct": k.caida_pct,
         "precio_previsto": p.precio_previsto.map(|v| precio_legible(v, x.dec_colateral, x.dec_prestado)),
         "lltv_pct": pct(x.lltv),
         "disparo_pct": pct(p.disparo),
@@ -181,7 +191,7 @@ mod tests {
         }
     }
 
-    const K: Parametros = Parametros { disparo_puntos: 5.0, objetivo_puntos: 10.0, caida_pct: 0.0 };
+    const K: Parametros = Parametros { disparo_puntos: 5.0, objetivo_puntos: 10.0, caida_pct: 0.0, solo_cerrada: false };
 
     #[test]
     fn ejemplo_de_la_spec_al_precio_actual() {
@@ -207,6 +217,22 @@ mod tests {
         // la caida se redondea a centesimas de punto: 120,0 +- 0,01
         let esperado = 75_000.0 - 0.525 * 1000.0 * 120.0;
         assert!((a_f64(r, 18) - esperado).abs() < 12.0, "{}", a_f64(r, 18));
+    }
+
+    #[test]
+    fn la_caida_solo_con_la_accion_cerrada() {
+        let k = Parametros { caida_pct: 20.0, solo_cerrada: true, ..K };
+        let mut x = pos(75_000, 145);
+        x.abierta = Some(true);
+        let p = calcular(&x, k);
+        assert_eq!(p.precio_previsto, x.precio);
+        assert_eq!(p.decision, Decision::Vigilar);
+        x.abierta = Some(false);
+        assert_eq!(calcular(&x, k).decision, Decision::Defender);
+        let j = json(&x, B256::ZERO, Address::ZERO, k, &calcular(&x, k), 1);
+        assert_eq!(j["caida_pct"], 20.0);
+        x.abierta = Some(true);
+        assert_eq!(json(&x, B256::ZERO, Address::ZERO, k, &calcular(&x, k), 1)["caida_pct"], 0.0);
     }
 
     #[test]

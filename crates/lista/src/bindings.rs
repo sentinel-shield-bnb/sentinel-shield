@@ -54,6 +54,8 @@ sol! {
         function brokers(bytes32 id) external view returns (address);
         function getLiquidationWhitelist(bytes32 id) external view returns (address[] memory);
         function paused() external view returns (bool);
+        function isIrmEnabled(address irm) external view returns (bool);
+        function isLltvEnabled(uint256 lltv) external view returns (bool);
     }
 
     #[sol(rpc)]

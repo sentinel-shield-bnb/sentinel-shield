@@ -221,10 +221,14 @@ export class Agente {
   }
 
   /** Lee el plan de defensa que calcula el vigia (`shield posicion --json`). */
-  async plan({ mercado, prestatario, caida = 0 }) {
+  async plan({ mercado, prestatario, caida = 0, soloCerrada = false, disparo, objetivo, callado = false }) {
     const args = ["posicion", "--mercado", mercado, "--prestatario", prestatario, "--caida", String(caida), "--json"];
+    if (soloCerrada) args.push("--solo-cerrada");
+    if (disparo != null) args.push("--disparo-puntos", String(disparo));
+    if (objetivo != null) args.push("--objetivo-puntos", String(objetivo));
     const { stdout } = await this.ejecutar(this.shield, args, { timeout: 60_000, maxBuffer: 1 << 20 });
     const p = JSON.parse(stdout);
+    if (callado) return p;
     this.decir(
       `Prestamo ${p.colateral.simbolo}/${p.prestado.simbolo} · accion ${p.accion_abierta === false ? "CERRADA" : p.accion_abierta ? "abierta" : "?"} · deuda ${p.deuda} ${p.prestado.simbolo}`,
       `LTV ${p.ltv_pct ?? "-"} % · previsto ${p.ltv_previsto_pct ?? "-"} % (caida ${p.caida_pct} %) · disparo ${p.disparo_pct} % · objetivo ${p.objetivo_pct} % · LLTV ${p.lltv_pct} %`,
@@ -233,7 +237,7 @@ export class Agente {
     return p;
   }
 
-  async defender({ destino, cantidad, mercado, prestatario, caida, motivo, simular = false }) {
+  async defender({ destino, cantidad, mercado, prestatario, caida, motivo, simular = false, keeper = null }) {
     const { agent_id } = this.agente();
     const a = direccion(destino);
     let importe;
@@ -287,12 +291,27 @@ export class Agente {
     const d = s.details ?? {};
     this.decir(
       `Resultado: ${s.status}${s.failure_code ? ` (${s.failure_code})` : ""}`,
-      ...(d.amount_out ? [`  Recibido en la vault: ${usdt(d.amount_out)}`] : []),
+      ...(d.amount_out ? [`  Recibido en el destino: ${usdt(d.amount_out)}`] : []),
       ...(d.amount_in ? [`  Salido del saldo confidencial: ${usdt(d.amount_in)}`] : []),
       ...(d.destination_tx_hash ? [`  Transaccion en BSC: https://bscscan.com/tx/${d.destination_tx_hash}`] : []),
     );
     if (EN_CURSO.has(s.status)) this.decir(`Sigue en curso: «estado ${r.correlation_id}».`);
+    if (keeper && s.status === "SUCCESS") s.defensa = await this.llamarDefend(keeper, a, importe);
     return s;
+  }
+
+  /** Con el dinero ya en la vault, el keeper llama a defend: repaga la deuda en Lista. */
+  async llamarDefend(keeper, vault, importe) {
+    const antes = await keeper.estadoVault(vault);
+    if (!antes) throw new Aviso(`${vault} no es una vault de Shield: el dinero esta alli, pero no hay defend que llamar`);
+    const saldo = await keeper.esperarSaldo(vault, importe);
+    if (saldo < importe) this.decir(`AVISO: la vault tiene ${usdt(saldo)}, menos de lo pagado; defend usa lo que haya.`);
+    const d = await keeper.defend(vault);
+    this.decir(
+      `Defend: ${usdt(d.repagado)} repagados en Lista · deuda ${usdt(d.deudaAntes)} -> ${usdt(d.deudaDespues)}`,
+      `  Transaccion en BSC: https://bscscan.com/tx/${d.tx}`,
+    );
+    return d;
   }
 
   /** Para la demo: intenta pagar a una direccion que la politica no permite. Debe rechazarse sin mover nada. */

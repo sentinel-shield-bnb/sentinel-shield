@@ -17,11 +17,11 @@ use crate::bindings::{IERC20Meta, IMoolah, IMulticall3, IStockOracle, IStockSwit
 use crate::cadena::{Dir, CHAIN_ID};
 use crate::defensa;
 
-fn enc<C: SolCall>(c: C) -> Bytes {
+pub(crate) fn enc<C: SolCall>(c: C) -> Bytes {
     c.abi_encode().into()
 }
 
-fn dec<C: SolCall>(r: &(bool, Bytes)) -> Option<C::Return> {
+pub(crate) fn dec<C: SolCall>(r: &(bool, Bytes)) -> Option<C::Return> {
     r.0.then(|| C::abi_decode_returns(&r.1).ok()).flatten()
 }
 

@@ -6,7 +6,7 @@ Built for the BNB Chain Privacy Hackathon, NEAR Intents track (confidential agen
 
 ## Status
 
-**v0.4.2: watcher, live page, the ShieldVault contract and the NEAR Intents agent.** The agent can pay a defense from its confidential balance, but only inside a policy its owner signs with a passkey. Live at https://shield.h10xindex.xyz.
+**v0.5.0: the full defense loop.** The watcher plans each protected loan every minute; when the loan would cross its trigger at a forecast reopening price, the agent pays the loan's ShieldVault from its NEAR Intents confidential balance and a keeper calls `defend`, which repays the loan on Lista. It starts in simulation mode. The agent can only pay inside a policy its owner signs with a passkey. Live at https://shield.h10xindex.xyz.
 
 Lista prices its bStocks markets through `StockOracle`, which has a market-hours switch per stock. While a stock is closed, borrowing, withdrawing collateral and liquidating revert, but repaying still works. That window is where Shield acts: it forecasts the reopening price and repays just enough before anyone can liquidate.
 
@@ -18,6 +18,7 @@ This version measures that window:
 | `shield interruptor --dias 7` | Replays the switch events and reports the real schedule, in New York time |
 | `shield vigilar` | Stores a snapshot of the switch and prices every minute (SQLite) |
 | `shield informe` | Switch changes and reopening gaps measured so far |
+| `shield mercados [--json]` | Finds Moolah's markets with a bStock as collateral on-chain, with no third-party API: tries every plausible loan token, oracle, IRM and enabled LLTV, and reports broker and liquidation whitelist |
 | `shield posicion --mercado <id> --prestatario <addr> [--caida 15] [--json]` | Loan health and the repayment that brings it back to target, at today's price or at a forecast reopening price; `--json` is what the agent reads |
 | `shield web` | Writes the public JSON for the page from what the watcher recorded |
 
@@ -67,7 +68,26 @@ Before showing the owner anything to sign, the agent checks with the SDK that th
 | `congelar`, `descongelar` | The owner stops or resumes the agent |
 
 ```bash
-cd agente && npm ci && npm test   # Node 24: 17 tests against an in-memory Agent API, passkey signatures checked with @simplewebauthn/server
+cd agente && npm ci && npm test   # Node 24: 23 tests against an in-memory Agent API, passkey signatures checked with @simplewebauthn/server
+```
+
+## Keeper and automatic defense
+
+The keeper is a BNB Chain wallet on the server that only pays gas. It deploys the factory once, creates each loan's vault and calls `defend`. Stolen, it can take nothing: `defend` only repays the borrower's debt and `withdraw` only pays the vault's owner.
+
+| Command (`shield-agente`) | What it does |
+| --- | --- |
+| `keeper [crear]` | Keeper address and BNB balance; `crear` makes it the first time |
+| `fabrica` | Deploys `ShieldVaultFactory` (once) with the bytecode in [`agente/contratos/`](agente/contratos/), checked against a fresh compile by `npm test` in `contracts/` |
+| `vault --mercado <id> --prestatario <addr> --dueno <addr>` | Creates (or shows) the loan's vault |
+| `defend --vault <addr>` | Calls `defend` with whatever the vault holds |
+| `proteger --mercado <id> --prestatario <addr> --vault <addr> [--caida 10]` | Adds a loan to the automatic defense, after checking the loan token, broker, vault and signed policy |
+| `modo real \| simulacion` | Simulation (the default) computes and logs; real pays |
+
+The `shield-defensa` service runs the loop every minute. It applies the forecast drop only while the stock is closed, waits 10 minutes after each defense or failure, and publishes `datos/defensa.json` for the page: loans, LTV, trigger and defenses, never the reserve's size.
+
+```bash
+cd contracts && npm run integracion   # local Hardhat chain with Lista's Moolah: the agent's keeper deploys the factory, creates a vault and defends
 ```
 
 ## Contracts
@@ -82,8 +102,8 @@ cd agente && npm ci && npm test   # Node 24: 17 tests against an in-memory Agent
 
 1. Watcher of Lista's market switch and prices, and the live page. Done.
 2. `ShieldVault`: minimal per-loan contract on BSC that can only repay that loan or refund the owner. Built and tested against Lista's Moolah code ([contracts/](contracts/README.md)).
-3. Agent on the NEAR Intents Agent API: confidential reserve, passkey-signed policy whose only destination is the vault, verifiable proof per execution. Built (this version); next, a mainnet run with a few dollars.
-4. Vault on mainnet and the end-to-end defense: the watcher triggers the agent, a keeper calls `defend`.
+3. Agent on the NEAR Intents Agent API: confidential reserve, passkey-signed policy whose only destination is the vault, verifiable proof per execution. Done, and run on mainnet: agent created with Face ID, a payment outside the policy refused, a deposit and a 0.5 USDT payment to BNB Chain with its proof verified.
+4. Keeper, vault factory and automatic defense. Built (this version); next, the factory, a vault and a demo loan on mainnet.
 5. Risk copilot that tunes trigger levels inside owner-set bounds; it never holds keys.
 6. Dashboard with loan health, reopening forecast and execution proofs.
 

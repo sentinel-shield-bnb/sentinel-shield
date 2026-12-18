@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { AgentCreateVerificationError, createAgentApi } from "@near-intents-agent-api/sdk";
 import { Agente, Aviso } from "../src/agente.mjs";
+import { Defensa } from "../src/defensa.mjs";
 import { ORIGEN, USDT_BSC } from "../src/config.mjs";
 import { leerFirma, leerRegistro } from "../src/dueno.mjs";
 import { aAtomico, construirPolitica, deAtomico } from "../src/politica.mjs";
@@ -148,7 +149,7 @@ test("defender: paga la cantidad exacta a la vault desde el saldo confidencial y
   assert.equal(BigInt(r.max_amount_in), (10n * E18 * 1002n / 1000n) * 101n / 100n);
   assert.equal(r.note, "prueba con salto");
   assert.match(r.reference, /^shield-11111111-\d+$/);
-  assert.ok(salida.some((l) => l.includes("Recibido en la vault: 10 USDT")));
+  assert.ok(salida.some((l) => l.includes("Recibido en el destino: 10 USDT")));
   assert.ok(salida.some((l) => l.includes("https://bscscan.com/tx/0xabab")));
   const ops = readdirSync(join(datos, "ops"));
   assert.equal(ops.length, 1);
@@ -248,4 +249,150 @@ test("deposito en USDC: llega convertido a USDT, y otros tokens no se admiten", 
   assert.ok(salida.some((l) => l.startsWith("Envia USDC por BNB Smart Chain")));
   assert.ok(salida.some((l) => l.includes("convertido a USDT")));
   await assert.rejects(ag.deposito({ origen: "btc" }), /origen no admitido/);
+});
+
+test("defender con --defend: tras el pago, el keeper llama a defend en la vault", async () => {
+  const { falsa, ag, salida } = await creado();
+  falsa.saldo = 50n * E18;
+  const llamadas = [];
+  const keeper = {
+    estadoVault: async (v) => (v === VAULT ? { vault: v, deuda: 100n * E18, saldo: 0n } : null),
+    esperarSaldo: async (v, minimo) => { llamadas.push(["esperar", v, minimo]); return minimo; },
+    defend: async (v) => { llamadas.push(["defend", v]); return { tx: "0x" + "cd".repeat(32), repagado: 10n * E18, deudaAntes: 100n * E18, deudaDespues: 90n * E18 }; },
+  };
+  const s = await ag.defender({ destino: VAULT, cantidad: "10", keeper });
+  assert.equal(s.defensa.repagado, 10n * E18);
+  assert.deepEqual(llamadas, [["esperar", VAULT, 10n * E18], ["defend", VAULT]]);
+  assert.ok(salida.some((l) => l.startsWith("Defend: 10 USDT repagados en Lista · deuda 100 USDT -> 90 USDT")));
+  // a una cartera que no es vault: se paga, pero no hay defend
+  keeper.estadoVault = async () => null;
+  await assert.rejects(ag.defender({ destino: VAULT, cantidad: "1", keeper }), /no es una vault de Shield/);
+});
+
+// --- defensa automatica ---------------------------------------------------------------------
+
+const MERCADO = "0x" + "aa".repeat(32);
+const PRESTATARIO = "0x3333333333333333333333333333333333333333";
+
+function planDe(o = {}) {
+  return (args) => ({
+    bloque: 1, prestado: { token: o.token ?? "0x55d398326f99059fF775485246999027B3197955", simbolo: "USDT" }, colateral: { simbolo: "NVDAB" },
+    accion_abierta: o.abierta ?? false, deuda: "85000", ltv_pct: 58.62, ltv_previsto_pct: 70.3, caida_pct: Number(args[args.indexOf("--caida") + 1]),
+    disparo_pct: 57.5, objetivo_pct: 52.5, lltv_pct: 62.5, decision: o.decision ?? "defender", repago: "22000", repago_raw: (22_000n * E18).toString(),
+    broker: o.broker ?? null, args,
+  });
+}
+
+function keeperFalso(o = {}) {
+  const k = {
+    saldoVault: o.saldo ?? 0n, llamadas: [],
+    estadoVault: async (v) => (v === VAULT ? { vault: v, mercado: o.mercado ?? MERCADO, prestatario: o.prestatario ?? PRESTATARIO, dueno: OTRA, deuda: 85_000n * E18, saldo: k.saldoVault } : null),
+    esperarSaldo: async (v, m) => { k.llamadas.push(["esperar", m]); return m; },
+    defend: async (v) => { k.llamadas.push(["defend", v]); return { tx: "0x" + "ef".repeat(32), repagado: 22_000n * E18, deudaAntes: 85_000n * E18, deudaDespues: 63_000n * E18 }; },
+  };
+  return k;
+}
+
+async function conDefensa({ plan = planDe(), keeper = keeperFalso(), web = true } = {}) {
+  const m = await creado({ plan });
+  const webDir = web ? mkdtempSync(join(tmpdir(), "shield-web-")) : null;
+  let t = Date.parse("2026-12-19T15:00:00Z");
+  const d = new Defensa({ agente: m.ag, keeper, datos: m.datos, web: webDir, ahora: () => t });
+  return { ...m, d, keeper, webDir, avanzar: (ms) => (t += ms) };
+}
+
+test("proteger comprueba el token, el broker, la vault y la politica antes de guardar", async () => {
+  await assert.rejects((await conDefensa({ plan: planDe({ token: "0x8d0D000Ee44948FC98c9B98A4FA4921476f08B0d" }) })).d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vault: VAULT }), /solo paga USDT/);
+  await assert.rejects((await conDefensa({ plan: planDe({ broker: "0x" + "b0".repeat(20) }) })).d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vault: VAULT }), /broker/);
+  await assert.rejects((await conDefensa()).d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vault: OTRA }), /no es una vault de Shield/);
+  await assert.rejects((await conDefensa({ keeper: keeperFalso({ prestatario: OTRA }) })).d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vault: VAULT }), /otro prestamo/);
+  const { d, ag, datos } = await conDefensa();
+  await ag.cambiar({ destinos: [OTRA], presupuesto: "50", maximo: "100" });
+  await assert.rejects(d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vault: VAULT }), /no deja pagar/);
+  await ag.cambiar({ destinos: [VAULT], presupuesto: "50", maximo: "100" });
+  const p = await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vault: VAULT, caida: 12 });
+  assert.equal(p.simbolo, "NVDAB/USDT");
+  assert.deepEqual(JSON.parse(readFileSync(join(datos, "prestamos.json"), "utf8")).map((x) => [x.vault, x.caida]), [[VAULT, 12]]);
+  assert.equal(d.desproteger({ mercado: MERCADO, prestatario: PRESTATARIO }), 1);
+  assert.deepEqual(d.prestamos(), []);
+});
+
+test("en simulacion calcula, avisa y publica, pero no paga", async () => {
+  const { d, falsa, keeper, salida, webDir } = await conDefensa();
+  await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vault: VAULT, caida: 15 });
+  assert.equal(d.modo(), "simulacion");
+  const e = await d.ciclo();
+  assert.equal(falsa.retiradas.length, 0);
+  assert.equal(keeper.llamadas.length, 0);
+  assert.ok(salida.some((l) => l.startsWith("[NVDAB/USDT] SIMULACION: pagaria 22000 USDT")));
+  const x = Object.values(e)[0];
+  assert.equal(x.plan.decision, "defender");
+  assert.equal(x.plan.caida, 15);
+  const pub = JSON.parse(readFileSync(join(webDir, "defensa.json"), "utf8"));
+  assert.equal(pub.mode, "simulation");
+  assert.equal(pub.loans[0].vault, VAULT);
+  assert.equal(pub.loans[0].forecastLtvPct, 70.3);
+  assert.ok(!JSON.stringify(pub).includes("saldo") && !JSON.stringify(pub).toLowerCase().includes("balance"), "no publica la reserva");
+  assert.equal(statSync(join(webDir, "defensa.json")).mode & 0o777, 0o640);
+});
+
+test("en modo real paga lo que falta a la vault, llama a defend y espera antes de repetir", async () => {
+  const keeper = keeperFalso({ saldo: 2_000n * E18 });
+  const { d, falsa, ag, avanzar } = await conDefensa({ keeper });
+  falsa.saldo = 30_000n * E18;
+  await ag.cambiar({ destinos: [VAULT], presupuesto: "50000", maximo: "25000" });
+  await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vault: VAULT });
+  d.ponerModo("real");
+  let e = Object.values(await d.ciclo())[0];
+  // la vault ya tenia 2.000: solo se pagan los 20.000 que faltan
+  assert.equal(falsa.retiradas.length, 1);
+  assert.equal(falsa.retiradas[0].amount_out, (20_000n * E18).toString());
+  assert.equal(falsa.retiradas[0].recipient, VAULT);
+  assert.match(falsa.retiradas[0].note, /LTV previsto 70.3% \(caida 10%, accion cerrada\)/);
+  assert.deepEqual(keeper.llamadas.at(-1), ["defend", VAULT]);
+  assert.equal(e.ultima.pagado, "20000");
+  assert.equal(e.ultima.repagado, "22000");
+  assert.equal(e.ultima.tx_pago, "0x" + "ab".repeat(32));
+  // en los 10 minutos siguientes no repite aunque el plan siga diciendo defender
+  e = Object.values(await d.ciclo())[0];
+  assert.equal(falsa.retiradas.length, 1);
+  // pasado el enfriamiento vuelve a pagar; sin saldo suficiente no paga y lo apunta
+  avanzar(11 * 60_000);
+  e = Object.values(await d.ciclo())[0];
+  assert.equal(falsa.retiradas.length, 1);
+  assert.match(e.error, /insufficient_balance/);
+  falsa.saldo = 100_000n * E18;
+  avanzar(11 * 60_000);
+  e = Object.values(await d.ciclo())[0];
+  assert.equal(falsa.retiradas.length, 2);
+  assert.equal(e.error, null);
+});
+
+test("si la vault ya tiene bastante, solo llama a defend; si el plan falla, lo apunta y sigue", async () => {
+  const keeper = keeperFalso({ saldo: 25_000n * E18 });
+  let romper = false;
+  const plan = planDe();
+  const { d, falsa, ag, avanzar } = await conDefensa({ keeper, plan: (args) => { if (romper) throw new Error("RPC caido"); return plan(args); } });
+  await ag.cambiar({ destinos: [VAULT], presupuesto: "50", maximo: "100" });
+  await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vault: VAULT });
+  d.ponerModo("real");
+  let e = Object.values(await d.ciclo())[0];
+  assert.equal(falsa.retiradas.length, 0);
+  assert.deepEqual(keeper.llamadas.map((x) => x[0]), ["esperar", "defend"]);
+  assert.equal(e.ultima.pagado, "0");
+  romper = true;
+  avanzar(11 * 60_000);
+  e = Object.values(await d.ciclo())[0];
+  assert.match(e.error, /RPC caido/);
+});
+
+test("con la decision «vigilar» no hace nada", async () => {
+  const { d, falsa, keeper } = await conDefensa({ plan: planDe({ decision: "vigilar", abierta: true }) });
+  await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vault: VAULT });
+  d.ponerModo("real");
+  const e = Object.values(await d.ciclo())[0];
+  assert.equal(e.plan.decision, "vigilar");
+  assert.equal(e.plan.abierta, true);
+  assert.equal(falsa.retiradas.length + keeper.llamadas.length, 0);
+  assert.throws(() => d.ponerModo("loco"), /real o simulacion/);
 });

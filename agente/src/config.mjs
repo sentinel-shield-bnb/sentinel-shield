@@ -25,9 +25,34 @@ export const API_URL = "https://api.agentsonintents.com";
 
 export const rutas = () => ({
   env: process.env.SHIELD_AGENTE_ENV ?? "/srv/shield/config/agente.env",
+  envBsc: process.env.SHIELD_ENV ?? "/srv/shield/config/shield.env",
   datos: process.env.SHIELD_AGENTE_DATOS ?? "/srv/shield/data/agente",
   shield: process.env.SHIELD_BIN ?? "/srv/shield/bin/shield",
+  web: process.env.SHIELD_WEB_DATOS ?? "/srv/shield-web/datos",
 });
+
+/** Contratos de BNB Smart Chain. */
+export const MOOLAH = "0x8F73b65B4caAf64FBA2aF91cC5D4a2A1318E5D8C";
+export const USDT_BSC_CONTRATO = "0x55d398326f99059fF775485246999027B3197955";
+export const CADENA_ID = 56n;
+
+/** Lee una variable de un fichero .env (sin pasarla por el entorno ni mostrarla). */
+export function deEnv(ruta, nombre) {
+  let texto;
+  try {
+    texto = readFileSync(ruta, "utf8");
+  } catch (e) {
+    throw new Error(`no puedo leer ${ruta}: ${e.code ?? e.message}`);
+  }
+  for (const linea of texto.split("\n")) {
+    const m = new RegExp(`^\\s*${nombre}\\s*=\\s*"?([^"\\s]+)"?\\s*$`).exec(linea);
+    if (m) return m[1];
+  }
+  throw new Error(`${ruta} no tiene ${nombre}`);
+}
+
+/** La URL del RPC de BSC de Shield (la misma del vigia). */
+export const rpcBsc = (ruta = rutas().envBsc) => deEnv(ruta, "BSC_RPC_URL");
 
 /** Lee la clave de la Agent API del fichero de configuracion, sin pasarla por el entorno ni mostrarla. */
 export function claveApi(ruta = rutas().env) {

@@ -2,7 +2,7 @@
 # Sube el codigo de Shield a su repositorio de GitHub desde el VPS, con la clave de despliegue
 # de ese repositorio (/root/.ssh/sentinel_shield). Nadie mas firma ni sube nada.
 #
-#   bash /root/shield-v0.3.1/deploy/publicar_github.sh
+#   bash /root/shield-v0.5.0/deploy/publicar_github.sh
 #
 # Que hace:
 #   1. Comprueba la clave y la huella de github.com contra la que publica GitHub.

@@ -7,6 +7,12 @@ export const USDT_BSC = "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.o
 export const USDT_DECIMALES = 18;
 export const CADENA = "bsc";
 
+/** Lo que se puede depositar: llega siempre como USDT de BSC al saldo confidencial. */
+export const ORIGENES = {
+  usdt: { asset: USDT_BSC, simbolo: "USDT", decimales: 18 },
+  usdc: { asset: "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near", simbolo: "USDC", decimales: 18 },
+};
+
 /** Donde vive la passkey del dueno: la pagina de firma de Shield. */
 export const RP_ID = "shield.h10xindex.xyz";
 export const ORIGEN = "https://shield.h10xindex.xyz";

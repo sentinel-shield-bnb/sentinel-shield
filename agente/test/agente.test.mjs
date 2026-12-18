@@ -235,3 +235,17 @@ test("cambiar la politica: el dueno firma las reglas nuevas y el agente paga al 
   falsa.trampa = "cambio";
   await assert.rejects(ag.cambiar({ destinos: [VAULT], presupuesto: "60", maximo: "100" }), /otra politica distinta/);
 });
+
+test("deposito en USDC: llega convertido a USDT, y otros tokens no se admiten", async () => {
+  const { falsa, ag, salida } = await creado();
+  await ag.deposito({ cantidad: "1", origen: "usdc" });
+  const dep = falsa.peticiones.filter((p) => p.ruta.endsWith("/deposit")).at(-1);
+  assert.deepEqual(dep.cuerpo, {
+    origin_asset: "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near",
+    destination_asset: USDT_BSC,
+    amount: (1n * E18).toString(),
+  });
+  assert.ok(salida.some((l) => l.startsWith("Envia USDC por BNB Smart Chain")));
+  assert.ok(salida.some((l) => l.includes("convertido a USDT")));
+  await assert.rejects(ag.deposito({ origen: "btc" }), /origen no admitido/);
+});

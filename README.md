@@ -6,7 +6,7 @@ Built for the BNB Chain Privacy Hackathon, NEAR Intents track (confidential agen
 
 ## Status
 
-**v0.4.1: watcher, live page, the ShieldVault contract and the NEAR Intents agent.** The agent can pay a defense from its confidential balance, but only inside a policy its owner signs with a passkey. Live at https://shield.h10xindex.xyz.
+**v0.4.2: watcher, live page, the ShieldVault contract and the NEAR Intents agent.** The agent can pay a defense from its confidential balance, but only inside a policy its owner signs with a passkey. Live at https://shield.h10xindex.xyz.
 
 Lista prices its bStocks markets through `StockOracle`, which has a market-hours switch per stock. While a stock is closed, borrowing, withdrawing collateral and liquidating revert, but repaying still works. That window is where Shield acts: it forecasts the reopening price and repays just enough before anyone can liquidate.
 
@@ -59,7 +59,7 @@ Before showing the owner anything to sign, the agent checks with the SDK that th
 | `red` | Agent API status, USDT on BNB Chain, API key check |
 | `dueno` | Creates the owner's passkey |
 | `crear --destino <vault> --presupuesto 50 --maximo 100` | Creates the agent; the owner signs the policy with Face ID |
-| `deposito`, `saldo` | Deposit address for the confidential balance, and the balance |
+| `deposito [--origen usdc]`, `saldo` | Deposit address for the confidential balance (USDC is converted to USDT on arrival), and the balance |
 | `defender --destino <vault> (--cantidad N \| --mercado <id> --prestatario <addr> --caida 15) [--simular]` | Pays the defense: exact amount to the vault, idempotent, with the reason in the execution's note |
 | `probar-destino --destino <addr>` | Tries to pay outside the policy; must be refused |
 | `cambiar --destino <vault> --presupuesto 50 --maximo 100` | New rules, e.g. once the vault is deployed; the owner signs the whole policy again |
@@ -67,7 +67,7 @@ Before showing the owner anything to sign, the agent checks with the SDK that th
 | `congelar`, `descongelar` | The owner stops or resumes the agent |
 
 ```bash
-cd agente && npm ci && npm test   # Node 24: 16 tests against an in-memory Agent API, passkey signatures checked with @simplewebauthn/server
+cd agente && npm ci && npm test   # Node 24: 17 tests against an in-memory Agent API, passkey signatures checked with @simplewebauthn/server
 ```
 
 ## Contracts

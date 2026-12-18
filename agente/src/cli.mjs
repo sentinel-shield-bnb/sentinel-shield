@@ -16,7 +16,8 @@ Una vez:
   crear --destino 0x.. [--destino 0x..] --presupuesto 50 --maximo 100 [--por-hora 6]
                               crea el agente; el dueno firma sus reglas con la passkey
 Dinero:
-  deposito [--cantidad 20]    direccion para meter USDT de BSC en el saldo confidencial
+  deposito [--cantidad 20] [--origen usdc]
+                              direccion para meter USDT (o USDC, que se convierte) de BSC en el saldo confidencial
   saldo                       saldo confidencial del agente
   plan --mercado 0x.. --prestatario 0x.. [--caida 15]
                               lo que el vigia calcula que hay que repagar
@@ -41,6 +42,7 @@ const opciones = {
   "por-hora": { type: "string" },
   nombre: { type: "string" },
   cantidad: { type: "string" },
+  origen: { type: "string" },
   mercado: { type: "string" },
   prestatario: { type: "string" },
   caida: { type: "string" },
@@ -71,7 +73,7 @@ export async function main(argv, { io, api } = {}) {
       if (!o.destino?.length || !o.presupuesto || !o.maximo) throw new Aviso("cambiar necesita --destino, --presupuesto y --maximo (la politica entera)");
       await ag.cambiar({ destinos: o.destino, presupuesto: o.presupuesto, maximo: o.maximo, porHora: o["por-hora"] ? Number(o["por-hora"]) : undefined });
       break;
-    case "deposito": await ag.deposito({ cantidad: o.cantidad }); break;
+    case "deposito": await ag.deposito({ cantidad: o.cantidad, origen: o.origen }); break;
     case "saldo": await ag.saldo(); break;
     case "plan":
       if (!o.mercado || !o.prestatario) throw new Aviso("plan necesita --mercado y --prestatario");

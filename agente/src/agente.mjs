@@ -16,7 +16,7 @@ import {
   verifyOperationProof,
   verifyPasskeyChallenge,
 } from "@near-intents-agent-api/sdk";
-import { API_URL, CADENA, LOG_ORIGEN, TESTIGO_CLAVE, USDT_BSC, USDT_DECIMALES, rutas } from "./config.mjs";
+import { API_URL, CADENA, LOG_ORIGEN, ORIGENES, TESTIGO_CLAVE, USDT_BSC, USDT_DECIMALES, rutas } from "./config.mjs";
 import { enlaceFirma, enlaceRegistro, leerFirma, leerRegistro } from "./dueno.mjs";
 import { aAtomico, construirPolitica, deAtomico, destinosDe, direccion, resumir } from "./politica.mjs";
 
@@ -187,18 +187,26 @@ export class Agente {
     return p;
   }
 
-  async deposito({ cantidad } = {}) {
+  async deposito({ cantidad, origen = "usdt" } = {}) {
     const { agent_id } = this.agente();
-    const pet = { origin_asset: USDT_BSC };
-    if (cantidad) pet.amount = aAtomico(cantidad).toString();
+    const o = ORIGENES[String(origen).toLowerCase()];
+    if (!o) throw new Aviso(`origen no admitido: ${origen} (usdt o usdc, de BNB Chain)`);
+    const pet = { origin_asset: o.asset };
+    // otro token se convierte a USDT al llegar: la politica solo deja mover USDT
+    if (o.asset !== USDT_BSC) pet.destination_asset = USDT_BSC;
+    if (cantidad) pet.amount = aAtomico(cantidad, o.decimales).toString();
     const r = await this.api.deposit(agent_id, pet, { idempotencyKey: createIdempotencyKey() });
     const d = r.details ?? {};
     if (!d.deposit_address) throw new Aviso("la API no ha dado direccion de deposito: no envies nada");
+    const minimo = d.min_amount ? `${deAtomico(d.min_amount, o.decimales)} ${o.simbolo}` : "-";
     this.decir(
-      "Envia USDT por BNB Smart Chain (BEP-20) a esta direccion, desde tu cartera:",
+      `Envia ${o.simbolo} por BNB Smart Chain (BEP-20) a esta direccion, desde tu cartera:`,
       `  ${d.deposit_address}`,
-      `  Minimo: ${d.min_amount ? usdt(d.min_amount) : "-"}${d.memo ? ` · memo: ${d.memo}` : ""} · antes de ${d.expires_at ?? "-"}`,
-      `Llega al saldo confidencial del agente. Seguimiento: estado ${r.correlation_id}`,
+      `  Minimo: ${minimo}${d.memo ? ` · memo: ${d.memo}` : ""} · antes de ${d.expires_at ?? "-"}`,
+      o.asset !== USDT_BSC
+        ? `Llega al saldo confidencial del agente convertido a USDT${d.expected_amount_out ? ` (unos ${usdt(d.expected_amount_out)})` : ""}. Seguimiento: estado ${r.correlation_id}`
+        : `Llega al saldo confidencial del agente. Seguimiento: estado ${r.correlation_id}`,
+      "Si envias menos del minimo, o despues de esa hora, el dinero vuelve al saldo del agente, no a tu cartera.",
     );
     return r;
   }

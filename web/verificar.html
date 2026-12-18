@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shield · verify a rescue</title>
+<meta name="description" content="Shield defends tokenized-stock loans on Lista Lending (BNB Chain) before liquidation, paying from a NEAR Intents confidential reserve. Live data from BNB Smart Chain mainnet.">
+<meta name="theme-color" content="#060807">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%2366df9c' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23eef3ef' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/archivo@5.3.0/wdth.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter-tight@5.3.0/wght.css">
+<link rel="stylesheet" href="estilo.css">
+<script src="keccak.js" defer></script>
+<script src="comprobar.js" defer></script>
+<script src="verificar.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="marca" href="index.html">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="m23 32 6.5 6.5L42 26" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Shield</span>
+  </a>
+  <nav>
+    <a href="index.html#defense">Invisible vaults</a>
+    <a href="index.html#roadmap">Roadmap</a>
+  </nav>
+</header>
+
+<main>
+  <section id="verify">
+    <p class="eyebrow">Private before, provable after</p>
+    <h1>Verify a rescue</h1>
+    <p class="intro">Until a rescue, a protected loan leaves no trace on BNB Chain: its vault's address depends on a secret seal. The rescue transaction deploys the vault and repays the debt at once, and then Shield publishes the seal's nonce and the rules. This page checks everything in your browser, with no library and no help from Shield's server: it recomputes the seal and the vault's address, and reads the rescue straight from BNB Chain through a public RPC.</p>
+    <div class="pills" id="rescates"></div>
+    <div id="resultado"></div>
+  </section>
+</main>
+
+<footer>
+  <p>Shield  · data read from BNB Smart Chain mainnet · the watcher signs and sends nothing · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">code on GitHub</a></p>
+  <p>A project by <a href="https://h10xindex.xyz">H10X</a> for the BNB Chain Privacy Hackathon · not financial advice</p>
+</footer>
+</body>
+</html>

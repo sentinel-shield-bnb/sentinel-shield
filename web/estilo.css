@@ -145,3 +145,14 @@ footer p { margin: 4px 0; }
 .dueno .aviso p { white-space: pre-line; color: var(--text-2); font-size: 14px; margin: 8px 0 0; overflow-wrap: anywhere; }
 
 .reglas { font-family: var(--mono); font-size: 11px; color: var(--text-3); white-space: nowrap; }
+
+/* verificacion de un rescate */
+#rescates a { text-decoration: none; }
+.comprobaciones { list-style: none; padding: 0; margin: 18px 0 0; display: grid; gap: 10px; }
+.comprobaciones li { border: 1px solid var(--line, rgba(255,255,255,0.08)); border-radius: 12px; padding: 12px 14px 12px 44px; position: relative; display: grid; gap: 4px; }
+.comprobaciones li::before { position: absolute; left: 14px; top: 11px; font-weight: 700; }
+.comprobaciones li.si::before { content: "✓"; color: var(--mint); }
+.comprobaciones li.no::before { content: "✗"; color: var(--down); }
+.comprobaciones li.info::before { content: "i"; color: var(--text-3); }
+.comprobaciones li span { color: var(--text-2); font-size: 14px; overflow-wrap: anywhere; }
+#resultado h3 { margin-top: 22px; }

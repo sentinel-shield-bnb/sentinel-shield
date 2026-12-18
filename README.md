@@ -6,7 +6,7 @@ Built for the BNB Chain Privacy Hackathon, NEAR Intents track (confidential agen
 
 ## Status
 
-**v0.7.0: invisible vaults and a verifiable private risk copilot.** A protected loan leaves no trace on BNB Chain: its vault's address is sealed with a secret, the owner signs it into the agent's policy with a passkey, and the vault appears on-chain only in the transaction that rescues the loan, which deploys it and repays the debt at once. Every minute the watcher plans each protected loan; when it would cross its trigger at a forecast reopening price, the agent pays the sealed address from its NEAR Intents confidential balance and a keeper calls `createAndDefend`. After a rescue Shield publishes the seal, nonce and rules, so anyone can recompute the address: private before, provable after. A risk copilot on NEAR AI private inference explains each loan's risk and proposes rules; every answer is checked against a fresh TEE attestation (Intel TDX and NVIDIA GPU) before the owner can apply it. It starts in simulation mode. Live at https://shield.h10xindex.xyz.
+**v0.7.1: invisible vaults, a verifiable private risk copilot, and a rescue verifier that runs in the browser.** A protected loan leaves no trace on BNB Chain: its vault's address is sealed with a secret, the owner signs it into the agent's policy with a passkey, and the vault appears on-chain only in the transaction that rescues the loan, which deploys it and repays the debt at once. Every minute the watcher plans each protected loan; when it would cross its trigger at a forecast reopening price, the agent pays the sealed address from its NEAR Intents confidential balance and a keeper calls `createAndDefend`. After a rescue Shield publishes the seal, nonce and rules, so anyone can recompute the address: private before, provable after. A risk copilot on NEAR AI private inference explains each loan's risk and proposes rules; every answer is checked against a fresh TEE attestation (Intel TDX and NVIDIA GPU) before the owner can apply it. It starts in simulation mode. Live at https://shield.h10xindex.xyz.
 
 Lista prices its bStocks markets through `StockOracle`, which has a market-hours switch per stock. While a stock is closed, borrowing, withdrawing collateral and liquidating revert, but repaying still works. That window is where Shield acts: it forecasts the reopening price and repays just enough before anyone can liquidate.
 
@@ -68,7 +68,7 @@ Before showing the owner anything to sign, the agent checks with the SDK that th
 | `congelar`, `descongelar` | The owner stops or resumes the agent |
 
 ```bash
-cd agente && npm ci && npm test   # Node 24: 32 tests against an in-memory Agent API, passkey signatures checked with @simplewebauthn/server
+cd agente && npm ci && npm test   # Node 24: 35 tests against an in-memory Agent API, passkey signatures checked with @simplewebauthn/server
 ```
 
 ## Invisible vaults
@@ -80,7 +80,7 @@ A visible backstop tells everyone which loans are defended and when the money ar
 3. **Rescue.** When a defense is due, the agent pays the sealed address from its confidential balance and the keeper calls `createAndDefend`, which deploys the vault and repays the loan in one transaction. With no money there, the whole transaction reverts and leaves nothing behind.
 4. **Prove.** That transaction emits the seal. Shield then publishes the nonce and the rules, so anyone can recompute the seal and the address and check that the vault and its rules were fixed before the owner signed.
 
-The public page shows only how many loans are protected until a rescue reveals one. The server keeps each seal before asking the owner to sign, and `sello` prints it as a recovery code: with it, anyone can deploy the vault, whose money can still only repay that loan or go back to its owner.
+The public page shows only how many loans are protected until a rescue reveals one. Then [`verificar.html`](web/verificar.html) checks the rescue in the visitor's browser, with no library and no help from Shield's server: it recomputes the seal from the nonce and the rules ([`web/keccak.js`](web/keccak.js) is a plain Keccak-256), recomputes the vault's CREATE2 address from the factory and the vault bytecode, and reads the rescue transaction from a public BNB Chain RPC to confirm that it emitted `VaultCreated` with that seal and `Defended` with the repayment. `npm test` in `agente/` runs the same browser code against ethers and the agent's own seal. The server keeps each seal before asking the owner to sign, and `sello` prints it as a recovery code: with it, anyone can deploy the vault, whose money can still only repay that loan or go back to its owner.
 
 The keeper is a BNB Chain wallet on the server that only pays gas. Stolen, it can take nothing: `defend` only repays the borrower's debt and `withdraw` only pays the vault's owner.
 
@@ -144,7 +144,7 @@ cd contracts && npm run integracion   # also runs it against fake Sourcify and E
 2. `ShieldVault`: minimal per-loan contract on BSC that can only repay that loan or refund the owner. Built and tested against Lista's Moolah code ([contracts/](contracts/README.md)).
 3. Agent on the NEAR Intents Agent API: confidential reserve, passkey-signed policy whose only destination is the vault, verifiable proof per execution. Done, and run on mainnet: agent created with Face ID, a payment outside the policy refused, a deposit and a 0.5 USDT payment to BNB Chain with its proof verified.
 4. Keeper, vault factory and automatic defense. Built; factory deployed on mainnet with its source verified.
-5. Invisible vaults: sealed addresses, deployed and used in the single transaction that rescues a loan. Built; factory deployed on mainnet with its source verified on BscScan and Sourcify. Next, a public rescue verifier in the browser and a demo loan on mainnet.
+5. Invisible vaults: sealed addresses, deployed and used in the single transaction that rescues a loan. Built; factory deployed on mainnet with its source verified on BscScan and Sourcify. Rescue verifier in the browser built. Next, a demo loan on mainnet.
 6. Risk copilot on NEAR AI private inference that proposes rules for the owner to sign; every answer verified against a fresh TEE attestation. Built (this version).
 7. Dashboard with loan health, reopening forecast and execution proofs.
 

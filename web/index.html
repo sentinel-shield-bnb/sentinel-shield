@@ -53,7 +53,7 @@
 
   <section id="defense">
     <h2>Invisible vaults</h2>
-    <p class="intro">A protected loan leaves no trace on BNB Chain. Its vault's address is sealed with a secret, so nothing links it to the loan, and the owner signs it into the agent's policy with a passkey. The vault appears on-chain only in the transaction that rescues the loan, which deploys it and repays the debt at once. Then Shield publishes the seal, the nonce and the rules, so anyone can recompute the address. Private before, provable after.</p>
+    <p class="intro">A protected loan leaves no trace on BNB Chain. Its vault's address is sealed with a secret, so nothing links it to the loan, and the owner signs it into the agent's policy with a passkey. The vault appears on-chain only in the transaction that rescues the loan, which deploys it and repays the debt at once. Then Shield publishes the seal, the nonce and the rules, so anyone can recompute the address. Private before, provable after: <a href="verificar.html">verify a rescue in your browser</a>.</p>
     <p class="pill tenue" id="modo-defensa" hidden></p>
     <p class="nota" id="sellados"></p>
     <div class="tabla">
@@ -135,8 +135,8 @@
       <li class="hecho"><span class="ver">v0.4 · Dec 18</span><span>Agent on the NEAR Intents Agent API: confidential reserve, passkey-signed policy, execution proofs</span><span class="est">Built</span></li>
       <li class="hecho"><span class="ver">v0.5 · Dec 18</span><span>Keeper, vault factory and automatic defense; factory source verified on Sourcify</span><span class="est">Built</span></li>
       <li class="hecho"><span class="ver">v0.6 · Dec 18</span><span>Invisible vaults: sealed addresses, deployed and used in the single transaction that rescues the loan; factory verified on BscScan and Sourcify</span><span class="est">Live</span></li>
-      <li class="curso"><span class="ver">v0.7 · Dec 18</span><span>Risk copilot on NEAR AI private inference: each answer signed inside a TEE and verified (Intel TDX, NVIDIA GPU)</span><span class="est">Built</span></li>
-      <li><span class="ver">v0.7.x · Dec 23</span><span>Public rescue verifier in the browser</span><span class="est">Next</span></li>
+      <li class="hecho"><span class="ver">v0.7 · Dec 18</span><span>Risk copilot on NEAR AI private inference: each answer signed inside a TEE and verified (Intel TDX, NVIDIA GPU)</span><span class="est">Live</span></li>
+      <li class="curso"><span class="ver">v0.7.1 · Dec 18</span><span><a href="verificar.html">Rescue verifier</a> that runs in your browser: seal, vault address and the rescue transaction, read from BNB Chain</span><span class="est">Built</span></li>
       <li><span class="ver">v0.8 · Jan 4</span><span>Demo loan on mainnet and an end-to-end rescue</span><span class="est">Next</span></li>
       <li><span class="ver">v1.0 · Jan 15</span><span>Dashboard, threat model and demo</span><span class="est">Next</span></li>
     </ol>

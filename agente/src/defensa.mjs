@@ -21,7 +21,7 @@ import { aAtomico, deAtomico, direccion } from "./politica.mjs";
 import { nuevoSello } from "./sello.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
-const VERSION = "0.7.0";
+const VERSION = "0.7.1";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });

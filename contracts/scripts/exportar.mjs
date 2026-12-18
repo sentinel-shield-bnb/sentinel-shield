@@ -25,4 +25,19 @@ for (const nombre of ['ShieldVault', 'ShieldVaultFactory']) {
     console.log(`  ${nombre}: ${(a.bytecode.length - 2) / 2} bytes de despliegue -> agente/contratos/`);
   }
 }
+// la pagina de verificacion recalcula la direccion de cada vault con este bytecode
+{
+  const v = JSON.parse(readFileSync(join(aqui, '..', 'artifacts', 'ShieldVault.json'), 'utf8'));
+  const ruta = join(aqui, '..', '..', 'web', 'shieldvault.json');
+  const texto = `${JSON.stringify({ nombre: 'ShieldVault', moolah: '0x8F73b65B4caAf64FBA2aF91cC5D4a2A1318E5D8C', bytecode: v.bytecode })}\n`;
+  if (comprobar) {
+    let actual = '';
+    try { actual = readFileSync(ruta, 'utf8'); } catch {}
+    if (actual !== texto) { console.error('  web/shieldvault.json no coincide con lo compilado'); mal++; }
+    else console.log('  web/shieldvault.json coincide con lo compilado');
+  } else {
+    writeFileSync(ruta, texto);
+    console.log('  ShieldVault -> web/shieldvault.json');
+  }
+}
 if (mal) process.exit(1);

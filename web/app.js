@@ -241,7 +241,7 @@
         el('td', { class: 'num' }, r ? r.repaid + ' ' + (r.asset || '') : '-'),
         el('td', { class: 'num' }, r ? r.debtBefore + ' → ' + r.debtAfter : '-'),
         el('td', {}, el('code', { title: 'nonce ' + x.nonce }, 'seal ' + corta(x.seal)), el('br', {}), el('span', { class: 'reglas', title: x.strategy }, reglas(x.strategy))),
-        el('td', {}, r && r.rescueTx ? enlaceTx(r.rescueTx, 'rescue') : enlaceTx(x.revealTx, 'rescue'), r && r.paymentTx ? [' · ', enlaceTx(r.paymentTx, 'payment')] : ''),
+        el('td', {}, el('a', { href: 'verificar.html#vault=' + x.vault }, 'verify'), ' · ', r && r.rescueTx ? enlaceTx(r.rescueTx, 'rescue') : enlaceTx(x.revealTx, 'rescue'), r && r.paymentTx ? [' · ', enlaceTx(r.paymentTx, 'payment')] : ''),
       );
     }));
   }

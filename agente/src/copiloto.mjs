@@ -253,7 +253,10 @@ export class Copiloto {
   async comprobarTee() {
     const at = await this.atestacion();
     const salida = [];
-    for (const a of at.lista.slice(0, 4)) {
+    // la API puede repetir la misma clave; cada una se comprueba una vez
+    const vistas = new Set();
+    const unicas = at.lista.filter((a) => !vistas.has(String(a.signing_address).toLowerCase()) && vistas.add(String(a.signing_address).toLowerCase()));
+    for (const a of unicas.slice(0, 4)) {
       salida.push({ clave: a.signing_address, tdx: await this.comprobarTdx(a, at.nonce), gpu: await this.comprobarGpu(a, at.nonce) });
     }
     return { nonce: at.nonce, modelo: this.modelo, claves: salida };
@@ -345,10 +348,12 @@ export function mostrar(decir, a) {
     `${i.resumen}`,
     ...i.explicacion.map((l) => `  · ${l}`),
   );
-  if (i.respuesta) decir("", `Tu pregunta: ${i.respuesta}`);
+  if (i.respuesta) decir("", `Respuesta a tu pregunta: ${i.respuesta}`);
   if (i.propuesta) {
     decir("", `Propuesta: caida prevista ${i.propuesta.caida} % · disparo LLTV-${i.propuesta.disparo} · objetivo LLTV-${i.propuesta.objetivo} (ahora: ${a.reglas.caida} % · LLTV-${a.reglas.disparo} · LLTV-${a.reglas.objetivo})`, `  ${i.motivo}`);
-    if (c) {
+    if (c && c.ltv_previsto_pct == null) {
+      decir("Cuentas de Shield, no de la IA: sin deuda en ese mercado, no hay nada que repagar.");
+    } else if (c) {
       const reserva = c.reserva == null ? "" : ` · reserva confidencial ${c.reserva} ${c.moneda}: ${c.cubre ? "cubre" : "NO cubre"}`;
       decir(`Cuentas de Shield, no de la IA: con una caida del ${c.caida_pct} % el LTV iria al ${c.ltv_previsto_pct ?? "-"} % (disparo ${c.disparo_pct} %) y habria que repagar ${c.repago} ${c.moneda}${reserva}`);
     }

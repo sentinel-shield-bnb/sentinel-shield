@@ -85,7 +85,8 @@ export async function main(argv, { io, api, keeper } = {}) {
   api ??= createAgentApi({ apiKey: claveApi() });
   const ag = new Agente({ api, io });
   const uno = (x) => x?.[0];
-  keeper ??= () => new Keeper({ rpc: rpcBsc(), datos: rutas().datos });
+  // SHIELD_CADENA y SHIELD_MOOLAH solo sirven para probar contra una cadena local
+  keeper ??= () => new Keeper({ rpc: rpcBsc(), datos: rutas().datos, cadena: process.env.SHIELD_CADENA ? BigInt(process.env.SHIELD_CADENA) : undefined, moolah: process.env.SHIELD_MOOLAH });
   const defensa = (k) => new Defensa({ agente: ag, keeper: k, datos: rutas().datos, web: rutas().web });
   const numero = (x, def) => (x == null ? def : Number(x));
   switch (cmd) {
@@ -123,14 +124,12 @@ export async function main(argv, { io, api, keeper } = {}) {
         const c = k.contratos();
         decir(`Keeper: ${k.direccion()} · ${bnbTexto(await k.saldo())}`, `Fabrica: ${c.fabrica ?? "sin desplegar («fabrica»)"}`);
       }
-      k.cerrar();
       break;
     }
     case "fabrica": {
       const k = keeper();
       const f = await k.desplegarFabrica();
       decir(f.nueva ? `Fabrica desplegada: ${f.fabrica} (${f.gas} de gas) · https://bscscan.com/tx/${f.tx}` : `La fabrica ya estaba: ${f.fabrica}`);
-      k.cerrar();
       break;
     }
     case "vault": {
@@ -142,21 +141,18 @@ export async function main(argv, { io, api, keeper } = {}) {
       const sim = monedaDeToken(e.token)?.simbolo ?? "";
       decir(`  Prestatario ${e.prestatario} · dueno ${e.dueno} · deuda ${importeTexto(e.deuda, sim)} · saldo ${importeTexto(e.saldo, sim)}`);
       decir("  Para que el agente pueda pagarle, anadela a la politica con «cambiar --destino <vault> ...» (firma el dueno).");
-      k.cerrar();
       break;
     }
     case "defend": {
       if (!o.vault) throw new Aviso("defend necesita --vault");
       const k = keeper();
       await ag.llamarDefend(k, o.vault, 0n);
-      k.cerrar();
       break;
     }
     case "proteger": {
       if (!o.mercado || !o.prestatario || !o.vault) throw new Aviso("proteger necesita --mercado, --prestatario y --vault");
       const k = keeper();
       await defensa(k).proteger({ mercado: o.mercado, prestatario: o.prestatario, vault: o.vault, caida: numero(o.caida, 10), disparo: numero(o.disparo, 5), objetivo: numero(o.objetivo, 10) });
-      k.cerrar();
       break;
     }
     case "desproteger": {
@@ -193,7 +189,6 @@ export async function main(argv, { io, api, keeper } = {}) {
     case "revisar": {
       const k = keeper();
       await defensa(k).ciclo();
-      k.cerrar();
       break;
     }
     case "vigilar": {
@@ -231,14 +226,21 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
       return rl.question(t);
     },
   };
+  // una peticion de fondo de ethers que llega tarde no es un fallo de la orden: la orden ya termino
+  process.on("unhandledRejection", (e) => {
+    if (/provider destroyed|cancelled request/.test(String(e?.message))) return;
+    console.error(`ERROR: ${describirError(e)}`);
+    process.exit(1);
+  });
   main(process.argv.slice(2), { io })
     .then((c) => {
       rl?.close();
-      process.exitCode = c;
+      // sale al acabar, sin esperar a las consultas periodicas que ethers deja abiertas
+      process.exit(c);
     })
     .catch((e) => {
       rl?.close();
       console.error(`ERROR: ${describirError(e)}`);
-      process.exitCode = 1;
+      process.exit(1);
     });
 }

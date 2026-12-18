@@ -103,6 +103,39 @@ try {
   assert.equal(e.saldo, 0n);
   console.log(`  defend: ${ethers.formatUnits(d.repagado, 18)} USDT repagados, deuda ${ethers.formatUnits(d.deudaAntes, 18)} -> ${ethers.formatUnits(d.deudaDespues, 18)} (${d.gas} de gas)`);
 
+  // la orden shield-agente, como en el VPS: cada una termina sola y con codigo 0
+  const { execFile } = await import('node:child_process');
+  const { writeFileSync } = await import('node:fs');
+  const conf = mkdtempSync(join(tmpdir(), 'shield-cli-'));
+  writeFileSync(join(conf, 'shield.env'), `BSC_RPC_URL=${RPC}\n`);
+  writeFileSync(join(conf, 'agente.env'), 'NEAR_INTENTS_AGENT_API_KEY=clave-de-prueba\n');
+  const datosCli = mkdtempSync(join(tmpdir(), 'shield-cli-datos-'));
+  const cli = (args) => new Promise((ok) => execFile(process.execPath, [join(raiz, '..', 'agente', 'src', 'cli.mjs'), ...args], {
+    env: { ...process.env, SHIELD_ENV: join(conf, 'shield.env'), SHIELD_AGENTE_ENV: join(conf, 'agente.env'), SHIELD_AGENTE_DATOS: datosCli, SHIELD_CADENA: '31337', SHIELD_MOOLAH: moolah.target },
+    timeout: 60000,
+  }, (e, stdout, stderr) => ok({ codigo: e ? (e.code ?? 1) : 0, salida: stdout + stderr })));
+  let r = await cli(['keeper', 'crear']);
+  assert.equal(r.codigo, 0, r.salida);
+  assert.match(r.salida, /Envia a esa direccion unos 0,003 BNB/);
+  const dirCli = r.salida.match(/0x[0-9a-fA-F]{40}/)[0];
+  await (await admin.sendTransaction({ to: dirCli, value: E18 })).wait();
+  r = await cli(['fabrica']);
+  assert.equal(r.codigo, 0, r.salida);
+  assert.match(r.salida, /Fabrica desplegada: 0x/);
+  assert.ok(!/provider destroyed|ERROR/.test(r.salida), r.salida);
+  r = await cli(['vault', '--mercado', id, '--prestatario', await prestatario.getAddress(), '--dueno', await dueno.getAddress()]);
+  assert.equal(r.codigo, 0, r.salida);
+  const vaultCli = r.salida.match(/Vault (?:creada|ya existia): (0x[0-9a-fA-F]{40})/)[1];
+  assert.match(r.salida, /deuda \d/);
+  await (await usdt.mint(vaultCli, 100n * E18)).wait();
+  r = await cli(['defend', '--vault', vaultCli]);
+  assert.equal(r.codigo, 0, r.salida);
+  assert.match(r.salida, /Defend: 100 [A-Z]* ?repagados en Lista/);
+  r = await cli(['keeper']);
+  assert.equal(r.codigo, 0, r.salida);
+  assert.match(r.salida, /Fabrica: 0x/);
+  console.log('  orden shield-agente: keeper, fabrica, vault y defend terminan solas y bien');
+
   // un keeper en otra cadena no hace nada
   const malo = new Keeper({ rpc: RPC, datos, cadena: 56n, moolah: moolah.target, usdt: usdt.target });
   await assert.rejects(malo.defend(v.vault), /cadena 31337, no de la 56/);

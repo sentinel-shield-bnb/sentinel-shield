@@ -6,7 +6,7 @@ Built for the BNB Chain Privacy Hackathon, NEAR Intents track (confidential agen
 
 ## Status
 
-**v0.5.1: the full defense loop.** The watcher plans each protected loan every minute; when the loan would cross its trigger at a forecast reopening price, the agent pays the loan's ShieldVault from its NEAR Intents confidential balance and a keeper calls `defend`, which repays the loan on Lista. It starts in simulation mode. The agent can only pay inside a policy its owner signs with a passkey. Live at https://shield.h10xindex.xyz.
+**v0.5.2: the full defense loop.** The watcher plans each protected loan every minute; when the loan would cross its trigger at a forecast reopening price, the agent pays the loan's ShieldVault from its NEAR Intents confidential balance and a keeper calls `defend`, which repays the loan on Lista. It starts in simulation mode. The agent can only pay inside a policy its owner signs with a passkey. Live at https://shield.h10xindex.xyz.
 
 Lista prices its bStocks markets through `StockOracle`, which has a market-hours switch per stock. While a stock is closed, borrowing, withdrawing collateral and liquidating revert, but repaying still works. That window is where Shield acts: it forecasts the reopening price and repays just enough before anyone can liquidate.
 
@@ -87,7 +87,7 @@ The keeper is a BNB Chain wallet on the server that only pays gas. It deploys th
 The `shield-defensa` service runs the loop every minute. It applies the forecast drop only while the stock is closed, waits 10 minutes after each defense or failure, and publishes `datos/defensa.json` for the page: loans, LTV, trigger and defenses, never the reserve's size.
 
 ```bash
-cd contracts && npm run integracion   # local Hardhat chain with Lista's Moolah: the agent's keeper deploys the factory, creates a vault and defends
+cd contracts && npm run integracion   # local Hardhat chain with Lista's Moolah: the keeper, and then the shield-agente command, deploy the factory, create a vault and defend
 ```
 
 ## Contracts

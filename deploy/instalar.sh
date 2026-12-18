@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# Instala o actualiza Shield en el VPS, aislado del resto de proyectos.
+#
+# Uso, como root, con el paquete extraido en una carpeta de root:
+#   bash /root/shield-v0.3.0/deploy/instalar.sh
+#
+# Que hace:
+#   1. Crea el usuario de sistema `shield`, sin contrasena, sin shell de acceso y sin grupos extra.
+#   2. Crea /srv/shield (root:shield 750) con home, src, bin, config y data.
+#   3. Copia el codigo a /srv/shield/src (conserva target/ para compilar mas rapido).
+#   4. Instala Rust solo para `shield`, en /srv/shield/home (si no esta ya).
+#   5. Compila y pasa las pruebas como `shield`.
+#   6. Instala el binario en /srv/shield/bin (de root: `shield` no puede cambiarlo).
+#   7. Pide la URL de BSC si falta y comprueba los contratos con `shield estado`.
+#   8. Instala y arranca el servicio shield-vigia y comprueba lo que ve.
+# Al volver a ejecutarlo (una version nueva) conserva config/ y data/.
+# No modifica nada de otros usuarios, carpetas ni servicios.
+set -euo pipefail
+umask 027
+trap 'printf "\nFALLO en la linea %s de instalar.sh\n" "$LINENO" >&2' ERR
+
+AQUI=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# los comandos como `shield` no pueden entrar en la carpeta de root
+cd /
+RAIZ=/srv/shield
+USR=shield
+UNIT=shield-vigia.service
+ENVF=$RAIZ/config/shield.env
+
+paso() { printf '\n== %s\n' "$*"; }
+fallo() { printf '\nFALLO: %s\n' "$*" >&2; exit 1; }
+carpeta() { # dueno grupo modo ruta
+  mkdir -p "$4"
+  chown "$1:$2" "$4"
+  chmod "$3" "$4"
+}
+como() { sudo -u "$USR" -H "$@"; }
+
+[ "$(id -u)" -eq 0 ] || fallo "ejecutalo como root"
+[ -f "$AQUI/Cargo.toml" ] && [ -f "$AQUI/deploy/$UNIT" ] || fallo "no encuentro el paquete en $AQUI"
+case "$AQUI/" in "$RAIZ"/*) fallo "ejecutalo desde la copia de root (por ejemplo /root/shield-v0.3.0), no desde $RAIZ" ;; esac
+for c in systemctl journalctl curl tar sudo useradd getent; do command -v "$c" >/dev/null || fallo "falta $c"; done
+VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$AQUI/Cargo.toml" | head -1)
+echo "Shield $VERSION desde $AQUI"
+
+paso "1/8 usuario $USR"
+if id "$USR" >/dev/null 2>&1; then
+  echo "ya existe: $(id "$USR")"
+else
+  carpeta root root 755 "$RAIZ"
+  useradd --system --user-group --home-dir "$RAIZ/home" --create-home --shell /usr/sbin/nologin "$USR"
+  echo "creado: $(id "$USR")"
+fi
+[ "$(id -u "$USR")" -ne 0 ] || fallo "el usuario $USR tiene UID 0"
+[ "$(id -nG "$USR")" = "$USR" ] || fallo "el usuario $USR esta en otros grupos: $(id -nG "$USR")"
+MIEMBROS=$(getent group "$USR" | cut -d: -f4)
+[ -z "$MIEMBROS" ] || fallo "el grupo $USR tiene otros miembros: $MIEMBROS"
+
+paso "2/8 carpetas y permisos"
+carpeta root "$USR" 750 "$RAIZ"
+carpeta "$USR" "$USR" 700 "$RAIZ/home"
+carpeta "$USR" "$USR" 750 "$RAIZ/src"
+carpeta root "$USR" 750 "$RAIZ/bin"
+carpeta root "$USR" 750 "$RAIZ/config"
+carpeta "$USR" "$USR" 700 "$RAIZ/data"
+stat -c '  %U:%G %a %n' "$RAIZ" "$RAIZ"/home "$RAIZ"/src "$RAIZ"/bin "$RAIZ"/config "$RAIZ"/data
+
+paso "3/8 codigo"
+como find "$RAIZ/src" -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} +
+tar -C "$AQUI" --exclude=./target --exclude='*.db' --exclude='*.env' --exclude=./contracts/node_modules --exclude=./contracts/vendor --exclude=./contracts/artifacts --exclude=./contracts/cache -cf - . | como tar -C "$RAIZ/src" --no-overwrite-dir -xf -
+carpeta "$USR" "$USR" 750 "$RAIZ/src"
+echo "  $(como find "$RAIZ/src" -path "$RAIZ/src/target" -prune -o -type f -print | wc -l) ficheros en $RAIZ/src"
+
+paso "4/8 Rust solo para $USR"
+if como test -x "$RAIZ/home/.cargo/bin/cargo"; then
+  echo "  ya instalado"
+else
+  como bash -c 'set -eo pipefail; cd ~; curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path' 2>&1 | tail -3 | sed 's/^/  /'
+  como test -x "$RAIZ/home/.cargo/bin/cargo" || fallo "no se pudo instalar Rust para $USR"
+fi
+como bash -c '. ~/.cargo/env && rustc --version && cargo --version' | sed 's/^/  /'
+
+paso "5/8 compilar y probar (la primera vez, de 10 a 20 minutos)"
+NUCLEOS=$(nproc)
+J=$(( NUCLEOS < 4 ? NUCLEOS : 4 ))
+como bash -c "set -uo pipefail; . ~/.cargo/env; cd $RAIZ/src
+  nice -n 10 cargo build --release --locked -j $J > build.log 2>&1 || { tail -40 build.log; exit 1; }
+  tail -1 build.log
+  nice -n 10 cargo test --release --locked -j $J > test.log 2>&1 || { tail -40 test.log; exit 1; }
+  grep 'test result' test.log" | sed 's/^/  /'
+
+paso "6/8 binario"
+install -o root -g "$USR" -m 750 "$RAIZ/src/target/release/shield" "$RAIZ/bin/shield"
+echo "  $("$RAIZ/bin/shield" --version) en $RAIZ/bin/shield"
+
+paso "7/8 configuracion y comprobacion de los contratos"
+[ -f "$ENVF" ] || : > "$ENVF"
+chown root:"$USR" "$ENVF"
+chmod 640 "$ENVF"
+if ! grep -Eq '^BSC_RPC_URL=https?://.' "$ENVF"; then
+  read -rsp "  URL de BSC solo para Shield (no se ve al escribir): " URL
+  echo
+  [[ "$URL" =~ ^https?://[^[:space:]]+$ ]] || fallo "la URL debe empezar por https:// y no llevar espacios"
+  printf 'BSC_RPC_URL=%s\n' "$URL" >> "$ENVF"
+  unset URL
+  echo "  guardada en $ENVF (root:$USR 640)"
+else
+  echo "  BSC_RPC_URL ya esta en $ENVF"
+fi
+echo
+como "$RAIZ/bin/shield" --env "$ENVF" estado || fallo "'shield estado' no pasa: el servicio no se instala. Mandame esta salida."
+
+paso "8/8 servicio $UNIT"
+if systemctl is-enabled --quiet sentinel-lista.service 2>/dev/null; then
+  echo "  AVISO: sentinel-lista.service (v1.13.0 del motor) esta activo; Shield lo sustituye."
+  echo "  Para quitarlo: systemctl disable --now sentinel-lista.service"
+fi
+install -o root -g root -m 644 "$AQUI/deploy/$UNIT" "/etc/systemd/system/$UNIT"
+systemctl daemon-reload
+systemctl enable "$UNIT" >/dev/null 2>&1
+T0=$(date +%s)
+systemctl restart "$UNIT"
+VISTA=""
+for _ in $(seq 1 30); do
+  if journalctl -u "$UNIT" --since "@$T0" -o cat --no-pager | grep -c "vigia de Lista: 1 fotos" >/dev/null; then
+    VISTA=si
+    break
+  fi
+  sleep 2
+done
+journalctl -u "$UNIT" --since "@$T0" -o cat --no-pager | tail -12 | sed 's/^/  /'
+systemctl is-active --quiet "$UNIT" || fallo "el servicio no esta en marcha"
+[ -n "$VISTA" ] || fallo "el servicio arranco pero no ha guardado la primera foto en 60 s"
+PID=$(systemctl show -p MainPID --value "$UNIT")
+echo
+echo "  Lo que ve el servicio en /srv:        $(ls /proc/"$PID"/root/srv | tr '\n' ' ')"
+echo "  Lo que ve el servicio en /srv/shield: $(ls /proc/"$PID"/root/srv/shield | tr '\n' ' ')"
+
+paso "Aislamiento"
+for d in /srv/* /etc/sentinel /root /home/*; do
+  [ -e "$d" ] || continue
+  [ "$d" = "$RAIZ" ] && continue
+  if como test -r "$d" 2>/dev/null && como test -x "$d" 2>/dev/null; then
+    echo "  AVISO: $USR puede leer $d (lo permiten los permisos de esa carpeta; el servicio no la ve)"
+  else
+    echo "  bien: $USR no puede leer $d"
+  fi
+done
+for d in /srv/*; do
+  [ -d "$d" ] || continue
+  DUENO=$(stat -c %U "$d")
+  if [ "$DUENO" = root ] || [ "$DUENO" = "$USR" ]; then continue; fi
+  if sudo -u "$DUENO" test -x "$RAIZ" 2>/dev/null; then
+    echo "  AVISO: $DUENO puede entrar en $RAIZ"
+  else
+    echo "  bien: $DUENO no puede entrar en $RAIZ"
+  fi
+done
+
+paso "Hecho: Shield $VERSION instalado"
+cat <<EOF
+  Registro en directo:   journalctl -u $UNIT -f
+  Resumen de lo grabado: sudo -u $USR $RAIZ/bin/shield informe
+  Web publica:           bash $AQUI/deploy/instalar_web.sh
+EOF
+if systemctl is-enabled --quiet shield-web.timer 2>/dev/null; then
+  systemctl start shield-web.service && echo "  Datos de la web actualizados con esta version."
+fi

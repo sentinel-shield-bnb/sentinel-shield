@@ -1,0 +1,50 @@
+[Unit]
+Description=Shield - datos publicos de la web (JSON sin claves; sin red)
+After=shield-vigia.service
+
+[Service]
+Type=oneshot
+User=shield
+Group=shield
+ExecStart=/srv/shield/bin/shield web --db /srv/shield/data/vigia.db --salida /srv/shield-web/datos/shield.json
+WorkingDirectory=/srv/shield/data
+Environment=RUST_LOG=warn
+# el JSON queda shield:caddy 0640 (la carpeta datos/ tiene setgid del grupo caddy)
+UMask=0027
+TimeoutStartSec=60
+
+# Ficheros: solo ve el binario, la base del vigia (SQLite en WAL necesita escribir su indice)
+# y datos/ de la web. Ni la configuracion con la URL del RPC ni el resto de /srv.
+TemporaryFileSystem=/srv:ro
+BindReadOnlyPaths=/srv/shield/bin
+BindPaths=/srv/shield/data /srv/shield-web/datos
+ProtectHome=true
+InaccessiblePaths=-/etc/sentinel -/etc/caddy -/var/www -/opt
+ProtectSystem=strict
+PrivateTmp=true
+PrivateDevices=true
+PrivateIPC=true
+ProtectProc=invisible
+ProcSubset=pid
+
+# Sin red
+PrivateNetwork=true
+RestrictAddressFamilies=AF_UNIX
+
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+MemoryMax=256M
+CPUQuota=25%

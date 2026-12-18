@@ -1,0 +1,34 @@
+# ShieldVault
+
+`ShieldVault` holds the money that defends one loan on Lista Lending (Moolah, BNB Chain) and can spend it on exactly two things: repaying that borrower's debt in that market, or sending it back to its owner. `ShieldVaultFactory` deploys one vault per (market, borrower, owner) at an address known in advance.
+
+## Why it is safe to point an AI agent at it
+
+Shield's agent withdraws from its NEAR Intents confidential balance to the vault address, the only destination its owner-signed policy allows. Even if the agent's model is fooled or the server is compromised, the money can only reduce that borrower's debt.
+
+- **One purpose.** `defend(maxAssets)` repays the borrower's debt; anyone can call it, and the caller gets nothing. `withdraw(token)` sends a token balance back to the owner, and only the owner can call it.
+- **No power over the position.** The vault holds no Moolah authorization, so it can never borrow or withdraw collateral. Repaying on Moolah needs no authorization from the borrower.
+- **No admin.** Every parameter is immutable. There is no upgrade, pause or owner change.
+- **Works while the stock is closed.** Lista's market switch freezes borrowing, withdrawing collateral and liquidating, but not repaying. That window is when Shield acts.
+- **Never leaves dust or an invalid loan.** When the funds cover the debt, it repays it all by shares. When they do not, it repays a part, never so much that the remaining debt falls below Moolah's minimum loan (with a 2-unit margin for share rounding).
+- **Counterfactual address.** `vaultAddress(marketId, borrower, owner)` gives the address before deployment, so the owner can sign the agent's policy first; funds sent early are usable once `createVault` runs. A third party can only deploy the same vault.
+- **Refuses markets it cannot serve:** unknown markets and markets with a broker, where only the broker may repay.
+
+## Tests
+
+The tests deploy **Lista's real Moolah code** (MIT, pinned at commit `a43f8e6`) behind its ERC1967 proxy, with mocks only for the tokens, the interest rate model and the stock oracle (which, like Lista's, reverts `peek` for a closed stock).
+
+```bash
+npm ci
+npm run moolah   # fetches Moolah at the pinned commit into vendor/
+npm test         # compiles with solc 0.8.34 (via-IR, 20 runs, as Lista) and runs the tests
+```
+
+13 tests, including 200 random repayment amounts against a loan with accrued interest (the remaining debt never falls below the minimum loan), a defense while the stock is closed and liquidations are frozen, and the counterfactual: without Shield, the reopened position is liquidated and the borrower pays a 12.68% incentive.
+
+| Case | Gas |
+| --- | --- |
+| `defend`, partial repayment | 131,265 |
+| `defend`, whole debt | 116,864 |
+
+Compiled with these settings, Moolah is 24,700 bytes, 124 over the EIP-170 limit; Lista deploys its own build. The test network allows it; ShieldVault (4,214 bytes) and the factory (6,085) are well under.

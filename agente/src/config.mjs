@@ -1,17 +1,17 @@
-// Constantes y rutas del agente de Shield. Las rutas se pueden cambiar por variables de entorno
-// solo para las pruebas; en el VPS valen las de /srv/shield.
+// Constants and paths of Shield's agent. Environment variables can change the paths for tests only;
+// on the server the /srv/shield paths apply.
 import { readFileSync } from "node:fs";
 
-/** USDT de BNB Smart Chain en NEAR Intents (GET /v1/tokens, blockchain "bsc", 18 decimales). */
+/** BNB Smart Chain USDT on NEAR Intents (GET /v1/tokens, blockchain "bsc", 18 decimals). */
 export const USDT_BSC = "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near";
 export const USDT_DECIMALES = 18;
 export const CADENA = "bsc";
 
-/** USDC de BNB Smart Chain en NEAR Intents (18 decimales, como en BSC). */
+/** BNB Smart Chain USDC on NEAR Intents (18 decimals, as on BSC). */
 export const USDC_BSC = "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near";
 
-/** Monedas que el agente puede pagar: su token en BSC y su activo en NEAR Intents. Los mercados de
- *  bStocks de Lista prestan USDT, USD1, U y USDC; NEAR Intents tiene USDT y USDC de BSC. */
+/** Currencies the agent can pay: their BSC token and their NEAR Intents asset. Lista's bStock markets
+ *  lend USDT, USD1, U and USDC; NEAR Intents has BSC USDT and USDC. */
 export const MONEDAS = {
   usdt: { clave: "usdt", simbolo: "USDT", asset: USDT_BSC, token: "0x55d398326f99059fF775485246999027B3197955", decimales: 18 },
   usdc: { clave: "usdc", simbolo: "USDC", asset: USDC_BSC, token: "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d", decimales: 18 },
@@ -19,19 +19,19 @@ export const MONEDAS = {
 
 export function moneda(clave = "usdt") {
   const m = MONEDAS[String(clave).toLowerCase()];
-  if (!m) throw new Error(`moneda no admitida: ${clave} (usdt o usdc)`);
+  if (!m) throw new Error(`unsupported currency: ${clave} (usdt or usdc)`);
   return m;
 }
 
 export const monedaDeToken = (token) => Object.values(MONEDAS).find((m) => m.token.toLowerCase() === String(token).toLowerCase()) ?? null;
 export const monedaDeAsset = (asset) => Object.values(MONEDAS).find((m) => m.asset === asset) ?? null;
 
-/** Donde vive la passkey del dueno: la pagina de firma de Shield. */
+/** Where the owner's passkey lives: Shield's signing page. */
 export const RP_ID = "shield.h10xindex.xyz";
 export const ORIGEN = "https://shield.h10xindex.xyz";
 export const PAGINA_DUENO = `${ORIGEN}/dueno.html`;
 
-/** Registro de transparencia de la Agent API y clave del testigo, fijados aqui y no leidos de la API. */
+/** The Agent API transparency log and the witness key, pinned here rather than read from the API. */
 export const LOG_ORIGEN = "api.agentsonintents.com/log";
 export const TESTIGO_CLAVE = "598165a18b588f504e159c0e2573d73983ae22bf15cf80d36902276d63a11101";
 export const API_URL = "https://api.agentsonintents.com";
@@ -45,50 +45,50 @@ export const rutas = () => ({
   web: process.env.SHIELD_WEB_DATOS ?? "/srv/shield-web/datos",
 });
 
-/** Contratos de BNB Smart Chain. */
+/** BNB Smart Chain contracts. */
 export const MOOLAH = "0x8F73b65B4caAf64FBA2aF91cC5D4a2A1318E5D8C";
 export const USDT_BSC_CONTRATO = "0x55d398326f99059fF775485246999027B3197955";
 export const CADENA_ID = 56n;
 
-/** Lee una variable de un fichero .env (sin pasarla por el entorno ni mostrarla). */
+/** Reads a variable from a .env file (without passing it through the environment or showing it). */
 export function deEnv(ruta, nombre) {
   let texto;
   try {
     texto = readFileSync(ruta, "utf8");
   } catch (e) {
-    throw new Error(`no puedo leer ${ruta}: ${e.code ?? e.message}`);
+    throw new Error(`cannot read ${ruta}: ${e.code ?? e.message}`);
   }
   for (const linea of texto.split("\n")) {
     const m = new RegExp(`^\\s*${nombre}\\s*=\\s*"?([^"\\s]+)"?\\s*$`).exec(linea);
     if (m) return m[1];
   }
-  throw new Error(`${ruta} no tiene ${nombre}`);
+  throw new Error(`${ruta} has no ${nombre}`);
 }
 
-/** La URL del RPC de BSC de Shield (la misma del vigia). */
+/** Shield's BSC RPC URL (the watcher's). */
 export const rpcBsc = (ruta = rutas().envBsc) => deEnv(ruta, "BSC_RPC_URL");
 
-/** Lee la clave de la Agent API del fichero de configuracion, sin pasarla por el entorno ni mostrarla. */
+/** Reads the Agent API key from the config file, without passing it through the environment or showing it. */
 export function claveApi(ruta = rutas().env) {
   let texto;
   try {
     texto = readFileSync(ruta, "utf8");
   } catch (e) {
-    throw new Error(`no puedo leer ${ruta}: ${e.code ?? e.message}`);
+    throw new Error(`cannot read ${ruta}: ${e.code ?? e.message}`);
   }
   for (const linea of texto.split("\n")) {
     const m = /^\s*NEAR_INTENTS_AGENT_API_KEY\s*=\s*"?([^"\s]+)"?\s*$/.exec(linea);
     if (m) return m[1];
   }
-  throw new Error(`${ruta} no tiene NEAR_INTENTS_AGENT_API_KEY`);
+  throw new Error(`${ruta} has no NEAR_INTENTS_AGENT_API_KEY`);
 }
 
-/** NEAR AI Cloud: inferencia privada en TEE (Intel TDX + GPU NVIDIA), compatible con la API de OpenAI. */
+/** NEAR AI Cloud: private inference in a TEE (Intel TDX + NVIDIA GPU), OpenAI-compatible API. */
 export const NEAR_AI_URL = "https://cloud-api.near.ai";
-/** Servicio de atestacion de GPU de NVIDIA. */
+/** NVIDIA's GPU attestation service. */
 export const NRAS_URL = "https://nras.attestation.nvidia.com";
-/** Modelo del copiloto: de la flota propia de NEAR AI (TEE confidencial), con salida JSON estructurada. */
+/** The copilot model: from NEAR AI's own fleet (confidential TEE), with structured JSON output. */
 export const MODELO_COPILOTO = "z-ai/glm-5.3-flash";
 
-/** La clave de NEAR AI Cloud del copiloto, sin pasarla por el entorno ni mostrarla. */
+/** The copilot's NEAR AI Cloud key, without passing it through the environment or showing it. */
 export const claveCopiloto = (ruta = rutas().envCopiloto) => deEnv(ruta, "NEAR_AI_API_KEY");

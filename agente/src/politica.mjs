@@ -1,20 +1,20 @@
-// La politica que firma el dueno: el agente solo puede retirar USDT o USDC de BSC a las direcciones
-// de sus vaults, dentro de un presupuesto diario en USD y de un maximo por pago.
+// The policy the owner signs: the agent can only withdraw BSC USDT or USDC to the addresses of its
+// vaults, within a daily USD budget and a per-payment limit.
 import { CADENA, USDT_DECIMALES, moneda, monedaDeAsset } from "./config.mjs";
 
 const DIRECCION = /^0x[0-9a-fA-F]{40}$/;
 
-/** "12.5" -> unidades atomicas (bigint) con `decimales`. Solo cifras y un punto. */
+/** "12.5" -> atomic units (bigint) with `decimales`. Digits and one dot only. */
 export function aAtomico(texto, decimales = USDT_DECIMALES) {
   const s = String(texto).trim();
   const m = /^(\d+)(?:\.(\d+))?$/.exec(s);
-  if (!m) throw new Error(`cantidad no valida: ${texto}`);
+  if (!m) throw new Error(`invalid amount: ${texto}`);
   const frac = m[2] ?? "";
-  if (frac.length > decimales) throw new Error(`demasiados decimales en ${texto} (maximo ${decimales})`);
+  if (frac.length > decimales) throw new Error(`too many decimals in ${texto} (at most ${decimales})`);
   return BigInt(m[1]) * 10n ** BigInt(decimales) + BigInt(frac.padEnd(decimales, "0") || "0");
 }
 
-/** Unidades atomicas -> texto decimal exacto. */
+/** Atomic units -> exact decimal text. */
 export function deAtomico(valor, decimales = USDT_DECIMALES) {
   const v = BigInt(valor);
   const base = 10n ** BigInt(decimales);
@@ -24,7 +24,7 @@ export function deAtomico(valor, decimales = USDT_DECIMALES) {
 }
 
 export function direccion(d) {
-  if (!DIRECCION.test(String(d))) throw new Error(`direccion EVM no valida: ${d}`);
+  if (!DIRECCION.test(String(d))) throw new Error(`invalid EVM address: ${d}`);
   return String(d).toLowerCase();
 }
 
@@ -34,17 +34,17 @@ export function direccion(d) {
  */
 export function construirPolitica(p) {
   const destinos = [...new Set((p.destinos ?? []).map(direccion))];
-  if (destinos.length === 0) throw new Error("hace falta al menos un destino (la direccion de la vault)");
-  if (destinos.length > 256) throw new Error("como mucho 256 destinos");
+  if (destinos.length === 0) throw new Error("at least one destination is needed");
+  if (destinos.length > 256) throw new Error("at most 256 destinations");
   const presupuesto = String(p.presupuestoDiarioUsd);
   if (!/^\d+(\.\d{1,2})?$/.test(presupuesto) || Number(presupuesto) <= 0) {
-    throw new Error(`presupuesto diario no valido: ${presupuesto} (USD, hasta 2 decimales)`);
+    throw new Error(`invalid daily budget: ${presupuesto} (USD, up to 2 decimals)`);
   }
   const maximo = aAtomico(p.maximoPorPago);
-  if (maximo <= 0n) throw new Error("el maximo por pago tiene que ser mayor que cero");
+  if (maximo <= 0n) throw new Error("the per-payment limit must be greater than zero");
   const monedas = [...new Set((p.monedas ?? ["usdt", "usdc"]).map((x) => moneda(x)))];
   const porHora = p.accionesPorHora ?? 6;
-  if (!Number.isInteger(porHora) || porHora < 1 || porHora > 60) throw new Error("acciones por hora: de 1 a 60");
+  if (!Number.isInteger(porHora) || porHora < 1 || porHora > 60) throw new Error("actions per hour: from 1 to 60");
   return {
     frozen: false,
     actions: ["withdraw"],
@@ -62,14 +62,14 @@ export function construirPolitica(p) {
   };
 }
 
-/** Las direcciones a las que la politica deja retirar en BSC. */
+/** The addresses the policy allows withdrawing to on BSC. */
 export function destinosDe(politica) {
   return (politica?.destinations?.list ?? [])
     .filter((d) => d.action === "withdraw" && d.chain === CADENA)
     .map((d) => d.address.toLowerCase());
 }
 
-/** Lo que el dueno va a firmar, en lineas legibles (en ingles: se ve en la pagina del dueno). */
+/** What the owner is about to sign, as readable lines (shown on the owner's page). */
 export function resumir(politica) {
   const l = [];
   const activos = Array.isArray(politica.assets) ? politica.assets : [];
@@ -87,5 +87,5 @@ export function resumir(politica) {
   return l;
 }
 
-/** Las monedas que la politica deja pagar. */
+/** The currencies the policy allows paying. */
 export const activosDe = (politica) => (Array.isArray(politica?.assets) ? politica.assets : []);

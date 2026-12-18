@@ -1,17 +1,17 @@
-// Defensa automatica con vaults invisibles: cada minuto, para cada prestamo protegido, el vigia calcula
-// el plan y, si toca, el agente paga desde el saldo confidencial a la direccion sellada de su vault y
-// el keeper la crea y repaga en la misma transaccion.
+// Automatic defense with invisible vaults: every minute, for each protected loan, the watcher computes
+// the plan and, when due, the agent pays from the confidential balance to the sealed address of the
+// loan's vault and the keeper deploys it and repays in the same transaction.
 //
-// Privado antes, demostrable despues:
-//   - Proteger un prestamo no deja nada en BNB Chain. La direccion de su vault depende de un sello
-//     secreto (sello.mjs) y solo la conocen este servidor y la politica que firma el dueno.
-//   - Lo publico (datos/defensa.json) no dice que prestamos estan protegidos, solo cuantos.
-//   - Tras un rescate la vault existe y su transaccion revela el sello. Entonces se publica lo que hace
-//     falta para comprobarlo todo: sello, nonce, reglas, transacciones y operacion de NEAR Intents.
+// Private before, provable after:
+//   - Protecting a loan leaves nothing on BNB Chain. Its vault's address depends on a secret seal
+//     (sello.mjs), known only to this server and to the policy the owner signs.
+//   - The public data (datos/defensa.json) does not say which loans are protected, only how many.
+//   - After a rescue the vault exists and its transaction reveals the seal. Then everything needed to
+//     check it is published: seal, nonce, rules, transactions and the NEAR Intents operation.
 //
-// Empieza en modo simulacion: calcula y lo cuenta, sin pagar. Pasar a real es un paso explicito
-// («modo real»). En los dos modos, la politica firmada por el dueno sigue mandando: destino, maximo
-// por pago y presupuesto diario los impone la Agent API, no este codigo.
+// It starts in simulation mode: it computes and logs without paying. Going live is an explicit step
+// («mode live»). In both modes the owner's signed policy rules: the Agent API, not this code, enforces
+// the destinations, the per-payment limit and the daily budget.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAddress } from "ethers";
@@ -21,7 +21,7 @@ import { aAtomico, deAtomico, direccion } from "./politica.mjs";
 import { nuevoSello } from "./sello.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
-const VERSION = "0.7.1";
+const VERSION = "0.8.0";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -54,8 +54,9 @@ export class Defensa {
     return this.prestamos().find((x) => mismo(x, mercado, prestatario)) ?? null;
   }
 
-  /** Guarda un prestamo en el lugar del que hubiera; el anterior, con su sello, pasa a prestamos-anteriores.json
-   * (si llego dinero a su direccion, el sello hace falta para crear la vault y devolverlo al dueno). */
+  /** Saves a loan in place of any existing one. The old one, with its seal, moves to
+   * prestamos-anteriores.json: if money reached its address, the seal is needed to deploy the vault
+   * and return the money to the owner. */
   guardarPrestamo(nuevo) {
     const lista = this.prestamos();
     const anterior = lista.find((x) => mismo(x, nuevo.mercado, nuevo.prestatario));
@@ -73,27 +74,32 @@ export class Defensa {
     return existsSync(this.ruta("modo")) ? readFileSync(this.ruta("modo"), "utf8").trim() : "simulacion";
   }
 
+  /** The mode as shown to people: live or simulation. */
+  modoEn() {
+    return this.modo() === "real" ? "live" : "simulation";
+  }
+
   ponerModo(m) {
-    if (!["real", "simulacion"].includes(m)) throw new Aviso("modo: real o simulacion");
+    if (!["real", "simulacion"].includes(m)) throw new Aviso("mode: live or simulation");
     writeFileSync(this.ruta("modo"), `${m}\n`, { mode: 0o600 });
     return m;
   }
 
-  /** Protege un prestamo con una vault invisible: sella su direccion, la guarda y el dueno firma la
-   * politica con esa direccion como destino. En BNB Chain no aparece nada hasta un rescate. */
+  /** Protects a loan with an invisible vault: seals its address, saves it, and the owner signs the
+   * policy with that address as a destination. Nothing appears on BNB Chain until a rescue. */
   async proteger({ mercado, prestatario, dueno, caida = 10, disparo = 5, objetivo = 10 }) {
-    if (!(caida >= 0 && caida < 90) || !(disparo > 0) || !(objetivo > disparo)) throw new Aviso("parametros no validos: caida 0-90, objetivo > disparo > 0 (puntos bajo el LLTV)");
-    if (!/^0x[0-9a-fA-F]{64}$/.test(String(mercado))) throw new Aviso(`mercado no valido: ${mercado}`);
+    if (!(caida >= 0 && caida < 90) || !(disparo > 0) || !(objetivo > disparo)) throw new Aviso("invalid rules: drop 0-90, target > trigger > 0 (points below the LLTV)");
+    if (!/^0x[0-9a-fA-F]{64}$/.test(String(mercado))) throw new Aviso(`invalid market: ${mercado}`);
     const pr = getAddress(direccion(prestatario));
     const du = getAddress(direccion(dueno ?? prestatario));
     const p = await this.agente.plan({ mercado, prestatario: pr, callado: true });
     const m = monedaDeToken(p.prestado.token);
-    if (!m) throw new Aviso(`el prestamo es en ${p.prestado.simbolo}; el agente paga USDT o USDC`);
-    if (p.broker) throw new Aviso("el mercado tiene broker: solo el broker puede repagar, una vault no sirve");
-    if (p.decision === "sin_deuda") throw new Aviso("ese prestatario no tiene deuda en ese mercado");
+    if (!m) throw new Aviso(`the loan is in ${p.prestado.simbolo}; the agent pays USDT or USDC`);
+    if (p.broker) throw new Aviso("the market has a broker: only the broker can repay, so a vault cannot help");
+    if (p.decision === "sin_deuda") throw new Aviso("that borrower has no debt in that market");
     const s = nuevoSello({ caida, disparo, objetivo });
     const vault = await this.keeper.direccionSellada({ mercado, prestatario: pr, dueno: du, sello: s.sello });
-    if (await this.keeper.tieneCodigo(vault)) throw new Error("la direccion sellada ya tiene codigo: no se protege");
+    if (await this.keeper.tieneCodigo(vault)) throw new Error("the sealed address already has code: not protecting");
     const simbolo = `${p.colateral.simbolo}/${p.prestado.simbolo}`;
     const nuevo = {
       mercado, prestatario: pr, dueno: du, vault, fabrica: this.keeper.contratos().fabrica,
@@ -101,11 +107,11 @@ export class Defensa {
       moneda: m.clave, caida: Number(caida), disparo: Number(disparo), objetivo: Number(objetivo), simbolo,
       estado: "pendiente", desde: new Date(this.ahora()).toISOString(),
     };
-    // se guarda antes de pedir la firma: el sello no se pierde aunque algo se corte
+    // saved before asking for the signature, so the seal is not lost if something breaks
     this.guardarPrestamo(nuevo);
     this.agente.decir(
-      `Vault invisible para ${simbolo} de ${corta(pr)}: ${vault}`,
-      "  No existe en BNB Chain y, sin su sello, nada la liga al prestamo. Ahora el dueno la firma como destino.",
+      `Invisible vault for ${simbolo} of ${corta(pr)}: ${vault}`,
+      "  It does not exist on BNB Chain and, without its seal, nothing links it to the loan. Now the owner signs it as a destination.",
     );
     const r = await this.agente.agregarDestino({
       destino: vault,
@@ -121,11 +127,11 @@ export class Defensa {
     nuevo.firma = r?.correlation_id ?? null;
     this.guardarPrestamo(nuevo);
     this.agente.decir(
-      `Protegido: ${simbolo} de ${corta(pr)} · dueno ${corta(du)}`,
-      `  Disparo ${p.lltv_pct - nuevo.disparo} % · objetivo ${p.lltv_pct - nuevo.objetivo} % · caida prevista ${nuevo.caida} % con la accion cerrada · LTV ahora ${p.ltv_pct ?? "-"} %`,
-      `  Codigo de recuperacion (guardalo; con el se puede crear la vault y retirar si se pierde el servidor):`,
-      `    sello ${s.sello} · nonce ${s.nonce} · reglas ${s.texto}`,
-      `  Modo: ${this.modo()}${this.modo() === "simulacion" ? " (calcula y avisa, no paga: «modo real» para pagar)" : ""}`,
+      `Protected: ${simbolo} of ${corta(pr)} · owner ${corta(du)}`,
+      `  Trigger ${p.lltv_pct - nuevo.disparo} % · target ${p.lltv_pct - nuevo.objetivo} % · forecast drop ${nuevo.caida} % while the stock is closed · LTV now ${p.ltv_pct ?? "-"} %`,
+      `  Recovery code (keep it: with it the vault can be deployed and withdrawn from if the server is lost):`,
+      `    seal ${s.sello} · nonce ${s.nonce} · rules ${s.texto}`,
+      `  Mode: ${this.modoEn()}${this.modo() === "simulacion" ? " (computes and logs, does not pay: «mode live» to pay)" : ""}`,
     );
     return nuevo;
   }
@@ -138,23 +144,23 @@ export class Defensa {
     return fuera.length;
   }
 
-  /** Paga lo que falte a la direccion sellada y crea y repaga en una transaccion. Devuelve el registro. */
+  /** Pays whatever the sealed address is missing, then deploys and repays in one transaction. Returns the record. */
   async rescate(x, { repago, token, m, motivo }) {
     const saldo = await this.keeper.saldoEn(x.vault, token);
     const falta = repago > saldo ? repago - saldo : 0n;
     let pago = null;
     if (falta > 0n) {
       pago = await this.agente.defender({ destino: x.vault, cantidad: deAtomico(falta, m.decimales), moneda: m.clave, motivo });
-      if (pago?.status !== "SUCCESS") throw new Error(`el pago termino en ${pago?.status ?? "?"}${pago?.failure_code ? ` (${pago.failure_code})` : ""}`);
+      if (pago?.status !== "SUCCESS") throw new Error(`the payment ended in ${pago?.status ?? "?"}${pago?.failure_code ? ` (${pago.failure_code})` : ""}`);
       const llegado = await this.keeper.esperarSaldoEn(x.vault, token, repago);
-      if (llegado < repago) this.agente.decir(`AVISO: en la direccion sellada hay ${deAtomico(llegado, m.decimales)} ${m.simbolo}, menos de lo previsto; el rescate usa lo que haya.`);
+      if (llegado < repago) this.agente.decir(`WARNING: the sealed address holds ${deAtomico(llegado, m.decimales)} ${m.simbolo}, less than expected; the rescue uses what is there.`);
     }
     const d = await this.keeper.crearYDefender({ mercado: x.mercado, prestatario: x.prestatario, dueno: x.dueno, sello: x.sello, maximo: repago });
     this.agente.decir(
-      `Rescate: ${d.creada ? "vault creada y " : ""}${deAtomico(d.repagado, m.decimales)} ${m.simbolo} repagados en Lista en una transaccion · deuda ${deAtomico(d.deudaAntes, m.decimales)} -> ${deAtomico(d.deudaDespues, m.decimales)}`,
-      `  Transaccion en BSC: https://bscscan.com/tx/${d.tx}`,
+      `Rescue: ${d.creada ? "vault deployed and " : ""}${deAtomico(d.repagado, m.decimales)} ${m.simbolo} repaid on Lista in one transaction · debt ${deAtomico(d.deudaAntes, m.decimales)} -> ${deAtomico(d.deudaDespues, m.decimales)}`,
+      `  BSC transaction: https://bscscan.com/tx/${d.tx}`,
     );
-    // la vault ya existe y su sello es publico
+    // the vault now exists and its seal is public
     if (!x.revelado) {
       x.revelado = { cuando: new Date(this.ahora()).toISOString(), tx: d.tx, bloque: d.bloque };
       this.guardarPrestamo(x);
@@ -173,32 +179,32 @@ export class Defensa {
     };
   }
 
-  /** Rescate a mano de un prestamo protegido: el plan si toca defender, o la cantidad indicada. */
+  /** Manual rescue of a protected loan: the plan's amount if a defense is due, or the amount given. */
   async rescatar({ mercado, prestatario, cantidad }) {
     const x = this.buscar(mercado, prestatario);
-    if (!x) throw new Aviso("ese prestamo no esta protegido: «proteger»");
-    if (x.estado !== "armado") throw new Aviso("falta la firma del dueno: repite «proteger»");
+    if (!x) throw new Aviso("that loan is not protected: «protect»");
+    if (x.estado !== "armado") throw new Aviso("the owner has not signed yet: run «protect» again");
     const p = await this.agente.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, callado: true });
     const m = monedaDeToken(p.prestado.token);
-    if (!m) throw new Aviso(`el prestamo es en ${p.prestado.simbolo}; el agente paga USDT o USDC`);
+    if (!m) throw new Aviso(`the loan is in ${p.prestado.simbolo}; the agent pays USDT or USDC`);
     let repago;
     if (cantidad) {
       repago = aAtomico(cantidad, m.decimales);
       const deuda = BigInt(p.deuda_raw);
       const minimo = BigInt(p.prestamo_minimo_raw ?? 0);
       if (repago < deuda && deuda - repago < minimo + 2n) {
-        // el tope, redondeado hacia abajo a centimos para leerlo
+        // the cap, rounded down to cents so it reads well
         const centimo = 10n ** BigInt(Math.max(0, m.decimales - 2));
         const tope = deuda > minimo + 2n ? ((deuda - minimo - 2n) / centimo) * centimo : 0n;
-        throw new Aviso(`repagar ${cantidad} dejaria la deuda por debajo del minimo de Lista: como mucho ${deAtomico(tope, m.decimales)} ${m.simbolo}, o la deuda entera (${deAtomico(deuda, m.decimales)})`);
+        throw new Aviso(`repaying ${cantidad} would leave the debt below Lista's minimum loan: at most ${deAtomico(tope, m.decimales)} ${m.simbolo}, or the whole debt (${deAtomico(deuda, m.decimales)})`);
       }
     } else if (p.decision === "defender") {
       repago = BigInt(p.repago_raw);
     } else {
-      throw new Aviso(`ahora no toca defender (${p.decision}): indica --cantidad para un rescate a mano`);
+      throw new Aviso(`no defense is due now (${p.decision}): give --amount for a manual rescue`);
     }
-    if (repago <= 0n) throw new Aviso("nada que repagar");
-    const motivo = `Rescate a mano de ${x.simbolo}: repagar ${deAtomico(repago, m.decimales)} ${m.simbolo} (LTV ${p.ltv_pct ?? "-"} %)`;
+    if (repago <= 0n) throw new Aviso("nothing to repay");
+    const motivo = `Manual rescue of ${x.simbolo}: repay ${deAtomico(repago, m.decimales)} ${m.simbolo} (LTV ${p.ltv_pct ?? "-"} %)`;
     this.agente.decir(motivo);
     const estado = leer(this.ruta("defensa-estado.json"), {});
     const e = (estado[claveDe(x)] ??= {});
@@ -209,7 +215,7 @@ export class Defensa {
     return e.ultima;
   }
 
-  /** Una pasada por todos los prestamos. Nunca lanza: cada fallo queda en el estado de su prestamo. */
+  /** One pass over every loan. It never throws: each failure is recorded in its loan's state. */
   async ciclo() {
     const estado = leer(this.ruta("defensa-estado.json"), {});
     const modo = this.modo();
@@ -217,8 +223,8 @@ export class Defensa {
       const e = (estado[claveDe(x)] ??= {});
       e.revisado = new Date(this.ahora()).toISOString();
       if (x.estado !== "armado" || !x.sello) {
-        e.error = x.sello ? null : "sin sello: protegelo de nuevo con «proteger»";
-        continue; // pendiente de la firma del dueno: no se paga nada
+        e.error = x.sello ? null : "no seal: protect it again with «protect»";
+        continue; // awaiting the owner's signature: nothing is paid
       }
       try {
         const p = await this.agente.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, callado: true });
@@ -226,27 +232,27 @@ export class Defensa {
         e.error = null;
         if (p.decision !== "defender") continue;
         if (e.enfriamiento && this.ahora() < Date.parse(e.enfriamiento)) {
-          this.agente.decir(`[${x.simbolo}] toca defender, pero hubo una defensa hace poco: espero hasta ${e.enfriamiento}`);
+          this.agente.decir(`[${x.simbolo}] a defense is due, but there was one recently: waiting until ${e.enfriamiento}`);
           continue;
         }
         const m = monedaDeToken(p.prestado.token);
-        if (!m) throw new Error(`el prestamo es en ${p.prestado.simbolo}; el agente paga USDT o USDC`);
+        if (!m) throw new Error(`the loan is in ${p.prestado.simbolo}; the agent pays USDT or USDC`);
         const repago = BigInt(p.repago_raw);
-        const motivo = `LTV previsto ${p.ltv_previsto_pct}% (caida ${p.caida_pct}%, accion ${p.accion_abierta === false ? "cerrada" : "abierta"}) sobre el disparo ${p.disparo_pct}%: repagar ${p.repago} para volver al ${p.objetivo_pct}%`;
+        const motivo = `Forecast LTV ${p.ltv_previsto_pct}% (drop ${p.caida_pct}%, stock ${p.accion_abierta === false ? "closed" : "open"}) above the ${p.disparo_pct}% trigger: repay ${p.repago} to get back to ${p.objetivo_pct}%`;
         if (modo !== "real") {
           const saldo = await this.keeper.saldoEn(x.vault, p.prestado.token);
           const falta = repago > saldo ? repago - saldo : 0n;
-          this.agente.decir(`[${x.simbolo}] SIMULACION: pagaria ${deAtomico(falta, m.decimales)} ${m.simbolo} a la vault invisible y la crearia y repagaria en una transaccion. ${motivo}`);
+          this.agente.decir(`[${x.simbolo}] SIMULATION: would pay ${deAtomico(falta, m.decimales)} ${m.simbolo} to the invisible vault, then deploy it and repay in one transaction. ${motivo}`);
           e.simulada = { cuando: e.revisado, pagaria: deAtomico(falta, m.decimales), moneda: m.simbolo, motivo };
           e.enfriamiento = new Date(this.ahora() + ENFRIAMIENTO_MS).toISOString();
           continue;
         }
-        this.agente.decir(`[${x.simbolo}] RESCATE: ${motivo}`);
+        this.agente.decir(`[${x.simbolo}] RESCUE: ${motivo}`);
         e.ultima = await this.rescate(x, { repago, token: p.prestado.token, m, motivo });
         e.enfriamiento = new Date(this.ahora() + ENFRIAMIENTO_MS).toISOString();
       } catch (err) {
         e.error = describirError(err);
-        // tras un fallo con dinero en juego, no reintentar enseguida
+        // after a failure with money at stake, do not retry straight away
         e.enfriamiento = new Date(this.ahora() + ENFRIAMIENTO_MS).toISOString();
         this.agente.decir(`[${x.simbolo}] ERROR: ${e.error}`);
       }
@@ -256,8 +262,8 @@ export class Defensa {
     return estado;
   }
 
-  /** Lo publico. Antes de un rescate, solo cuantos prestamos hay protegidos: ni cuales, ni sus vaults.
-   * Despues, todo lo que hace falta para comprobar el rescate. Nunca el saldo de la reserva ni claves. */
+  /** The public data. Before a rescue, only how many loans are protected: not which, nor their vaults.
+   * After it, everything needed to check the rescue. Never the reserve's balance, never keys. */
   publicar(estado, modo) {
     if (!this.web) return;
     const lista = this.prestamos();
@@ -292,18 +298,18 @@ export class Defensa {
     try {
       guardar(join(this.web, "defensa.json"), { version: VERSION, generatedAt: new Date(this.ahora()).toISOString(), mode: modo === "real" ? "live" : "simulation", factory: fabrica, sealedLoans: sellados, loans: rescatados }, 0o640);
     } catch (e) {
-      this.agente.decir(`AVISO: no puedo escribir ${this.web}/defensa.json (${e.code ?? e.message}); la defensa sigue`);
+      this.agente.decir(`WARNING: cannot write ${this.web}/defensa.json (${e.code ?? e.message}); the defense keeps running`);
     }
   }
 
   async bucle({ cadaMs = 60_000, parar = () => false } = {}) {
-    this.agente.decir(`Defensa automatica de Shield: ${this.prestamos().length} prestamos, modo ${this.modo()}, una pasada cada ${cadaMs / 1000} s`);
+    this.agente.decir(`Shield automatic defense: ${this.prestamos().length} loans, ${this.modoEn()} mode, one pass every ${cadaMs / 1000} s`);
     while (!parar()) {
       const t0 = this.ahora();
       try {
         await this.ciclo();
       } catch (err) {
-        this.agente.decir(`ERROR en la pasada: ${describirError(err)}`);
+        this.agente.decir(`ERROR in the pass: ${describirError(err)}`);
       }
       const espera = Math.max(1000, cadaMs - (this.ahora() - t0));
       await new Promise((r) => setTimeout(r, espera));

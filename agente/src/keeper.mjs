@@ -1,7 +1,7 @@
-// El keeper de Shield: una cartera de BNB Smart Chain que solo paga gas. Despliega la fabrica y, en
-// cada rescate, crea la vault invisible del prestamo y repaga en la misma transaccion
-// (`createAndDefend`). Aunque alguien la robe, no puede llevarse nada: `defend` solo repaga la deuda
-// del prestatario y `withdraw` solo envia al dueno de la vault.
+// Shield's keeper: a BNB Smart Chain wallet that only pays gas. It deploys the factory and, at each
+// rescue, deploys the loan's invisible vault and repays in the same transaction (`createAndDefend`).
+// Even if someone steals it, it can take nothing: `defend` only repays the borrower's debt and
+// `withdraw` only pays the vault's owner.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AbiCoder, Contract, ContractFactory, Interface, JsonRpcProvider, MaxUint256, NonceManager, Wallet, concat, formatEther, getAddress, getCreate2Address, isAddress, keccak256 } from "ethers";
@@ -15,7 +15,7 @@ const ERC20 = new Interface(["function balanceOf(address) view returns (uint256)
 const iVault = new Interface(VAULT.abi);
 const iFabrica = new Interface(FABRICA.abi);
 const abi = AbiCoder.defaultAbiCoder();
-/** Version de la fabrica que lleva este codigo: la 2 sella la direccion de cada vault. */
+/** Factory version this code ships: version 2 seals each vault's address. */
 export const FABRICA_VERSION = 2;
 const HEX32 = /^0x[0-9a-fA-F]{64}$/;
 
@@ -24,7 +24,7 @@ function guardar(ruta, valor, modo = 0o600) {
   renameSync(`${ruta}.tmp`, ruta);
 }
 
-/** Error de un contrato de Shield, por su nombre (NoFunds, NotEnoughToRepay...), o el motivo de Moolah. */
+/** A Shield contract error by name (NoFunds, NotEnoughToRepay...), or Moolah's revert reason. */
 export function motivo(e) {
   const datos = e?.data ?? e?.info?.error?.data ?? e?.error?.data;
   if (typeof datos === "string" && datos.length >= 10) {
@@ -41,7 +41,7 @@ export function motivo(e) {
 export class Keeper {
   /** @param {{rpc: string, datos: string, cadena?: bigint, moolah?: string, confirmaciones?: number}} o */
   constructor(o) {
-    // sin cache de respuestas: el nonce y los saldos se leen siempre de la cadena
+    // no response cache: nonces and balances are always read from the chain
     this.proveedor = new JsonRpcProvider(o.rpc, undefined, { staticNetwork: true, batchMaxCount: 1, cacheTimeout: -1 });
     this.datos = o.datos;
     this.cadena = o.cadena ?? CADENA_ID;
@@ -58,7 +58,7 @@ export class Keeper {
     return existsSync(this.ruta("keeper.json"));
   }
 
-  /** Crea la cartera del keeper si no existe. Solo devuelve su direccion. */
+  /** Creates the keeper wallet if it does not exist. Returns only its address. */
   crear() {
     if (this.existe()) return this.direccion();
     const w = Wallet.createRandom();
@@ -71,8 +71,8 @@ export class Keeper {
   }
 
   cartera() {
-    if (!this.existe()) throw new Error("no hay keeper: crealo con «keeper crear»");
-    // una sola cartera por keeper, con su propio contador de nonce
+    if (!this.existe()) throw new Error("there is no keeper: create it with «keeper create»");
+    // a single wallet per keeper, with its own nonce counter
     this._cartera ??= new NonceManager(new Wallet(JSON.parse(readFileSync(this.ruta("keeper.json"), "utf8")).clave, this.proveedor));
     return this._cartera;
   }
@@ -87,7 +87,7 @@ export class Keeper {
 
   async comprobarRed() {
     const id = (await this.proveedor.getNetwork()).chainId;
-    if (id !== this.cadena) throw new Error(`el RPC es de la cadena ${id}, no de la ${this.cadena}`);
+    if (id !== this.cadena) throw new Error(`the RPC is for chain ${id}, not chain ${this.cadena}`);
   }
 
   async saldo() {
@@ -98,8 +98,8 @@ export class Keeper {
     return (await this.proveedor.getCode(a)) !== "0x";
   }
 
-  /** Despliega la fabrica una sola vez (cualquiera puede usarla despues). Si la guardada es de una
-   * version anterior, despliega la nueva y apunta la vieja en `anteriores`. */
+  /** Deploys the factory once (anyone may use it afterwards). If the saved one is an older version,
+   * deploys the new one and records the old one in `anteriores`. */
   async desplegarFabrica() {
     await this.comprobarRed();
     const c = this.contratos();
@@ -111,34 +111,34 @@ export class Keeper {
     const tx = contrato.deploymentTransaction();
     const r = await tx.wait(this.confirmaciones);
     const fabrica = await contrato.getAddress();
-    if (getAddress(await new Contract(fabrica, FABRICA.abi, this.proveedor).MOOLAH()) !== this.moolah) throw new Error("la fabrica desplegada no apunta a Moolah");
+    if (getAddress(await new Contract(fabrica, FABRICA.abi, this.proveedor).MOOLAH()) !== this.moolah) throw new Error("the deployed factory does not point to Moolah");
     guardar(this.ruta("contratos.json"), { ...c, fabrica, fabrica_tx: tx.hash, fabrica_bloque: r.blockNumber, fabrica_version: FABRICA_VERSION, moolah: this.moolah, anteriores });
     return { fabrica, nueva: true, tx: tx.hash, gas: r.gasUsed, sustituye: anteriores.at(-1)?.fabrica ?? null };
   }
 
   fabrica() {
     const c = this.contratos();
-    if (!c.fabrica) throw new Error("no hay fabrica: despliegala con «fabrica»");
-    if (c.fabrica_version !== FABRICA_VERSION) throw new Error(`la fabrica guardada (${c.fabrica}) es de una version anterior: despliega la nueva con «fabrica»`);
+    if (!c.fabrica) throw new Error("there is no factory: deploy it with «factory»");
+    if (c.fabrica_version !== FABRICA_VERSION) throw new Error(`the saved factory (${c.fabrica}) is an older version: deploy the new one with «factory»`);
     return new Contract(c.fabrica, FABRICA.abi, this.cartera());
   }
 
-  /** Direccion de la vault invisible de un prestamo con su sello. La calcula la fabrica y tambien
-   * este codigo, con CREATE2, y tienen que coincidir. No despliega nada. */
+  /** Address of a loan's invisible vault for its seal. Both the factory and this code compute it with
+   * CREATE2, and they must match. Deploys nothing. */
   async direccionSellada({ mercado, prestatario, dueno, sello }) {
-    for (const [n, a] of [["prestatario", prestatario], ["dueno", dueno]]) if (!isAddress(a)) throw new Error(`${n} no es una direccion: ${a}`);
-    if (!HEX32.test(mercado)) throw new Error(`mercado no valido: ${mercado}`);
-    if (!HEX32.test(sello)) throw new Error("sello no valido");
+    for (const [n, a] of [["prestatario", prestatario], ["dueno", dueno]]) if (!isAddress(a)) throw new Error(`${n === "prestatario" ? "borrower" : "owner"} is not an address: ${a}`);
+    if (!HEX32.test(mercado)) throw new Error(`invalid market: ${mercado}`);
+    if (!HEX32.test(sello)) throw new Error("invalid seal");
     const f = this.fabrica();
     const enCadena = getAddress(await f.vaultAddress(mercado, getAddress(prestatario), getAddress(dueno), sello));
     const sal = keccak256(abi.encode(["bytes32", "address", "address", "bytes32"], [mercado, getAddress(prestatario), getAddress(dueno), sello]));
     const init = concat([VAULT.bytecode, abi.encode(["address", "bytes32", "address", "address"], [this.moolah, mercado, getAddress(prestatario), getAddress(dueno)])]);
     const local = getCreate2Address(getAddress(f.target), sal, keccak256(init));
-    if (local !== enCadena) throw new Error("la fabrica calcula otra direccion para la vault: no coincide con el bytecode de esta version");
+    if (local !== enCadena) throw new Error("the factory computes a different vault address: it does not match this version's bytecode");
     return enCadena;
   }
 
-  /** Despliega la vault sellada de un prestamo (para que el dueno retire lo que haya), o la devuelve si ya existe. */
+  /** Deploys a loan's sealed vault (so the owner can withdraw what it holds), or returns it if it exists. */
   async vault({ mercado, prestatario, dueno, sello }) {
     await this.comprobarRed();
     const vault = await this.direccionSellada({ mercado, prestatario, dueno, sello });
@@ -147,19 +147,19 @@ export class Keeper {
     try {
       await f.createVault.staticCall(mercado, getAddress(prestatario), getAddress(dueno), sello);
     } catch (e) {
-      throw new Error(`la fabrica no puede crear esa vault: ${motivo(e)}`);
+      throw new Error(`the factory cannot deploy that vault: ${motivo(e)}`);
     }
     const tx = await f.createVault(mercado, getAddress(prestatario), getAddress(dueno), sello);
     const r = await tx.wait(this.confirmaciones);
     return { vault, nueva: true, tx: tx.hash, gas: r.gasUsed };
   }
 
-  /** Saldo de un token en cualquier direccion, tenga codigo o no (una vault invisible aun no lo tiene). */
+  /** Token balance of any address, with or without code (an invisible vault has none yet). */
   async saldoEn(direccion, token) {
     return new Contract(token, ERC20, this.proveedor).balanceOf(direccion);
   }
 
-  /** Espera a que `direccion` tenga al menos `minimo` de `token` (el pago del agente ya liquidado en BSC). */
+  /** Waits until `direccion` holds at least `minimo` of `token` (the agent's payment settled on BSC). */
   async esperarSaldoEn(direccion, token, minimo, maxMs = 180_000) {
     const fin = Date.now() + maxMs;
     for (;;) {
@@ -169,7 +169,7 @@ export class Keeper {
     }
   }
 
-  /** El rescate: despliega la vault invisible si aun no existe y repaga desde ella, en una sola transaccion. */
+  /** The rescue: deploys the invisible vault if needed and repays from it, in a single transaction. */
   async crearYDefender({ mercado, prestatario, dueno, sello, maximo = MaxUint256 }) {
     await this.comprobarRed();
     const vault = await this.direccionSellada({ mercado, prestatario, dueno, sello });
@@ -178,7 +178,7 @@ export class Keeper {
     try {
       await f.createAndDefend.staticCall(...args);
     } catch (e) {
-      throw new Error(`el rescate no se puede hacer ahora: ${motivo(e)}`);
+      throw new Error(`the rescue cannot be done now: ${motivo(e)}`);
     }
     const tx = await f.createAndDefend(...args);
     const r = await tx.wait(this.confirmaciones);
@@ -203,7 +203,7 @@ export class Keeper {
     };
   }
 
-  /** Lo que hay en una vault: si es de Shield, su deuda y su saldo en la moneda del prestamo. */
+  /** What a vault holds: if it is Shield's, its debt and its balance in the loan token. */
   async estadoVault(vault) {
     if (!(await this.tieneCodigo(vault))) return null;
     const v = new Contract(vault, VAULT.abi, this.proveedor);
@@ -211,14 +211,14 @@ export class Keeper {
     try {
       prestatario = await v.BORROWER();
     } catch {
-      return null; // no es una vault de Shield
+      return null; // not a Shield vault
     }
     const [dueno, mercado, deuda, token] = await Promise.all([v.OWNER(), v.MARKET_ID(), v.debt(), v.LOAN_TOKEN()]);
     const saldo = await new Contract(token, ERC20, this.proveedor).balanceOf(vault);
     return { vault: getAddress(vault), prestatario, dueno, mercado, deuda, token, saldo };
   }
 
-  /** Espera a que la vault tenga al menos `minimo` de la moneda del prestamo (el pago del agente ya liquidado). */
+  /** Waits until the vault holds at least `minimo` of the loan token (the agent's payment settled). */
   async esperarSaldo(vault, minimo, maxMs = 180_000) {
     const token = await new Contract(vault, VAULT.abi, this.proveedor).LOAN_TOKEN();
     const usdt = new Contract(token, ERC20, this.proveedor);
@@ -230,14 +230,14 @@ export class Keeper {
     }
   }
 
-  /** Llama a defend: repaga la deuda del prestatario con lo que haya en la vault. */
+  /** Calls defend: repays the borrower's debt with whatever the vault holds. */
   async defend(vault, maximo = MaxUint256) {
     await this.comprobarRed();
     const v = new Contract(vault, VAULT.abi, this.cartera());
     try {
       await v.defend.staticCall(maximo);
     } catch (e) {
-      throw new Error(`defend no se puede hacer ahora: ${motivo(e)}`);
+      throw new Error(`defend cannot be done now: ${motivo(e)}`);
     }
     const tx = await v.defend(maximo);
     const r = await tx.wait(this.confirmaciones);

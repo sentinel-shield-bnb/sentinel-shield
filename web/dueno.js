@@ -1,5 +1,5 @@
-// Pagina del dueno: crea su passkey y firma sus acciones. Sin red: los datos llegan en el
-// fragmento de la URL y se devuelven copiando un bloque de texto al servidor de Shield.
+// The owner's page: creates the passkey and signs the owner's actions. No network: the data arrives in
+// the URL fragment and goes back by copying a block of text to Shield's server.
 import { desempaquetar, empaquetar, opcionesDeFirma, opcionesDeRegistro, respuestaDeFirma, respuestaDeRegistro } from "./webauthn.js";
 
 const $ = (id) => document.getElementById(id);

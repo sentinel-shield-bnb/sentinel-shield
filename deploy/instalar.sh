@@ -2,7 +2,7 @@
 # Instala o actualiza Shield en el VPS, aislado del resto de proyectos.
 #
 # Uso, como root, con el paquete extraido en una carpeta de root:
-#   bash /root/shield-v0.7.1/deploy/instalar.sh
+#   bash /root/shield-v0.8.0/deploy/instalar.sh
 #
 # Que hace:
 #   1. Crea el usuario de sistema `shield`, sin contrasena, sin shell de acceso y sin grupos extra.
@@ -43,7 +43,7 @@ como() { sudo -u "$USR" -H "$@"; }
 
 [ "$(id -u)" -eq 0 ] || fallo "ejecutalo como root"
 [ -f "$AQUI/Cargo.toml" ] && [ -f "$AQUI/deploy/$UNIT" ] || fallo "no encuentro el paquete en $AQUI"
-case "$AQUI/" in "$RAIZ"/*) fallo "ejecutalo desde la copia de root (por ejemplo /root/shield-v0.7.1), no desde $RAIZ" ;; esac
+case "$AQUI/" in "$RAIZ"/*) fallo "ejecutalo desde la copia de root (por ejemplo /root/shield-v0.8.0), no desde $RAIZ" ;; esac
 [ "$(uname -m)" = x86_64 ] || fallo "este instalador es para x86_64"
 NODE=$RAIZ/node
 AENV=$RAIZ/config/agente.env

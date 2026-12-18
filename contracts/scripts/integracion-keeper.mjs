@@ -78,7 +78,7 @@ try {
   // como en el VPS antes de esta version: una fabrica vieja apuntada sin version
   const { writeFileSync } = await import('node:fs');
   writeFileSync(join(datos, 'contratos.json'), JSON.stringify({ fabrica: usdt.target, fabrica_tx: '0x' + '00'.repeat(32), fabrica_bloque: 1, moolah: moolah.target }));
-  await assert.rejects(async () => k.fabrica(), /version anterior/);
+  await assert.rejects(async () => k.fabrica(), /older version/);
   const f = await k.desplegarFabrica();
   assert.equal(f.nueva, true);
   assert.equal(f.sustituye, usdt.target, 'la vieja queda apuntada');
@@ -143,14 +143,14 @@ try {
     env: { ...process.env, SHIELD_ENV: join(conf, 'shield.env'), SHIELD_AGENTE_ENV: join(conf, 'agente.env'), SHIELD_AGENTE_DATOS: datosCli, SHIELD_CADENA: '31337', SHIELD_MOOLAH: moolah.target },
     timeout: 60000,
   }, (e, stdout, stderr) => ok({ codigo: e ? (e.code ?? 1) : 0, salida: stdout + stderr })));
-  let r = await cli(['keeper', 'crear']);
+  let r = await cli(['keeper', 'create']);
   assert.equal(r.codigo, 0, r.salida);
-  assert.match(r.salida, /Envia a esa direccion unos 0,003 BNB/);
+  assert.match(r.salida, /Send about 0.003 BNB to that address/);
   const dirCli = r.salida.match(/0x[0-9a-fA-F]{40}/)[0];
   await (await admin.sendTransaction({ to: dirCli, value: E18 })).wait();
-  r = await cli(['fabrica']);
+  r = await cli(['factory']);
   assert.equal(r.codigo, 0, r.salida);
-  assert.match(r.salida, /Fabrica de vaults invisibles desplegada: 0x/);
+  assert.match(r.salida, /Invisible-vault factory deployed: 0x/);
   assert.ok(!/provider destroyed|ERROR/.test(r.salida), r.salida);
   // un prestamo protegido (lo que deja «proteger» tras la firma del dueno) y su vault creada a mano
   const s2 = nuevoSello({ caida: 10, disparo: 5, objetivo: 10 });
@@ -158,23 +158,24 @@ try {
   const vaultCli = await kCli.direccionSellada({ ...prestamo, sello: s2.sello });
   writeFileSync(join(datosCli, 'prestamos.json'), JSON.stringify([{ ...prestamo, sello: s2.sello, nonce: s2.nonce, estrategia: s2.texto, vault: vaultCli, fabrica: kCli.contratos().fabrica, estado: 'armado', simbolo: 'NVDAB/USDT', caida: 10, disparo: 5, objetivo: 10, moneda: 'usdt' }]));
   kCli.cerrar();
-  r = await cli(['sello', '--mercado', id, '--prestatario', prestamo.prestatario]);
+  r = await cli(['seal', '--market', id, '--borrower', prestamo.prestatario]);
   assert.equal(r.codigo, 0, r.salida);
-  assert.match(r.salida, new RegExp(`invisible: no lo compartas[\\s\\S]*sello ${s2.sello}`));
-  r = await cli(['vault', '--mercado', id, '--prestatario', prestamo.prestatario]);
+  assert.match(r.salida, new RegExp(`invisible: do not share this[\\s\\S]*seal ${s2.sello}`));
+  r = await cli(['vault', '--market', id, '--borrower', prestamo.prestatario]);
   assert.equal(r.codigo, 0, r.salida);
-  assert.equal(r.salida.match(/Vault (?:creada|ya existia): (0x[0-9a-fA-F]{40})/)[1], vaultCli);
-  assert.match(r.salida, /deuda \d/);
+  assert.equal(r.salida.match(/(?:Vault deployed|The vault already existed): (0x[0-9a-fA-F]{40})/)[1], vaultCli);
+  assert.match(r.salida, /debt \d/);
+  // the Spanish names still work
   r = await cli(['sello', '--mercado', id, '--prestatario', prestamo.prestatario]);
-  assert.match(r.salida, /ya creada: su sello es publico/);
+  assert.match(r.salida, /already deployed: its seal is public/);
   await (await usdt.mint(vaultCli, 100n * E18)).wait();
   r = await cli(['defend', '--vault', vaultCli]);
   assert.equal(r.codigo, 0, r.salida);
-  assert.match(r.salida, /Defend: 100 [A-Z]* ?repagados en Lista/);
+  assert.match(r.salida, /Defend: 100 [A-Z]* ?repaid on Lista/);
   r = await cli(['keeper']);
   assert.equal(r.codigo, 0, r.salida);
-  assert.match(r.salida, /Fabrica: 0x/);
-  console.log('  orden shield-agente: keeper, fabrica, sello, vault y defend terminan solas y bien');
+  assert.match(r.salida, /Factory: 0x/);
+  console.log('  shield-agente commands: keeper, factory, seal, vault and defend finish on their own');
 
   // verificacion del codigo (deploy/verificar.mjs) contra un Sourcify y un Etherscan de mentira que recompilan
   const { arrancarExploradores } = await import('./exploradores-falsos.mjs');
@@ -186,29 +187,29 @@ try {
   try {
     r = await verificar([]);
     assert.equal(r.codigo, 0, r.salida);
-    assert.match(r.salida, /lleva exactamente el bytecode de esta version/);
-    assert.match(r.salida, /verificada en Sourcify \(coincidencia exacta\)/);
-    assert.match(r.salida, /verificada en BscScan/);
+    assert.match(r.salida, /carries exactly this version's bytecode/);
+    assert.match(r.salida, /verified on Sourcify \(exact match\)/);
+    assert.match(r.salida, /verified on BscScan/);
     assert.ok(!r.salida.includes('clave-falsa'), 'la clave no debe salir en pantalla');
     const env = ex.registro.find((x) => x.servicio === 'etherscan');
     assert.equal(env.chainid, '31337');
     r = await verificar([]);
     assert.equal(r.codigo, 0, r.salida);
-    assert.match(r.salida, /ya estaba verificada en Sourcify/);
+    assert.match(r.salida, /already verified on Sourcify/);
     r = await verificar([vault]);
     assert.equal(r.codigo, 0, r.salida);
-    assert.match(r.salida, /vault del prestatario/);
-    assert.match(r.salida, /verificada en Sourcify \(coincidencia exacta\)/);
-    assert.match(r.salida, /verificada en BscScan/);
+    assert.match(r.salida, /vault of borrower/);
+    assert.match(r.salida, /verified on Sourcify \(exact match\)/);
+    assert.match(r.salida, /verified on BscScan/);
     r = await verificar([vaultCli], '');
     assert.equal(r.codigo, 0, r.salida);
-    assert.match(r.salida, /sin clave: me lo salto/);
-    assert.match(r.salida, /Argumentos del constructor: [0-9a-f]{256}\n/);
+    assert.match(r.salida, /no key: skipping it/);
+    assert.match(r.salida, /Constructor arguments: [0-9a-f]{256}\n/);
     r = await verificar([vaultCli], 'otra-clave');
-    assert.match(r.salida, /BscScan no la acepta: Invalid API Key/);
+    assert.match(r.salida, /BscScan does not accept it: Invalid API Key/);
     r = await verificar([await prestatario.getAddress()]);
     assert.equal(r.codigo, 1, r.salida);
-    assert.match(r.salida, /no tiene codigo/);
+    assert.match(r.salida, /has no code/);
     console.log('  verificacion: Sourcify y BscScan recompilan la entrada y coincide con la fabrica y la vault');
   } finally {
     ex.cerrar();
@@ -216,7 +217,7 @@ try {
 
   // un keeper en otra cadena no hace nada
   const malo = new Keeper({ rpc: RPC, datos, cadena: 56n, moolah: moolah.target, usdt: usdt.target });
-  await assert.rejects(malo.defend(vault), /cadena 31337, no de la 56/);
+  await assert.rejects(malo.defend(vault), /chain 31337, not chain 56/);
   k.cerrar();
   malo.cerrar();
   console.log('  integracion del keeper: todo bien');

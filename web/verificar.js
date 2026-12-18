@@ -1,5 +1,5 @@
-// Pagina de verificacion de un rescate: todo se comprueba en este navegador, con el codigo de
-// comprobar.js y keccak.js, y leyendo BNB Chain directamente de un RPC publico (no de Shield).
+// A rescue's verification page: everything is checked in this browser, with the code in
+// comprobar.js and keccak.js, reading BNB Chain straight from a public RPC (not from Shield).
 (function () {
   'use strict';
   const C = window.shieldComprobar;

@@ -1,15 +1,15 @@
-// El sello de una vault invisible.
+// The seal of an invisible vault.
 //
-//   sello = keccak256(abi.encode(nonce, keccak256(estrategia)))
+//   seal = keccak256(abi.encode(nonce, keccak256(rules)))
 //
-// `nonce` son 32 bytes al azar y `estrategia` el texto JSON con las reglas del rescate (caida prevista,
-// disparo y objetivo). La fabrica mete el sello en la sal de CREATE2, asi que la direccion de la vault
-// queda ligada a esas reglas: tras un rescate, publicar nonce y estrategia basta para que cualquiera
-// compruebe que la vault y sus reglas estaban fijadas antes, cuando el dueno firmo la politica.
+// `nonce` is 32 random bytes and `rules` the JSON text of the rescue rules (forecast drop, trigger and
+// target). The factory puts the seal in the CREATE2 salt, so the vault's address is bound to those
+// rules: after a rescue, publishing the nonce and the rules lets anyone check that the vault and its
+// rules were fixed beforehand, when the owner signed the policy.
 import { randomBytes } from "node:crypto";
 import { AbiCoder, hexlify, keccak256, toUtf8Bytes } from "ethers";
 
-/** El texto exacto que se sella: siempre con estas claves y en este orden. */
+/** The exact text that is sealed: always these keys, in this order. */
 export function estrategiaTexto({ caida, disparo, objetivo }) {
   return JSON.stringify({ v: 1, caida: Number(caida), disparo: Number(disparo), objetivo: Number(objetivo) });
 }
@@ -18,7 +18,7 @@ export function sellar(nonce, texto) {
   return keccak256(AbiCoder.defaultAbiCoder().encode(["bytes32", "bytes32"], [nonce, keccak256(toUtf8Bytes(texto))]));
 }
 
-/** Un sello nuevo para estas reglas, con un nonce al azar. */
+/** A new seal for these rules, with a random nonce. */
 export function nuevoSello(estrategia) {
   const nonce = hexlify(randomBytes(32));
   const texto = estrategiaTexto(estrategia);

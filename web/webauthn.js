@@ -1,8 +1,8 @@
-// Passkey del dueno de Shield: crear la passkey y firmar las acciones del dueno con Face ID.
-// Lo usa la pagina dueno.html y lo prueba el agente en Node. Sin dependencias.
+// The Shield owner's passkey: creating it and signing the owner's actions with Face ID.
+// Used by dueno.html and tested by the agent in Node. No dependencies.
 //
-// Todo lo que pasa entre el servidor y esta pagina va en el fragmento de la URL (#...), que el
-// navegador no envia a ningun servidor, y vuelve al servidor copiado a mano.
+// Everything between the server and this page travels in the URL fragment (#...), which the
+// browser never sends to any server, and goes back to the server copied by hand.
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -16,12 +16,12 @@ export function aB64u(bytes) {
 
 export function deB64u(texto) {
   const t = String(texto).replace(/\s+/g, "");
-  if (!/^[A-Za-z0-9_-]*$/.test(t)) throw new Error("no es base64url");
+  if (!/^[A-Za-z0-9_-]*$/.test(t)) throw new Error("not base64url");
   const b = atob(t.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((t.length + 3) % 4));
   return Uint8Array.from(b, (c) => c.charCodeAt(0));
 }
 
-/** Objeto -> un solo bloque de texto facil de copiar (base64url de su JSON). */
+/** Object -> one block of text that is easy to copy (base64url of its JSON). */
 export function empaquetar(objeto) {
   return aB64u(enc.encode(JSON.stringify(objeto)));
 }
@@ -30,14 +30,14 @@ export function desempaquetar(texto) {
   return JSON.parse(dec.decode(deB64u(texto)));
 }
 
-// --- registro --------------------------------------------------------------------------------
+// --- registration ----------------------------------------------------------------------------
 
 export function opcionesDeRegistro({ rpId, usuario }) {
   return {
     challenge: crypto.getRandomValues(new Uint8Array(32)),
     rp: { id: rpId, name: "Shield" },
     user: { id: crypto.getRandomValues(new Uint8Array(16)), name: usuario, displayName: usuario },
-    // ES256, como pide la Agent API para los duenos con passkey
+    // ES256, as the Agent API requires for passkey owners
     pubKeyCredParams: [{ type: "public-key", alg: -7 }],
     authenticatorSelection: { userVerification: "required", residentKey: "preferred" },
     attestation: "none",
@@ -45,7 +45,7 @@ export function opcionesDeRegistro({ rpId, usuario }) {
   };
 }
 
-// CBOR minimo: lo justo para leer attestationObject y la clave COSE.
+// Minimal CBOR: just enough to read attestationObject and the COSE key.
 function cbor(b, i = 0) {
   const ini = b[i++];
   const tipo = ini >> 5;
@@ -59,7 +59,7 @@ function cbor(b, i = 0) {
   else if (n === 25) n = largo(2);
   else if (n === 26) n = largo(4);
   else if (n === 27) n = largo(8);
-  else if (n > 27) throw new Error("CBOR no admitido");
+  else if (n > 27) throw new Error("unsupported CBOR");
   switch (tipo) {
     case 0: return [n, i];
     case 1: return [-1 - n, i];
@@ -76,7 +76,7 @@ function cbor(b, i = 0) {
       return [m, i];
     }
     case 7: return [n === 20 ? false : n === 21 ? true : null, i];
-    default: throw new Error("CBOR no admitido");
+    default: throw new Error("unsupported CBOR");
   }
 }
 
@@ -85,17 +85,17 @@ const SPKI_P256 = Uint8Array.from([
   0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04,
 ]);
 
-/** Clave publica P-256 en SPKI a partir del attestationObject (si el navegador no da getPublicKey). */
+/** The P-256 public key as SPKI from the attestationObject (if the browser has no getPublicKey). */
 export function spkiDeAttestation(attestationObject) {
   const [ao] = cbor(new Uint8Array(attestationObject));
   const auth = ao.get("authData");
-  if (!(auth instanceof Uint8Array)) throw new Error("attestationObject sin authData");
-  if (!(auth[32] & 0x40)) throw new Error("authData sin credencial");
+  if (!(auth instanceof Uint8Array)) throw new Error("attestationObject without authData");
+  if (!(auth[32] & 0x40)) throw new Error("authData without a credential");
   const largoId = (auth[53] << 8) | auth[54];
   const [cose] = cbor(auth, 55 + largoId);
   const x = cose.get(-2), y = cose.get(-3);
   if (cose.get(1) !== 2 || cose.get(3) !== -7 || cose.get(-1) !== 1 || x?.length !== 32 || y?.length !== 32) {
-    throw new Error("la passkey no es ES256 sobre P-256");
+    throw new Error("the passkey is not ES256 on P-256");
   }
   const spki = new Uint8Array(SPKI_P256.length + 64);
   spki.set(SPKI_P256);
@@ -104,20 +104,20 @@ export function spkiDeAttestation(attestationObject) {
   return spki;
 }
 
-/** Lo que el dueno copia al servidor tras crear la passkey: nada secreto. */
+/** What the owner copies to the server after creating the passkey: nothing secret. */
 export function respuestaDeRegistro(cred, rpId, origen) {
   const r = cred.response;
   let spki = typeof r.getPublicKey === "function" ? r.getPublicKey() : null;
   if (typeof r.getPublicKeyAlgorithm === "function" && r.getPublicKeyAlgorithm() !== -7) {
-    throw new Error("la passkey no es ES256");
+    throw new Error("the passkey is not ES256");
   }
   spki = spki ? new Uint8Array(spki) : spkiDeAttestation(r.attestationObject);
   return { tipo: "registro", credential_id: aB64u(cred.rawId), public_key: aB64u(spki), rp_id: rpId, origin: origen };
 }
 
-// --- firma -----------------------------------------------------------------------------------
+// --- signing ---------------------------------------------------------------------------------
 
-/** El payload `webauthn` de la Agent API -> opciones de navigator.credentials.get. */
+/** The Agent API's `webauthn` payload -> navigator.credentials.get options. */
 export function opcionesDeFirma(payload) {
   return {
     challenge: deB64u(payload.challenge),
@@ -128,7 +128,7 @@ export function opcionesDeFirma(payload) {
   };
 }
 
-/** La respuesta de la passkey en el formato AuthenticationResponseJSON que espera la Agent API. */
+/** The passkey's answer in the AuthenticationResponseJSON format the Agent API expects. */
 export function respuestaDeFirma(cred) {
   const r = cred.response;
   const out = {

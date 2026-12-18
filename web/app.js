@@ -209,9 +209,9 @@
     )));
   }
 
-  // Defensa: datos/defensa.json, escrito por el servicio de defensa. Sin saldos de la reserva.
+  // Defense: datos/defensa.json, written by the defense service. No reserve balances.
   const enlaceTx = (h, texto) => el('a', { href: 'https://bscscan.com/tx/' + h, target: '_blank', rel: 'noopener' }, texto);
-  // las reglas selladas, en corto: puntos bajo el LLTV y caida prevista con la accion cerrada
+  // the sealed rules, briefly: points below the LLTV and the drop assumed while the stock is closed
   function reglas(texto) {
     try {
       const r = JSON.parse(texto);

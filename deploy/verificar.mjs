@@ -1,10 +1,10 @@
-// Publica el codigo fuente de los contratos de Shield en Sourcify y en BscScan (verificacion).
-// Antes comprueba en BNB Smart Chain que lo desplegado es exactamente el bytecode de esta version.
-// Sin dependencias: usa el fetch de Node. Lo lanza deploy/verificar.sh, que pide la clave de
-// Etherscan sin mostrarla y la pasa en ETHERSCAN_API_KEY (no se guarda en ningun sitio).
+// Publishes the source code of Shield's contracts on Sourcify and BscScan (verification).
+// First it checks on BNB Smart Chain that what is deployed is exactly this version's bytecode.
+// No dependencies: it uses Node's fetch. Run by deploy/verificar.sh, which asks for the Etherscan
+// key without showing it and passes it in ETHERSCAN_API_KEY (it is not stored anywhere).
 //
-//   node verificar.mjs              la fabrica que desplego el agente (data/agente/contratos.json)
-//   node verificar.mjs 0xDIRECCION  la fabrica o una vault de Shield
+//   node verificar.mjs              the factory the agent deployed (data/agente/contratos.json)
+//   node verificar.mjs 0xADDRESS    the factory or a Shield vault
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,8 +22,8 @@ delete process.env.ETHERSCAN_API_KEY;
 const SEL = { MOOLAH: "0x195be17a", MARKET_ID: "0x454dab23", BORROWER: "0x065d570f", OWNER: "0x117803e3" };
 const corta = (x) => `${x.slice(0, 6)}…${x.slice(-4)}`;
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
-const bien = (t) => console.log(`  [bien] ${t}`);
-const aviso = (t) => console.log(`  [aviso] ${t}`);
+const bien = (t) => console.log(`  [ok] ${t}`);
+const aviso = (t) => console.log(`  [warning] ${t}`);
 const leerJson = (ruta) => JSON.parse(readFileSync(ruta, "utf8"));
 
 function deEnv(ruta, nombre) {
@@ -31,10 +31,10 @@ function deEnv(ruta, nombre) {
     const m = new RegExp(`^\\s*${nombre}\\s*=\\s*"?([^"\\s]+)"?\\s*$`).exec(linea);
     if (m) return m[1];
   }
-  throw new Error(`${ruta} no tiene ${nombre}`);
+  throw new Error(`${ruta} has no ${nombre}`);
 }
 
-// --- RPC de BSC (la URL lleva la clave del proveedor: nunca se muestra) ---
+// --- BSC RPC (the URL carries the provider's key: it is never shown) ---
 const RPC = process.env.SHIELD_VERIFICAR_RPC ?? deEnv(ENV_BSC, "BSC_RPC_URL");
 let id = 0;
 async function rpc(metodo, params) {
@@ -42,7 +42,7 @@ async function rpc(metodo, params) {
   try {
     r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method: metodo, params }) });
   } catch (e) {
-    throw new Error(`el RPC de BSC no responde (${e.cause?.code ?? e.message})`);
+    throw new Error(`the BSC RPC does not answer (${e.cause?.code ?? e.message})`);
   }
   const j = await r.json();
   if (j.error) throw new Error(`${metodo}: ${j.error.message}`);
@@ -51,7 +51,7 @@ async function rpc(metodo, params) {
 const leerDir = async (a, sel) => "0x" + (await rpc("eth_call", [{ to: a, data: sel }, "latest"])).slice(-40);
 const palabra = (hex) => hex.replace(/^0x/, "").toLowerCase().padStart(64, "0");
 
-// --- lo que se verifica: la entrada estandar y el bytecode de esta version ---
+// --- what is verified: the standard JSON input and this version's bytecode ---
 const entrada = leerJson(join(RAIZ, "contracts", "verificacion", "entrada-estandar.json"));
 const resumen = leerJson(join(RAIZ, "contracts", "verificacion", "verificacion.json"));
 const bytecode = (n) => leerJson(join(RAIZ, "agente", "contratos", `${n}.json`)).bytecode.toLowerCase();
@@ -65,29 +65,29 @@ async function objetivo() {
     }
   })();
   const pedido = process.argv[2];
-  if (pedido && !/^0x[0-9a-fA-F]{40}$/.test(pedido)) throw new Error(`${pedido} no es una direccion`);
+  if (pedido && !/^0x[0-9a-fA-F]{40}$/.test(pedido)) throw new Error(`${pedido} is not an address`);
   const dir = (pedido ?? guardado.fabrica ?? "").toLowerCase();
-  if (!dir) throw new Error("no hay fabrica guardada en data/agente/contratos.json: indica la direccion");
-  if ((await rpc("eth_getCode", [dir, "latest"])) === "0x") throw new Error(`${dir} no tiene codigo en esta cadena`);
+  if (!dir) throw new Error("no factory saved in data/agente/contratos.json: give the address");
+  if ((await rpc("eth_getCode", [dir, "latest"])) === "0x") throw new Error(`${dir} has no code on this chain`);
 
   if (guardado.fabrica && dir === guardado.fabrica.toLowerCase()) {
-    // La fabrica: su transaccion de despliegue debe llevar exactamente este bytecode y Moolah.
+    // The factory: its deploy transaction must carry exactly this bytecode and Moolah.
     const moolah = await leerDir(dir, SEL.MOOLAH);
     const args = palabra(moolah);
-    if (!guardado.fabrica_tx) throw new Error("contratos.json no tiene la transaccion de despliegue de la fabrica");
+    if (!guardado.fabrica_tx) throw new Error("contratos.json has no factory deploy transaction");
     const tx = await rpc("eth_getTransactionByHash", [guardado.fabrica_tx]);
     const rc = await rpc("eth_getTransactionReceipt", [guardado.fabrica_tx]);
-    if (!tx || !rc) throw new Error(`no encuentro la transaccion ${guardado.fabrica_tx}`);
-    if ((rc.contractAddress ?? "").toLowerCase() !== dir) throw new Error("esa transaccion no desplego esta direccion");
+    if (!tx || !rc) throw new Error(`transaction ${guardado.fabrica_tx} not found`);
+    if ((rc.contractAddress ?? "").toLowerCase() !== dir) throw new Error("that transaction did not deploy this address");
     if (tx.input.toLowerCase() !== bytecode("ShieldVaultFactory") + args) {
-      throw new Error("la fabrica desplegada no es el bytecode de esta version: no se puede verificar con esta entrada");
+      throw new Error("the deployed factory is not this version's bytecode: it cannot be verified with this input");
     }
-    bien(`la transaccion de despliegue ${corta(guardado.fabrica_tx)} lleva exactamente el bytecode de esta version`);
-    bien(`la fabrica apunta a Moolah ${corta(moolah)}`);
+    bien(`deploy transaction ${corta(guardado.fabrica_tx)} carries exactly this version's bytecode`);
+    bien(`the factory points to Moolah ${corta(moolah)}`);
     return { nombre: "ShieldVaultFactory", dir, args, tx: guardado.fabrica_tx };
   }
 
-  // Una vault: sus argumentos de construccion salen de sus propios valores inmutables.
+  // A vault: its constructor arguments come from its own immutable values.
   let v;
   try {
     v = {
@@ -97,15 +97,15 @@ async function objetivo() {
       dueno: await leerDir(dir, SEL.OWNER),
     };
   } catch {
-    throw new Error(`${dir} no parece una vault de Shield (no responde a BORROWER u OWNER)`);
+    throw new Error(`${dir} does not look like a Shield vault (no answer to BORROWER or OWNER)`);
   }
-  bien(`vault del prestatario ${corta(v.prestatario)} (dueno ${corta(v.dueno)}) en el mercado ${v.mercado.slice(0, 10)}…`);
+  bien(`vault of borrower ${corta(v.prestatario)} (owner ${corta(v.dueno)}) in market ${v.mercado.slice(0, 10)}…`);
   return { nombre: "ShieldVault", dir, args: palabra(v.moolah) + palabra(v.mercado) + palabra(v.prestatario) + palabra(v.dueno) };
 }
 
-// --- Sourcify: sin clave ---
+// --- Sourcify: no key ---
 async function sourcify(o) {
-  console.log("\nSourcify (sin clave):");
+  console.log("\nSourcify (no key):");
   const r = await fetch(`${SOURCIFY}/v2/verify/${CADENA}/${o.dir}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -119,43 +119,43 @@ async function sourcify(o) {
   const j = await r.json().catch(() => ({}));
   const enlace = `https://repo.sourcify.dev/${CADENA}/${o.dir}`;
   if (r.status === 409) {
-    bien(`ya estaba verificada en Sourcify: ${enlace}`);
+    bien(`already verified on Sourcify: ${enlace}`);
     return true;
   }
   if (r.status !== 202 || !j.verificationId) {
-    aviso(`Sourcify no la acepta (${r.status}): ${j.message ?? j.customCode ?? "sin detalle"}`);
+    aviso(`Sourcify does not accept it (${r.status}): ${j.message ?? j.customCode ?? "no detail"}`);
     return false;
   }
-  console.log(`  enviada; esperando a que recompile...`);
+  console.log(`  submitted; waiting for it to recompile...`);
   for (let i = 0; i < 60; i++) {
     await dormir(ESPERA);
     const e = await (await fetch(`${SOURCIFY}/v2/verify/${j.verificationId}`)).json().catch(() => ({}));
     if (!e.isJobCompleted) continue;
     const m = e.contract?.match;
     if (m) {
-      bien(`verificada en Sourcify (${m === "exact_match" ? "coincidencia exacta" : "coincidencia"}): ${enlace}`);
+      bien(`verified on Sourcify (${m === "exact_match" ? "exact match" : "match"}): ${enlace}`);
       return true;
     }
-    aviso(`Sourcify no la verifica: ${e.error?.message ?? e.error?.customCode ?? "sin detalle"}`);
+    aviso(`Sourcify does not verify it: ${e.error?.message ?? e.error?.customCode ?? "no detail"}`);
     return false;
   }
-  aviso("Sourcify no termino en 4 minutos; vuelve a lanzar la orden mas tarde");
+  aviso("Sourcify did not finish in 4 minutes; run the command again later");
   return false;
 }
 
-// --- BscScan: con la clave gratuita de Etherscan (una clave sirve para todas las cadenas) ---
+// --- BscScan: with the free Etherscan key (one key works for every chain) ---
 function aMano(o) {
-  console.log("  Tambien se puede hacer a mano desde el movil:");
-  console.log(`    1. Abre https://bscscan.com/verifyContract?a=${o.dir}`);
-  console.log(`    2. Tipo «Solidity (Standard-Json-Input)», compilador ${resumen.compilador_bscscan}, licencia MIT`);
-  console.log("    3. Sube el fichero entrada-estandar.json");
-  console.log(`    4. Argumentos del constructor: ${o.args}`);
+  console.log("  It can also be done by hand from a phone:");
+  console.log(`    1. Open https://bscscan.com/verifyContract?a=${o.dir}`);
+  console.log(`    2. Type «Solidity (Standard-Json-Input)», compiler ${resumen.compilador_bscscan}, MIT license`);
+  console.log("    3. Upload the file entrada-estandar.json");
+  console.log(`    4. Constructor arguments: ${o.args}`);
 }
 
 async function bscscan(o) {
-  console.log("\nBscScan (con tu clave de Etherscan):");
+  console.log("\nBscScan (with your Etherscan key):");
   if (!CLAVE) {
-    console.log("  sin clave: me lo salto");
+    console.log("  no key: skipping it");
     aMano(o);
     return false;
   }
@@ -169,7 +169,7 @@ async function bscscan(o) {
     codeformat: "solidity-standard-json-input",
     contractname: resumen.contratos[o.nombre].identificador,
     compilerversion: resumen.compilador_bscscan,
-    // el nombre (con la errata) que mandan Hardhat y Foundry
+    // the field name (with the typo) that Hardhat and Foundry send
     constructorArguements: o.args,
     licenseType: String(resumen.licencia_bscscan),
   });
@@ -177,20 +177,20 @@ async function bscscan(o) {
   try {
     j = await (await fetch(url, { method: "POST", body: cuerpo })).json();
   } catch (e) {
-    aviso(`BscScan no responde (${e.cause?.code ?? e.message})`);
+    aviso(`BscScan does not answer (${e.cause?.code ?? e.message})`);
     return false;
   }
   const enlace = `https://bscscan.com/address/${o.dir}#code`;
   if (j.status !== "1") {
     if (/already verified/i.test(j.result ?? "")) {
-      bien(`ya estaba verificada en BscScan: ${enlace}`);
+      bien(`already verified on BscScan: ${enlace}`);
       return true;
     }
-    aviso(`BscScan no la acepta: ${j.result ?? j.message}`);
+    aviso(`BscScan does not accept it: ${j.result ?? j.message}`);
     aMano(o);
     return false;
   }
-  console.log("  enviada; esperando a que recompile...");
+  console.log("  submitted; waiting for it to recompile...");
   for (let i = 0; i < 60; i++) {
     await dormir(ESPERA);
     const q = new URLSearchParams({ chainid: String(CADENA), module: "contract", action: "checkverifystatus", guid: j.result, apikey: CLAVE });
@@ -198,26 +198,26 @@ async function bscscan(o) {
     const res = String(e.result ?? "");
     if (/pending|queue/i.test(res)) continue;
     if (/pass|already verified/i.test(res)) {
-      bien(`verificada en BscScan: ${enlace}`);
+      bien(`verified on BscScan: ${enlace}`);
       return true;
     }
-    aviso(`BscScan no la verifica: ${res || "sin detalle"}`);
+    aviso(`BscScan does not verify it: ${res || "no detail"}`);
     aMano(o);
     return false;
   }
-  aviso("BscScan no termino en 4 minutos; mira el enlace mas tarde");
+  aviso("BscScan did not finish in 4 minutes; check the link later");
   return false;
 }
 
 try {
   const cadena = BigInt(await rpc("eth_chainId", []));
-  if (cadena !== CADENA) throw new Error(`el RPC es de la cadena ${cadena}, no de la ${CADENA}`);
-  console.log(`Verificacion del codigo de Shield en BNB Smart Chain (cadena ${cadena})`);
+  if (cadena !== CADENA) throw new Error(`the RPC is for chain ${cadena}, not ${CADENA}`);
+  console.log(`Verifying Shield's code on BNB Smart Chain (chain ${cadena})`);
   const o = await objetivo();
-  console.log(`  ${o.nombre} ${o.dir} · solc ${resumen.compilador} · ${resumen.ficheros.length} ficheros fuente`);
+  console.log(`  ${o.nombre} ${o.dir} · solc ${resumen.compilador} · ${resumen.ficheros.length} source files`);
   const s = await sourcify(o);
   const b = await bscscan(o);
-  console.log(`\n${s || b ? "Hecho" : "Sin verificar todavia"}: Sourcify ${s ? "si" : "no"} · BscScan ${b ? "si" : "no"}`);
+  console.log(`\n${s || b ? "Done" : "Not verified yet"}: Sourcify ${s ? "yes" : "no"} · BscScan ${b ? "yes" : "no"}`);
   process.exitCode = s || b ? 0 : 1;
 } catch (e) {
   console.error(`ERROR: ${e.message}`);

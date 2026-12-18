@@ -1,5 +1,5 @@
-// Keccak-256 (el hash de Ethereum) en JavaScript puro, para comprobar en el navegador sin librerias.
-// Carriles de 64 bits con BigInt: lento para mucho dato, de sobra para unos pocos kilobytes.
+// Keccak-256 (Ethereum's hash) in plain JavaScript, to check things in the browser with no libraries.
+// 64-bit lanes with BigInt: slow for large inputs, plenty for a few kilobytes.
 (function (global) {
   'use strict';
   const M = (1n << 64n) - 1n;
@@ -11,7 +11,7 @@
     0x8000000000008002n, 0x8000000000000080n, 0x000000000000800an, 0x800000008000000an,
     0x8000000080008081n, 0x8000000000008080n, 0x0000000080000001n, 0x8000000080008008n,
   ];
-  // desplazamientos de rotacion r[x][y]
+  // rotation offsets r[x][y]
   const R = [[0, 36, 3, 41, 18], [1, 44, 10, 45, 2], [62, 6, 43, 15, 61], [28, 55, 25, 21, 56], [27, 20, 39, 8, 14]];
   const rotl = (v, n) => (n === 0 ? v : ((v << BigInt(n)) | (v >> BigInt(64 - n))) & M);
 

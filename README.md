@@ -6,7 +6,7 @@ Built for the BNB Chain Privacy Hackathon, NEAR Intents track (confidential agen
 
 ## Status
 
-**v0.7.1: invisible vaults, a verifiable private risk copilot, and a rescue verifier that runs in the browser.** A protected loan leaves no trace on BNB Chain: its vault's address is sealed with a secret, the owner signs it into the agent's policy with a passkey, and the vault appears on-chain only in the transaction that rescues the loan, which deploys it and repays the debt at once. Every minute the watcher plans each protected loan; when it would cross its trigger at a forecast reopening price, the agent pays the sealed address from its NEAR Intents confidential balance and a keeper calls `createAndDefend`. After a rescue Shield publishes the seal, nonce and rules, so anyone can recompute the address: private before, provable after. A risk copilot on NEAR AI private inference explains each loan's risk and proposes rules; every answer is checked against a fresh TEE attestation (Intel TDX and NVIDIA GPU) before the owner can apply it. It starts in simulation mode. Live at https://shield.h10xindex.xyz.
+**v0.8.0: invisible vaults, a verifiable private risk copilot, and a rescue verifier that runs in the browser; the agent now speaks English, with English command names.** A protected loan leaves no trace on BNB Chain: its vault's address is sealed with a secret, the owner signs it into the agent's policy with a passkey, and the vault appears on-chain only in the transaction that rescues the loan, which deploys it and repays the debt at once. Every minute the watcher plans each protected loan; when it would cross its trigger at a forecast reopening price, the agent pays the sealed address from its NEAR Intents confidential balance and a keeper calls `createAndDefend`. After a rescue Shield publishes the seal, nonce and rules, so anyone can recompute the address: private before, provable after. A risk copilot on NEAR AI private inference explains each loan's risk and proposes rules; every answer is checked against a fresh TEE attestation (Intel TDX and NVIDIA GPU) before the owner can apply it. It starts in simulation mode. Live at https://shield.h10xindex.xyz.
 
 Lista prices its bStocks markets through `StockOracle`, which has a market-hours switch per stock. While a stock is closed, borrowing, withdrawing collateral and liquidating revert, but repaying still works. That window is where Shield acts: it forecasts the reopening price and repays just enough before anyone can liquidate.
 
@@ -57,43 +57,46 @@ Before showing the owner anything to sign, the agent checks with the SDK that th
 
 | Command (`shield-agente`) | What it does |
 | --- | --- |
-| `red` | Agent API status, USDT on BNB Chain, API key check |
-| `dueno` | Creates the owner's passkey |
-| `crear --destino <vault> --presupuesto 50 --maximo 100` | Creates the agent; the owner signs the policy with Face ID |
-| `deposito [--origen usdc]`, `saldo` | Deposit address for the confidential balance in USDT or USDC, and the balances |
-| `defender --destino <vault> (--cantidad N \| --mercado <id> --prestatario <addr> --caida 15) [--simular]` | Pays the defense: exact amount to the vault, idempotent, with the reason in the execution's note |
-| `probar-destino --destino <addr>` | Tries to pay outside the policy; must be refused |
-| `cambiar --destino <vault> --presupuesto 50 --maximo 100` | New rules, e.g. once the vault is deployed; the owner signs the whole policy again |
-| `politica`, `estado <op>`, `prueba <op>` | Signed policy and budget used, an operation's status, and its verified proof |
-| `congelar`, `descongelar` | The owner stops or resumes the agent |
+| `network` | Agent API status, USDT on BNB Chain, API key check |
+| `owner` | Creates the owner's passkey |
+| `create --destination <vault> --budget 50 --max 100` | Creates the agent; the owner signs the policy with Face ID |
+| `deposit [--from usdc]`, `balance` | Deposit address for the confidential balance in USDT or USDC, and the balances |
+| `pay --destination <vault> (--amount N \| --market <id> --borrower <addr> --drop 15) [--dry-run]` | Pays the defense: exact amount to the vault, idempotent, with the reason in the execution's note |
+| `test-destination --destination <addr>` | Tries to pay outside the policy; must be refused |
+| `change --destination <vault> --budget 50 --max 100` | New rules; the owner signs the whole policy again |
+| `policy`, `status <op>`, `proof <op>` | Signed policy and budget used, an operation's status, and its verified proof |
+| `freeze`, `unfreeze` | The owner stops or resumes the agent |
+
+The original Spanish command and option names still work (see the [glossary](#glossary)).
 
 ```bash
-cd agente && npm ci && npm test   # Node 24: 35 tests against an in-memory Agent API, passkey signatures checked with @simplewebauthn/server
+cd agente && npm ci && npm test   # Node 24: 36 tests against an in-memory Agent API, passkey signatures checked with @simplewebauthn/server
 ```
 
 ## Invisible vaults
 
 A visible backstop tells everyone which loans are defended and when the money arrives. Shield's vaults stay invisible until they are used:
 
-1. **Seal.** `proteger` draws a random 32-byte nonce and seals the loan's rules with it: `seal = keccak256(abi.encode(nonce, keccak256(rules)))`. The factory puts the seal in the CREATE2 salt, so the vault's address depends on market, borrower, owner and seal. Without the seal nobody can derive it from the loan.
+1. **Seal.** `protect` draws a random 32-byte nonce and seals the loan's rules with it: `seal = keccak256(abi.encode(nonce, keccak256(rules)))`. The factory puts the seal in the CREATE2 salt, so the vault's address depends on market, borrower, owner and seal. Without the seal nobody can derive it from the loan.
 2. **Sign.** The owner signs the agent's policy with that address as a destination, with Face ID. Nothing exists on BNB Chain yet; the address lives only in the confidential policy and on the server.
 3. **Rescue.** When a defense is due, the agent pays the sealed address from its confidential balance and the keeper calls `createAndDefend`, which deploys the vault and repays the loan in one transaction. With no money there, the whole transaction reverts and leaves nothing behind.
 4. **Prove.** That transaction emits the seal. Shield then publishes the nonce and the rules, so anyone can recompute the seal and the address and check that the vault and its rules were fixed before the owner signed.
 
-The public page shows only how many loans are protected until a rescue reveals one. Then [`verificar.html`](web/verificar.html) checks the rescue in the visitor's browser, with no library and no help from Shield's server: it recomputes the seal from the nonce and the rules ([`web/keccak.js`](web/keccak.js) is a plain Keccak-256), recomputes the vault's CREATE2 address from the factory and the vault bytecode, and reads the rescue transaction from a public BNB Chain RPC to confirm that it emitted `VaultCreated` with that seal and `Defended` with the repayment. `npm test` in `agente/` runs the same browser code against ethers and the agent's own seal. The server keeps each seal before asking the owner to sign, and `sello` prints it as a recovery code: with it, anyone can deploy the vault, whose money can still only repay that loan or go back to its owner.
+The public page shows only how many loans are protected until a rescue reveals one. Then [`verificar.html`](web/verificar.html) checks the rescue in the visitor's browser, with no library and no help from Shield's server: it recomputes the seal from the nonce and the rules ([`web/keccak.js`](web/keccak.js) is a plain Keccak-256), recomputes the vault's CREATE2 address from the factory and the vault bytecode, and reads the rescue transaction from a public BNB Chain RPC to confirm that it emitted `VaultCreated` with that seal and `Defended` with the repayment. `npm test` in `agente/` runs the same browser code against ethers and the agent's own seal. The server keeps each seal before asking the owner to sign, and `seal` prints it as a recovery code: with it, anyone can deploy the vault, whose money can still only repay that loan or go back to its owner.
 
 The keeper is a BNB Chain wallet on the server that only pays gas. Stolen, it can take nothing: `defend` only repays the borrower's debt and `withdraw` only pays the vault's owner.
 
 | Command (`shield-agente`) | What it does |
 | --- | --- |
-| `keeper [crear]` | Keeper address and BNB balance; `crear` makes it the first time |
-| `fabrica` | Deploys `ShieldVaultFactory` with the bytecode in [`agente/contratos/`](agente/contratos/), checked against a fresh compile by `npm test` in `contracts/`; replaces an older factory |
-| `proteger --mercado <id> --prestatario <addr> [--dueno <addr>] [--caida 10] [--disparo 5] [--objetivo 10]` | Seals a vault address for the loan and has the owner sign it into the policy (adding USDC or USDT if the loan needs it) |
-| `rescatar --mercado <id> --prestatario <addr> [--cantidad N]` | Rescue now: pays the sealed address and runs `createAndDefend`; checks Lista's minimum loan first |
-| `sello --mercado <id> --prestatario <addr>` | The loan's recovery code (seal, nonce, rules) |
-| `vault --mercado <id> --prestatario <addr>` | Deploys a protected loan's vault now, revealing its seal, e.g. so the owner can withdraw |
+| `keeper [create]` | Keeper address and BNB balance; `create` makes it the first time |
+| `factory` | Deploys `ShieldVaultFactory` with the bytecode in [`agente/contratos/`](agente/contratos/), checked against a fresh compile by `npm test` in `contracts/`; replaces an older factory |
+| `protect --market <id> --borrower <addr> [--owner <addr>] [--drop 10] [--trigger 5] [--target 10]` | Seals a vault address for the loan and has the owner sign it into the policy (adding USDC or USDT if the loan needs it) |
+| `rescue --market <id> --borrower <addr> [--amount N]` | Rescue now: pays the sealed address and runs `createAndDefend`; checks Lista's minimum loan first |
+| `seal --market <id> --borrower <addr>` | The loan's recovery code (seal, nonce, rules) |
+| `vault --market <id> --borrower <addr>` | Deploys a protected loan's vault now, revealing its seal, e.g. so the owner can withdraw |
 | `defend --vault <addr>` | Calls `defend` on a vault that already exists |
-| `modo real \| simulacion` | Simulation (the default) computes and logs; real pays |
+| `unprotect --market <id> --borrower <addr>`, `loans` | Stops defending a loan (its seal is kept), and lists the protected loans |
+| `mode live \| simulation` | Simulation (the default) computes and logs; live pays |
 
 The `shield-defensa` service runs the loop every minute. It applies the forecast drop only while the stock is closed, waits 10 minutes after each rescue or failure, and publishes `datos/defensa.json` for the page: the number of sealed loans, and for each rescued loan its seal, nonce, rules and transactions. Never the reserve's size.
 
@@ -105,13 +108,15 @@ cd contracts && npm run integracion   # local Hardhat chain with Lista's Moolah:
 
 ## Risk copilot
 
-`shield-agente copiloto --mercado <id> --prestatario <addr> [--pregunta "..."]` asks a model on [NEAR AI Cloud](https://near.ai) how risky a loan is and which rules to use. The model (`z-ai/glm-5.3-flash`, from NEAR AI's own TEE fleet) runs inside an Intel TDX confidential VM with NVIDIA confidential GPUs, so the loan, the rules and the confidential reserve's size stay private.
+`shield-agente copilot --market <id> --borrower <addr> [--question "..."] [--lang es]` asks a model on [NEAR AI Cloud](https://near.ai) how risky a loan is and which rules to use. The model (`z-ai/glm-5.3-flash`, from NEAR AI's own TEE fleet) runs inside an Intel TDX confidential VM with NVIDIA confidential GPUs, so the loan, the rules and the confidential reserve's size stay private.
 
 - **Facts from code.** Shield computes the loan at today's price and at drops of 5 to 30 %, the reserve, and the reopening gaps the watcher measured, and sends only numbers: no addresses, market id or vault. The model explains, rates the risk and proposes rules in strict JSON; Shield recomputes the proposal with its own engine.
 - **Every answer verified,** as in NEAR AI's own verifier: the ECDSA signature must cover the SHA-256 of the exact request and response; the signing key must then be attested with a fresh nonce: an Intel-signed TDX quote (checked with Phala's `dcap-qvl` against Intel's collateral) whose `report_data` holds that key and the nonce, and NVIDIA NRAS accepting the GPU evidence with the same nonce. The evidence is kept on the server.
-- **Owner in charge.** `--aplicar` only works on a verified answer with a proposal inside Shield's limits; it seals a new invisible vault with those rules and the owner signs it with a passkey. The copilot never holds keys or moves money.
+- **Owner in charge.** `--apply` only works on a verified answer with a proposal inside Shield's limits; it seals a new invisible vault with those rules and the owner signs it with a passkey. The copilot never holds keys or moves money.
 
-`shield-agente copiloto-tee` checks the model's TEE without asking anything. The key goes in `/srv/shield/config/copiloto.env`, typed at a hidden prompt by the installer and hidden from both services.
+It answers in English by default; `--lang es` asks for Spanish text, with the same facts, schema and checks.
+
+`shield-agente copilot-tee` checks the model's TEE without asking anything. The key goes in `/srv/shield/config/copiloto.env`, typed at a hidden prompt by the installer and hidden from both services.
 
 ## Contracts
 
@@ -145,8 +150,36 @@ cd contracts && npm run integracion   # also runs it against fake Sourcify and E
 3. Agent on the NEAR Intents Agent API: confidential reserve, passkey-signed policy whose only destination is the vault, verifiable proof per execution. Done, and run on mainnet: agent created with Face ID, a payment outside the policy refused, a deposit and a 0.5 USDT payment to BNB Chain with its proof verified.
 4. Keeper, vault factory and automatic defense. Built; factory deployed on mainnet with its source verified.
 5. Invisible vaults: sealed addresses, deployed and used in the single transaction that rescues a loan. Built; factory deployed on mainnet with its source verified on BscScan and Sourcify. Rescue verifier in the browser built. Next, a demo loan on mainnet.
-6. Risk copilot on NEAR AI private inference that proposes rules for the owner to sign; every answer verified against a fresh TEE attestation. Built (this version).
-7. Dashboard with loan health, reopening forecast and execution proofs.
+6. Risk copilot on NEAR AI private inference that proposes rules for the owner to sign; every answer verified against a fresh TEE attestation. Built, and run on mainnet.
+7. English everywhere: the agent's messages, help and commands (this version); next, the watcher, the installers and the contract scripts.
+8. Dashboard with loan health, reopening forecast and execution proofs.
+
+## Glossary
+
+Shield was written in Spanish. Everything a user sees is moving to English, but code identifiers, file names and JSON fields stay in Spanish so that the deployed services and their data keep working. This table maps them.
+
+| Spanish | English | Where |
+| --- | --- | --- |
+| `agente` | agent | The NEAR Intents agent ([`agente/`](agente/)) |
+| `vigia`, `vigilar` | watcher, watch | The Rust service that records the switch and prices |
+| `defensa`, `defender` | defense, defend / pay | The loop that rescues loans; `defender` is the old name of `pay` |
+| `proteger`, `rescatar`, `desproteger`, `prestamos` | protect, rescue, unprotect, loans | Loan commands |
+| `prestamo(s)`, `prestatario`, `mercado` | loan(s), borrower, market | |
+| `deuda`, `repago`, `colateral` | debt, repayment, collateral | |
+| `caida`, `disparo`, `objetivo` | drop, trigger, target | A loan's rules: assumed price drop while closed, and points below the LLTV |
+| `sello`, `sellado`, `armado`, `pendiente` | seal, sealed, armed, pending | Invisible vaults; a loan is `armado` once the owner has signed |
+| `fabrica` | factory | `ShieldVaultFactory` |
+| `dueno` | owner | The passkey holder; [`web/dueno.html`](web/dueno.html) is the owner's signing page |
+| `politica`, `presupuesto`, `maximo` | policy, budget, max | The rules the owner signs |
+| `saldo`, `reserva` | balance, reserve | The confidential balance |
+| `deposito`, `destino`, `cantidad` | deposit, destination, amount | |
+| `copiloto`, `informe`, `propuesta`, `riesgo` | copilot, report, proposal, risk | |
+| `verificar`, `comprobar`, `prueba` | verify, check, proof | |
+| `modo real`, `simulacion` | live mode, simulation | |
+| `congelar`, `descongelar` | freeze, unfreeze | |
+| `estado`, `red`, `ayuda` | status, network, help | |
+| `datos` | data | `datos/shield.json`, `datos/defensa.json` on the website |
+| `aviso` | warning | `Aviso` is an error shown to the user without a stack trace |
 
 ## License
 

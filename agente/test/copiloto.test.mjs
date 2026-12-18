@@ -1,6 +1,6 @@
-// El copiloto contra un NEAR AI y un NRAS de mentira: firman y atestan como los de verdad, con una
-// clave del "TEE" generada aqui. Se comprueba que solo una respuesta firmada por la clave atestada,
-// sobre nuestra peticion y respuesta exactas y con nuestro nonce, cuenta como verificada.
+// The copilot against fake NEAR AI and NRAS servers: they sign and attest like the real ones, with a
+// "TEE" key generated here. It checks that only an answer signed by the attested key, over our exact
+// request and response and with our nonce, counts as verified.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
@@ -70,7 +70,7 @@ function agenteFalso() {
   const llamadas = [];
   return {
     llamadas,
-    // LTV del 47,5 % hoy, LLTV del 75 %; el disparo y el objetivo en puntos bajo el LLTV
+    // LTV 47.5 % today, LLTV 75 %; trigger and target in points below the LLTV
     plan: async ({ caida = 0, disparo = 5, objetivo = 10 }) => {
       llamadas.push({ caida, disparo, objetivo });
       const ltv = 47.5 / (1 - caida / 100);
@@ -100,7 +100,7 @@ async function analisis(o = {}) {
   return { ...n, a, agente, defensa, datos };
 }
 
-test("una respuesta firmada por la clave atestada, con nuestro nonce, queda verificada", async () => {
+test("an answer signed by the attested key, with our nonce, is verified", async () => {
   const { a, peticiones, agente } = await analisis({ pregunta: "will I make it through the weekend?" });
   assert.equal(a.verificacion.ok, true);
   assert.equal(a.verificacion.firma.tipo, "provider_tee");
@@ -108,15 +108,15 @@ test("una respuesta firmada por la clave atestada, con nuestro nonce, queda veri
   assert.deepEqual([a.verificacion.tdx.estado, a.verificacion.tdx.liga_clave, a.verificacion.tdx.liga_nonce], ["UpToDate", true, true]);
   assert.equal(a.verificacion.gpu.ok, true);
   assert.deepEqual(a.verificacion.gpu.gpus.map((g) => g.modelo), ["GH100 A01 GSP BROM"]);
-  // la propuesta, y sus cuentas hechas por el vigia con las reglas propuestas, no por la IA
+  // the proposal, and its numbers computed by the watcher with the proposed rules, not by the AI
   assert.deepEqual(a.informe.propuesta, { caida: 15, disparo: 6, objetivo: 12 });
   assert.deepEqual(agente.llamadas.at(-1), { caida: 15, disparo: 6, objetivo: 12 });
   assert.equal(a.cuentas.ltv_previsto_pct, 55.88);
   assert.equal(a.cuentas.repago, "0");
   assert.equal(a.cuentas.cubre, true);
-  // a NEAR AI solo van cifras: ni direcciones, ni el mercado, ni la vault; si la reserva y los saltos
+  // only numbers go to NEAR AI: no addresses, no market, no vault; but the reserve and the gaps do
   const enviado = peticiones[0];
-  for (const secreto of [PRESTATARIO, PRESTATARIO.toLowerCase(), MERCADO, "ab".repeat(20)]) assert.ok(!enviado.includes(secreto), `no envia ${secreto}`);
+  for (const secreto of [PRESTATARIO, PRESTATARIO.toLowerCase(), MERCADO, "ab".repeat(20)]) assert.ok(!enviado.includes(secreto), `does not send ${secreto}`);
   const mensajes = JSON.parse(enviado).messages;
   assert.ok(mensajes[0].content.startsWith("You are Shield's risk copilot") && !mensajes[0].content.includes("Spanish"), "English by default");
   const hechos = JSON.parse(mensajes[1].content);
@@ -126,7 +126,7 @@ test("una respuesta firmada por la clave atestada, con nuestro nonce, queda veri
   assert.equal(hechos.facts.scenarios.length, 5);
   assert.deepEqual(hechos.facts.scenarios.map((e) => e.decision), ["watch", "watch", "watch", "watch", "watch"], "decisions in English");
   assert.equal(JSON.parse(enviado).response_format.json_schema.strict, true);
-  // la evidencia queda en el servidor, solo para el usuario shield
+  // the evidence stays on the server, readable only by the shield user
   assert.equal(statSync(a.evidencia).mode & 0o777, 0o600);
   const ev = JSON.parse(readFileSync(a.evidencia, "utf8"));
   assert.equal(ev.peticion, enviado);
@@ -137,7 +137,7 @@ test("una respuesta firmada por la clave atestada, con nuestro nonce, queda veri
   assert.ok(salida.some((l) => l.startsWith("Shield's numbers, not the AI's")));
 });
 
-test("si firma otra clave, si la respuesta cambia o si los nonces no son los nuestros, no se verifica", async () => {
+test("if another key signs, the answer changes or the nonces are not ours, it is not verified", async () => {
   let { a } = await analisis({ firmaOtra: true });
   assert.equal(a.verificacion.firma.ok, false);
   assert.equal(a.verificacion.ok, false);
@@ -155,7 +155,7 @@ test("si firma otra clave, si la respuesta cambia o si los nonces no son los nue
   assert.ok(salida.some((l) => l.includes("NOT VERIFIED")));
 });
 
-test("aplicar: solo una propuesta verificada, y la firma el dueno con una vault nueva", async () => {
+test("apply: only a verified proposal, and the owner signs it with a new vault", async () => {
   const decir = () => {};
   let { a, defensa } = await analisis({ firmaOtra: true });
   await assert.rejects(aplicarPropuesta({ analisis: a, defensa, decir }), /could not be verified/);
@@ -168,14 +168,14 @@ test("aplicar: solo una propuesta verificada, y la firma el dueno con una vault 
   assert.deepEqual(defensa.protegidos, [{ mercado: MERCADO, prestatario: PRESTATARIO, dueno: PRESTATARIO, caida: 15, disparo: 6, objetivo: 12 }]);
 });
 
-test("si el modelo no admite el esquema estricto, pide JSON a secas y sigue verificando", async () => {
+test("if the model does not support the strict schema, it asks for plain JSON and still verifies", async () => {
   const { a, peticiones } = await analisis({ sinEsquema: true });
   assert.equal(peticiones.length, 2);
   assert.equal(JSON.parse(peticiones[1]).response_format.type, "json_object");
-  assert.equal(a.verificacion.ok, true, "la firma cubre la peticion que de verdad se envio");
+  assert.equal(a.verificacion.ok, true, "the signature covers the request actually sent");
 });
 
-test("leer el informe: JSON estricto, limites de Shield y redondeo a medio punto", () => {
+test("reading the report: strict JSON, Shield's limits and rounding to half a point", () => {
   assert.throws(() => leerInforme("hola"), /did not return JSON/);
   assert.throws(() => leerInforme('{"risk":"huge","summary":"x"}'), /requested format/);
   const i = leerInforme('```json\n{"risk":"low","summary":"ok","explanation":["a"],"proposal":{"drop":12.3,"trigger":4.8,"target":9.6},"reason":"m","answer":""}\n```');
@@ -191,7 +191,7 @@ test("in Spanish with --lang es: same facts and keys, Spanish text", async () =>
   await assert.rejects(analisis({ idioma: "fr" }), /language/);
 });
 
-test("comprobar el TEE sin preguntar nada", async () => {
+test("checking the TEE without asking anything", async () => {
   const n = nearFalso();
   const t = await n.copiloto.comprobarTee();
   assert.equal(t.claves.length, 1);

@@ -8,16 +8,16 @@ import { main } from "../src/cli.mjs";
 import { claveApi } from "../src/config.mjs";
 import { ApiFalsa } from "./falso.mjs";
 
-test("la clave de la API se lee del fichero de configuracion", () => {
+test("the API key is read from the config file", () => {
   const d = mkdtempSync(join(tmpdir(), "shield-env-"));
-  writeFileSync(join(d, "a.env"), "# comentario\nNEAR_INTENTS_AGENT_API_KEY=abc123\n");
+  writeFileSync(join(d, "a.env"), "# comment\nNEAR_INTENTS_AGENT_API_KEY=abc123\n");
   assert.equal(claveApi(join(d, "a.env")), "abc123");
   writeFileSync(join(d, "b.env"), "OTRA=1\n");
   assert.throws(() => claveApi(join(d, "b.env")), /has no NEAR_INTENTS_AGENT_API_KEY/);
   assert.throws(() => claveApi(join(d, "no.env")), /cannot read/);
 });
 
-test("la terminal: ayuda, red y errores de uso", async () => {
+test("the terminal: help, network and usage errors", async () => {
   process.env.SHIELD_AGENTE_DATOS = mkdtempSync(join(tmpdir(), "shield-cli-"));
   const falsa = new ApiFalsa();
   const api = createAgentApi({ apiKey: "clave-de-prueba", baseUrl: "http://localhost:9", fetch: falsa.fetch });

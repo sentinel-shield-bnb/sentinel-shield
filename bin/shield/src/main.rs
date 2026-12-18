@@ -1,8 +1,9 @@
-//! Shield: defensa de prestamos con acciones tokenizadas en Lista Lending (BNB Smart Chain)
-//! antes de la liquidacion, pagada desde una reserva confidencial.
+//! Shield: defends tokenized-stock loans on Lista Lending (BNB Smart Chain) before liquidation,
+//! paid from a confidential reserve.
 //!
-//! v0.1.0: solo lectura. Mide el interruptor de mercado de los bStocks y sus precios, y
-//! calcula la salud de un prestamo y el repago que lo devuelve al objetivo. No firma ni envia.
+//! This binary is the watcher, and it is read-only: it measures the bStocks' market switch and
+//! prices, and computes a loan's health and the repayment that brings it back to target. It never
+//! signs or sends anything.
 
 mod comandos;
 mod plan;
@@ -16,16 +17,16 @@ use std::path::PathBuf;
 use clap::Parser;
 
 #[derive(Parser)]
-#[command(name = "shield", version, about = "Shield: vigia de Lista Lending en BNB Smart Chain (solo lectura)")]
+#[command(name = "shield", version, about = "Shield: watcher of Lista Lending on BNB Smart Chain (read-only)")]
 struct Cli {
-    /// Fichero con BSC_RPC_URL (y, si se quiere, BSC_LOGS_RPC_URL)
-    #[arg(long, global = true, default_value = "/srv/shield/config/shield.env")]
+    /// File with BSC_RPC_URL (and, optionally, BSC_LOGS_RPC_URL)
+    #[arg(long, global = true, value_name = "FILE", default_value = "/srv/shield/config/shield.env")]
     env: PathBuf,
     #[command(subcommand)]
     cmd: comandos::Cmd,
 }
 
-/// Escritor de registros que tapa las claves de los RPC linea a linea.
+/// A log writer that masks the RPC keys line by line.
 struct Tapado;
 
 struct LineaTapada(Vec<u8>);
@@ -64,7 +65,7 @@ async fn main() -> std::process::ExitCode {
         .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
         .with_writer(Tapado)
         .init();
-    // un panico tampoco puede sacar la clave
+    // a panic cannot print the key either
     std::panic::set_hook(Box::new(|info| eprintln!("{}", secretos::limpiar(&info.to_string()))));
     let cli = Cli::parse();
     match comandos::ejecutar(&cli.env, cli.cmd).await {

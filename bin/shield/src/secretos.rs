@@ -1,21 +1,21 @@
-//! Claves de los RPC (Alchemy va en la ruta de la URL): nunca deben salir en registros,
-//! errores, la base de datos ni los informes. `registrar` apunta las de las URLs
-//! configuradas y `limpiar` las tapa en cualquier texto. Ademas, `limpiar` tapa siempre
-//! lo que siga a `/v2/` o `/v3/` (Alchemy, Infura), este registrado o no.
+//! RPC keys (Alchemy puts them in the URL path) must never appear in logs, errors, the database
+//! or reports. `registrar` records those of the configured URLs and `limpiar` masks them in any
+//! text. `limpiar` also always masks whatever follows `/v2/` or `/v3/` (Alchemy, Infura),
+//! recorded or not.
 
 use std::borrow::Cow;
 use std::sync::RwLock;
 
 static SECRETOS: RwLock<Vec<String>> = RwLock::new(Vec::new());
 
-/// Lo que se pone en lugar de una clave.
-pub const TAPA: &str = "<clave>";
+/// What replaces a key.
+pub const TAPA: &str = "<key>";
 
-/// Longitud minima de un segmento de ruta o valor de consulta para tratarlo como clave.
+/// Minimum length of a path segment or query value to treat it as a key.
 const MIN_CLAVE: usize = 12;
 
-/// Partes de una URL que pueden ser una clave: segmentos de la ruta y valores de la
-/// consulta de 12 caracteres o mas, y credenciales `usuario:clave@` del host.
+/// Parts of a URL that may be a key: path segments and query values of 12 characters or more,
+/// and `user:password@` credentials in the host.
 pub fn de_url(url: &str) -> Vec<String> {
     let resto = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
     let (ruta, consulta) = resto.split_once('?').unwrap_or((resto, ""));
@@ -29,7 +29,7 @@ pub fn de_url(url: &str) -> Vec<String> {
     out
 }
 
-/// Apunta las claves de estas URLs para taparlas en adelante.
+/// Records these URLs' keys so they are masked from now on.
 pub fn registrar<'a>(urls: impl IntoIterator<Item = &'a str>) {
     let mut s = SECRETOS.write().unwrap_or_else(|e| e.into_inner());
     for u in urls {
@@ -39,11 +39,11 @@ pub fn registrar<'a>(urls: impl IntoIterator<Item = &'a str>) {
             }
         }
     }
-    // las largas primero, por si una contiene a otra
+    // longest first, in case one contains another
     s.sort_by_key(|k| std::cmp::Reverse(k.len()));
 }
 
-/// El texto con las claves tapadas.
+/// The text with its keys masked.
 pub fn limpiar(texto: &str) -> Cow<'_, str> {
     let mut out: Cow<'_, str> = Cow::Borrowed(texto);
     {
@@ -60,7 +60,7 @@ pub fn limpiar(texto: &str) -> Cow<'_, str> {
     }
 }
 
-/// Tapa lo que siga a `/v2/` o `/v3/` si parece una clave (8 o mas caracteres de [A-Za-z0-9_-]).
+/// Masks whatever follows `/v2/` or `/v3/` if it looks like a key (8 or more of [A-Za-z0-9_-]).
 fn tapar_rutas(t: &str) -> Cow<'_, str> {
     if !t.contains("/v2/") && !t.contains("/v3/") {
         return Cow::Borrowed(t);
@@ -97,7 +97,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn claves_de_urls() {
+    fn keys_in_urls() {
         assert_eq!(de_url("https://nodo.ejemplo.com/v2/ABCDEFGHIJKLMNOPQRSTU"), vec!["ABCDEFGHIJKLMNOPQRSTU"]);
         assert_eq!(de_url("wss://nodo.ejemplo.com/v2/ABCDEFGHIJKLMNOPQRSTU"), vec!["ABCDEFGHIJKLMNOPQRSTU"]);
         assert!(de_url("https://rpc.mainnet.chain.robinhood.com").is_empty());
@@ -107,16 +107,16 @@ mod tests {
     }
 
     #[test]
-    fn tapa_las_registradas_y_las_rutas_de_alchemy() {
+    fn masks_recorded_keys_and_alchemy_paths() {
         registrar(["https://nodo.ejemplo/abc/CLAVEREGISTRADA123"]);
         let t = "error sending request for url (https://nodo.ejemplo/abc/CLAVEREGISTRADA123) · ok";
-        assert_eq!(limpiar(t), "error sending request for url (https://nodo.ejemplo/abc/<clave>) · ok");
-        // sin registrar: la ruta /v2/ se tapa igual
-        let a = "url (https://nodo.ejemplo.com/v2/OtraClaveSinRegistrar9) y wss://x/v3/ZZZZZZZZZZ fin";
-        assert_eq!(limpiar(a), "url (https://nodo.ejemplo.com/v2/<clave>) y wss://x/v3/<clave> fin");
-        // lo corto no se toca, ni el texto sin claves
-        assert_eq!(limpiar("ruta /v2/abc y nada mas"), "ruta /v2/abc y nada mas");
-        assert!(matches!(limpiar("nada que tapar · ñ"), Cow::Borrowed(_)));
+        assert_eq!(limpiar(t), "error sending request for url (https://nodo.ejemplo/abc/<key>) · ok");
+        // not recorded: the /v2/ path is masked anyway
+        let a = "url (https://nodo.ejemplo.com/v2/OtraClaveSinRegistrar9) and wss://x/v3/ZZZZZZZZZZ end";
+        assert_eq!(limpiar(a), "url (https://nodo.ejemplo.com/v2/<key>) and wss://x/v3/<key> end");
+        // short ones are left alone, and so is text with no keys
+        assert_eq!(limpiar("path /v2/abc and nothing else"), "path /v2/abc and nothing else");
+        assert!(matches!(limpiar("nothing to mask · ñ"), Cow::Borrowed(_)));
         assert_eq!(limpiar("/v2/"), "/v2/");
     }
 }

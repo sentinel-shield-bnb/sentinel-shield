@@ -1,11 +1,11 @@
-//! Interfaces on-chain de Lista Lending (solo las funciones y eventos que se leen).
-//! Copiadas de `lista-dao/moolah`: `StockOracleSwitch.sol`, `StockOracle.sol` e `IMoolah.sol`.
+//! Lista Lending's on-chain interfaces (only the functions and events that are read).
+//! Copied from `lista-dao/moolah`: `StockOracleSwitch.sol`, `StockOracle.sol` and `IMoolah.sol`.
 
 use alloy::sol;
 
 sol! {
-    /// Interruptor de mercado de los bStocks. Una accion dada de alta esta abierta solo si el
-    /// interruptor global y el suyo estan encendidos; las no dadas de alta pasan sin control.
+    /// The bStocks' market switch. A listed stock is open only if the global switch and its own
+    /// are both on; unlisted stocks pass unchecked.
     #[sol(rpc)]
     interface IStockSwitch {
         function globalEnabled() external view returns (bool);
@@ -18,8 +18,8 @@ sol! {
         event GlobalEnabledSet(bool enabled);
     }
 
-    /// Oraculo de los mercados de bStocks: con la accion cerrada, `peek` revierte, y con el
-    /// revierten pedir prestado, retirar colateral y liquidar en Moolah.
+    /// The bStock markets' oracle: while the stock is closed `peek` reverts, and with it borrowing,
+    /// withdrawing collateral and liquidating on Moolah revert too.
     #[sol(rpc)]
     interface IStockOracle {
         function stockSwitch() external view returns (address);

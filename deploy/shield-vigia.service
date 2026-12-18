@@ -1,5 +1,5 @@
 [Unit]
-Description=Shield - vigia de Lista Lending en BSC (solo lectura, no firma ni envia)
+Description=Shield - Lista Lending watcher on BSC (read-only, never signs or sends)
 After=network-online.target
 Wants=network-online.target
 
@@ -7,20 +7,20 @@ Wants=network-online.target
 Type=simple
 User=shield
 Group=shield
-ExecStart=/srv/shield/bin/shield --env /srv/shield/config/shield.env vigilar --db /srv/shield/data/vigia.db --cada 60
+ExecStart=/srv/shield/bin/shield --env /srv/shield/config/shield.env watch --db /srv/shield/data/vigia.db --every 60
 WorkingDirectory=/srv/shield/data
 Environment=RUST_LOG=info
 Restart=always
 RestartSec=30
 TimeoutStopSec=20
 
-# Ficheros: /srv aparece vacio salvo lo suyo. bin y config en lectura, data en escritura.
-# /home, /root y las carpetas de otros proyectos no existen para el servicio.
+# Files: /srv looks empty except for its own folders. bin and config read-only, data writable.
+# /home, /root and other projects' folders do not exist for the service.
 TemporaryFileSystem=/srv:ro
 BindReadOnlyPaths=/srv/shield/bin /srv/shield/config
 BindPaths=/srv/shield/data
 ProtectHome=true
-# La clave de la Agent API y la concesion del agente tampoco: el vigia no puede pagar nada.
+# Nor do the Agent API key and the agent's grant: the watcher cannot pay anything.
 InaccessiblePaths=-/etc/sentinel -/var/www -/opt -/srv/shield/config/agente.env -/srv/shield/data/agente -/srv/shield/config/copiloto.env
 ProtectSystem=strict
 PrivateTmp=true
@@ -28,17 +28,17 @@ PrivateDevices=true
 PrivateIPC=true
 UMask=0077
 
-# Procesos: no ve los de otros usuarios
+# Processes: it cannot see other users'
 ProtectProc=invisible
 ProcSubset=pid
 
-# Red: solo salida a Internet y el DNS local. Sin acceso a servicios locales de otros proyectos
-# ni a las redes privadas o de metadatos del proveedor.
+# Network: outbound Internet and the local DNS only. No access to other projects' local services
+# or to the provider's private or metadata networks.
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 IPAddressAllow=127.0.0.53 127.0.0.54
 IPAddressDeny=localhost link-local multicast 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10
 
-# Privilegios y nucleo
+# Privileges and kernel
 NoNewPrivileges=true
 CapabilityBoundingSet=
 AmbientCapabilities=
@@ -56,7 +56,7 @@ MemoryDenyWriteExecute=true
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 
-# Recursos
+# Resources
 MemoryMax=128M
 CPUQuota=10%
 TasksMax=64

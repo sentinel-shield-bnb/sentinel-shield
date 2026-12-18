@@ -6,7 +6,7 @@ Built for the BNB Chain Privacy Hackathon, NEAR Intents track (confidential agen
 
 ## Status
 
-**v0.8.0: invisible vaults, a verifiable private risk copilot, and a rescue verifier that runs in the browser; the agent now speaks English, with English command names.** A protected loan leaves no trace on BNB Chain: its vault's address is sealed with a secret, the owner signs it into the agent's policy with a passkey, and the vault appears on-chain only in the transaction that rescues the loan, which deploys it and repays the debt at once. Every minute the watcher plans each protected loan; when it would cross its trigger at a forecast reopening price, the agent pays the sealed address from its NEAR Intents confidential balance and a keeper calls `createAndDefend`. After a rescue Shield publishes the seal, nonce and rules, so anyone can recompute the address: private before, provable after. A risk copilot on NEAR AI private inference explains each loan's risk and proposes rules; every answer is checked against a fresh TEE attestation (Intel TDX and NVIDIA GPU) before the owner can apply it. It starts in simulation mode. Live at https://shield.h10xindex.xyz.
+**v0.8.1: invisible vaults, a verifiable private risk copilot, and a rescue verifier that runs in the browser. Everything a user sees is now in English: the agent, the watcher, the installers and the scripts.** A protected loan leaves no trace on BNB Chain: its vault's address is sealed with a secret, the owner signs it into the agent's policy with a passkey, and the vault appears on-chain only in the transaction that rescues the loan, which deploys it and repays the debt at once. Every minute the watcher plans each protected loan; when it would cross its trigger at a forecast reopening price, the agent pays the sealed address from its NEAR Intents confidential balance and a keeper calls `createAndDefend`. After a rescue Shield publishes the seal, nonce and rules, so anyone can recompute the address: private before, provable after. A risk copilot on NEAR AI private inference explains each loan's risk and proposes rules; every answer is checked against a fresh TEE attestation (Intel TDX and NVIDIA GPU) before the owner can apply it. It starts in simulation mode. Live at https://shield.h10xindex.xyz.
 
 Lista prices its bStocks markets through `StockOracle`, which has a market-hours switch per stock. While a stock is closed, borrowing, withdrawing collateral and liquidating revert, but repaying still works. That window is where Shield acts: it forecasts the reopening price and repays just enough before anyone can liquidate.
 
@@ -14,12 +14,12 @@ This version measures that window:
 
 | Command | What it does |
 | --- | --- |
-| `shield estado` | Verifies Lista's contracts on-chain and shows the switch and prices now |
-| `shield interruptor --dias 7` | Replays the switch events and reports the real schedule, in New York time |
-| `shield vigilar` | Stores a snapshot of the switch and prices every minute (SQLite) |
-| `shield informe` | Switch changes and reopening gaps measured so far |
-| `shield mercados [--json]` | Finds Moolah's markets with a bStock as collateral on-chain, with no third-party API: tries every plausible loan token, oracle, IRM and enabled LLTV, and reports broker and liquidation whitelist |
-| `shield posicion --mercado <id> --prestatario <addr> [--caida 15] [--json]` | Loan health and the repayment that brings it back to target, at today's price or at a forecast reopening price; `--json` is what the agent reads |
+| `shield status` | Verifies Lista's contracts on-chain and shows the switch and prices now |
+| `shield switch --days 7` | Replays the switch events and reports the real schedule, in New York time |
+| `shield watch` | Stores a snapshot of the switch and prices every minute (SQLite) |
+| `shield report [--json]` | Switch changes and reopening gaps measured so far |
+| `shield markets [--json]` | Finds Moolah's markets with a bStock as collateral on-chain, with no third-party API: tries every plausible loan token, oracle, IRM and enabled LLTV, and reports broker and liquidation whitelist |
+| `shield position --market <id> --borrower <addr> [--drop 15] [--json]` | Loan health and the repayment that brings it back to target, at today's price or at a forecast reopening price; `--json` is what the agent reads |
 | `shield web` | Writes the public JSON for the page from what the watcher recorded |
 
 The repayment that brings LTV back to target T, with debt D and collateral value V, is R = D − T × V. No collateral is sold and no liquidation incentive is paid.
@@ -31,7 +31,7 @@ cargo build --release --locked
 cargo test --release --locked
 ```
 
-Needs `BSC_RPC_URL` (an archive-free BSC endpoint is enough) in the file passed with `--env`.
+Needs `BSC_RPC_URL` (an archive-free BSC endpoint is enough) in the file passed with `--env`. The Spanish command names of earlier versions (`estado`, `vigilar`, `posicion`...) still work.
 
 ## Deploy
 
@@ -151,12 +151,12 @@ cd contracts && npm run integracion   # also runs it against fake Sourcify and E
 4. Keeper, vault factory and automatic defense. Built; factory deployed on mainnet with its source verified.
 5. Invisible vaults: sealed addresses, deployed and used in the single transaction that rescues a loan. Built; factory deployed on mainnet with its source verified on BscScan and Sourcify. Rescue verifier in the browser built. Next, a demo loan on mainnet.
 6. Risk copilot on NEAR AI private inference that proposes rules for the owner to sign; every answer verified against a fresh TEE attestation. Built, and run on mainnet.
-7. English everywhere: the agent's messages, help and commands (this version); next, the watcher, the installers and the contract scripts.
+7. English everywhere: the agent, the watcher, the installers and the scripts, with the old Spanish command names kept as aliases. Done (this version).
 8. Dashboard with loan health, reopening forecast and execution proofs.
 
 ## Glossary
 
-Shield was written in Spanish. Everything a user sees is moving to English, but code identifiers, file names and JSON fields stay in Spanish so that the deployed services and their data keep working. This table maps them.
+Shield was written in Spanish. Everything a user sees is now in English, but code identifiers, file names, JSON fields and database columns stay in Spanish so that the deployed services and their data keep working. This table maps them.
 
 | Spanish | English | Where |
 | --- | --- | --- |
@@ -178,6 +178,8 @@ Shield was written in Spanish. Everything a user sees is moving to English, but 
 | `modo real`, `simulacion` | live mode, simulation | |
 | `congelar`, `descongelar` | freeze, unfreeze | |
 | `estado`, `red`, `ayuda` | status, network, help | |
+| `interruptor`, `posicion`, `mercados`, `informe` | switch, position, markets, report | Watcher commands |
+| `instalar`, `publicar`, `verificar` | install, publish, verify | The scripts in [`deploy/`](deploy/) |
 | `datos` | data | `datos/shield.json`, `datos/defensa.json` on the website |
 | `aviso` | warning | `Aviso` is an error shown to the user without a stack trace |
 

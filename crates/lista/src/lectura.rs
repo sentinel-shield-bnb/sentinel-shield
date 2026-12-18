@@ -1,5 +1,5 @@
-//! Lecturas de BNB Smart Chain: comprobacion de los contratos, foto del interruptor y de los
-//! precios, eventos del interruptor y posicion de un prestatario. Solo `eth_call` y `eth_getLogs`.
+//! BNB Smart Chain reads: contract checks, a snapshot of the switch and prices, the switch's
+//! events and a borrower's position. Only `eth_call` and `eth_getLogs`.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -25,7 +25,7 @@ pub(crate) fn dec<C: SolCall>(r: &(bool, Bytes)) -> Option<C::Return> {
     r.0.then(|| C::abi_decode_returns(&r.1).ok()).flatten()
 }
 
-/// Llamadas en un solo `eth_call` con Multicall3, permitiendo fallos individuales.
+/// Calls in a single `eth_call` through Multicall3, allowing individual failures.
 pub async fn multicall<P: Provider>(p: &P, mc: Address, calls: &[(Address, Bytes)]) -> Result<Vec<(bool, Bytes)>> {
     let contrato = IMulticall3::new(mc, p);
     let mut out = Vec::with_capacity(calls.len());
@@ -38,7 +38,7 @@ pub async fn multicall<P: Provider>(p: &P, mc: Address, calls: &[(Address, Bytes
     Ok(out)
 }
 
-/// Una linea de la comprobacion: que se mira, si esta bien y el detalle.
+/// One line of the check: what is checked, whether it passed, and the detail.
 #[derive(Debug, Clone)]
 pub struct Linea {
     pub que: String,
@@ -46,21 +46,21 @@ pub struct Linea {
     pub detalle: String,
 }
 
-/// Comprueba que las direcciones son las de Lista en BSC: cadena 56, codigo en cada contrato y
-/// que el oraculo de acciones apunta a este interruptor y a este oraculo de precios.
+/// Checks that the addresses are Lista's on BSC: chain 56, code at every contract, and that the
+/// stock oracle points to this switch and this price oracle.
 pub async fn comprobar<P: Provider>(p: &P, d: &Dir) -> Result<Vec<Linea>> {
     let mut out = Vec::new();
-    let cadena = p.get_chain_id().await.context("el RPC no responde a eth_chainId")?;
-    out.push(Linea { que: "cadena".into(), bien: cadena == CHAIN_ID, detalle: format!("{cadena} (se espera {CHAIN_ID})") });
+    let cadena = p.get_chain_id().await.context("the RPC does not answer eth_chainId")?;
+    out.push(Linea { que: "chain".into(), bien: cadena == CHAIN_ID, detalle: format!("{cadena} (expected {CHAIN_ID})") });
     for (nombre, dir) in [
         ("Moolah", d.moolah),
         ("StockOracle", d.oraculo),
         ("StockOracleSwitch", d.interruptor),
-        ("oraculo de precios", d.precios),
+        ("price oracle", d.precios),
         ("Multicall3", d.multicall),
     ] {
-        let codigo = p.get_code_at(dir).await.with_context(|| format!("no puedo leer el codigo de {nombre}"))?;
-        out.push(Linea { que: format!("codigo de {nombre}"), bien: !codigo.is_empty(), detalle: format!("{dir} ({} bytes)", codigo.len()) });
+        let codigo = p.get_code_at(dir).await.with_context(|| format!("cannot read the code of {nombre}"))?;
+        out.push(Linea { que: format!("code of {nombre}"), bien: !codigo.is_empty(), detalle: format!("{dir} ({} bytes)", codigo.len()) });
     }
     if out.iter().any(|l| !l.bien) {
         return Ok(out);
@@ -78,52 +78,52 @@ pub async fn comprobar<P: Provider>(p: &P, d: &Dir) -> Result<Vec<Linea>> {
     .await?;
     let interruptor = dec::<IStockOracle::stockSwitchCall>(&r[0]);
     out.push(Linea {
-        que: "el oraculo usa este interruptor".into(),
+        que: "the oracle uses this switch".into(),
         bien: interruptor == Some(d.interruptor),
-        detalle: interruptor.map(|a| a.to_string()).unwrap_or_else(|| "sin respuesta".into()),
+        detalle: interruptor.map(|a| a.to_string()).unwrap_or_else(|| "no answer".into()),
     });
     let precios = dec::<IStockOracle::resilientOracleCall>(&r[1]);
     out.push(Linea {
-        que: "el oraculo usa este oraculo de precios".into(),
+        que: "the oracle uses this price oracle".into(),
         bien: precios == Some(d.precios),
-        detalle: precios.map(|a| a.to_string()).unwrap_or_else(|| "sin respuesta".into()),
+        detalle: precios.map(|a| a.to_string()).unwrap_or_else(|| "no answer".into()),
     });
     let minimo = dec::<IMoolah::minLoanValueCall>(&r[2]);
     out.push(Linea {
-        que: "prestamo minimo de Moolah".into(),
+        que: "Moolah minimum loan".into(),
         bien: minimo.is_some(),
         detalle: minimo
             .map(|m| format!("{:.2} USD", defensa::a_f64(m, crate::cadena::DECIMALES_PRECIO)))
-            .unwrap_or_else(|| "sin respuesta".into()),
+            .unwrap_or_else(|| "no answer".into()),
     });
     let pausado = dec::<IMoolah::pausedCall>(&r[3]);
     out.push(Linea {
-        que: "Moolah sin pausar".into(),
+        que: "Moolah not paused".into(),
         bien: pausado == Some(false),
         detalle: match pausado {
-            Some(true) => "PAUSADO".into(),
-            Some(false) => "en marcha".into(),
-            None => "sin respuesta".into(),
+            Some(true) => "PAUSED".into(),
+            Some(false) => "running".into(),
+            None => "no answer".into(),
         },
     });
     Ok(out)
 }
 
-/// Estado de una accion en una foto.
+/// A stock's state in a snapshot.
 #[derive(Debug, Clone)]
 pub struct EstadoToken {
     pub simbolo: String,
     pub token: Address,
     pub registrada: Option<bool>,
     pub habilitada: Option<bool>,
-    /// Precio del oraculo de precios (8 decimales), leido sin pasar por el interruptor: sigue
-    /// respondiendo con la accion cerrada si el feed sigue dando precio.
+    /// The price oracle's price (8 decimals), read without going through the switch: it still
+    /// answers while the stock is closed if the feed keeps giving prices.
     pub precio: Option<U256>,
 }
 
 impl EstadoToken {
-    /// Abierta: se puede pedir prestado, retirar colateral y liquidar. Una accion sin dar de
-    /// alta pasa sin control; una dada de alta necesita el interruptor global y el suyo.
+    /// Open: borrowing, withdrawing collateral and liquidating are possible. An unlisted stock
+    /// passes unchecked; a listed one needs the global switch and its own.
     pub fn abierta(&self, global: Option<bool>) -> Option<bool> {
         match self.registrada? {
             false => Some(true),
@@ -136,7 +136,7 @@ impl EstadoToken {
     }
 }
 
-/// Foto del interruptor y de los precios en un mismo bloque (un solo `eth_call`).
+/// A snapshot of the switch and prices at one block (a single `eth_call`).
 #[derive(Debug, Clone)]
 pub struct Foto {
     pub bloque: u64,
@@ -157,8 +157,8 @@ pub async fn foto<P: Provider>(p: &P, d: &Dir, tokens: &[(String, Address)]) -> 
         calls.push((d.precios, enc(IStockOracle::peekCall { asset: *t })));
     }
     let r = multicall(p, d.multicall, &calls).await?;
-    let bloque = dec::<IMulticall3::getBlockNumberCall>(&r[0]).context("Multicall3 no da el numero de bloque")?;
-    let t_s = dec::<IMulticall3::getCurrentBlockTimestampCall>(&r[1]).context("Multicall3 no da la hora del bloque")?;
+    let bloque = dec::<IMulticall3::getBlockNumberCall>(&r[0]).context("Multicall3 gives no block number")?;
+    let t_s = dec::<IMulticall3::getCurrentBlockTimestampCall>(&r[1]).context("Multicall3 gives no block time")?;
     let estados = tokens
         .iter()
         .enumerate()
@@ -178,7 +178,7 @@ pub async fn foto<P: Provider>(p: &P, d: &Dir, tokens: &[(String, Address)]) -> 
     })
 }
 
-/// Simbolo de cada token (la direccion abreviada si no responde).
+/// Each token's symbol (the shortened address if it does not answer).
 pub async fn simbolos<P: Provider>(p: &P, d: &Dir, tokens: &[Address]) -> Result<Vec<String>> {
     let calls: Vec<_> = tokens.iter().map(|t| (*t, enc(IERC20Meta::symbolCall {}))).collect();
     let r = multicall(p, d.multicall, &calls).await?;
@@ -189,20 +189,20 @@ pub async fn simbolos<P: Provider>(p: &P, d: &Dir, tokens: &[Address]) -> Result
         .collect())
 }
 
-/// Una direccion abreviada: "0x02Fc…7436".
+/// A shortened address: "0x02Fc…7436".
 pub fn corta(a: Address) -> String {
     let s = a.to_string();
     format!("{}…{}", &s[..6], &s[s.len() - 4..])
 }
 
-/// Un evento del interruptor.
+/// A switch event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EventoInt {
-    /// Interruptor global (el horario de mercado): abierto o cerrado.
+    /// Global switch (market hours): open or closed.
     Global { abierta: bool },
-    /// Interruptor de una accion.
+    /// A stock's own switch.
     Accion { token: Address, habilitada: bool },
-    /// Alta o baja de una accion en el control de horario.
+    /// A stock listed in or removed from the market-hours control.
     Alta { token: Address, registrada: bool },
 }
 
@@ -215,7 +215,7 @@ pub struct EventoFechado {
     pub ev: EventoInt,
 }
 
-/// Decodifica un log del interruptor; `None` si es de otro tipo (cambios de rol, mejoras).
+/// Decodes a switch log; `None` if it is another kind (role changes, upgrades).
 pub fn decodificar(l: &Log) -> Option<EventoInt> {
     if let Ok(d) = l.log_decode::<IStockSwitch::GlobalEnabledSet>() {
         return Some(EventoInt::Global { abierta: d.inner.data.enabled });
@@ -229,17 +229,17 @@ pub fn decodificar(l: &Log) -> Option<EventoInt> {
     None
 }
 
-/// Hora de un bloque (segundos UTC).
+/// A block's time (UTC seconds).
 pub async fn hora_bloque<P: Provider>(p: &P, bloque: u64) -> Result<i64> {
-    let b = p.get_block_by_number(bloque.into()).await?.with_context(|| format!("el nodo no tiene el bloque {bloque}"))?;
+    let b = p.get_block_by_number(bloque.into()).await?.with_context(|| format!("the node does not have block {bloque}"))?;
     Ok(b.header.timestamp as i64)
 }
 
-/// Numero y hora del ultimo bloque, y segundos por bloque medidos en los ultimos `ventana` bloques.
+/// Number and time of the latest block, and seconds per block measured over the last `ventana`
+/// blocks.
 ///
-/// Los planes sin archivo (como el Developer de Chainstack) no dan cabeceras de bloques
-/// antiguos: si la ventana pedida falla, se mide con los ultimos 100 bloques y, si tampoco,
-/// con los ultimos 20.
+/// Plans without archive data (such as Chainstack's Developer plan) do not return old block
+/// headers: if the requested window fails, it measures over the last 100 blocks, then 20.
 pub async fn ritmo<P: Provider>(p: &P, ventana: u64) -> Result<(u64, i64, f64)> {
     let cabeza = p.get_block_number().await?;
     let t1 = hora_bloque(p, cabeza).await?;
@@ -256,23 +256,23 @@ pub async fn ritmo<P: Provider>(p: &P, ventana: u64) -> Result<(u64, i64, f64)> 
             Err(e) => ultimo_error = Some(e),
         }
     }
-    Err(ultimo_error.unwrap_or_else(|| anyhow::anyhow!("sin ventana para medir el ritmo")))
+    Err(ultimo_error.unwrap_or_else(|| anyhow::anyhow!("no window to measure the pace")))
 }
 
-/// Ventanas de reserva para medir el ritmo cuando el nodo no da bloques antiguos.
+/// Fallback windows to measure the pace when the node returns no old blocks.
 const VENTANAS_RECIENTES: [u64; 2] = [100, 20];
 
-/// true si el error es de un nodo sin datos de archivo (bloques o estado antiguos).
+/// true if the error comes from a node without archive data (old blocks or state).
 pub fn es_error_de_archivo(msg: &str) -> bool {
     let m = msg.to_lowercase();
     m.contains("archive") || m.contains("missing trie node") || m.contains("historical state") || m.contains("pruned")
 }
 
-/// Aviso cuando el nodo no da bloques antiguos.
-pub const SIN_ARCHIVO: &str = "el nodo no da datos de bloques antiguos (plan sin archivo)";
+/// Warning when the node returns no old blocks.
+pub const SIN_ARCHIVO: &str = "the node returns no data for old blocks (plan without archive)";
 
-/// Bloque mas cercano a un instante. Parte de una estimacion con el ritmo actual y la corrige
-/// leyendo cabeceras; si el nodo no guarda cabeceras tan antiguas, se queda con la estimacion.
+/// The block closest to an instant. It starts from an estimate at the current pace and corrects
+/// it by reading headers; if the node keeps no headers that old, it keeps the estimate.
 pub async fn bloque_en<P: Provider>(p: &P, t_s: i64) -> Result<u64> {
     let (cabeza, ahora, mut por_bloque) = ritmo(p, 20_000).await?;
     if t_s >= ahora {
@@ -285,9 +285,9 @@ pub async fn bloque_en<P: Provider>(p: &P, t_s: i64) -> Result<u64> {
             Ok(t) => t,
             Err(e) => {
                 if es_error_de_archivo(&e.to_string()) {
-                    info!("{SIN_ARCHIVO}: el bloque de inicio se estima con el ritmo actual");
+                    info!("{SIN_ARCHIVO}: the start block is estimated at the current pace");
                 } else {
-                    warn!("no puedo leer la cabecera del bloque {n} ({e}): uso la estimacion");
+                    warn!("cannot read the header of block {n} ({e}): using the estimate");
                 }
                 break;
             }
@@ -305,21 +305,21 @@ pub async fn bloque_en<P: Provider>(p: &P, t_s: i64) -> Result<u64> {
     Ok(n)
 }
 
-/// Resultado del recorrido de eventos: lo encontrado y hasta donde se pudo llegar hacia atras.
+/// Result of the event scan: what was found and how far back it could go.
 #[derive(Debug, Default)]
 pub struct Recorrido {
     pub eventos: Vec<EventoFechado>,
-    /// Primer bloque del que hay datos (el pedido, o posterior si el nodo no dio los mas viejos).
+    /// First block with data (the requested one, or later if the node did not return the oldest).
     pub desde: u64,
     pub peticiones: u64,
-    /// Bloques por peticion que acepto el nodo (el pedido, o menos si lo rechazo).
+    /// Blocks per request the node accepted (the requested number, or fewer if it refused).
     pub tramo: u64,
-    /// Motivo por el que no se llego hasta el bloque pedido, si paso.
+    /// Why the scan did not reach the requested block, if it did not.
     pub cortado: Option<String>,
 }
 
-/// Prueba con los bloques mas recientes cuantos bloques por peticion acepta el nodo, bajando
-/// desde `tramo`: mitades hasta 20 y luego 10, 5 y 1 (los planes gratuitos limitan el rango).
+/// Finds, with the latest blocks, how many blocks per request the node accepts, going down from
+/// `tramo`: halving until 20, then 10, 5 and 1 (free plans limit the range).
 async fn tramo_aceptado<P: Provider>(p: &P, f: &Filter, hasta: u64, tramo: u64, peticiones: &AtomicU64) -> Result<u64> {
     let mut t = tramo.max(1);
     loop {
@@ -328,10 +328,10 @@ async fn tramo_aceptado<P: Provider>(p: &P, f: &Filter, hasta: u64, tramo: u64, 
         let motivo = match tokio::time::timeout(Duration::from_secs(30), p.get_logs(&f.clone().from_block(x).to_block(hasta))).await {
             Ok(Ok(_)) => return Ok(t),
             Ok(Err(e)) => e.to_string(),
-            Err(_) => "sin respuesta en 30 s".to_string(),
+            Err(_) => "no answer in 30 s".to_string(),
         };
         if t == 1 {
-            bail!("el nodo no devuelve logs ni de un solo bloque: {motivo}");
+            bail!("the node returns no logs even for a single block: {motivo}");
         }
         t = match t {
             21.. => t / 2,
@@ -353,19 +353,19 @@ async fn logs_del_tramo<P: Provider>(p: &P, f: &Filter, a: u64, b: u64, peticion
             fallo => {
                 let motivo = match fallo {
                     Ok(Err(e)) => e.to_string(),
-                    _ => "sin respuesta en 30 s".to_string(),
+                    _ => "no answer in 30 s".to_string(),
                 };
                 if es_error_de_archivo(&motivo) {
-                    bail!("{SIN_ARCHIVO} desde el bloque {y}");
+                    bail!("{SIN_ARCHIVO} from block {y}");
                 }
                 intentos += 1;
                 if y > x && intentos <= 12 {
-                    // el nodo no acepta un rango tan ancho: se parte en dos
+                    // the node does not accept such a wide range: split it in two
                     let medio = x + (y - x) / 2;
                     pendientes.push((medio + 1, y));
                     pendientes.push((x, medio));
                 } else {
-                    bail!("bloques {x}-{y}: {motivo}");
+                    bail!("blocks {x}-{y}: {motivo}");
                 }
             }
         }
@@ -373,16 +373,16 @@ async fn logs_del_tramo<P: Provider>(p: &P, f: &Filter, a: u64, b: u64, peticion
     Ok(out)
 }
 
-/// Eventos del interruptor entre dos bloques, del mas reciente al mas antiguo, en tramos de
-/// `tramo` bloques y `paralelo` peticiones a la vez. Si el nodo deja de responder en los bloques
-/// viejos (los planes gratuitos no siempre los guardan), devuelve lo que haya hasta ahi.
+/// The switch's events between two blocks, newest first, in chunks of `tramo` blocks and
+/// `paralelo` requests at a time. If the node stops answering for old blocks (free plans do not
+/// always keep them), it returns what it has up to there.
 pub async fn eventos<P: Provider>(p: &P, interruptor: Address, desde: u64, hasta: u64, tramo: u64, paralelo: usize) -> Result<Recorrido> {
     let filtro = Filter::new().address(interruptor);
     let peticiones = AtomicU64::new(0);
     let pedido = tramo.max(1);
     let tramo = tramo_aceptado(p, &filtro, hasta, pedido, &peticiones).await?;
     if tramo < pedido {
-        info!("interruptor: el nodo solo acepta {tramo} bloques por peticion (se pidieron {pedido})");
+        info!("switch: the node only accepts {tramo} blocks per request ({pedido} were asked for)");
     }
     let mut rangos = Vec::new();
     let mut y = hasta;
@@ -417,12 +417,12 @@ pub async fn eventos<P: Provider>(p: &P, interruptor: Address, desde: u64, hasta
             }
             if aviso.elapsed() >= Duration::from_secs(15) {
                 let resto = inicio.elapsed().as_secs_f64() / hechos.max(1) as f64 * (total - hechos) as f64;
-                info!("interruptor: {hechos} de {total} tramos ({:.0} %), {} logs, quedan unos {:.0} min", hechos as f64 / total as f64 * 100.0, logs.len(), resto / 60.0);
+                info!("switch: {hechos} of {total} chunks ({:.0} %), {} logs, about {:.0} min left", hechos as f64 / total as f64 * 100.0, logs.len(), resto / 60.0);
                 aviso = Instant::now();
             }
         }
     }
-    // hora de cada bloque: la del propio log si el nodo la da; si no, la cabecera
+    // each block's time: the log's own if the node gives it; otherwise the header's
     let mut horas: HashMap<u64, i64> = HashMap::new();
     let mut out = Vec::new();
     for l in &logs {
@@ -442,7 +442,7 @@ pub async fn eventos<P: Provider>(p: &P, interruptor: Address, desde: u64, hasta
     Ok(Recorrido { eventos: out, desde: primero.min(hasta), peticiones: peticiones.load(Ordering::Relaxed), tramo, cortado })
 }
 
-/// Posicion de un prestatario en un mercado de Moolah, con lo necesario para defenderla.
+/// A borrower's position in a Moolah market, with what is needed to defend it.
 #[derive(Debug, Clone)]
 pub struct Posicion {
     pub colateral_token: Address,
@@ -454,10 +454,10 @@ pub struct Posicion {
     pub colateral: U256,
     pub deuda: U256,
     pub lltv: U256,
-    /// Precio del colateral en el token prestado (escala 1e36), y de donde sale.
+    /// The collateral's price in the loan token (1e36 scale), and where it comes from.
     pub precio: Option<U256>,
     pub precio_de: &'static str,
-    /// La accion esta abierta en el interruptor (`None` si no se pudo leer).
+    /// Whether the stock is open on the switch (`None` if it could not be read).
     pub abierta: Option<bool>,
     pub oraculo: Address,
     pub es_mercado_de_acciones: bool,
@@ -479,12 +479,12 @@ pub async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: A
         ],
     )
     .await?;
-    let mp = dec::<IMoolah::idToMarketParamsCall>(&r[0]).context("Moolah no devuelve los parametros del mercado")?;
+    let mp = dec::<IMoolah::idToMarketParamsCall>(&r[0]).context("Moolah returns no market parameters")?;
     if mp.collateralToken.is_zero() {
-        bail!("el mercado {mercado} no existe en Moolah");
+        bail!("market {mercado} does not exist on Moolah");
     }
-    let m = dec::<IMoolah::marketCall>(&r[1]).context("Moolah no devuelve el estado del mercado")?;
-    let pos = dec::<IMoolah::positionCall>(&r[2]).context("Moolah no devuelve la posicion")?;
+    let m = dec::<IMoolah::marketCall>(&r[1]).context("Moolah returns no market state")?;
+    let pos = dec::<IMoolah::positionCall>(&r[2]).context("Moolah returns no position")?;
     let params = IMoolah::MarketParams {
         loanToken: mp.loanToken,
         collateralToken: mp.collateralToken,
@@ -511,7 +511,7 @@ pub async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: A
     .await?;
     let dec_colateral = dec::<IERC20Meta::decimalsCall>(&r2[4]).unwrap_or(18);
     let dec_prestado = dec::<IERC20Meta::decimalsCall>(&r2[5]).unwrap_or(18);
-    // con la accion abierta, el precio de Moolah; cerrada, el del oraculo de precios sin el interruptor
+    // with the stock open, Moolah's price; closed, the price oracle's, without the switch
     let (precio, precio_de) = match dec::<IMoolah::getPriceCall>(&r2[0]) {
         Some(x) => (Some(x), "Moolah"),
         None => {
@@ -519,7 +519,7 @@ pub async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: A
                 (Some(c), Some(q)) => defensa::precio_mercado(c, q, dec_colateral, dec_prestado),
                 _ => None,
             };
-            (directo, "oraculo de precios, con Moolah sin dar precio")
+            (directo, "price oracle, Moolah gives no price")
         }
     };
     Ok(Posicion {
@@ -564,14 +564,14 @@ mod tests {
     }
 
     #[test]
-    fn decodifica_los_eventos_del_interruptor() {
+    fn decodes_switch_events() {
         let g = log_de(&IStockSwitch::GlobalEnabledSet { enabled: false }, 1, 0, 10);
         assert_eq!(decodificar(&g), Some(EventoInt::Global { abierta: false }));
         let a = log_de(&IStockSwitch::StockEnable { token: NVDAB, enabled: true }, 1, 1, 10);
         assert_eq!(decodificar(&a), Some(EventoInt::Accion { token: NVDAB, habilitada: true }));
         let s = log_de(&IStockSwitch::StockSet { token: NVDAB, registered: true }, 1, 2, 10);
         assert_eq!(decodificar(&s), Some(EventoInt::Alta { token: NVDAB, registrada: true }));
-        // un log de otro tipo (sin topics) no es un evento del interruptor
+        // a log of another kind (no topics) is not a switch event
         assert_eq!(decodificar(&Log::default()), None);
         assert_eq!(corta(NVDAB), "0x02Fc…7436");
     }
@@ -581,11 +581,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn la_foto_lee_el_interruptor_y_los_precios_de_un_multicall() {
+    async fn the_snapshot_reads_switch_and_prices_from_one_multicall() {
         let asserter = Asserter::new();
         let p = ProviderBuilder::new().connect_mocked_client(asserter.clone());
         let u = |x: u64| U256::from(x);
-        // bloque, hora, global cerrado; NVDAB: alta, encendida y con precio; la otra: sin alta y sin precio
+        // block, time, global closed; NVDAB: listed, on and priced; the other: unlisted, no price
         let respuestas = vec![
             res(true, IMulticall3::getBlockNumberCall::abi_encode_returns(&u(71_000_123))),
             res(true, IMulticall3::getCurrentBlockTimestampCall::abi_encode_returns(&u(1_797_000_000))),
@@ -602,16 +602,16 @@ mod tests {
         let otra = address!("5b1910eAaD6450E50f816082Aa078C41F10C292f");
         let f = foto(&p, &Dir::default(), &[("NVDAB".into(), NVDAB), ("TSLAB".into(), otra)]).await.unwrap();
         assert_eq!((f.bloque, f.t_s, f.global), (71_000_123, 1_797_000_000, Some(false)));
-        // dada de alta y con el global cerrado: cerrada, pero el oraculo de precios sigue dando precio
+        // listed with the global switch closed: closed, but the price oracle still gives a price
         assert_eq!(f.tokens[0].abierta(f.global), Some(false));
         assert_eq!(f.tokens[0].precio_usd(), Some(131.42));
-        // sin alta: pasa sin control; sin precio
+        // unlisted: passes unchecked; no price
         assert_eq!(f.tokens[1].abierta(f.global), Some(true));
         assert_eq!(f.tokens[1].precio, None);
     }
 
     #[tokio::test]
-    async fn comprueba_los_contratos_y_detecta_un_oraculo_que_apunta_a_otro_interruptor() {
+    async fn checks_contracts_and_flags_an_oracle_pointing_elsewhere() {
         let d = Dir::default();
         let preparar = |interruptor: Address| {
             let asserter = Asserter::new();
@@ -633,29 +633,29 @@ mod tests {
         assert_eq!(lineas.len(), 10);
         assert!(lineas.iter().all(|l| l.bien), "{lineas:?}");
         assert!(lineas.iter().any(|l| l.detalle == "15.00 USD"));
-        // el oraculo apunta a otro interruptor: la comprobacion lo marca
+        // the oracle points to another switch: the check flags it
         let lineas = comprobar(&preparar(NVDAB), &d).await.unwrap();
         let mal: Vec<_> = lineas.iter().filter(|l| !l.bien).collect();
         assert_eq!(mal.len(), 1);
-        assert_eq!(mal[0].que, "el oraculo usa este interruptor");
+        assert_eq!(mal[0].que, "the oracle uses this switch");
     }
 
     #[tokio::test]
-    async fn una_cadena_que_no_es_bsc_no_pasa_la_comprobacion() {
+    async fn a_chain_other_than_bsc_fails_the_check() {
         let asserter = Asserter::new();
         asserter.push_success(&U256::from(4663u64));
         for _ in 0..5 {
-            asserter.push_success(&Bytes::new()); // sin codigo
+            asserter.push_success(&Bytes::new()); // no code
         }
         let p = ProviderBuilder::new().connect_mocked_client(asserter);
         let lineas = comprobar(&p, &Dir::default()).await.unwrap();
-        // cadena y los cinco contratos sin codigo; no sigue con las lecturas
+        // chain and the five contracts without code; it stops before the reads
         assert_eq!(lineas.len(), 6);
         assert!(lineas.iter().all(|l| !l.bien));
     }
 
     #[tokio::test]
-    async fn posicion_con_la_accion_cerrada_usa_el_oraculo_de_precios() {
+    async fn a_closed_stock_position_uses_the_price_oracle() {
         let d = Dir::default();
         let asserter = Asserter::new();
         let p = ProviderBuilder::new().connect_mocked_client(asserter.clone());
@@ -666,7 +666,7 @@ mod tests {
         let mercado = IMoolah::marketReturn {
             totalSupplyAssets: 2_000_000,
             totalSupplyShares: 2_000_000_000_000,
-            // 1.000.000 de activos y 1e12 participaciones: 1e6 participaciones por activo
+            // 1,000,000 assets and 1e12 shares: 1e6 shares per asset
             totalBorrowAssets: 1_000_000,
             totalBorrowShares: 1_000_000_000_000,
             lastUpdate: 1,
@@ -681,7 +681,7 @@ mod tests {
             res(true, IMoolah::getLiquidationWhitelistCall::abi_encode_returns(&vec![d.moolah])),
         ];
         let segunda = vec![
-            res(false, Vec::new()), // getPrice revierte: la accion esta cerrada
+            res(false, Vec::new()), // getPrice reverts: the stock is closed
             res(true, IMoolah::minLoanCall::abi_encode_returns(&e18(15))),
             res(true, IStockOracle::peekCall::abi_encode_returns(&U256::from(145_00000000u64))),
             res(true, IStockOracle::peekCall::abi_encode_returns(&U256::from(1_00000000u64))),
@@ -700,21 +700,21 @@ mod tests {
         assert_eq!((x.colateral_simbolo.as_str(), x.prestado_simbolo.as_str()), ("NVDAB", "USDT"));
         assert_eq!(x.abierta, Some(false));
         assert!(x.es_mercado_de_acciones);
-        assert_eq!(x.precio_de, "oraculo de precios, con Moolah sin dar precio");
-        // 145 USD por accion con 18 decimales en los dos tokens: 145e36
+        assert_eq!(x.precio_de, "price oracle, Moolah gives no price");
+        // 145 USD per share with 18 decimals in both tokens: 145e36
         assert_eq!(x.precio, defensa::precio_mercado(U256::from(145_00000000u64), U256::from(1_00000000u64), 18, 18));
-        // 5e11 participaciones de 1e12 (+1e6 virtuales) sobre 1.000.001 activos: 500.000, hacia arriba
+        // 5e11 of 1e12 shares (+1e6 virtual) over 1,000,001 assets: 500,000, rounded up
         assert_eq!(x.deuda, U256::from(500_000u64));
         assert_eq!((x.broker, x.liquidadores, x.prestamo_minimo), (None, Some(1), Some(e18(15))));
         assert_eq!(x.lltv, lltv);
     }
 
     #[tokio::test]
-    async fn encuentra_el_bloque_de_una_hora() {
+    async fn finds_the_block_at_a_time() {
         use alloy::rpc::types::Block;
         let asserter = Asserter::new();
         let p = ProviderBuilder::new().connect_mocked_client(asserter.clone());
-        // cadena a 0,75 s por bloque; cabeza en el bloque 71.000.000 a la hora 1.797.000.000
+        // a chain at 0.75 s per block; head at block 71,000,000 at time 1,797,000,000
         let (cabeza, ahora) = (71_000_000u64, 1_797_000_000u64);
         let bloque = |n: u64| {
             let mut b = Block::<alloy::rpc::types::Transaction>::default();
@@ -722,7 +722,7 @@ mod tests {
             b.header.inner.timestamp = ahora - (cabeza - n) * 3 / 4;
             b
         };
-        // un dia atras: 115.200 bloques
+        // one day back: 115,200 blocks
         let objetivo = cabeza - 115_200;
         asserter.push_success(&U256::from(cabeza)); // eth_blockNumber
         asserter.push_success(&bloque(cabeza));
@@ -730,7 +730,7 @@ mod tests {
         asserter.push_success(&bloque(objetivo));
         let n = bloque_en(&p, ahora as i64 - 86_400).await.unwrap();
         assert_eq!(n, objetivo);
-        // un instante futuro es la cabeza
+        // a future instant is the head
         asserter.push_success(&U256::from(cabeza));
         asserter.push_success(&bloque(cabeza));
         asserter.push_success(&bloque(cabeza - 20_000));
@@ -738,20 +738,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn recorre_los_eventos_del_mas_nuevo_al_mas_viejo() {
+    async fn scans_events_newest_first() {
         let asserter = Asserter::new();
         let p = ProviderBuilder::new().connect_mocked_client(asserter.clone());
-        // tres tramos de 100 bloques: 1200-1299, 1100-1199 y 1000-1099
+        // three chunks of 100 blocks: 1200-1299, 1100-1199 and 1000-1099
         let reabre = log_de(&IStockSwitch::GlobalEnabledSet { enabled: true }, 1250, 3, 5_000);
         let cierra = log_de(&IStockSwitch::GlobalEnabledSet { enabled: false }, 1010, 0, 1_000);
         let accion = log_de(&IStockSwitch::StockEnable { token: NVDAB, enabled: false }, 1010, 1, 1_000);
-        asserter.push_success(&Vec::<Log>::new()); // la sonda del tramo
+        asserter.push_success(&Vec::<Log>::new()); // the chunk-size probe
         asserter.push_success(&vec![reabre]);
         asserter.push_success(&Vec::<Log>::new());
         asserter.push_success(&vec![accion, cierra]);
         let r = eventos(&p, crate::cadena::STOCK_SWITCH, 1000, 1299, 100, 1).await.unwrap();
         assert_eq!((r.desde, r.peticiones, r.tramo, r.cortado.is_none()), (1000, 4, 100, true));
-        // salen ordenados por bloque e indice, aunque lleguen al reves
+        // they come out sorted by block and index, even if they arrive reversed
         let evs: Vec<_> = r.eventos.iter().map(|e| (e.bloque, e.t_s, e.ev)).collect();
         assert_eq!(
             evs,
@@ -766,15 +766,15 @@ mod tests {
     const ARCHIVO: &str = "Archive, Debug and Trace requests are not available on your current plan.";
 
     #[test]
-    fn reconoce_los_errores_de_archivo() {
+    fn recognizes_archive_errors() {
         assert!(es_error_de_archivo(&format!("HTTP error 403 with body: {{\"code\":-32002,\"message\":\"{ARCHIVO}\"}}")));
         assert!(es_error_de_archivo("missing trie node 0xabc (path )"));
         assert!(!es_error_de_archivo("block range limit exceeded"));
-        assert!(!es_error_de_archivo("sin respuesta en 30 s"));
+        assert!(!es_error_de_archivo("no answer in 30 s"));
     }
 
     #[tokio::test]
-    async fn sin_archivo_mide_el_ritmo_con_bloques_recientes() {
+    async fn without_archive_it_measures_pace_on_recent_blocks() {
         use alloy::rpc::types::Block;
         let asserter = Asserter::new();
         let p = ProviderBuilder::new().connect_mocked_client(asserter.clone());
@@ -787,12 +787,12 @@ mod tests {
         };
         asserter.push_success(&U256::from(cabeza));
         asserter.push_success(&bloque(cabeza, ahora));
-        asserter.push_failure_msg(ARCHIVO); // 2.000 bloques atras: no lo da
-        asserter.push_success(&bloque(cabeza - 100, ahora - 45)); // 100 atras: 0,45 s por bloque
+        asserter.push_failure_msg(ARCHIVO); // 2,000 blocks back: not returned
+        asserter.push_success(&bloque(cabeza - 100, ahora - 45)); // 100 back: 0.45 s per block
         let (n, t, por_bloque) = ritmo(&p, 2000).await.unwrap();
         assert_eq!((n, t as u64), (cabeza, ahora));
         assert!((por_bloque - 0.45).abs() < 1e-9);
-        // y si ni 100 ni 20 estan, el error llega
+        // and if neither 100 nor 20 are there, the error comes through
         asserter.push_success(&U256::from(cabeza));
         asserter.push_success(&bloque(cabeza, ahora));
         for _ in 0..3 {
@@ -802,29 +802,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn sin_archivo_el_recorrido_para_sin_trocear() {
+    async fn without_archive_the_scan_stops_without_splitting() {
         let asserter = Asserter::new();
         let p = ProviderBuilder::new().connect_mocked_client(asserter.clone());
         let reciente = log_de(&IStockSwitch::GlobalEnabledSet { enabled: true }, 1250, 0, 5_000);
-        asserter.push_success(&Vec::<Log>::new()); // la sonda del tramo
+        asserter.push_success(&Vec::<Log>::new()); // the chunk-size probe
         asserter.push_success(&vec![reciente]); // 1200-1299
-        asserter.push_failure_msg(ARCHIVO); // 1100-1199: plan sin archivo
+        asserter.push_failure_msg(ARCHIVO); // 1100-1199: plan without archive
         let r = eventos(&p, crate::cadena::STOCK_SWITCH, 1000, 1299, 100, 1).await.unwrap();
-        // tres peticiones y no doce: un error de archivo no se parte en trozos
+        // three requests, not twelve: an archive error is not split
         assert_eq!((r.peticiones, r.desde, r.eventos.len()), (3, 1200, 1));
         assert!(r.cortado.unwrap().starts_with(SIN_ARCHIVO));
     }
 
     #[tokio::test]
-    async fn baja_el_tramo_si_el_nodo_rechaza_rangos_anchos() {
+    async fn shrinks_the_chunk_if_the_node_refuses_wide_ranges() {
         let asserter = Asserter::new();
         let p = ProviderBuilder::new().connect_mocked_client(asserter.clone());
-        // como el plan gratuito de Alchemy: rechaza 100, 50, 25 y 12 bloques y acepta 10
+        // like Alchemy's free plan: refuses 100, 50, 25 and 12 blocks and accepts 10
         for _ in 0..4 {
             asserter.push_failure_msg("block range limit exceeded");
         }
         asserter.push_success(&Vec::<Log>::new());
-        // 20 bloques en dos tramos de 10
+        // 20 blocks in two chunks of 10
         asserter.push_success(&Vec::<Log>::new());
         asserter.push_success(&Vec::<Log>::new());
         let r = eventos(&p, crate::cadena::STOCK_SWITCH, 1000, 1019, 100, 1).await.unwrap();
@@ -832,17 +832,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn si_el_nodo_no_da_los_bloques_viejos_devuelve_lo_que_hay() {
+    async fn if_the_node_lacks_old_blocks_it_returns_what_it_has() {
         let asserter = Asserter::new();
         let p = ProviderBuilder::new().connect_mocked_client(asserter.clone());
         let reabre = log_de(&IStockSwitch::GlobalEnabledSet { enabled: true }, 1001, 0, 5_000);
-        // tramos de un bloque: el 1001 responde y el 1000 falla (no se puede partir mas)
-        asserter.push_success(&Vec::<Log>::new()); // la sonda del tramo
+        // one-block chunks: 1001 answers and 1000 fails (it cannot be split further)
+        asserter.push_success(&Vec::<Log>::new()); // the chunk-size probe
         asserter.push_success(&vec![reabre]);
         asserter.push_failure_msg("archive data is not available on this plan");
         let r = eventos(&p, crate::cadena::STOCK_SWITCH, 1000, 1001, 1, 1).await.unwrap();
         assert_eq!(r.eventos.len(), 1);
         assert_eq!(r.desde, 1001);
-        assert_eq!(r.cortado.unwrap(), format!("{SIN_ARCHIVO} desde el bloque 1000"));
+        assert_eq!(r.cortado.unwrap(), format!("{SIN_ARCHIVO} from block 1000"));
     }
 }

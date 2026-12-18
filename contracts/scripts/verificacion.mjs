@@ -1,9 +1,9 @@
-// Prepara la entrada estandar de solc (standard JSON input) con la que BscScan y Sourcify recompilan
-// ShieldVault y su fabrica para publicar el codigo verificado. Lleva solo las fuentes que usan esos
-// dos contratos y los mismos ajustes que scripts/compilar.mjs (los ajustes entran en los metadatos,
-// y su huella va al final del bytecode). Recompila esa entrada sin leer nada mas del disco y falla
-// si el bytecode no es identico byte a byte al de agente/contratos, que es el que se despliega.
-// Con --comprobar no escribe nada: solo comprueba que lo guardado sigue al dia (lo usa `npm test`).
+// Builds the solc standard JSON input that BscScan and Sourcify recompile to publish the verified
+// source of ShieldVault and its factory. It holds only the sources those two contracts use and the
+// same settings as scripts/compilar.mjs (settings go into the metadata, whose hash ends the bytecode).
+// It recompiles that input without reading anything else from disk, and fails unless the bytecode is
+// identical, byte for byte, to agente/contratos, which is what gets deployed.
+// With --comprobar (check) it writes nothing: it only checks the saved input is up to date (`npm test`).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,8 +18,8 @@ const CONTRATOS = {
   ShieldVaultFactory: 'src/ShieldVaultFactory.sol',
   ShieldVault: 'src/ShieldVault.sol',
 };
-// Iguales que en scripts/compilar.mjs, tambien los que estos contratos no usan: los metadatos
-// guardan la lista entera.
+// The same as in scripts/compilar.mjs, including those these contracts do not use: the metadata
+// stores the whole list.
 const REMAPEOS = [
   'moolah/=vendor/moolah/src/moolah/',
   '@openzeppelin/contracts/=node_modules/@openzeppelin/contracts/',
@@ -30,8 +30,8 @@ const AJUSTES = {
   optimizer: { enabled: true, runs: 20 },
   evmVersion: 'cancun',
   remappings: REMAPEOS,
-  // La salida completa que pide Hardhat: BscScan compara el codigo desplegado con ella, inmutables
-  // incluidos, y no se fia de una seleccion corta. No entra en los metadatos ni cambia el bytecode.
+  // The full output Hardhat asks for: BscScan compares the deployed code against it, immutables
+  // included, and does not trust a short selection. It is not in the metadata and does not change the bytecode.
   outputSelection: { '*': { '*': ['abi', 'evm.bytecode', 'evm.deployedBytecode', 'evm.methodIdentifiers', 'metadata'], '': ['ast'] } },
 };
 
@@ -49,7 +49,7 @@ function compilar(entrada, importar) {
   return salida;
 }
 
-// 1. Que ficheros hacen falta: se compila con un lector que apunta cada import que pide solc.
+// 1. Which files are needed: compile with a reader that records every import solc asks for.
 const pedidos = new Set();
 const base = Object.fromEntries(Object.values(CONTRATOS).map((f) => [f, { content: leer(f) }]));
 compilar({ language: 'Solidity', sources: base, settings: AJUSTES }, (ruta) => {
@@ -65,7 +65,7 @@ const entrada = {
   settings: AJUSTES,
 };
 
-// 2. La entrada se basta sola: se recompila sin lector y se compara con lo que se despliega.
+// 2. The input stands alone: recompile without a reader and compare with what is deployed.
 const salida = compilar(entrada, null);
 const largo = solc.version(); // 0.8.34+commit.80d5c536.Emscripten.clang
 const version = largo.split('.Emscripten')[0];
@@ -75,7 +75,7 @@ for (const [nombre, fichero] of Object.entries(CONTRATOS)) {
   const c = salida.contracts[fichero]?.[nombre];
   const desplegado = JSON.parse(fs.readFileSync(path.join(AGENTE, `${nombre}.json`), 'utf8')).bytecode;
   const igual = c && '0x' + c.evm.bytecode.object === desplegado;
-  console.log(`  ${nombre}: ${igual ? 'mismo bytecode que agente/contratos' : 'BYTECODE DISTINTO del de agente/contratos'}`);
+  console.log(`  ${nombre}: ${igual ? 'same bytecode as agente/contratos' : 'BYTECODE DIFFERS from agente/contratos'}`);
   if (!igual) mal++;
   contratos[nombre] = { identificador: `${fichero}:${nombre}`, bytes_despliegue: (desplegado.length - 2) / 2 };
 }
@@ -96,13 +96,13 @@ const rutaResumen = path.join(SALIDA, 'verificacion.json');
 if (comprobar) {
   const actual = (r) => (fs.existsSync(r) ? fs.readFileSync(r, 'utf8') : '');
   if (actual(rutaEntrada) !== textoEntrada || actual(rutaResumen) !== textoResumen) {
-    console.error('  contracts/verificacion no esta al dia: ejecuta `npm run verificacion`');
+    console.error('  contracts/verificacion is out of date: run `npm run verificacion`');
     process.exit(1);
   }
-  console.log(`  contracts/verificacion al dia (${ficheros.length} ficheros, solc ${version})`);
+  console.log(`  contracts/verificacion up to date (${ficheros.length} files, solc ${version})`);
 } else {
   fs.mkdirSync(SALIDA, { recursive: true });
   fs.writeFileSync(rutaEntrada, textoEntrada);
   fs.writeFileSync(rutaResumen, textoResumen);
-  console.log(`  ${ficheros.length} ficheros y solc ${version} -> contracts/verificacion/`);
+  console.log(`  ${ficheros.length} files and solc ${version} -> contracts/verificacion/`);
 }

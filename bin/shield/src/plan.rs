@@ -1,29 +1,29 @@
-//! Plan de defensa de un prestamo: cuanto repagar y si toca hacerlo ya.
+//! A loan's defense plan: how much to repay and whether to do it now.
 //!
-//! Lo calcula el vigia a partir de la posicion leida en Moolah, y el agente de NEAR Intents lo lee
-//! en JSON (`shield posicion --json`). Es una funcion pura: se prueba sin cadena.
+//! The watcher computes it from the position read on Moolah, and the NEAR Intents agent reads it as
+//! JSON (`shield position --json`). It is a pure function: tested without a chain.
 //!
-//! Con `caida_pct`, el LTV y el repago se calculan a un precio de reapertura previsto
-//! (precio actual menos esa caida). Asi se defiende con la accion cerrada, antes de que el
-//! precio llegue al oraculo y la posicion se pueda liquidar.
+//! With `caida_pct` (the drop), LTV and repayment are computed at a forecast reopening price
+//! (today's price minus that drop). That way Shield defends while the stock is closed, before the
+//! price reaches the oracle and the position can be liquidated.
 
 use alloy::primitives::{Address, B256, U256};
 use serde_json::{json, Value};
 use shield_lista::defensa::{self, a_f64, Defensa, WAD};
 use shield_lista::lectura::Posicion;
 
-/// Puntos (en %) por debajo del LLTV para el disparo y el objetivo, y caida de precio prevista.
+/// Points (in %) below the LLTV for the trigger and the target, and the forecast price drop.
 #[derive(Debug, Clone, Copy)]
 pub struct Parametros {
     pub disparo_puntos: f64,
     pub objetivo_puntos: f64,
     pub caida_pct: f64,
-    /// Aplicar la caida solo si la accion esta cerrada (con el mercado abierto, el precio es el real).
+    /// Apply the drop only while the stock is closed (with the market open, the price is the real one).
     pub solo_cerrada: bool,
 }
 
 impl Parametros {
-    /// La caida que vale para esta posicion.
+    /// The drop that applies to this position.
     pub fn caida_para(&self, x: &Posicion) -> f64 {
         if self.solo_cerrada && x.abierta != Some(false) { 0.0 } else { self.caida_pct }
     }
@@ -31,18 +31,19 @@ impl Parametros {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Decision {
-    /// Repagar `repago` ya: el LTV previsto pasa del disparo.
+    /// Repay `repago` now: the forecast LTV is above the trigger.
     Defender,
-    /// Por debajo del disparo: nada que hacer.
+    /// Below the trigger: nothing to do.
     Vigilar,
     SinDeuda,
-    /// No se puede calcular el LTV (sin precio, o el colateral no vale nada).
+    /// The LTV cannot be computed (no price, or the collateral is worth nothing).
     SinPrecio,
-    /// Mercado con broker: solo el broker puede repagar, una vault no sirve.
+    /// A market with a broker: only the broker can repay, so a vault cannot help.
     ConBroker,
 }
 
 impl Decision {
+    /// The key in the agent's JSON (kept as is: the agent and the website read it).
     pub fn clave(&self) -> &'static str {
         match self {
             Decision::Defender => "defender",
@@ -52,6 +53,17 @@ impl Decision {
             Decision::ConBroker => "con_broker",
         }
     }
+
+    /// The name shown to people.
+    pub fn en(&self) -> &'static str {
+        match self {
+            Decision::Defender => "defend",
+            Decision::Vigilar => "watch",
+            Decision::SinDeuda => "no debt",
+            Decision::SinPrecio => "no price",
+            Decision::ConBroker => "market has a broker",
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -59,19 +71,19 @@ pub struct Plan {
     pub disparo: U256,
     pub objetivo: U256,
     pub ltv: Option<U256>,
-    /// Precio previsto (escala 1e36, en el token prestado) y LTV a ese precio.
+    /// Forecast price (1e36 scale, in the loan token) and the LTV at that price.
     pub precio_previsto: Option<U256>,
     pub ltv_previsto: Option<U256>,
     pub defensa: Option<Defensa>,
     pub decision: Decision,
 }
 
-/// Puntos porcentuales en WAD: 5.0 -> 0,05e18.
+/// Percentage points in WAD: 5.0 -> 0.05e18.
 pub fn puntos(n: f64) -> U256 {
     WAD * U256::from((n.max(0.0) * 1e6) as u64) / U256::from(100_000_000u64)
 }
 
-/// Precio menos una caida en %, con 4 decimales de precision en la caida.
+/// Price minus a drop in %, with 4 decimals of precision in the drop.
 pub fn con_caida(precio: U256, caida_pct: f64) -> U256 {
     let bps = (caida_pct.clamp(0.0, 100.0) * 100.0).round() as u64;
     precio * U256::from(10_000 - bps) / U256::from(10_000u64)
@@ -105,7 +117,7 @@ pub fn calcular(x: &Posicion, k: Parametros) -> Plan {
 }
 
 fn dec(x: U256, d: u8) -> String {
-    // cadena decimal exacta, sin pasar por f64
+    // exact decimal string, without going through f64
     let s = x.to_string();
     let d = d as usize;
     if d == 0 {
@@ -121,7 +133,7 @@ fn pct(x: U256) -> f64 {
     (a_f64(x, 18) * 1e6).round() / 1e4
 }
 
-/// Precio en escala 1e36 de Moolah -> unidades enteras del token prestado por unidad entera del colateral.
+/// Moolah's 1e36-scale price -> whole loan-token units per whole collateral unit.
 fn precio_legible(p: U256, dec_colateral: u8, dec_prestado: u8) -> f64 {
     a_f64(p, 36 + dec_prestado as u32 - dec_colateral as u32)
 }
@@ -179,7 +191,7 @@ mod tests {
             colateral: U256::from(1000 * E18),
             deuda: U256::from(deuda_usdt * E18),
             lltv: U256::from(625u64) * WAD / U256::from(1000u64),
-            // escala 1e36 con los mismos decimales: precio * 1e36
+            // 1e36 scale with the same decimals: price * 1e36
             precio: Some(U256::from(precio_usd) * U256::from(10u64).pow(U256::from(36u64))),
             precio_de: "Moolah",
             abierta: Some(false),
@@ -194,8 +206,8 @@ mod tests {
     const K: Parametros = Parametros { disparo_puntos: 5.0, objetivo_puntos: 10.0, caida_pct: 0.0, solo_cerrada: false };
 
     #[test]
-    fn ejemplo_de_la_spec_al_precio_actual() {
-        // 85.000 de deuda, 1.000 acciones a 145: LTV 58,6 %, por encima del disparo (57,5 %)
+    fn spec_example_at_todays_price() {
+        // 85,000 of debt, 1,000 shares at 145: LTV 58.6 %, above the trigger (57.5 %)
         let p = calcular(&pos(85_000, 145), K);
         assert_eq!(p.decision, Decision::Defender);
         assert_eq!(p.defensa.unwrap().repago, U256::from(8_875 * E18));
@@ -206,21 +218,21 @@ mod tests {
     }
 
     #[test]
-    fn con_la_caida_prevista_defiende_antes() {
-        // 75.000 a 145: 51,7 %, por debajo del disparo; con una caida del 17,24 % (a 120) toca repagar 12.000
+    fn the_forecast_drop_defends_earlier() {
+        // 75,000 at 145: 51.7 %, below the trigger; with a 17.24 % drop (to 120) 12,000 must be repaid
         let sin = calcular(&pos(75_000, 145), K);
         assert_eq!(sin.decision, Decision::Vigilar);
         let caida = (145.0 - 120.0) / 145.0 * 100.0;
         let con = calcular(&pos(75_000, 145), Parametros { caida_pct: caida, ..K });
         assert_eq!(con.decision, Decision::Defender);
         let r = con.defensa.unwrap().repago;
-        // la caida se redondea a centesimas de punto: 120,0 +- 0,01
+        // the drop is rounded to hundredths of a point: 120.0 +- 0.01
         let esperado = 75_000.0 - 0.525 * 1000.0 * 120.0;
         assert!((a_f64(r, 18) - esperado).abs() < 12.0, "{}", a_f64(r, 18));
     }
 
     #[test]
-    fn la_caida_solo_con_la_accion_cerrada() {
+    fn the_drop_applies_only_while_closed() {
         let k = Parametros { caida_pct: 20.0, solo_cerrada: true, ..K };
         let mut x = pos(75_000, 145);
         x.abierta = Some(true);
@@ -236,7 +248,7 @@ mod tests {
     }
 
     #[test]
-    fn sin_deuda_sin_precio_y_con_broker() {
+    fn no_debt_no_price_and_broker() {
         assert_eq!(calcular(&pos(0, 145), K).decision, Decision::SinDeuda);
         let mut x = pos(85_000, 145);
         x.precio = None;
@@ -247,7 +259,7 @@ mod tests {
     }
 
     #[test]
-    fn decimales_exactos() {
+    fn exact_decimals() {
         assert_eq!(dec(U256::from(8_875 * E18), 18), "8875");
         assert_eq!(dec(U256::from(1u64), 18), "0.000000000000000001");
         assert_eq!(dec(U256::from(1_500_000u64), 6), "1.5");

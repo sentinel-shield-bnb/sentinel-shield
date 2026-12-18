@@ -1,31 +1,31 @@
 #!/usr/bin/env bash
-# Instala o actualiza Shield en el VPS, aislado del resto de proyectos.
+# Installs or updates Shield on the server, isolated from every other project on it.
 #
-# Uso, como root, con el paquete extraido en una carpeta de root:
-#   bash /root/shield-v0.8.0/deploy/instalar.sh
+# Usage, as root, with the package extracted into a folder of root's:
+#   bash /root/shield-v0.8.1/deploy/instalar.sh
 #
-# Que hace:
-#   1. Crea el usuario de sistema `shield`, sin contrasena, sin shell de acceso y sin grupos extra.
-#   2. Crea /srv/shield (root:shield 750) con home, src, bin, config y data.
-#   3. Copia el codigo a /srv/shield/src (conserva target/ para compilar mas rapido).
-#   4. Instala Rust solo para `shield`, en /srv/shield/home (si no esta ya).
-#   5. Compila y pasa las pruebas como `shield`.
-#   6. Instala el binario en /srv/shield/bin (de root: `shield` no puede cambiarlo).
-#   7. Instala Node.js 24 solo para Shield, en /srv/shield/node, comprobando su SHA-256.
-#   8. Prueba e instala el agente de NEAR Intents en /srv/shield/agente (de root) y su orden
-#      /srv/shield/bin/shield-agente. Su clave y su concesion no las ve el vigia ni la web.
-#   9. Pide la URL de BSC si falta y comprueba los contratos con `shield estado`.
-#  10. Instala y arranca el servicio shield-vigia y comprueba lo que ve.
-#  11. Instala el servicio shield-defensa (defensa automatica). Arranca en modo simulacion: calcula
-#      y avisa, no paga, hasta que se pase a real con `shield-agente modo real`.
-# Al volver a ejecutarlo (una version nueva) conserva config/ y data/.
-# No modifica nada de otros usuarios, carpetas ni servicios.
+# What it does:
+#   1. Creates the system user `shield`, with no password, no login shell and no extra groups.
+#   2. Creates /srv/shield (root:shield 750) with home, src, bin, config and data.
+#   3. Copies the code to /srv/shield/src (keeps target/ so builds are faster).
+#   4. Installs Rust for `shield` only, in /srv/shield/home (if not there yet).
+#   5. Builds and runs the tests as `shield`.
+#   6. Installs the binary in /srv/shield/bin (owned by root: `shield` cannot change it).
+#   7. Installs Node.js 24 for Shield only, in /srv/shield/node, checking its SHA-256.
+#   8. Tests and installs the NEAR Intents agent in /srv/shield/agente (owned by root) and its
+#      command /srv/shield/bin/shield-agente. Neither the watcher nor the website see its key or grant.
+#   9. Asks for the BSC URL if missing and checks the contracts with `shield status`.
+#  10. Installs and starts the shield-vigia service (the watcher) and checks what it can see.
+#  11. Installs the shield-defensa service (automatic defense). It starts in simulation mode:
+#      it computes and logs, and pays nothing until `shield-agente mode live`.
+# Running it again (a new version) keeps config/ and data/.
+# It changes nothing that belongs to other users, folders or services.
 set -euo pipefail
 umask 027
-trap 'printf "\nFALLO en la linea %s de instalar.sh\n" "$LINENO" >&2' ERR
+trap 'printf "\nFAILED at line %s of instalar.sh\n" "$LINENO" >&2' ERR
 
 AQUI=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-# los comandos como `shield` no pueden entrar en la carpeta de root
+# commands run as `shield` cannot enter root's folder
 cd /
 RAIZ=/srv/shield
 USR=shield
@@ -33,39 +33,39 @@ UNIT=shield-vigia.service
 ENVF=$RAIZ/config/shield.env
 
 paso() { printf '\n== %s\n' "$*"; }
-fallo() { printf '\nFALLO: %s\n' "$*" >&2; exit 1; }
-carpeta() { # dueno grupo modo ruta
+fallo() { printf '\nFAILED: %s\n' "$*" >&2; exit 1; }
+carpeta() { # owner group mode path
   mkdir -p "$4"
   chown "$1:$2" "$4"
   chmod "$3" "$4"
 }
 como() { sudo -u "$USR" -H "$@"; }
 
-[ "$(id -u)" -eq 0 ] || fallo "ejecutalo como root"
-[ -f "$AQUI/Cargo.toml" ] && [ -f "$AQUI/deploy/$UNIT" ] || fallo "no encuentro el paquete en $AQUI"
-case "$AQUI/" in "$RAIZ"/*) fallo "ejecutalo desde la copia de root (por ejemplo /root/shield-v0.8.0), no desde $RAIZ" ;; esac
-[ "$(uname -m)" = x86_64 ] || fallo "este instalador es para x86_64"
+[ "$(id -u)" -eq 0 ] || fallo "run it as root"
+[ -f "$AQUI/Cargo.toml" ] && [ -f "$AQUI/deploy/$UNIT" ] || fallo "cannot find the package in $AQUI"
+case "$AQUI/" in "$RAIZ"/*) fallo "run it from root's copy (for example /root/shield-v0.8.1), not from $RAIZ" ;; esac
+[ "$(uname -m)" = x86_64 ] || fallo "this installer is for x86_64"
 NODE=$RAIZ/node
 AENV=$RAIZ/config/agente.env
 CENV=$RAIZ/config/copiloto.env
-for c in systemctl journalctl curl tar xz sha256sum sudo useradd getent; do command -v "$c" >/dev/null || fallo "falta $c"; done
+for c in systemctl journalctl curl tar xz sha256sum sudo useradd getent; do command -v "$c" >/dev/null || fallo "$c is missing"; done
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$AQUI/Cargo.toml" | head -1)
-echo "Shield $VERSION desde $AQUI"
+echo "Shield $VERSION from $AQUI"
 
-paso "1/11 usuario $USR"
+paso "1/11 user $USR"
 if id "$USR" >/dev/null 2>&1; then
-  echo "ya existe: $(id "$USR")"
+  echo "already exists: $(id "$USR")"
 else
   carpeta root root 755 "$RAIZ"
   useradd --system --user-group --home-dir "$RAIZ/home" --create-home --shell /usr/sbin/nologin "$USR"
-  echo "creado: $(id "$USR")"
+  echo "created: $(id "$USR")"
 fi
-[ "$(id -u "$USR")" -ne 0 ] || fallo "el usuario $USR tiene UID 0"
-[ "$(id -nG "$USR")" = "$USR" ] || fallo "el usuario $USR esta en otros grupos: $(id -nG "$USR")"
+[ "$(id -u "$USR")" -ne 0 ] || fallo "user $USR has UID 0"
+[ "$(id -nG "$USR")" = "$USR" ] || fallo "user $USR is in other groups: $(id -nG "$USR")"
 MIEMBROS=$(getent group "$USR" | cut -d: -f4)
-[ -z "$MIEMBROS" ] || fallo "el grupo $USR tiene otros miembros: $MIEMBROS"
+[ -z "$MIEMBROS" ] || fallo "group $USR has other members: $MIEMBROS"
 
-paso "2/11 carpetas y permisos"
+paso "2/11 folders and permissions"
 carpeta root "$USR" 750 "$RAIZ"
 carpeta "$USR" "$USR" 700 "$RAIZ/home"
 carpeta "$USR" "$USR" 750 "$RAIZ/src"
@@ -74,22 +74,22 @@ carpeta root "$USR" 750 "$RAIZ/config"
 carpeta "$USR" "$USR" 700 "$RAIZ/data"
 stat -c '  %U:%G %a %n' "$RAIZ" "$RAIZ"/home "$RAIZ"/src "$RAIZ"/bin "$RAIZ"/config "$RAIZ"/data
 
-paso "3/11 codigo"
+paso "3/11 code"
 como find "$RAIZ/src" -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} +
 tar -C "$AQUI" --exclude=./target --exclude='*.db' --exclude='*.env' --exclude=./contracts/node_modules --exclude=./contracts/vendor --exclude=./contracts/artifacts --exclude=./contracts/cache --exclude=./agente/node_modules -cf - . | como tar -C "$RAIZ/src" --no-overwrite-dir -xf -
 carpeta "$USR" "$USR" 750 "$RAIZ/src"
-echo "  $(como find "$RAIZ/src" -path "$RAIZ/src/target" -prune -o -type f -print | wc -l) ficheros en $RAIZ/src"
+echo "  $(como find "$RAIZ/src" -path "$RAIZ/src/target" -prune -o -type f -print | wc -l) files in $RAIZ/src"
 
-paso "4/11 Rust solo para $USR"
+paso "4/11 Rust for $USR only"
 if como test -x "$RAIZ/home/.cargo/bin/cargo"; then
-  echo "  ya instalado"
+  echo "  already installed"
 else
   como bash -c 'set -eo pipefail; cd ~; curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path' 2>&1 | tail -3 | sed 's/^/  /'
-  como test -x "$RAIZ/home/.cargo/bin/cargo" || fallo "no se pudo instalar Rust para $USR"
+  como test -x "$RAIZ/home/.cargo/bin/cargo" || fallo "could not install Rust for $USR"
 fi
 como bash -c '. ~/.cargo/env && rustc --version && cargo --version' | sed 's/^/  /'
 
-paso "5/11 compilar y probar (la primera vez, de 10 a 20 minutos)"
+paso "5/11 build and test (the first time, 10 to 20 minutes)"
 NUCLEOS=$(nproc)
 J=$(( NUCLEOS < 4 ? NUCLEOS : 4 ))
 como bash -c "set -uo pipefail; . ~/.cargo/env; cd $RAIZ/src
@@ -98,33 +98,33 @@ como bash -c "set -uo pipefail; . ~/.cargo/env; cd $RAIZ/src
   nice -n 10 cargo test --release --locked -j $J > test.log 2>&1 || { tail -40 test.log; exit 1; }
   grep 'test result' test.log" | sed 's/^/  /'
 
-paso "6/11 binario"
+paso "6/11 binary"
 install -o root -g "$USR" -m 750 "$RAIZ/src/target/release/shield" "$RAIZ/bin/shield"
-echo "  $("$RAIZ/bin/shield" --version) en $RAIZ/bin/shield"
+echo "  $("$RAIZ/bin/shield" --version) at $RAIZ/bin/shield"
 
-paso "7/11 Node.js 24 solo para Shield"
+paso "7/11 Node.js 24 for Shield only"
 if [ -x "$NODE/bin/node" ] && "$NODE/bin/node" --version | grep -q '^v24\.'; then
-  echo "  ya instalado"
+  echo "  already installed"
 else
   TMPN=$(mktemp -d)
   BASE=https://nodejs.org/dist/latest-v24.x
   curl --proto '=https' --tlsv1.2 -sSf "$BASE/SHASUMS256.txt" -o "$TMPN/SHASUMS256.txt"
   F=$(awk '$2 ~ /^node-v24\.[0-9]+\.[0-9]+-linux-x64\.tar\.xz$/ {print $2}' "$TMPN/SHASUMS256.txt" | sed -n 1p)
-  [ -n "$F" ] || fallo "no encuentro Node 24 para linux-x64 en nodejs.org"
+  [ -n "$F" ] || fallo "cannot find Node 24 for linux-x64 on nodejs.org"
   curl --proto '=https' --tlsv1.2 -sSf "$BASE/$F" -o "$TMPN/$F"
-  (cd "$TMPN" && awk -v f="$F" '$2 == f' SHASUMS256.txt | sha256sum -c --quiet -) || fallo "la suma SHA-256 de $F no coincide"
+  (cd "$TMPN" && awk -v f="$F" '$2 == f' SHASUMS256.txt | sha256sum -c --quiet -) || fallo "the SHA-256 of $F does not match"
   mkdir "$TMPN/x"
   tar -C "$TMPN/x" -xJf "$TMPN/$F" --strip-components=1 --no-same-owner
   rm -rf "$NODE"
   mv "$TMPN/x" "$NODE"
   rm -rf "$TMPN"
-  echo "  $F: SHA-256 comprobada"
+  echo "  $F: SHA-256 checked"
 fi
 chown -R root:"$USR" "$NODE"
 chmod -R u+rwX,g+rX,g-w,o-rwx "$NODE"
-echo "  $("$NODE/bin/node" --version) en $NODE (de root: $USR puede usarlo, no cambiarlo)"
+echo "  $("$NODE/bin/node" --version) at $NODE (owned by root: $USR can use it, not change it)"
 
-paso "8/11 agente de NEAR Intents"
+paso "8/11 NEAR Intents agent"
 como bash -c "set -uo pipefail; export PATH=$NODE/bin:\$PATH; cd $RAIZ/src/agente
   npm ci --ignore-scripts --no-audit --no-fund > npm.log 2>&1 || { tail -30 npm.log; exit 1; }
   npm test > test-agente.log 2>&1 || { tail -60 test-agente.log; exit 1; }
@@ -139,66 +139,66 @@ rm -rf "$RAIZ/agente"
 mv "$RAIZ/agente.nuevo" "$RAIZ/agente"
 cat > "$RAIZ/bin/shield-agente" <<EOF
 #!/bin/sh
-# El agente de Shield en NEAR Intents. Uso: sudo -u $USR $RAIZ/bin/shield-agente ayuda
+# Shield's agent on NEAR Intents. Usage: sudo -u $USR $RAIZ/bin/shield-agente help
 cd "$RAIZ/data/agente" 2>/dev/null || cd /
 exec "$NODE/bin/node" "$RAIZ/agente/src/cli.mjs" "\$@"
 EOF
 chown root:"$USR" "$RAIZ/bin/shield-agente"
 chmod 750 "$RAIZ/bin/shield-agente"
 carpeta "$USR" "$USR" 700 "$RAIZ/data/agente"
-# la orden instalada tiene que arrancar (carga todos sus modulos y contratos)
-como "$RAIZ/bin/shield-agente" ayuda >/dev/null 2>"$RAIZ/src/agente/arranque.log" || { sed 's/^/  /' "$RAIZ/src/agente/arranque.log" | tail -20; fallo "el agente instalado no arranca"; }
+# the installed command must start (it loads all its modules and contracts)
+como "$RAIZ/bin/shield-agente" help >/dev/null 2>"$RAIZ/src/agente/arranque.log" || { sed 's/^/  /' "$RAIZ/src/agente/arranque.log" | tail -20; fallo "the installed agent does not start"; }
 stat -c '  %U:%G %a %n' "$RAIZ/agente" "$RAIZ/bin/shield-agente" "$RAIZ/data/agente"
 if [ -f "$AENV" ]; then
   chown root:"$USR" "$AENV"
   chmod 640 "$AENV"
 fi
 if [ -f "$AENV" ] && grep -q '^NEAR_INTENTS_AGENT_API_KEY=.' "$AENV"; then
-  como "$RAIZ/bin/shield-agente" red 2>&1 | sed 's/^/  /' || echo "  AVISO: el agente no puede hablar con la Agent API ahora; el vigia se instala igual."
+  como "$RAIZ/bin/shield-agente" network 2>&1 | sed 's/^/  /' || echo "  WARNING: the agent cannot reach the Agent API right now; the watcher is installed anyway."
 else
-  echo "  Falta la clave de la Agent API en $AENV: el agente queda instalado pero sin usar."
+  echo "  No Agent API key in $AENV: the agent is installed but unused."
 fi
-# copiloto de riesgo: clave de NEAR AI Cloud (opcional; se escribe sin verse y no sale de este fichero)
+# risk copilot: NEAR AI Cloud key (optional; typed without echo and kept only in this file)
 if ! { [ -f "$CENV" ] && grep -q '^NEAR_AI_API_KEY=.' "$CENV"; } && [ -t 0 ]; then
-  read -rsp "  Clave de NEAR AI Cloud para el copiloto (no se ve al escribir; Enter para dejarlo sin copiloto): " CLAVE_IA
+  read -rsp "  NEAR AI Cloud key for the copilot (hidden while typing; Enter to skip the copilot): " CLAVE_IA
   echo
   if [ -n "$CLAVE_IA" ]; then
-    [[ "$CLAVE_IA" =~ ^[^[:space:]]+$ ]] || fallo "la clave no puede llevar espacios"
+    [[ "$CLAVE_IA" =~ ^[^[:space:]]+$ ]] || fallo "the key cannot contain spaces"
     install -o root -g "$USR" -m 640 /dev/null "$CENV"
     printf 'NEAR_AI_API_KEY=%s\n' "$CLAVE_IA" > "$CENV"
-    echo "  guardada en $CENV (root:$USR 640)"
+    echo "  saved in $CENV (root:$USR 640)"
   fi
   unset CLAVE_IA
 fi
 if [ -f "$CENV" ] && grep -q '^NEAR_AI_API_KEY=.' "$CENV"; then
   chown root:"$USR" "$CENV"
   chmod 640 "$CENV"
-  como "$RAIZ/bin/shield-agente" copiloto-tee 2>&1 | sed 's/^/  /' || echo "  AVISO: no se ha podido comprobar el TEE del copiloto ahora; el resto se instala igual."
+  como "$RAIZ/bin/shield-agente" copilot-tee 2>&1 | sed 's/^/  /' || echo "  WARNING: the copilot's TEE could not be checked right now; everything else is installed anyway."
 else
-  echo "  Sin clave de NEAR AI en $CENV: el copiloto queda instalado pero sin usar."
+  echo "  No NEAR AI key in $CENV: the copilot is installed but unused."
 fi
 
-paso "9/11 configuracion y comprobacion de los contratos"
+paso "9/11 configuration and contract checks"
 [ -f "$ENVF" ] || : > "$ENVF"
 chown root:"$USR" "$ENVF"
 chmod 640 "$ENVF"
 if ! grep -Eq '^BSC_RPC_URL=https?://.' "$ENVF"; then
-  read -rsp "  URL de BSC solo para Shield (no se ve al escribir): " URL
+  read -rsp "  BSC URL for Shield only (hidden while typing): " URL
   echo
-  [[ "$URL" =~ ^https?://[^[:space:]]+$ ]] || fallo "la URL debe empezar por https:// y no llevar espacios"
+  [[ "$URL" =~ ^https?://[^[:space:]]+$ ]] || fallo "the URL must start with https:// and contain no spaces"
   printf 'BSC_RPC_URL=%s\n' "$URL" >> "$ENVF"
   unset URL
-  echo "  guardada en $ENVF (root:$USR 640)"
+  echo "  saved in $ENVF (root:$USR 640)"
 else
-  echo "  BSC_RPC_URL ya esta en $ENVF"
+  echo "  BSC_RPC_URL is already in $ENVF"
 fi
 echo
-como "$RAIZ/bin/shield" --env "$ENVF" estado || fallo "'shield estado' no pasa: el servicio no se instala. Mandame esta salida."
+como "$RAIZ/bin/shield" --env "$ENVF" status || fallo "'shield status' does not pass: the service is not installed. Send me this output."
 
-paso "10/11 servicio $UNIT"
+paso "10/11 service $UNIT (the watcher)"
 if systemctl is-enabled --quiet sentinel-lista.service 2>/dev/null; then
-  echo "  AVISO: sentinel-lista.service (v1.13.0 del motor) esta activo; Shield lo sustituye."
-  echo "  Para quitarlo: systemctl disable --now sentinel-lista.service"
+  echo "  WARNING: sentinel-lista.service (engine v1.13.0) is active; Shield replaces it."
+  echo "  To remove it: systemctl disable --now sentinel-lista.service"
 fi
 install -o root -g root -m 644 "$AQUI/deploy/$UNIT" "/etc/systemd/system/$UNIT"
 systemctl daemon-reload
@@ -207,35 +207,35 @@ T0=$(date +%s)
 systemctl restart "$UNIT"
 VISTA=""
 for _ in $(seq 1 30); do
-  if journalctl -u "$UNIT" --since "@$T0" -o cat --no-pager | grep -c "vigia de Lista: 1 fotos" >/dev/null; then
-    VISTA=si
+  if journalctl -u "$UNIT" --since "@$T0" -o cat --no-pager | grep -c "Lista watcher: 1 snapshots" >/dev/null; then
+    VISTA=yes
     break
   fi
   sleep 2
 done
 journalctl -u "$UNIT" --since "@$T0" -o cat --no-pager | tail -12 | sed 's/^/  /'
-systemctl is-active --quiet "$UNIT" || fallo "el servicio no esta en marcha"
-[ -n "$VISTA" ] || fallo "el servicio arranco pero no ha guardado la primera foto en 60 s"
+systemctl is-active --quiet "$UNIT" || fallo "the service is not running"
+[ -n "$VISTA" ] || fallo "the service started but has not stored its first snapshot in 60 s"
 PID=$(systemctl show -p MainPID --value "$UNIT")
 echo
-echo "  Lo que ve el servicio en /srv:        $(ls /proc/"$PID"/root/srv | tr '\n' ' ')"
-echo "  Lo que ve el servicio en /srv/shield: $(ls /proc/"$PID"/root/srv/shield | tr '\n' ' ')"
+echo "  What the service sees in /srv:        $(ls /proc/"$PID"/root/srv | tr '\n' ' ')"
+echo "  What the service sees in /srv/shield: $(ls /proc/"$PID"/root/srv/shield | tr '\n' ' ')"
 if [ -e "/proc/$PID/root$AENV" ]; then
   if [ "$(stat -c '%a %s' "/proc/$PID/root$AENV")" = "0 0" ]; then
-    echo "  La clave del agente, vista desde el servicio: tapada (vacia y sin permisos)"
+    echo "  The agent's key, as the service sees it: masked (empty, no permissions)"
   else
-    echo "  AVISO: el servicio ve $AENV"
+    echo "  WARNING: the service can see $AENV"
   fi
 fi
 if [ -e "/proc/$PID/root$CENV" ]; then
   if [ "$(stat -c '%a %s' "/proc/$PID/root$CENV")" = "0 0" ]; then
-    echo "  La clave del copiloto, vista desde el servicio: tapada (vacia y sin permisos)"
+    echo "  The copilot's key, as the service sees it: masked (empty, no permissions)"
   else
-    echo "  AVISO: el servicio ve $CENV"
+    echo "  WARNING: the service can see $CENV"
   fi
 fi
 
-paso "11/11 servicio shield-defensa.service (defensa automatica)"
+paso "11/11 service shield-defensa.service (automatic defense)"
 UDEF=shield-defensa.service
 install -o root -g root -m 644 "$AQUI/deploy/$UDEF" "/etc/systemd/system/$UDEF"
 systemctl daemon-reload
@@ -244,31 +244,31 @@ if [ -f "$AENV" ] && grep -q '^NEAR_INTENTS_AGENT_API_KEY=.' "$AENV" && [ -f "$R
   T1=$(date +%s)
   systemctl restart "$UDEF"
   for _ in $(seq 1 30); do
-    journalctl -u "$UDEF" --since "@$T1" -o cat --no-pager | grep -c "Defensa automatica de Shield" >/dev/null && break
+    journalctl -u "$UDEF" --since "@$T1" -o cat --no-pager | grep -c "Shield automatic defense" >/dev/null && break
     sleep 2
   done
   journalctl -u "$UDEF" --since "@$T1" -o cat --no-pager | tail -6 | sed 's/^/  /'
   if systemctl is-active --quiet "$UDEF"; then
-    echo "  En marcha. $(como "$RAIZ/bin/shield-agente" modo)"
+    echo "  Running. $(como "$RAIZ/bin/shield-agente" mode)"
     PIDD=$(systemctl show -p MainPID --value "$UDEF")
-    echo "  Lo que ve en /srv:        $(ls /proc/"$PIDD"/root/srv | tr '\n' ' ')"
-    echo "  Lo que ve en /srv/shield: $(ls /proc/"$PIDD"/root/srv/shield | tr '\n' ' ')"
+    echo "  What it sees in /srv:        $(ls /proc/"$PIDD"/root/srv | tr '\n' ' ')"
+    echo "  What it sees in /srv/shield: $(ls /proc/"$PIDD"/root/srv/shield | tr '\n' ' ')"
   else
-    echo "  AVISO: el servicio de defensa no esta en marcha: journalctl -u $UDEF -n 50"
+    echo "  WARNING: the defense service is not running: journalctl -u $UDEF -n 50"
   fi
 else
   systemctl disable --now "$UDEF" >/dev/null 2>&1 || true
-  echo "  Instalado pero parado: falta la clave de la Agent API o el agente (shield-agente crear)."
+  echo "  Installed but stopped: the Agent API key or the agent is missing (shield-agente create)."
 fi
 
-paso "Aislamiento"
+paso "Isolation"
 for d in /srv/* /etc/sentinel /root /home/*; do
   [ -e "$d" ] || continue
   [ "$d" = "$RAIZ" ] && continue
   if como test -r "$d" 2>/dev/null && como test -x "$d" 2>/dev/null; then
-    echo "  AVISO: $USR puede leer $d (lo permiten los permisos de esa carpeta; el servicio no la ve)"
+    echo "  WARNING: $USR can read $d (that folder's permissions allow it; the service cannot see it)"
   else
-    echo "  bien: $USR no puede leer $d"
+    echo "  ok: $USR cannot read $d"
   fi
 done
 for d in /srv/*; do
@@ -276,20 +276,20 @@ for d in /srv/*; do
   DUENO=$(stat -c %U "$d")
   if [ "$DUENO" = root ] || [ "$DUENO" = "$USR" ]; then continue; fi
   if sudo -u "$DUENO" test -x "$RAIZ" 2>/dev/null; then
-    echo "  AVISO: $DUENO puede entrar en $RAIZ"
+    echo "  WARNING: $DUENO can enter $RAIZ"
   else
-    echo "  bien: $DUENO no puede entrar en $RAIZ"
+    echo "  ok: $DUENO cannot enter $RAIZ"
   fi
 done
 
-paso "Hecho: Shield $VERSION instalado"
+paso "Done: Shield $VERSION installed"
 cat <<EOF
-  Registro en directo:   journalctl -u $UNIT -f
-  Resumen de lo grabado: sudo -u $USR $RAIZ/bin/shield informe
-  Web publica:           bash $AQUI/deploy/instalar_web.sh
-  Agente:                sudo -u $USR $RAIZ/bin/shield-agente ayuda
-  Defensa automatica:    journalctl -u shield-defensa.service -f
+  Live log:            journalctl -u $UNIT -f
+  What was recorded:   sudo -u $USR $RAIZ/bin/shield report
+  Public website:      bash $AQUI/deploy/instalar_web.sh
+  Agent:               sudo -u $USR $RAIZ/bin/shield-agente help
+  Automatic defense:   journalctl -u shield-defensa.service -f
 EOF
 if systemctl is-enabled --quiet shield-web.timer 2>/dev/null; then
-  systemctl start shield-web.service && echo "  Datos de la web actualizados con esta version."
+  systemctl start shield-web.service && echo "  Website data refreshed with this version."
 fi

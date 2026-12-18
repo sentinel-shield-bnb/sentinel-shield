@@ -1,6 +1,6 @@
-//! Datos publicos de la web (shield.h10xindex.xyz): un JSON con lo que ha grabado el vigia.
-//! Solo datos publicos de la cadena (precios, estado del interruptor, bloques): ninguna clave,
-//! URL de RPC ni direccion de carteras propias.
+//! The website's public data (shield.h10xindex.xyz): a JSON file with what the watcher recorded.
+//! Only public on-chain data (prices, switch state, blocks): no keys, no RPC URLs and no addresses
+//! of our own wallets.
 
 use std::io::Write;
 use std::path::Path;
@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use shield_lista::cadena;
 use shield_lista::registro::{huecos, Muestra, Registro};
 
-/// Un punto de la serie de una accion: hora, precio y si estuvo abierta todo el tramo.
+/// One point of a stock's series: time, price and whether it was open the whole slot.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Punto {
     pub t_ms: i64,
@@ -18,8 +18,8 @@ pub struct Punto {
     pub abierta: bool,
 }
 
-/// Agrupa las muestras en tramos de `cubo_ms`: hora y precio de la ultima muestra con precio
-/// del tramo, y abierta solo si lo estuvo en todas sus muestras (un cierre corto no se pierde).
+/// Groups the samples into `cubo_ms` slots: time and price of the slot's last priced sample, and
+/// open only if every sample was open (a short closure is not lost).
 pub fn cubos(muestras: &[Muestra], cubo_ms: i64) -> Vec<Punto> {
     let cubo_ms = cubo_ms.max(1);
     let mut out: Vec<(i64, Punto)> = Vec::new();
@@ -39,7 +39,7 @@ pub fn cubos(muestras: &[Muestra], cubo_ms: i64) -> Vec<Punto> {
     out.into_iter().map(|(_, p)| p).collect()
 }
 
-/// Ultimo precio conocido en o antes de `t_ms`.
+/// The last known price at or before `t_ms`.
 pub fn precio_en(muestras: &[Muestra], t_ms: i64) -> Option<f64> {
     muestras.iter().rev().filter(|m| m.t_ms <= t_ms).find_map(|m| m.precio)
 }
@@ -52,12 +52,12 @@ fn r2(x: f64) -> f64 {
     (x * 100.0).round() / 100.0
 }
 
-/// Minutos por punto de la serie que se publica.
+/// Minutes per point of the published series.
 const CUBO_MS: i64 = 10 * 60_000;
-/// Cambios del interruptor que se publican, los mas recientes.
+/// Switch changes published, the most recent ones.
 const MAX_CAMBIOS: usize = 200;
 
-/// El JSON de la web a partir del registro, con las series de los ultimos `dias`.
+/// The website's JSON from the record, with the series of the last `dias` days.
 pub fn generar(reg: &Registro, ahora_ms: i64, dias: f64, version: &str) -> Result<Value> {
     let desde_ms = ahora_ms - (dias.max(0.1) * 86_400_000.0) as i64;
     let (n, t0, _) = reg.resumen()?;
@@ -79,7 +79,7 @@ pub fn generar(reg: &Registro, ahora_ms: i64, dias: f64, version: &str) -> Resul
             "price24h": precio_en(&ms, ahora_ms - 86_400_000).map(r4),
             "series": serie,
         }));
-        // los huecos de reapertura salen de todo lo grabado, no solo de la ventana
+        // reopening gaps come from everything recorded, not just the window
         for h in huecos(&reg.muestras(&token, 0)?) {
             saltos.push(json!({
                 "symbol": simbolo,
@@ -126,18 +126,18 @@ pub fn generar(reg: &Registro, ahora_ms: i64, dias: f64, version: &str) -> Resul
     }))
 }
 
-/// Escribe el JSON de golpe: primero a un fichero temporal en la misma carpeta y luego lo
-/// renombra, para que la web nunca lea uno a medias.
+/// Writes the JSON atomically: first to a temporary file in the same folder, then renamed, so the
+/// website never reads a half-written one.
 pub fn escribir(salida: &Path, v: &Value) -> Result<()> {
     let dir = salida.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let nombre = salida.file_name().context("la salida necesita un nombre de fichero")?.to_string_lossy();
+    let nombre = salida.file_name().context("the output needs a file name")?.to_string_lossy();
     let tmp = dir.join(format!(".{nombre}.tmp"));
     {
-        let mut f = std::fs::File::create(&tmp).with_context(|| format!("no puedo crear {}", tmp.display()))?;
+        let mut f = std::fs::File::create(&tmp).with_context(|| format!("cannot create {}", tmp.display()))?;
         f.write_all(serde_json::to_string(v)?.as_bytes())?;
         f.sync_all()?;
     }
-    std::fs::rename(&tmp, salida).with_context(|| format!("no puedo dejar {}", salida.display()))?;
+    std::fs::rename(&tmp, salida).with_context(|| format!("cannot write {}", salida.display()))?;
     Ok(())
 }
 
@@ -152,13 +152,13 @@ mod tests {
     }
 
     #[test]
-    fn agrupa_en_tramos_sin_perder_un_cierre_corto() {
+    fn groups_into_slots_keeping_a_short_closure() {
         let serie = [m(0, true, Some(10.0)), m(5, false, None), m(9, true, Some(11.0)), m(10, true, Some(12.0)), m(25, true, None)];
         let p = cubos(&serie, 10);
         assert_eq!(
             p,
             vec![
-                // el tramo 0-9 tuvo un cierre: no cuenta como abierto
+                // slot 0-9 had a closure: it does not count as open
                 Punto { t_ms: 9, precio: Some(11.0), abierta: false },
                 Punto { t_ms: 10, precio: Some(12.0), abierta: true },
                 Punto { t_ms: 25, precio: None, abierta: true },
@@ -171,7 +171,7 @@ mod tests {
     }
 
     #[test]
-    fn genera_el_json_de_la_web() {
+    fn builds_the_website_json() {
         let reg = Registro::en_memoria().unwrap();
         let nvda = address!("02Fca66C1D1aFB4E2A7884261eB00F63598a7436");
         let dia = 86_400i64;
@@ -187,7 +187,7 @@ mod tests {
                 precio: Some(U256::from(precio)),
             }],
         };
-        // abierta, cerrada un fin de semana y reabierta un poco mas cara
+        // open, closed over a weekend and reopened a bit higher
         reg.guardar_foto(&foto(10 * dia, true, 130_00000000)).unwrap();
         reg.guardar_foto(&foto(10 * dia + 3600, false, 131_00000000)).unwrap();
         reg.guardar_foto(&foto(12 * dia, true, 133_00000000)).unwrap();
@@ -203,24 +203,24 @@ mod tests {
         assert_eq!(v["global"]["open"], true);
         let s = &v["stocks"][0];
         assert_eq!((s["symbol"].as_str(), s["open"].as_bool(), s["price"].as_f64()), (Some("NVDAB"), Some(true), Some(133.0)));
-        // hace 24 h estaba cerrada a 131
+        // 24 h ago it was closed at 131
         assert_eq!(s["price24h"], 131.0);
         assert_eq!(s["series"].as_array().unwrap().len(), 3);
         assert_eq!(s["series"][1], json!([(10 * dia + 3600) * 1000, 131.0, 0]));
-        // el hueco del fin de semana, con el salto desde el cierre
+        // the weekend gap, with the jump from the close
         let h = &v["gaps"][0];
         assert_eq!((h["closePrice"].as_f64(), h["reopenPrice"].as_f64(), h["lastClosedPrice"].as_f64()), (Some(130.0), Some(133.0), Some(131.0)));
         assert_eq!(h["jumpPct"], 2.31);
-        // los cambios, del mas reciente al mas antiguo
+        // the changes, newest first
         assert_eq!(v["changes"][0]["open"], false);
         assert_eq!(v["changes"][1]["first"], true);
-        // nada de claves ni URLs de RPC
+        // no keys and no RPC URLs
         let texto = v.to_string();
         assert!(!texto.contains("http") && !texto.to_lowercase().contains("rpc"));
     }
 
     #[test]
-    fn escribe_de_golpe() {
+    fn writes_atomically() {
         let dir = std::env::temp_dir().join(format!("shield_web_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let salida = dir.join("shield.json");
@@ -228,7 +228,7 @@ mod tests {
         escribir(&salida, &json!({"a": 2})).unwrap();
         let leido: Value = serde_json::from_str(&std::fs::read_to_string(&salida).unwrap()).unwrap();
         assert_eq!(leido["a"], 2);
-        // no deja el temporal
+        // leaves no temporary file behind
         let ficheros: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(ficheros.len(), 1);
         std::fs::remove_dir_all(&dir).unwrap();

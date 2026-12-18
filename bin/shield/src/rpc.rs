@@ -1,12 +1,12 @@
-//! Proveedor HTTP con reintentos ante limites de velocidad (HTTP 429), con espera progresiva.
+//! HTTP provider that retries on rate limits (HTTP 429), with a growing wait.
 
 use alloy::providers::{Provider, ProviderBuilder};
 use alloy::rpc::client::ClientBuilder;
 use alloy::transports::layers::RetryBackoffLayer;
 use anyhow::Result;
 
-/// Presupuesto de unidades de computo por segundo con el que alloy calcula la espera entre
-/// reintentos. El plan gratuito de Chainstack admite 25 peticiones por segundo.
+/// Compute units per second that alloy uses to work out the wait between retries.
+/// Chainstack's free plan allows 25 requests per second.
 pub const CUPS: u64 = 300;
 
 pub fn http_provider(url: &str, cu_per_second: u64) -> Result<impl Provider + Clone> {

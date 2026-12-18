@@ -1,6 +1,6 @@
-//! Vigia de Lista: cada cierto tiempo hace una foto del interruptor de mercado y de los precios
-//! de los bStocks y la guarda. Asi quedan medidos los cierres reales (noches, fines de semana,
-//! festivos) y lo que hace el precio mientras la accion esta cerrada. Solo lectura.
+//! Lista's watcher: at a fixed interval it takes a snapshot of the market switch and the bStocks'
+//! prices and stores it. That measures the real closures (nights, weekends, holidays) and what the
+//! price does while the stock is closed. Read-only.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -15,8 +15,8 @@ use crate::horario::hora_ny;
 use crate::lectura::{foto, Foto};
 use crate::registro::Registro;
 
-/// Cambios de estado entre lo ultimo conocido y una foto: (ambito, simbolo, abierta, primera vez).
-/// Actualiza `conocido`. El ambito es "global" o la direccion de la accion.
+/// State changes between the last known state and a snapshot: (scope, symbol, open, first time).
+/// Updates `conocido`. The scope is "global" or the stock's address.
 pub fn cambios_de(conocido: &mut HashMap<String, bool>, f: &Foto) -> Vec<(String, String, bool, bool)> {
     let mut out = Vec::new();
     let mut mirar = |ambito: String, simbolo: &str, estado: Option<bool>| {
@@ -35,23 +35,23 @@ pub fn cambios_de(conocido: &mut HashMap<String, bool>, f: &Foto) -> Vec<(String
 
 fn palabra(abierta: bool) -> &'static str {
     if abierta {
-        "ABIERTA"
+        "OPEN"
     } else {
-        "CERRADA"
+        "CLOSED"
     }
 }
 
-/// Bucle del vigia. No termina salvo por Ctrl+C; un fallo de una lectura se avisa y se sigue.
+/// The watcher's loop. It only ends on Ctrl+C; a failed read is logged and the loop goes on.
 pub async fn vigilar<P: Provider>(p: &P, d: &Dir, tokens: &[(String, Address)], reg: &Registro, cada: Duration) -> Result<()> {
     let mut conocido = reg.ultimo_estado()?;
     let mut reloj = tokio::time::interval(cada);
     reloj.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let (mut muestras, mut fallos) = (0u64, 0u64);
-    info!("vigia de Lista: {} acciones, una foto cada {} s", tokens.len(), cada.as_secs());
+    info!("Lista watcher: {} stocks, one snapshot every {} s", tokens.len(), cada.as_secs());
     loop {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {
-                info!("vigia de Lista: parado ({muestras} fotos, {fallos} fallos)");
+                info!("Lista watcher: stopped ({muestras} snapshots, {fallos} failures)");
                 return Ok(());
             }
             _ = reloj.tick() => {}
@@ -60,32 +60,32 @@ pub async fn vigilar<P: Provider>(p: &P, d: &Dir, tokens: &[(String, Address)], 
             Ok(f) => f,
             Err(e) => {
                 fallos += 1;
-                warn!("vigia de Lista: no pude hacer la foto ({e:#})");
+                warn!("Lista watcher: could not take the snapshot ({e:#})");
                 continue;
             }
         };
         if let Err(e) = reg.guardar_foto(&f) {
-            warn!("vigia de Lista: no pude guardar la foto ({e:#})");
+            warn!("Lista watcher: could not store the snapshot ({e:#})");
             continue;
         }
         muestras += 1;
         for (ambito, simbolo, abierta, primera) in cambios_de(&mut conocido, &f) {
             let origen = if primera { "inicio" } else { "muestra" };
             if let Err(e) = reg.guardar_cambio(f.t_s * 1000, f.bloque, &ambito, &simbolo, abierta, origen) {
-                warn!("vigia de Lista: no pude apuntar el cambio de {simbolo} ({e:#})");
+                warn!("Lista watcher: could not record the change of {simbolo} ({e:#})");
             }
             if primera {
-                info!("{simbolo}: {} (primer estado visto, bloque {})", palabra(abierta), f.bloque);
+                info!("{simbolo}: {} (first state seen, block {})", palabra(abierta), f.bloque);
             } else {
-                info!("{simbolo}: pasa a {} en el bloque {} ({} NY)", palabra(abierta), f.bloque, hora_ny(f.t_s));
+                info!("{simbolo}: turns {} at block {} ({} NY)", palabra(abierta), f.bloque, hora_ny(f.t_s));
             }
         }
         if muestras == 1 || muestras % 60 == 0 {
             let abiertas = f.tokens.iter().filter(|t| t.abierta(f.global) == Some(true)).count();
             let con_precio = f.tokens.iter().filter(|t| t.precio.is_some()).count();
             info!(
-                "vigia de Lista: {muestras} fotos; global {}; {abiertas} de {} acciones abiertas; {con_precio} con precio; bloque {}",
-                f.global.map(palabra).unwrap_or("sin leer"),
+                "Lista watcher: {muestras} snapshots; global {}; {abiertas} of {} stocks open; {con_precio} priced; block {}",
+                f.global.map(palabra).unwrap_or("not read"),
                 f.tokens.len(),
                 f.bloque
             );
@@ -115,30 +115,30 @@ mod tests {
     }
 
     #[test]
-    fn solo_apunta_lo_que_cambia() {
+    fn records_only_what_changes() {
         let mut conocido = HashMap::new();
-        // primera foto: se apunta el estado de partida de cada ambito
+        // first snapshot: each scope's starting state is recorded
         let c = cambios_de(&mut conocido, &foto_de(true, true));
         assert_eq!(c.len(), 2);
         assert!(c.iter().all(|(_, _, abierta, primera)| *abierta && *primera));
-        // misma situacion: nada
+        // same situation: nothing
         assert!(cambios_de(&mut conocido, &foto_de(true, true)).is_empty());
-        // cierra el global: cambian el global y la accion
+        // the global switch closes: the global scope and the stock change
         let c = cambios_de(&mut conocido, &foto_de(false, true));
         assert_eq!(c.len(), 2);
         assert!(c.iter().all(|(_, _, abierta, primera)| !*abierta && !*primera));
-        // abre el global pero la accion sigue apagada: solo cambia el global
+        // the global switch opens but the stock stays off: only the global scope changes
         let c = cambios_de(&mut conocido, &foto_de(true, false));
         assert_eq!(c.len(), 1);
         assert_eq!((c[0].0.as_str(), c[0].2), ("global", true));
     }
 
     #[test]
-    fn una_accion_sin_alta_esta_siempre_abierta() {
+    fn an_unlisted_stock_is_always_open() {
         let mut f = foto_de(false, false);
         f.tokens[0].registrada = Some(false);
         assert_eq!(f.tokens[0].abierta(f.global), Some(true));
-        // y si no se pudo leer el alta, no se sabe
+        // and if the listing could not be read, it is unknown
         f.tokens[0].registrada = None;
         assert_eq!(f.tokens[0].abierta(f.global), None);
     }

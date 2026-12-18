@@ -1,5 +1,5 @@
 [Unit]
-Description=Shield - refresca los datos de la web cada minuto
+Description=Shield - refreshes the website's data every minute
 
 [Timer]
 OnBootSec=90s

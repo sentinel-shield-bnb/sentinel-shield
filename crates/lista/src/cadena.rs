@@ -1,31 +1,30 @@
-//! BNB Smart Chain (56) y los contratos de Lista Lending que lee Shield.
+//! BNB Smart Chain (56) and the Lista Lending contracts Shield reads.
 //!
-//! Las direcciones salen de los scripts de despliegue del repositorio publico
-//! `lista-dao/moolah` (leido el 2026-12-15). `shield estado` las comprueba en la
-//! cadena: que tengan codigo y que el oraculo de acciones apunte a este interruptor y a este
-//! oraculo de precios. Hasta que esa comprobacion pase, no se dan por buenas.
+//! The addresses come from the deploy scripts in the public `lista-dao/moolah` repository (read on
+//! 2026-12-15). `shield status` checks them on-chain: that they have code and that the stock oracle
+//! points to this switch and this price oracle. Until that check passes they are not trusted.
 
 use alloy::primitives::{address, Address};
 
 pub const CHAIN_ID: u64 = 56;
 
-/// Moolah (el Morpho Blue de Lista), proxy.
+/// Moolah (Lista's Morpho Blue), proxy.
 pub const MOOLAH: Address = address!("8F73b65B4caAf64FBA2aF91cC5D4a2A1318E5D8C");
-/// Oraculo de los mercados de bStocks (StockOracle), proxy.
+/// The bStock markets' oracle (StockOracle), proxy.
 pub const STOCK_ORACLE: Address = address!("526D09c604A17D98cb1f260a7774A239990dbDfb");
-/// Interruptor de mercado abierto o cerrado (StockOracleSwitch), proxy.
+/// The market open/closed switch (StockOracleSwitch), proxy.
 pub const STOCK_SWITCH: Address = address!("b4678C3E8B49d2b95Da48458f98805da193A8498");
-/// Oraculo de precios de Lista (multiOracle, con el feed de Atlas para los bStocks).
+/// Lista's price oracle (multiOracle, with Atlas's feed for the bStocks).
 pub const RESILIENT_ORACLE: Address = address!("f3afD82A4071f272F403dC176916141f44E6c750");
-/// Multicall3 (misma direccion en casi todas las cadenas EVM).
+/// Multicall3 (same address on almost every EVM chain).
 pub const MULTICALL3: Address = address!("cA11bde05977b3631167028862bE2a173976CA11");
 
-/// Decimales del precio en USD que da el oraculo de Lista (`peek`). `minLoanValue` de Moolah
-/// esta en la misma unidad.
+/// Decimals of the USD price Lista's oracle returns (`peek`). Moolah's `minLoanValue` uses the
+/// same unit.
 pub const DECIMALES_PRECIO: u32 = 8;
 
-/// Los seis bStocks con los que Lista desplego el oraculo de acciones. Hay mas dados de alta
-/// despues: los que aparezcan en los eventos del interruptor se anaden solos.
+/// The six bStocks Lista deployed the stock oracle with. More were listed later: those that show
+/// up in the switch's events are added automatically.
 pub const BSTOCKS: [(&str, Address); 6] = [
     ("NVDAB", address!("02Fca66C1D1aFB4E2A7884261eB00F63598a7436")),
     ("TSLAB", address!("5b1910eAaD6450E50f816082Aa078C41F10C292f")),
@@ -35,7 +34,7 @@ pub const BSTOCKS: [(&str, Address); 6] = [
     ("SPCXB", address!("be9D156892E55e7154BcD3cB0FEA677F9D3103E1")),
 ];
 
-/// Contratos que usa una lectura. Por defecto, los de arriba.
+/// The contracts a read uses. By default, the ones above.
 #[derive(Debug, Clone, Copy)]
 pub struct Dir {
     pub moolah: Address,

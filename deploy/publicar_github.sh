@@ -1,26 +1,27 @@
 #!/usr/bin/env bash
-# Sube el codigo de Shield a su repositorio de GitHub desde el VPS, con la clave de despliegue
-# de ese repositorio (/root/.ssh/sentinel_shield). Nadie mas firma ni sube nada.
+# Pushes Shield's code to its GitHub repository from the server, with that repository's deploy key
+# (/root/.ssh/sentinel_shield). Nobody else signs or pushes anything.
 #
-#   bash /root/shield-v0.8.0/deploy/publicar_github.sh
+#   bash /root/shield-v0.8.1/deploy/publicar_github.sh
 #
-# Que hace:
-#   1. Comprueba la clave y la huella de github.com contra la que publica GitHub.
-#   2. Pregunta a GitHub de que repositorio es la clave (una clave de despliegue sirve para uno solo).
-#   3. Copia el codigo de esta carpeta a /root/sentinel-shield-repo, sin compilados, dependencias,
-#      bases de datos ni .env.
-#   4. Busca secretos antes de cada commit: la URL de BSC de /srv/shield/config/shield.env,
-#      claves privadas y URLs de RPC con clave. Si encuentra algo, para sin subir nada.
-#   5. Hace el commit con tu nombre y lo sube, con una etiqueta de la version.
+# What it does:
+#   1. Checks the key, and github.com's host key against the fingerprint GitHub publishes.
+#   2. Asks GitHub which repository the key belongs to (a deploy key works for one repository only).
+#   3. Copies this folder's code to /root/sentinel-shield-repo, without builds, dependencies,
+#      databases or .env files.
+#   4. Scans for secrets before every commit: the BSC URL in /srv/shield/config/shield.env, the
+#      agent's and copilot's keys, private keys and RPC URLs with keys. If it finds any, it stops
+#      without pushing anything.
+#   5. Commits with your name and pushes, with a version tag.
 #
-# Al repetirlo con una version nueva, sube solo lo que haya cambiado.
+# Run again with a new version, it pushes only what changed.
 set -euo pipefail
 
 CLAVE=${CLAVE:-/root/.ssh/sentinel_shield}
 COPIA=${COPIA:-/root/sentinel-shield-repo}
 ENV_SHIELD=${ENV_SHIELD:-/srv/shield/config/shield.env}
 HOSTS=/root/.ssh/known_hosts_github
-# Huella y clave ed25519 de github.com publicadas por GitHub (docs: "GitHub's SSH key fingerprints")
+# github.com's ed25519 key and fingerprint as published by GitHub (docs: "GitHub's SSH key fingerprints")
 HUELLA_GITHUB='SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU'
 CLAVE_GITHUB='github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl'
 
@@ -29,129 +30,129 @@ fallo() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
 AQUI=$(cd "$(dirname "$0")/.." && pwd)
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$AQUI/Cargo.toml" | head -1)
-[ -n "$VERSION" ] || fallo "no encuentro la version en $AQUI/Cargo.toml"
-case "$AQUI/" in /srv/*) fallo "ejecutalo desde la copia de root (por ejemplo /root/shield-v$VERSION)" ;; esac
-[ "$(id -u)" = 0 ] || fallo "ejecutalo como root"
-command -v git >/dev/null || fallo "falta git: apt install git"
-echo "Shield $VERSION desde $AQUI"
+[ -n "$VERSION" ] || fallo "cannot find the version in $AQUI/Cargo.toml"
+case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v$VERSION)" ;; esac
+[ "$(id -u)" = 0 ] || fallo "run it as root"
+command -v git >/dev/null || fallo "git is missing: apt install git"
+echo "Shield $VERSION from $AQUI"
 
-# Para las pruebas locales: PRUEBA_REMOTO=<repositorio git local> salta GitHub y SSH
+# For local tests: PRUEBA_REMOTO=<local git repository> skips GitHub and SSH
 if [ -n "${PRUEBA_REMOTO:-}" ]; then
   REMOTO=$PRUEBA_REMOTO
   REPO=prueba/local
   export GIT_SSH_COMMAND=false
 else
-  paso "1/5 clave y huella de github.com"
-  [ -f "$CLAVE" ] || fallo "no esta $CLAVE. Creala con: ssh-keygen -t ed25519 -N \"\" -C \"sentinel-shield VPS\" -f $CLAVE"
+  paso "1/5 key and github.com fingerprint"
+  [ -f "$CLAVE" ] || fallo "$CLAVE is missing. Create it with: ssh-keygen -t ed25519 -N \"\" -C \"sentinel-shield VPS\" -f $CLAVE"
   chmod 600 "$CLAVE"
-  for c in ssh ssh-keygen; do command -v "$c" >/dev/null || fallo "falta $c"; done
+  for c in ssh ssh-keygen; do command -v "$c" >/dev/null || fallo "$c is missing"; done
   TMP=$(mktemp)
   trap 'rm -f "$TMP"' EXIT
   printf '%s\n' "$CLAVE_GITHUB" > "$TMP"
   HUELLA=$(ssh-keygen -lf "$TMP" | awk '{print $2}')
-  [ "$HUELLA" = "$HUELLA_GITHUB" ] || fallo "la clave de github.com de este script no coincide con su huella"
+  [ "$HUELLA" = "$HUELLA_GITHUB" ] || fallo "this script's github.com key does not match its fingerprint"
   install -m 600 "$TMP" "$HOSTS"
-  echo "  clave: $CLAVE ($(ssh-keygen -lf "$CLAVE.pub" 2>/dev/null | awk '{print $2}'))"
-  echo "  github.com fijado en $HOSTS con la huella $HUELLA_GITHUB"
+  echo "  key: $CLAVE ($(ssh-keygen -lf "$CLAVE.pub" 2>/dev/null | awk '{print $2}'))"
+  echo "  github.com pinned in $HOSTS with fingerprint $HUELLA_GITHUB"
   export GIT_SSH_COMMAND="ssh -i $CLAVE -o IdentitiesOnly=yes -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=$HOSTS -o StrictHostKeyChecking=yes -o BatchMode=yes"
 
-  paso "2/5 repositorio de la clave"
+  paso "2/5 the key's repository"
   SALUDO=$($GIT_SSH_COMMAND -T git@github.com 2>&1 || true)
   REPO=$(printf '%s\n' "$SALUDO" | sed -n 's/^Hi \([^!]*\)!.*/\1/p' | head -1)
   if [ -z "$REPO" ]; then
     printf '%s\n' "$SALUDO" | sed 's/^/  /'
-    fallo "GitHub no reconoce la clave. Anadela en el repositorio: Settings > Deploy keys > Add deploy key, con Allow write access"
+    fallo "GitHub does not recognize the key. Add it to the repository: Settings > Deploy keys > Add deploy key, with Allow write access"
   fi
   case "$REPO" in
     */*) ;;
-    *) fallo "la clave es de la cuenta $REPO, no de un repositorio: usa una clave de despliegue" ;;
+    *) fallo "the key belongs to the account $REPO, not to a repository: use a deploy key" ;;
   esac
-  if [ -n "${1:-}" ] && [ "$1" != "$REPO" ]; then fallo "la clave es de $REPO, no de $1"; fi
-  echo "  la clave es del repositorio $REPO"
+  if [ -n "${1:-}" ] && [ "$1" != "$REPO" ]; then fallo "the key belongs to $REPO, not to $1"; fi
+  echo "  the key belongs to repository $REPO"
   REMOTO="git@github.com:$REPO.git"
 fi
 
-paso "3/5 copia de trabajo en $COPIA"
+paso "3/5 working copy in $COPIA"
 if [ ! -d "$COPIA/.git" ]; then
   mkdir -p "$COPIA"
   chmod 700 "$COPIA"
-  CABEZAS=$(git ls-remote --heads "$REMOTO") || fallo "no puedo leer $REPO en GitHub"
+  CABEZAS=$(git ls-remote --heads "$REMOTO") || fallo "cannot read $REPO on GitHub"
   if [ -n "$CABEZAS" ]; then
     git clone -q "$REMOTO" "$COPIA.clon" && rm -rf "$COPIA" && mv "$COPIA.clon" "$COPIA"
-    echo "  clonado de $REPO"
+    echo "  cloned from $REPO"
   else
     git -C "$COPIA" init -q -b main
     git -C "$COPIA" remote add origin "$REMOTO"
-    echo "  repositorio vacio en GitHub: empieza la historia"
+    echo "  empty repository on GitHub: starting the history"
   fi
 fi
 git -C "$COPIA" remote set-url origin "$REMOTO"
 if git -C "$COPIA" rev-parse -q --verify HEAD >/dev/null; then
-  git -C "$COPIA" pull -q --ff-only origin main || fallo "GitHub tiene commits que no estan en $COPIA: revisalos antes de subir"
+  git -C "$COPIA" pull -q --ff-only origin main || fallo "GitHub has commits that are not in $COPIA: review them before pushing"
 fi
 
-# solo la configuracion de esta copia: no se usa la identidad global de git del servidor
+# this copy's config only: the server's global git identity is not used
 if ! git -C "$COPIA" config --local user.name >/dev/null; then
-  read -rp "  Nombre para los commits: " NOMBRE
-  read -rp "  Email para los commits (vale el noreply de GitHub): " EMAIL
-  [ -n "$NOMBRE" ] && [ -n "$EMAIL" ] || fallo "hacen falta nombre y email"
+  read -rp "  Name for the commits: " NOMBRE
+  read -rp "  Email for the commits (GitHub's noreply works): " EMAIL
+  [ -n "$NOMBRE" ] && [ -n "$EMAIL" ] || fallo "a name and an email are needed"
   git -C "$COPIA" config user.name "$NOMBRE"
   git -C "$COPIA" config user.email "$EMAIL"
 fi
-echo "  autor: $(git -C "$COPIA" config --local user.name) <$(git -C "$COPIA" config --local user.email)>"
+echo "  author: $(git -C "$COPIA" config --local user.name) <$(git -C "$COPIA" config --local user.email)>"
 
-# Sustituye el arbol por el de esta version (lo borrado aqui tambien se borra en el repositorio)
+# Replaces the tree with this version's (what was deleted here is deleted in the repository too)
 find "$COPIA" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 tar -C "$AQUI" --exclude=./target --exclude='*.db' --exclude='*.db-*' --exclude='*.env' --exclude='.env*' \
   --exclude=./contracts/node_modules --exclude=./contracts/vendor --exclude=./contracts/artifacts \
   --exclude=./contracts/cache --exclude=./agente/node_modules -cf - . | tar -C "$COPIA" -xf -
 git -C "$COPIA" add -A
-echo "  $(git -C "$COPIA" ls-files | grep -c .) ficheros"
+echo "  $(git -C "$COPIA" ls-files | grep -c .) files"
 
-paso "4/5 busqueda de secretos"
+paso "4/5 secret scan"
 MALOS=0
-aviso() { echo "  PARA: $*"; MALOS=1; }
-# la URL de BSC real del servidor, sin mostrarla
+aviso() { echo "  STOP: $*"; MALOS=1; }
+# the server's real BSC URL, without showing it
 if [ -r "$ENV_SHIELD" ]; then
   while IFS= read -r linea; do
     case "$linea" in *_URL=*)
       valor=${linea#*=}; valor=${valor%\"}; valor=${valor#\"}
       [ ${#valor} -ge 12 ] || continue
-      if git -C "$COPIA" grep -qF -e "$valor" --cached; then aviso "aparece el valor de ${linea%%=*} de $ENV_SHIELD"
-      else echo "  el valor de ${linea%%=*} de $ENV_SHIELD no aparece"; fi
+      if git -C "$COPIA" grep -qF -e "$valor" --cached; then aviso "the value of ${linea%%=*} from $ENV_SHIELD appears"
+      else echo "  the value of ${linea%%=*} from $ENV_SHIELD does not appear"; fi
       ;;
     esac
   done < "$ENV_SHIELD"
 fi
-# las claves del agente y del copiloto, sin mostrarlas
+# the agent's and the copilot's keys, without showing them
 for f in /srv/shield/config/agente.env /srv/shield/config/copiloto.env; do
   [ -r "$f" ] || continue
   while IFS= read -r linea; do
     case "$linea" in *_KEY=*)
       valor=${linea#*=}; valor=${valor%\"}; valor=${valor#\"}
       [ ${#valor} -ge 12 ] || continue
-      if git -C "$COPIA" grep -qF -e "$valor" --cached; then aviso "aparece el valor de ${linea%%=*} de $f"
-      else echo "  el valor de ${linea%%=*} de $f no aparece"; fi
+      if git -C "$COPIA" grep -qF -e "$valor" --cached; then aviso "the value of ${linea%%=*} from $f appears"
+      else echo "  the value of ${linea%%=*} from $f does not appear"; fi
       ;;
     esac
   done < "$f"
 done
 ficheros=$(git -C "$COPIA" ls-files | grep -E '(^|/)(\.env[^/]*|[^/]*\.env|[^/]*\.db|id_[a-z0-9]+|[^/]*\.pem|[^/]*\.key)$' || true)
-[ -z "$ficheros" ] || aviso "ficheros que no deben subirse: $ficheros"
-if git -C "$COPIA" grep -qIE --cached -e '-----BEGIN [A-Z ]*PRIVATE KEY-----'; then aviso "una clave privada PEM/OpenSSH"; fi
-if git -C "$COPIA" grep -qIiE --cached -e '(priv(ate)?_?key|secret|mnemonic)[^=:]{0,20}[=:][[:space:]]*["'"'"']?(0x)?[0-9a-f]{64}'; then aviso "algo que parece una clave privada"; fi
-if git -C "$COPIA" grep -qIiE --cached -e 'https?://[a-z0-9.-]*(chainstack\.com|alchemy\.com|quiknode\.pro|infura\.io|ankr\.com|blastapi\.io|nodereal\.io)/[^[:space:]"'"'"')]*[0-9a-z]{20,}'; then aviso "una URL de RPC con clave"; fi
-# (las direcciones 0x... de contratos no cuentan)
-if git -C "$COPIA" grep -IiE --cached -e '(api[_-]?key|token|bearer)[^=:]{0,20}[=:][[:space:]]*["'"'"'][A-Za-z0-9_-]{24,}' | grep -vE '["'"'"']0x[0-9a-fA-F]{40}["'"'"']' >/dev/null; then aviso "algo que parece una clave de API"; fi
+[ -z "$ficheros" ] || aviso "files that must not be pushed: $ficheros"
+if git -C "$COPIA" grep -qIE --cached -e '-----BEGIN [A-Z ]*PRIVATE KEY-----'; then aviso "a PEM/OpenSSH private key"; fi
+if git -C "$COPIA" grep -qIiE --cached -e '(priv(ate)?_?key|secret|mnemonic)[^=:]{0,20}[=:][[:space:]]*["'"'"']?(0x)?[0-9a-f]{64}'; then aviso "something that looks like a private key"; fi
+if git -C "$COPIA" grep -qIiE --cached -e 'https?://[a-z0-9.-]*(chainstack\.com|alchemy\.com|quiknode\.pro|infura\.io|ankr\.com|blastapi\.io|nodereal\.io)/[^[:space:]"'"'"')]*[0-9a-z]{20,}'; then aviso "an RPC URL with a key"; fi
+# (0x... contract addresses do not count)
+if git -C "$COPIA" grep -IiE --cached -e '(api[_-]?key|token|bearer)[^=:]{0,20}[=:][[:space:]]*["'"'"'][A-Za-z0-9_-]{24,}' | grep -vE '["'"'"']0x[0-9a-fA-F]{40}["'"'"']' >/dev/null; then aviso "something that looks like an API key"; fi
 if [ "$MALOS" != 0 ]; then
   git -C "$COPIA" reset -q
-  fallo "no se ha subido nada; revisa lo de arriba"
+  fallo "nothing was pushed; check the above"
 fi
-echo "  nada sospechoso"
+echo "  nothing suspicious"
 
-paso "5/5 commit y subida"
+paso "5/5 commit and push"
 if git -C "$COPIA" diff --cached --quiet && git -C "$COPIA" rev-parse -q --verify HEAD >/dev/null; then
-  echo "  sin cambios respecto a lo que ya esta en GitHub"
+  echo "  no changes from what is already on GitHub"
 else
   git -C "$COPIA" diff --cached --stat | tail -1 | sed 's/^/  /'
   git -C "$COPIA" commit -q -m "Shield $VERSION"
@@ -162,10 +163,10 @@ if ! git -C "$COPIA" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; the
 fi
 if ! SALIDA=$(git -C "$COPIA" push -u origin main --follow-tags 2>&1); then
   printf '%s\n' "$SALIDA" | sed 's/^/  /'
-  case "$SALIDA" in *"read only"*|*"read-only"*) fallo "la clave es de solo lectura: marca Allow write access en Deploy keys" ;; esac
-  fallo "no se ha podido subir"
+  case "$SALIDA" in *"read only"*|*"read-only"*) fallo "the key is read-only: tick Allow write access in Deploy keys" ;; esac
+  fallo "the push failed"
 fi
 printf '%s\n' "$SALIDA" | sed -n '/->/s/^/  /p'
 
-paso "Hecho: Shield $VERSION en https://github.com/$REPO"
-echo "  ultimo commit: $(git -C "$COPIA" log -1 --format='%h %an %ad' --date=format:'%Y-%m-%d %H:%M')"
+paso "Done: Shield $VERSION at https://github.com/$REPO"
+echo "  last commit: $(git -C "$COPIA" log -1 --format='%h %an %ad' --date=format:'%Y-%m-%d %H:%M')"

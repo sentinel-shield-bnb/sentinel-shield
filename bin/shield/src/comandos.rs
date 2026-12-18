@@ -1,13 +1,16 @@
-//! Comandos de `shield`: Lista Lending (Moolah) en BNB Smart Chain, en solo lectura.
+//! `shield` commands: Lista Lending (Moolah) on BNB Smart Chain, read-only.
 //!
-//! - `estado`: comprueba los contratos en la cadena y ensena el interruptor de mercado y los precios.
-//! - `interruptor`: recorre los eventos del interruptor hacia atras y saca su horario real.
-//! - `vigilar`: guarda una foto por minuto del interruptor y de los precios en SQLite.
-//! - `informe`: resume lo guardado: cambios del interruptor y huecos de reapertura.
-//! - `posicion`: salud de un prestamo y repago que lo devuelve al LTV objetivo.
+//! - `status`: checks the contracts on-chain and shows the market switch and prices.
+//! - `switch`: walks the switch's events backwards and reports its real schedule.
+//! - `watch`: stores a snapshot of the switch and prices every minute in SQLite.
+//! - `report`: summarizes what was stored: switch changes and reopening gaps.
+//! - `position`: a loan's health and the repayment that brings it back to the target LTV.
 //!
-//! Lee `BSC_RPC_URL` (y, si existe, `BSC_LOGS_RPC_URL` para los recorridos de eventos) del
-//! entorno o del fichero `--env`. No firma ni envia nada.
+//! The Spanish names of earlier versions (`estado`, `interruptor`, `vigilar`, `informe`, `posicion`,
+//! `mercados`) and options (`--mercado`, `--prestatario`, `--caida`...) still work as aliases.
+//!
+//! Reads `BSC_RPC_URL` (and, if present, `BSC_LOGS_RPC_URL` for event scans) from the environment
+//! or from the `--env` file. It never signs or sends anything.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -30,97 +33,104 @@ use clap::Subcommand;
 
 #[derive(Subcommand)]
 pub enum Cmd {
-    /// Comprueba en la cadena los contratos de Lista y ensena el interruptor de mercado y los precios
+    /// Checks Lista's contracts on-chain and shows the market switch and prices
+    #[command(name = "status", alias = "estado")]
     Estado {
-        /// Mas acciones que mirar, ademas de las seis iniciales (direcciones separadas por comas)
-        #[arg(long, value_delimiter = ',')]
+        /// More stocks to read besides the first six (comma-separated addresses)
+        #[arg(long, value_delimiter = ',', value_name = "ADDRESSES")]
         tokens: Vec<Address>,
     },
-    /// Horario real del interruptor de mercado: recorre sus eventos hacia atras
+    /// The market switch's real schedule: walks its events backwards
+    #[command(name = "switch", alias = "interruptor")]
     Interruptor {
-        /// Dias hacia atras
-        #[arg(long, default_value_t = 7.0)]
+        /// Days back
+        #[arg(long = "days", alias = "dias", value_name = "DAYS", default_value_t = 7.0)]
         dias: f64,
-        /// Bloques por peticion de eth_getLogs (100 en el plan gratuito de Chainstack, 10 en el de Alchemy)
-        #[arg(long, default_value_t = 100)]
+        /// Blocks per eth_getLogs request (100 on Chainstack's free plan, 10 on Alchemy's)
+        #[arg(long = "chunk", alias = "tramo", value_name = "BLOCKS", default_value_t = 100)]
         tramo: u64,
-        /// Peticiones a la vez
-        #[arg(long, default_value_t = 3)]
+        /// Requests in parallel
+        #[arg(long = "parallel", alias = "paralelo", value_name = "N", default_value_t = 3)]
         paralelo: usize,
-        /// Guardar los eventos en un CSV
-        #[arg(long)]
+        /// Save the events to a CSV file
+        #[arg(long, value_name = "FILE")]
         csv: Option<PathBuf>,
     },
-    /// Vigila el interruptor y los precios y lo guarda en SQLite (Ctrl+C para parar)
+    /// Watches the switch and prices and stores them in SQLite (Ctrl+C to stop)
+    #[command(name = "watch", alias = "vigilar")]
     Vigilar {
-        /// Base de datos del vigia
-        #[arg(long, default_value = "/srv/shield/data/vigia.db")]
+        /// The watcher's database
+        #[arg(long, value_name = "FILE", default_value = "/srv/shield/data/vigia.db")]
         db: PathBuf,
-        /// Segundos entre fotos
-        #[arg(long, default_value_t = 60)]
+        /// Seconds between snapshots
+        #[arg(long = "every", alias = "cada", value_name = "SECONDS", default_value_t = 60)]
         cada: u64,
-        /// Mas acciones que vigilar, ademas de las seis iniciales (direcciones separadas por comas)
-        #[arg(long, value_delimiter = ',')]
+        /// More stocks to watch besides the first six (comma-separated addresses)
+        #[arg(long, value_delimiter = ',', value_name = "ADDRESSES")]
         tokens: Vec<Address>,
     },
-    /// Resumen de lo guardado por `vigilar`: cambios del interruptor y huecos de reapertura
+    /// Summary of what `watch` stored: switch changes and reopening gaps
+    #[command(name = "report", alias = "informe")]
     Informe {
-        #[arg(long, default_value = "/srv/shield/data/vigia.db")]
+        #[arg(long, value_name = "FILE", default_value = "/srv/shield/data/vigia.db")]
         db: PathBuf,
-        /// Ultimas horas a resumir (0 = todo)
-        #[arg(long, default_value_t = 0.0)]
+        /// Last hours to summarize (0 = everything)
+        #[arg(long = "hours", alias = "horas", value_name = "HOURS", default_value_t = 0.0)]
         horas: f64,
-        /// Solo los huecos de reapertura, en JSON (lo lee el copiloto)
+        /// Only the reopening gaps, as JSON (the copilot reads it)
         #[arg(long)]
         json: bool,
     },
-    /// Escribe el JSON publico de la web con lo grabado por `vigilar` (sin red)
+    /// Writes the website's public JSON from what `watch` recorded (no network)
     Web {
-        #[arg(long, default_value = "/srv/shield/data/vigia.db")]
+        #[arg(long, value_name = "FILE", default_value = "/srv/shield/data/vigia.db")]
         db: PathBuf,
-        /// Fichero JSON de salida (se escribe de golpe)
-        #[arg(long, default_value = "/srv/shield-web/datos/shield.json")]
+        /// Output JSON file (written atomically)
+        #[arg(long = "out", alias = "salida", value_name = "FILE", default_value = "/srv/shield-web/datos/shield.json")]
         salida: PathBuf,
-        /// Dias de historia en las series de precios
-        #[arg(long, default_value_t = 7.0)]
+        /// Days of history in the price series
+        #[arg(long = "days", alias = "dias", value_name = "DAYS", default_value_t = 7.0)]
         dias: f64,
     },
-    /// Salud de un prestamo y repago que lo devuelve al LTV objetivo
+    /// A loan's health and the repayment that brings it back to the target LTV
+    #[command(name = "position", alias = "posicion")]
     Posicion {
-        /// Identificador del mercado en Moolah
-        #[arg(long)]
+        /// The market's id on Moolah
+        #[arg(long = "market", alias = "mercado", value_name = "ID")]
         mercado: B256,
-        #[arg(long)]
+        /// The borrower's address
+        #[arg(long = "borrower", alias = "prestatario", value_name = "ADDRESS")]
         prestatario: Address,
-        /// El disparo va estos puntos por debajo del LLTV
-        #[arg(long, default_value_t = 5.0)]
+        /// The trigger sits this many points below the LLTV
+        #[arg(long = "trigger-points", alias = "disparo-puntos", value_name = "POINTS", default_value_t = 5.0)]
         disparo_puntos: f64,
-        /// El objetivo va estos puntos por debajo del LLTV
-        #[arg(long, default_value_t = 10.0)]
+        /// The target sits this many points below the LLTV
+        #[arg(long = "target-points", alias = "objetivo-puntos", value_name = "POINTS", default_value_t = 10.0)]
         objetivo_puntos: f64,
-        /// Caida de precio prevista a la reapertura, en %: el LTV y el repago se calculan a ese precio
-        #[arg(long, default_value_t = 0.0)]
+        /// Forecast price drop at the reopening, in %: LTV and repayment are computed at that price
+        #[arg(long = "drop", alias = "caida", value_name = "PERCENT", default_value_t = 0.0)]
         caida: f64,
-        /// Aplicar la caida solo si la accion esta cerrada
-        #[arg(long)]
+        /// Apply the drop only while the stock is closed
+        #[arg(long = "closed-only", alias = "solo-cerrada")]
         solo_cerrada: bool,
-        /// Salida en JSON, para el agente
+        /// JSON output, for the agent
         #[arg(long)]
         json: bool,
     },
-    /// Busca en Moolah los mercados con bStocks como colateral (sin API de terceros)
+    /// Finds Moolah's markets with bStocks as collateral (no third-party API)
+    #[command(name = "markets", alias = "mercados")]
     Mercados {
         #[arg(long)]
         json: bool,
     },
 }
 
-/// URLs del RPC de BSC: la de lecturas y la de recorridos de eventos (la misma si no hay otra).
+/// BSC RPC URLs: the one for reads and the one for event scans (the same if there is no other).
 fn rpc_bsc(env: &Path) -> Result<(String, String)> {
     let fichero = load_dotenv(env);
     let leer = |k: &str| std::env::var(k).ok().or_else(|| fichero.get(k).cloned()).filter(|v| !v.is_empty());
     let rpc = leer("BSC_RPC_URL")
-        .with_context(|| format!("falta BSC_RPC_URL: anadela a {} (BSC_RPC_URL=https://...) o al entorno", env.display()))?;
+        .with_context(|| format!("BSC_RPC_URL is missing: add it to {} (BSC_RPC_URL=https://...) or to the environment", env.display()))?;
     let logs = leer("BSC_LOGS_RPC_URL").unwrap_or_else(|| rpc.clone());
     secretos::registrar([rpc.as_str(), logs.as_str()]);
     Ok((rpc, logs))
@@ -151,20 +161,20 @@ async fn mercados<P: Provider>(p: &P, d: &Dir, json: bool) -> Result<()> {
         return Ok(());
     }
     println!(
-        "Mercados de Moolah con bStocks como colateral: {} de {} combinaciones ({} IRM, {} LLTV habilitados)",
+        "Moolah markets with bStocks as collateral: {} of {} combinations ({} IRMs, {} enabled LLTVs)",
         b.mercados.len(),
         b.candidatos,
         b.irms.len(),
         b.lltvs.len()
     );
-    println!("{:<14} {:>6} {:>12} {:>12} {:<10} {:<14} id", "mercado", "LLTV", "prestado", "suministro", "oraculo", "defensa");
+    println!("{:<14} {:>6} {:>12} {:>12} {:<10} {:<14} id", "market", "LLTV", "borrowed", "supplied", "oracle", "defense");
     for m in &b.mercados {
-        let oraculo = if m.oraculo == d.oraculo { "acciones" } else if m.oraculo == d.precios { "precios" } else { "otro" };
+        let oraculo = if m.oraculo == d.oraculo { "stocks" } else if m.oraculo == d.precios { "prices" } else { "other" };
         let defensa = match (m.broker, m.liquidadores) {
             (Some(_), _) => "NO: broker",
-            (None, Some(0)) => "si (liq. libre)",
-            (None, Some(_)) => "si (liq. lista)",
-            (None, None) => "si",
+            (None, Some(0)) => "yes (open liq.)",
+            (None, Some(_)) => "yes (liq. list)",
+            (None, None) => "yes",
         };
         println!(
             "{:<14} {:>5.1}% {:>12.2} {:>12.2} {:<10} {:<14} {}",
@@ -178,28 +188,28 @@ async fn mercados<P: Provider>(p: &P, d: &Dir, json: bool) -> Result<()> {
         );
     }
     if b.mercados.is_empty() {
-        println!("Ninguno con estos parametros: puede que usen otro IRM u oraculo.");
+        println!("None with these parameters: they may use another IRM or oracle.");
     }
     Ok(())
 }
 
 fn palabra(abierta: Option<bool>) -> &'static str {
     match abierta {
-        Some(true) => "ABIERTA",
-        Some(false) => "CERRADA",
-        None => "sin leer",
+        Some(true) => "OPEN",
+        Some(false) => "CLOSED",
+        None => "not read",
     }
 }
 
 fn si_no(x: Option<bool>) -> &'static str {
     match x {
-        Some(true) => "si",
+        Some(true) => "yes",
         Some(false) => "no",
         None => "?",
     }
 }
 
-/// Las seis acciones iniciales mas las que se pidan o aparezcan, con su simbolo.
+/// The first six stocks plus any requested or found, with their symbols.
 async fn acciones<P: Provider>(p: &P, d: &Dir, extra: &[Address]) -> Result<Vec<(String, Address)>> {
     let mut out: Vec<(String, Address)> = BSTOCKS.iter().map(|(s, a)| (s.to_string(), *a)).collect();
     let nuevas: Vec<Address> = extra.iter().copied().filter(|a| !out.iter().any(|(_, b)| b == a)).fold(Vec::new(), |mut v, a| {
@@ -216,13 +226,13 @@ async fn acciones<P: Provider>(p: &P, d: &Dir, extra: &[Address]) -> Result<Vec<
 }
 
 fn pintar_foto(f: &Foto) {
-    println!("Interruptor de mercado en el bloque {} ({} UTC, {} NY):", f.bloque, hora_utc(f.t_s), hora_ny(f.t_s));
+    println!("Market switch at block {} ({} UTC, {} NY):", f.bloque, hora_utc(f.t_s), hora_ny(f.t_s));
     println!("  global: {}", match f.global {
-        Some(true) => "ABIERTO",
-        Some(false) => "CERRADO",
-        None => "sin leer",
+        Some(true) => "OPEN",
+        Some(false) => "CLOSED",
+        None => "not read",
     });
-    println!("  {:<8} {:>5} {:>7} {:>9} {:>14}", "accion", "alta", "propio", "estado", "precio (USD)");
+    println!("  {:<8} {:>5} {:>7} {:>9} {:>14}", "stock", "listed", "own", "state", "price (USD)");
     for t in &f.tokens {
         println!(
             "  {:<8} {:>5} {:>7} {:>9} {:>14}",
@@ -230,7 +240,7 @@ fn pintar_foto(f: &Foto) {
             si_no(t.registrada),
             si_no(t.habilitada),
             palabra(t.abierta(f.global)),
-            t.precio_usd().map(|p| format!("{p:.4}")).unwrap_or_else(|| "sin precio".into())
+            t.precio_usd().map(|p| format!("{p:.4}")).unwrap_or_else(|| "no price".into())
         );
     }
 }
@@ -241,14 +251,14 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
         Cmd::Estado { tokens } => {
             let (rpc, _) = rpc_bsc(env)?;
             let p = http_provider(&rpc, CUPS)?;
-            println!("Lista Lending en BNB Smart Chain · RPC {}", host(&rpc));
-            println!("Comprobacion de los contratos:");
+            println!("Lista Lending on BNB Smart Chain · RPC {}", host(&rpc));
+            println!("Contract checks:");
             let lineas = lectura::comprobar(&p, &d).await?;
             for l in &lineas {
-                println!("  [{}] {}: {}", if l.bien { "bien" } else { "MAL " }, l.que, l.detalle);
+                println!("  [{}] {}: {}", if l.bien { "ok" } else { "FAIL" }, l.que, l.detalle);
             }
             if lineas.iter().any(|l| !l.bien) {
-                bail!("la comprobacion ha fallado: no des por buenas estas direcciones ni lo que salga de ellas");
+                bail!("the check failed: do not trust these addresses or anything read from them");
             }
             let lista = acciones(&p, &d, &tokens).await?;
             let f = lectura::foto(&p, &d, &lista).await?;
@@ -257,9 +267,9 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
             println!();
             match lectura::ritmo(&p, 2000).await {
                 Ok((_, _, por_bloque)) => {
-                    println!("Ritmo de la cadena: {por_bloque:.2} s por bloque ({:.0} bloques al dia).", 86_400.0 / por_bloque)
+                    println!("Chain pace: {por_bloque:.2} s per block ({:.0} blocks a day).", 86_400.0 / por_bloque)
                 }
-                Err(e) => println!("Ritmo de la cadena: no disponible ({})", secretos::limpiar(&e.to_string())),
+                Err(e) => println!("Chain pace: not available ({})", secretos::limpiar(&e.to_string())),
             }
             Ok(())
         }
@@ -269,7 +279,7 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
             let p = http_provider(&rpc, CUPS)?;
             let lineas = lectura::comprobar(&p, &d).await?;
             if let Some(l) = lineas.iter().find(|l| !l.bien) {
-                bail!("la comprobacion de los contratos ha fallado ({}: {}); mira `shield estado`", l.que, l.detalle);
+                bail!("the contract check failed ({}: {}); see `shield status`", l.que, l.detalle);
             }
             let lista = acciones(&p, &d, &tokens).await?;
             let reg = Registro::abrir(&db)?;
@@ -281,7 +291,7 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
             let ahora_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis() as i64;
             let v = crate::web::generar(&reg, ahora_ms, dias, env!("CARGO_PKG_VERSION"))?;
             crate::web::escribir(&salida, &v)?;
-            tracing::info!("web: {} ({} acciones, {} muestras)", salida.display(), v["stocks"].as_array().map_or(0, Vec::len), v["watcher"]["samples"]);
+            tracing::info!("web: {} ({} stocks, {} samples)", salida.display(), v["stocks"].as_array().map_or(0, Vec::len), v["watcher"]["samples"]);
             Ok(())
         }
         Cmd::Posicion { mercado, prestatario, disparo_puntos, objetivo_puntos, caida, solo_cerrada, json } => {
@@ -312,7 +322,7 @@ fn resumen_cierres(etiqueta: &str, cs: &[Cierre], ahora: i64) -> String {
     let (nf, ns) = (finde.len(), semana.len());
     let fmt = |m: Option<f64>| m.map(|h| format!("{h:.1} h")).unwrap_or_else(|| "-".into());
     format!(
-        "{etiqueta}: cierres {} (completos {}: fin de semana {nf}, mediana {}; entre semana {ns}, mediana {})",
+        "{etiqueta}: closures {} (complete {}: weekend {nf}, median {}; weekday {ns}, median {})",
         cs.len(),
         completos.len(),
         fmt(mediana(&mut finde)),
@@ -327,8 +337,7 @@ async fn interruptor(env: &Path, d: &Dir, dias: f64, tramo: u64, paralelo: usize
     interruptor_en(&p, &pl, host(&rpc_logs), d, dias, tramo, paralelo, csv).await
 }
 
-/// El recorrido del interruptor con los proveedores ya construidos: `p` para las lecturas y
-/// `pl` para los eventos.
+/// The switch scan with its providers already built: `p` for reads and `pl` for events.
 #[allow(clippy::too_many_arguments)]
 async fn interruptor_en<P: Provider, PL: Provider>(
     p: &P,
@@ -342,16 +351,16 @@ async fn interruptor_en<P: Provider, PL: Provider>(
 ) -> Result<()> {
     let lineas = lectura::comprobar(p, d).await?;
     if let Some(l) = lineas.iter().find(|l| !l.bien) {
-        bail!("la comprobacion de los contratos ha fallado ({}: {}); mira `shield estado`", l.que, l.detalle);
+        bail!("the contract check failed ({}: {}); see `shield status`", l.que, l.detalle);
     }
     let (cabeza, ahora, por_bloque) = lectura::ritmo(p, 20_000).await?;
     let desde = lectura::bloque_en(p, ahora - (dias.max(0.01) * 86_400.0) as i64).await?;
     let bloques = cabeza.saturating_sub(desde) + 1;
     println!(
-        "Eventos del interruptor en los ultimos {dias} dias: bloques {desde} a {cabeza} ({bloques} bloques, {por_bloque:.2} s por bloque).",
+        "Switch events in the last {dias} days: blocks {desde} to {cabeza} ({bloques} blocks, {por_bloque:.2} s per block).",
     );
     println!(
-        "Unas {} peticiones de eth_getLogs en tramos de {tramo} bloques, {paralelo} a la vez, por {}.",
+        "About {} eth_getLogs requests in chunks of {tramo} blocks, {paralelo} at a time, through {}.",
         bloques.div_ceil(tramo.max(1)),
         host_logs
     );
@@ -360,28 +369,28 @@ async fn interruptor_en<P: Provider, PL: Provider>(
     if let Some(motivo) = &rec.cortado {
         println!();
         println!(
-            "AVISO: el nodo no dio los bloques anteriores al {} ({} UTC): {}",
+            "WARNING: the node did not return blocks before {} ({} UTC): {}",
             rec.desde,
             hora_utc(inicio),
             secretos::limpiar(motivo)
         );
         if lectura::es_error_de_archivo(motivo) || motivo.starts_with(lectura::SIN_ARCHIVO) {
-            println!("Lo que sigue cubre solo desde ahi. Este RPC no guarda bloques antiguos: el vigia mide desde que arranca,");
-            println!("y para el historico hace falta un RPC con archivo en BSC_LOGS_RPC_URL.");
+            println!("What follows covers only from there on. This RPC keeps no old blocks: the watcher measures from its start,");
+            println!("and the history needs an archive RPC in BSC_LOGS_RPC_URL.");
         } else {
-            println!("Lo que sigue cubre solo desde ahi. Prueba con menos --dias, con --tramo mas pequeno o con otro BSC_LOGS_RPC_URL.");
+            println!("What follows covers only from there on. Try fewer --days, a smaller --chunk or another BSC_LOGS_RPC_URL.");
         }
     }
     println!();
     println!(
-        "{} eventos en {} peticiones (tramos de {} bloques), desde el {} UTC.",
+        "{} events in {} requests (chunks of {} blocks), since {} UTC.",
         rec.eventos.len(),
         rec.peticiones,
         rec.tramo,
         hora_utc(inicio)
     );
 
-    // acciones: las iniciales y las que salgan en los eventos
+    // stocks: the first ones and any found in the events
     let vistas: Vec<Address> = rec
         .eventos
         .iter()
@@ -395,7 +404,7 @@ async fn interruptor_en<P: Provider, PL: Provider>(
     println!();
     pintar_foto(&f);
 
-    // interruptor global
+    // global switch
     let global: Vec<Cambio> = rec
         .eventos
         .iter()
@@ -408,44 +417,44 @@ async fn interruptor_en<P: Provider, PL: Provider>(
     let g0 = estado_inicial(&global, g_ahora);
     let cs = cierres(&global, inicio, g0);
     println!();
-    println!("{}", resumen_cierres("Interruptor global", &cs, ahora));
+    println!("{}", resumen_cierres("Global switch", &cs, ahora));
     if global.is_empty() {
         println!(
-            "  Sin cambios en la ventana: el interruptor global ha estado {} todo el tiempo.",
-            if g_ahora { "ABIERTO" } else { "CERRADO" }
+            "  No changes in the window: the global switch was {} the whole time.",
+            if g_ahora { "OPEN" } else { "CLOSED" }
         );
     } else {
         let cierra: Vec<i64> = global.iter().filter(|c| !c.abierta).map(|c| c.t_s).collect();
         let abre: Vec<i64> = global.iter().filter(|c| c.abierta).map(|c| c.t_s).collect();
         if let Some((h, n)) = hora_mas_repetida(&cierra) {
-            println!("  Cierre mas repetido: {h} NY ({n} de {})", cierra.len());
+            println!("  Most common closing time: {h} NY ({n} of {})", cierra.len());
         }
         if let Some((h, n)) = hora_mas_repetida(&abre) {
-            println!("  Apertura mas repetida: {h} NY ({n} de {})", abre.len());
+            println!("  Most common opening time: {h} NY ({n} of {})", abre.len());
         }
-        println!("  Ultimos cierres (hora de Nueva York):");
+        println!("  Latest closures (New York time):");
         for c in cs.iter().rev().take(20).rev() {
             println!(
                 "    {}{} -> {}  {:>6.1} h  {}",
-                if c.desde_antes { "antes de " } else { "" },
+                if c.desde_antes { "before " } else { "" },
                 hora_ny(c.desde_s),
-                c.hasta_s.map(hora_ny).unwrap_or_else(|| "sigue cerrado".into()),
+                c.hasta_s.map(hora_ny).unwrap_or_else(|| "still closed".into()),
                 c.horas(ahora),
-                if es_fin_de_semana(c, ahora) { "fin de semana" } else { "entre semana" }
+                if es_fin_de_semana(c, ahora) { "weekend" } else { "weekday" }
             );
         }
     }
 
-    // cada accion: estado efectivo = global y el suyo
+    // each stock: effective state = global switch and its own
     println!();
-    println!("Por accion (abierta = interruptor global y el suyo):");
+    println!("Per stock (open = global switch and its own):");
     for t in &f.tokens {
         let propios: Vec<Cambio> = rec
             .eventos
             .iter()
             .filter_map(|e| match e.ev {
                 EventoInt::Accion { token, habilitada } if token == t.token => Some(Cambio { t_s: e.t_s, abierta: habilitada }),
-                // el alta enciende el interruptor propio; la baja deja la accion sin control (abierta)
+                // listing turns its own switch on; delisting leaves the stock uncontrolled (open)
                 EventoInt::Alta { token, .. } if token == t.token => Some(Cambio { t_s: e.t_s, abierta: true }),
                 _ => None,
             })
@@ -457,17 +466,17 @@ async fn interruptor_en<P: Provider, PL: Provider>(
         let a0 = estado_inicial(&propios, a_ahora);
         let (e0, cambios_e) = efectivo(&global, &propios, g0, a0);
         let cs = cierres(&cambios_e, inicio, e0);
-        println!("  {} · {} cambios propios · ahora {}", resumen_cierres(&t.simbolo, &cs, ahora), propios.len(), palabra(t.abierta(f.global)));
+        println!("  {} · {} own changes · now {}", resumen_cierres(&t.simbolo, &cs, ahora), propios.len(), palabra(t.abierta(f.global)));
     }
 
     if let Some(ruta) = csv {
-        let mut w = std::fs::File::create(&ruta).with_context(|| format!("no puedo crear {}", ruta.display()))?;
-        writeln!(w, "t_utc,t_ny,bloque,tx,ambito,simbolo,evento,valor")?;
+        let mut w = std::fs::File::create(&ruta).with_context(|| format!("cannot create {}", ruta.display()))?;
+        writeln!(w, "t_utc,t_ny,block,tx,scope,symbol,event,value")?;
         for e in &rec.eventos {
             let (ambito, evento, valor) = match e.ev {
                 EventoInt::Global { abierta } => ("global".to_string(), "global", abierta),
-                EventoInt::Accion { token, habilitada } => (token.to_string(), "accion", habilitada),
-                EventoInt::Alta { token, registrada } => (token.to_string(), "alta", registrada),
+                EventoInt::Accion { token, habilitada } => (token.to_string(), "stock", habilitada),
+                EventoInt::Alta { token, registrada } => (token.to_string(), "listing", registrada),
             };
             let simbolo = lista.iter().find(|(_, a)| a.to_string() == ambito).map(|(s, _)| s.as_str()).unwrap_or("global");
             writeln!(
@@ -484,12 +493,12 @@ async fn interruptor_en<P: Provider, PL: Provider>(
             )?;
         }
         println!();
-        println!("Eventos guardados en {}", ruta.display());
+        println!("Events saved to {}", ruta.display());
     }
     Ok(())
 }
 
-/// Los huecos de reapertura grabados, en JSON: lo que el copiloto usa como historial.
+/// The recorded reopening gaps, as JSON: what the copilot uses as history (Spanish keys, read by the agent).
 fn informe_json(db: &Path, horas: f64) -> Result<()> {
     let reg = Registro::abrir_lectura(db)?;
     let (n, t0, t1) = reg.resumen()?;
@@ -522,26 +531,26 @@ fn informe(db: &Path, horas: f64) -> Result<()> {
     let reg = Registro::abrir_lectura(db)?;
     let (n, t0, t1) = reg.resumen()?;
     let (Some(t0), Some(t1)) = (t0, t1) else {
-        println!("Todavia no hay muestras en {}.", db.display());
+        println!("No samples in {} yet.", db.display());
         return Ok(());
     };
     let desde_ms = if horas > 0.0 { t1 - (horas * 3_600_000.0) as i64 } else { 0 };
-    println!("Vigia de Lista: {n} muestras, del {} al {} UTC.", hora_utc(t0 / 1000), hora_utc(t1 / 1000));
+    println!("Lista watcher: {n} samples, from {} to {} UTC.", hora_utc(t0 / 1000), hora_utc(t1 / 1000));
     let cambios = reg.cambios(desde_ms)?;
     println!();
-    println!("Cambios del interruptor ({}):", cambios.len());
+    println!("Switch changes ({}):", cambios.len());
     for c in cambios.iter().rev().take(60).rev() {
         println!(
             "  {} UTC ({} NY)  {:<8} {}{}",
             hora_utc(c.t_ms / 1000),
             hora_ny(c.t_ms / 1000),
             c.simbolo,
-            if c.abierta { "ABIERTA" } else { "CERRADA" },
-            if c.origen == "inicio" { "  (primer estado visto)" } else { "" }
+            if c.abierta { "OPEN" } else { "CLOSED" },
+            if c.origen == "inicio" { "  (first state seen)" } else { "" }
         );
     }
     println!();
-    println!("Huecos de reapertura (precio al cerrar, ultimo precio con la accion cerrada y primer precio al reabrir):");
+    println!("Reopening gaps (price at the close, last price while closed and first price at the reopening):");
     let (mut err_ultimo, mut err_cierre, mut total) = (Vec::new(), Vec::new(), 0usize);
     for (token, simbolo) in reg.tokens()? {
         for h in huecos(&reg.muestras(&token, desde_ms)?) {
@@ -551,28 +560,28 @@ fn informe(db: &Path, horas: f64) -> Result<()> {
                 err_ultimo.push(e.abs());
             }
             println!(
-                "  {:<8} {} -> {} NY ({:.1} h)  cierre {:.4}  ultimo cerrada {}  apertura {:.4}  salto {:+.2} %{}",
+                "  {:<8} {} -> {} NY ({:.1} h)  close {:.4}  last while closed {}  open {:.4}  gap {:+.2} %{}",
                 simbolo,
                 hora_ny(h.cierre_ms / 1000),
                 hora_ny(h.apertura_ms / 1000),
                 (h.apertura_ms - h.cierre_ms) as f64 / 3_600_000.0,
                 h.precio_cierre,
-                h.ultimo_cerrada.map(|u| format!("{u:.4}")).unwrap_or_else(|| "sin precio".into()),
+                h.ultimo_cerrada.map(|u| format!("{u:.4}")).unwrap_or_else(|| "no price".into()),
                 h.precio_apertura,
                 h.salto_pct(),
-                h.error_ultimo_pct().map(|e| format!("  error con el ultimo {e:+.2} %")).unwrap_or_default()
+                h.error_ultimo_pct().map(|e| format!("  error using the last {e:+.2} %")).unwrap_or_default()
             );
         }
     }
     if total == 0 {
-        println!("  Ninguno todavia: hace falta ver un cierre y su reapertura completos.");
+        println!("  None yet: a whole closure and its reopening must be seen first.");
     } else {
         let n_ultimo = err_ultimo.len();
         println!();
         println!(
-            "Error mediano al prever la reapertura: {} con el ultimo precio con la accion cerrada (n = {n_ultimo}); {} con el precio del cierre (n = {total}).",
-            mediana(&mut err_ultimo).map(|e| format!("{e:.2} %")).unwrap_or_else(|| "sin datos".into()),
-            mediana(&mut err_cierre).map(|e| format!("{e:.2} %")).unwrap_or_else(|| "sin datos".into()),
+            "Median error forecasting the reopening: {} with the last price while closed (n = {n_ultimo}); {} with the closing price (n = {total}).",
+            mediana(&mut err_ultimo).map(|e| format!("{e:.2} %")).unwrap_or_else(|| "no data".into()),
+            mediana(&mut err_cierre).map(|e| format!("{e:.2} %")).unwrap_or_else(|| "no data".into()),
         );
     }
     Ok(())
@@ -585,40 +594,40 @@ async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: Addre
     let lltv = a_f64(x.lltv, 18) * 100.0;
     let incentivo = (a_f64(defensa::factor_incentivo(x.lltv), 18) - 1.0) * 100.0;
     println!(
-        "Mercado {mercado} · {} / {} · LLTV {lltv:.1} % · incentivo de liquidacion {incentivo:.2} %",
+        "Market {mercado} · {} / {} · LLTV {lltv:.1} % · liquidation incentive {incentivo:.2} %",
         x.colateral_simbolo, x.prestado_simbolo
     );
     if x.es_mercado_de_acciones {
         println!(
-            "Accion {}: {}",
+            "Stock {}: {}",
             palabra(x.abierta),
             match x.abierta {
-                Some(false) => "ahora nadie puede liquidar, pedir prestado ni retirar colateral; repagar si se puede",
-                Some(true) => "se puede liquidar si pasa del LLTV",
-                None => "no se pudo leer el interruptor",
+                Some(false) => "nobody can liquidate, borrow or withdraw collateral now; repaying still works",
+                Some(true) => "it can be liquidated if it goes above the LLTV",
+                None => "the switch could not be read",
             }
         );
     } else {
-        println!("Este mercado no usa el oraculo de acciones ({}): no tiene horario de mercado.", x.oraculo);
+        println!("This market does not use the stock oracle ({}): it has no market hours.", x.oraculo);
     }
     let colateral = a_f64(x.colateral, x.dec_colateral as u32);
     let deuda = a_f64(x.deuda, x.dec_prestado as u32);
-    println!("Colateral: {colateral:.6} {} · deuda: {deuda:.4} {} (sin los intereses desde la ultima operacion del mercado)", x.colateral_simbolo, x.prestado_simbolo);
+    println!("Collateral: {colateral:.6} {} · debt: {deuda:.4} {} (without interest since the market's last operation)", x.colateral_simbolo, x.prestado_simbolo);
     if x.deuda.is_zero() {
-        println!("No hay deuda: nada que defender.");
+        println!("No debt: nothing to defend.");
         return Ok(());
     }
     let Some(precio) = x.precio else {
-        println!("Ni Moolah ni el oraculo de precios dan precio ahora: no se puede calcular el LTV.");
+        println!("Neither Moolah nor the price oracle gives a price now: the LTV cannot be computed.");
         return Ok(());
     };
     let valor = defensa::valor_colateral(x.colateral, precio);
     let Some(ltv) = defensa::ltv(x.deuda, valor) else {
-        println!("El colateral no vale nada al precio actual.");
+        println!("The collateral is worth nothing at the current price.");
         return Ok(());
     };
     println!(
-        "Valor del colateral: {:.4} {} (precio de {}) · LTV {:.2} %",
+        "Collateral value: {:.4} {} (price from {}) · LTV {:.2} %",
         a_f64(valor, x.dec_prestado as u32),
         x.prestado_simbolo,
         x.precio_de,
@@ -626,21 +635,21 @@ async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: Addre
     );
     let (disparo, objetivo) = (pl.disparo, pl.objetivo);
     println!(
-        "Disparo: {:.1} % (LLTV - {disparo_puntos}) · objetivo: {:.1} % (LLTV - {objetivo_puntos}) · {}",
+        "Trigger: {:.1} % (LLTV - {disparo_puntos}) · target: {:.1} % (LLTV - {objetivo_puntos}) · {}",
         a_f64(disparo, 18) * 100.0,
         a_f64(objetivo, 18) * 100.0,
         if ltv >= x.lltv {
-            "POR ENCIMA DEL LLTV: liquidable en cuanto la accion este abierta"
+            "ABOVE THE LLTV: liquidatable as soon as the stock is open"
         } else if ltv >= disparo {
-            "por encima del disparo: toca defender"
+            "above the trigger: a defense is due"
         } else {
-            "por debajo del disparo"
+            "below the trigger"
         }
     );
     if k.caida_para(&x) > 0.0 {
         if let (Some(pp), Some(lp)) = (pl.precio_previsto, pl.ltv_previsto) {
             println!(
-                "Con una caida del {:.2} % a la reapertura: colateral a {:.4} {} · LTV previsto {:.2} %",
+                "With a {:.2} % drop at the reopening: collateral worth {:.4} {} · forecast LTV {:.2} %",
                 k.caida_para(&x),
                 a_f64(defensa::valor_colateral(x.colateral, pp), x.dec_prestado as u32),
                 x.prestado_simbolo,
@@ -649,36 +658,36 @@ async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: Addre
         }
     }
     let Some(def) = pl.defensa else { return Ok(()) };
-    println!("Decision: {}", pl.decision.clave());
+    println!("Decision: {}", pl.decision.en());
     if def.repago.is_zero() {
-        println!("Repago para volver al objetivo: ninguno, ya esta por debajo.");
+        println!("Repayment to get back to the target: none, it is already below.");
     } else {
         println!(
-            "Repago para volver al objetivo: {:.4} {}{}",
+            "Repayment to get back to the target: {:.4} {}{}",
             a_f64(def.repago, x.dec_prestado as u32),
             x.prestado_simbolo,
             if def.total {
-                " (toda la deuda: el resto quedaria por debajo del prestamo minimo)".to_string()
+                " (the whole debt: the rest would be below the minimum loan)".to_string()
             } else {
-                format!(" (queda una deuda de {:.4})", a_f64(def.resto, x.dec_prestado as u32))
+                format!(" (a debt of {:.4} remains)", a_f64(def.resto, x.dec_prestado as u32))
             }
         );
         println!(
-            "Una liquidacion de ese mismo importe le costaria al prestatario {:.4} {} de incentivo.",
+            "A liquidation of that same amount would cost the borrower {:.4} {} in incentive.",
             a_f64(def.repago, x.dec_prestado as u32) * incentivo / 100.0,
             x.prestado_simbolo
         );
     }
     println!(
-        "Prestamo minimo: {}",
-        x.prestamo_minimo.map(|m| format!("{:.4} {}", a_f64(m, x.dec_prestado as u32), x.prestado_simbolo)).unwrap_or_else(|| "sin leer".into())
+        "Minimum loan: {}",
+        x.prestamo_minimo.map(|m| format!("{:.4} {}", a_f64(m, x.dec_prestado as u32), x.prestado_simbolo)).unwrap_or_else(|| "not read".into())
     );
     if let Some(b) = x.broker {
-        println!("AVISO: mercado con broker ({b}): solo el broker puede llamar a repay, una defensa directa no funciona.");
+        println!("WARNING: market with a broker ({b}): only the broker can call repay, so a direct defense does not work.");
     }
     match x.liquidadores {
-        Some(0) => println!("Liquidacion abierta a cualquiera (lista blanca vacia)."),
-        Some(n) => println!("Liquidacion restringida a {n} direcciones de la lista blanca."),
+        Some(0) => println!("Liquidation open to anyone (empty whitelist)."),
+        Some(n) => println!("Liquidation restricted to {n} whitelisted addresses."),
         None => {}
     }
     Ok(())
@@ -706,7 +715,7 @@ mod tests {
         IMulticall3::aggregate3Call::abi_encode_returns(&r).into()
     }
 
-    // cadena a 0,75 s por bloque
+    // a chain at 0.75 s per block
     fn bloque(n: u64) -> Block<Transaction> {
         let mut b = Block::<Transaction>::default();
         b.header.inner.number = n;
@@ -724,14 +733,14 @@ mod tests {
         }
     }
 
-    /// El comando `interruptor` entero contra un RPC simulado: comprobacion, ritmo, bloque de
-    /// inicio, eventos en dos tramos, foto y CSV.
+    /// The whole `switch` command against a mocked RPC: check, pace, start block, events in two
+    /// chunks, snapshot and CSV.
     #[tokio::test]
-    async fn interruptor_de_principio_a_fin() {
+    async fn switch_end_to_end() {
         let d = Dir::default();
         let nvdab = BSTOCKS[0].1;
         let lecturas = Asserter::new();
-        // comprobar: cadena, codigo de los cinco contratos y las cuatro lecturas
+        // check: chain, code of the five contracts and the four reads
         lecturas.push_success(&U256::from(56u64));
         for _ in 0..5 {
             lecturas.push_success(&Bytes::from(vec![0x60, 0x80]));
@@ -742,15 +751,15 @@ mod tests {
             res(IMoolah::minLoanValueCall::abi_encode_returns(&U256::from(15_00000000u64))),
             res(IMoolah::pausedCall::abi_encode_returns(&false)),
         ]));
-        // ritmo, y otra vez dentro de bloque_en, que acierta el bloque a la primera
-        let desde = CABEZA - 1152; // 0,01 dias a 0,75 s por bloque
+        // pace, and again inside bloque_en, which finds the block at the first try
+        let desde = CABEZA - 1152; // 0.01 days at 0.75 s per block
         for _ in 0..2 {
             lecturas.push_success(&U256::from(CABEZA));
             lecturas.push_success(&bloque(CABEZA));
             lecturas.push_success(&bloque(CABEZA - 20_000));
         }
         lecturas.push_success(&bloque(desde));
-        // foto: global abierto; NVDAB con su interruptor encendido; las demas sin leer
+        // snapshot: global open; NVDAB with its own switch on
         let mut foto = vec![
             res(IMulticall3::getBlockNumberCall::abi_encode_returns(&U256::from(CABEZA))),
             res(IMulticall3::getCurrentBlockTimestampCall::abi_encode_returns(&U256::from(AHORA))),
@@ -763,7 +772,7 @@ mod tests {
         }
         lecturas.push_success(&agregado(foto));
 
-        // eventos: la sonda y dos tramos de 1.000 bloques, del mas nuevo al mas viejo
+        // events: the probe and two chunks of 1,000 blocks, newest first
         let eventos = Asserter::new();
         eventos.push_success(&Vec::<Log>::new());
         eventos.push_success(&vec![log_de(&IStockSwitch::GlobalEnabledSet { enabled: true }, CABEZA - 100, 0)]);
@@ -781,20 +790,53 @@ mod tests {
         let _ = std::fs::remove_file(&csv);
         let lineas: Vec<&str> = texto.lines().collect();
         assert_eq!(lineas.len(), 5, "{texto}");
-        assert_eq!(lineas[0], "t_utc,t_ny,bloque,tx,ambito,simbolo,evento,valor");
-        // por orden de bloque: apaga NVDAB, cierra el global, enciende NVDAB, abre el global
-        assert!(lineas[1].ends_with(",NVDAB,accion,0"), "{}", lineas[1]);
+        assert_eq!(lineas[0], "t_utc,t_ny,block,tx,scope,symbol,event,value");
+        // in block order: NVDAB off, global closed, NVDAB on, global open
+        assert!(lineas[1].ends_with(",NVDAB,stock,0"), "{}", lineas[1]);
         assert!(lineas[2].ends_with(",global,global,0"), "{}", lineas[2]);
-        assert!(lineas[3].ends_with(",NVDAB,accion,1"), "{}", lineas[3]);
+        assert!(lineas[3].ends_with(",NVDAB,stock,1"), "{}", lineas[3]);
         assert!(lineas[4].ends_with(",global,global,1"), "{}", lineas[4]);
     }
 
+    /// English names, and the Spanish ones the agent and older scripts use.
     #[test]
-    fn sin_la_url_de_bsc_el_error_dice_que_falta() {
+    fn english_and_spanish_names_parse_the_same() {
+        use clap::Parser;
+        #[derive(Parser)]
+        struct T {
+            #[command(subcommand)]
+            cmd: Cmd,
+        }
+        let m = "0x0f0b5f3b7b57e54b0cc23cff602a83ae1eb6080a0c6d7fb58e9523888b0fc17a";
+        let b = "0xFcC4343f766Af57a157BCe775631eaC1736a3b38";
+        for args in [
+            vec!["shield", "position", "--market", m, "--borrower", b, "--drop", "10", "--trigger-points", "6", "--target-points", "12", "--closed-only", "--json"],
+            vec!["shield", "posicion", "--mercado", m, "--prestatario", b, "--caida", "10", "--disparo-puntos", "6", "--objetivo-puntos", "12", "--solo-cerrada", "--json"],
+        ] {
+            match T::try_parse_from(&args).unwrap().cmd {
+                Cmd::Posicion { caida, disparo_puntos, objetivo_puntos, solo_cerrada, json, .. } => {
+                    assert_eq!((caida, disparo_puntos, objetivo_puntos, solo_cerrada, json), (10.0, 6.0, 12.0, true, true))
+                }
+                _ => panic!("{args:?}"),
+            }
+        }
+        for args in [vec!["shield", "report", "--json", "--hours", "5"], vec!["shield", "informe", "--json", "--horas", "5"]] {
+            assert!(matches!(T::try_parse_from(&args).unwrap().cmd, Cmd::Informe { json: true, horas, .. } if horas == 5.0));
+        }
+        for args in [vec!["shield", "web", "--out", "/tmp/x.json", "--days", "3"], vec!["shield", "web", "--salida", "/tmp/x.json", "--dias", "3"]] {
+            assert!(matches!(T::try_parse_from(&args).unwrap().cmd, Cmd::Web { dias, .. } if dias == 3.0));
+        }
+        for (en, es) in [("status", "estado"), ("watch", "vigilar"), ("markets", "mercados"), ("switch", "interruptor")] {
+            assert!(T::try_parse_from(["shield", en]).is_ok() && T::try_parse_from(["shield", es]).is_ok(), "{en}/{es}");
+        }
+    }
+
+    #[test]
+    fn without_the_bsc_url_the_error_says_it_is_missing() {
         if std::env::var("BSC_RPC_URL").is_ok() {
             return;
         }
         let e = rpc_bsc(Path::new("/no/existe/.env")).unwrap_err().to_string();
-        assert!(e.contains("falta BSC_RPC_URL"), "{e}");
+        assert!(e.contains("BSC_RPC_URL is missing"), "{e}");
     }
 }

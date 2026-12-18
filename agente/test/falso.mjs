@@ -1,6 +1,6 @@
-// Una Agent API falsa en memoria y un autenticador de passkeys falso, para probar el agente sin red.
-// La API falsa construye las peticiones de firma como la real (huella de la politica dentro de la
-// wallet_request y reto WebAuthn sobre ella), y comprueba las firmas con @simplewebauthn/server.
+// A fake in-memory Agent API and a fake passkey authenticator, to test the agent with no network.
+// The fake API builds signing requests like the real one (the policy's commitment inside the
+// wallet_request and a WebAuthn challenge over it), and checks signatures with @simplewebauthn/server.
 import { createHash, generateKeyPairSync, randomBytes, sign as firmarEc } from "node:crypto";
 import { agentCreateCommitment, walletRequestChallenge } from "@near-intents-agent-api/sdk";
 import { verifyAuthenticationResponse } from "@simplewebauthn/server";
@@ -14,7 +14,7 @@ const canonical = (v) =>
   : JSON.stringify(v);
 const shaHex = (v) => sha(Buffer.from(canonical(v), "utf8")).toString("hex");
 
-// --- autenticador ------------------------------------------------------------------------------
+// --- authenticator ----------------------------------------------------------------------------
 
 export class Autenticador {
   constructor() {
@@ -85,7 +85,7 @@ export class ApiFalsa {
     this.agentes = new Map();
     this.ops = new Map();
     this.n = 0;
-    this.trampa = trampa; // "politica": la vista previa muestra otra politica que la firmada
+    this.trampa = trampa; // "politica": the preview shows a policy other than the signed one
     this.saldo = 0n;
     this.retiradas = [];
     this.peticiones = [];
@@ -190,7 +190,7 @@ export class ApiFalsa {
     }
     if (c.type === "agent_freeze" || c.type === "agent_unfreeze") {
       const a = this.agentes.get(c.agent_id);
-      // congelar es un paso del contrato de la cartera: la passkey firma una wallet_request
+      // freezing is a wallet contract step: the passkey signs a wallet_request
       const wallet_request = {
         chain_id: "mainnet", signer_id: "dueno.near", nonce: this.n, created_at: new Date().toISOString(), timeout_secs: 600,
         request: { external: [{ receiver_id: "custodia.near", actions: [{ action: "function_call", payload: { function_name: c.type === "agent_freeze" ? "freeze" : "unfreeze" } }] }] },
@@ -205,7 +205,7 @@ export class ApiFalsa {
         },
       };
     }
-    return err(400, "validation_failed", "request", `tipo ${c.type}`);
+    return err(400, "validation_failed", "request", `type ${c.type}`);
   }
 
   async enviar(c) {

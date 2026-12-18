@@ -1,7 +1,7 @@
-//! Busca en Moolah los mercados que tienen un bStock como colateral, sin depender de la API de
-//! Lista: prueba las combinaciones posibles de parametros (token prestado, oraculo, IRM y LLTV
-//! habilitado), calcula su id como Moolah (keccak256 de los parametros) y se queda con las que
-//! existen. Despues lee de cada una el broker, la lista blanca de liquidadores y los totales.
+//! Finds Moolah's markets with a bStock as collateral without relying on Lista's API: it tries the
+//! plausible parameter combinations (loan token, oracle, IRM and enabled LLTV), computes their id as
+//! Moolah does (keccak256 of the parameters) and keeps those that exist. Then it reads each one's
+//! broker, liquidator whitelist and totals.
 
 use alloy::primitives::{address, keccak256, Address, B256, U256};
 use alloy::providers::Provider;
@@ -12,7 +12,7 @@ use crate::bindings::IMoolah;
 use crate::cadena::Dir;
 use crate::lectura::{dec, enc, multicall};
 
-/// Monedas que Lista presta contra bStocks (y alguna mas, por si acaso).
+/// Tokens Lista lends against bStocks (and a few more, just in case).
 pub const PRESTAMOS: [(&str, Address); 6] = [
     ("USDT", address!("55d398326f99059fF775485246999027B3197955")),
     ("USD1", address!("8d0D000Ee44948FC98c9B98A4FA4921476f08B0d")),
@@ -22,22 +22,22 @@ pub const PRESTAMOS: [(&str, Address); 6] = [
     ("WBNB", address!("bb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c")),
 ];
 
-/// IRM e IRM «alpha» de la configuracion publica de Lista (config/params.toml de lista-dao/moolah).
+/// The IRM and the «alpha» IRM from Lista's public config (config/params.toml in lista-dao/moolah).
 pub const IRMS: [Address; 2] = [address!("Fe7dAe87Ebb11a7BEB9F534BB23267992d9cDe7c"), address!("5F9f9173B405C6CEAfa7f98d09e4B8447e9797E6")];
 
-/// Mercados conocidos de los que se leen mas IRM (uno de plazo fijo entre ellos).
+/// Known markets whose IRMs are read too (a fixed-term one among them).
 pub const SEMILLAS: [B256; 3] = [
     alloy::primitives::b256!("6350ccd3fe864c1c750f2b5d99b81d1fd712250a650808d2f6e17651b1047e37"),
     alloy::primitives::b256!("86e6bfa9e590d003ce03e34a79a4986120c4ced545ab62db484e43acb049c6a1"),
     alloy::primitives::b256!("9ed14e92e2db39099d2e5bb23f55a64caf03ea63b39af1364387bd7d5832a668"),
 ];
 
-/// LLTV candidatos: del 30 % al 97 % de medio en medio punto (incluye 33, 62,5, 86,5, 91,5...).
+/// Candidate LLTVs: 30 % to 97 % in half-point steps (includes 33, 62.5, 86.5, 91.5...).
 pub fn lltvs_candidatos() -> Vec<U256> {
     (60u64..=194).map(|i| U256::from(i * 5) * U256::from(10u64).pow(U256::from(15u64))).collect()
 }
 
-/// El id de un mercado, como Moolah: keccak256(abi.encode(MarketParams)).
+/// A market's id, as Moolah computes it: keccak256(abi.encode(MarketParams)).
 pub fn id_de(m: &IMoolah::MarketParams) -> B256 {
     keccak256(m.abi_encode())
 }
@@ -64,7 +64,7 @@ pub struct Busqueda {
 }
 
 pub async fn buscar<P: Provider>(p: &P, d: &Dir, colaterales: &[(&'static str, Address)]) -> Result<Busqueda> {
-    // IRM: los publicos y los de los mercados semilla
+    // IRMs: the public ones and those of the seed markets
     let r = multicall(p, d.multicall, &SEMILLAS.map(|id| (d.moolah, enc(IMoolah::idToMarketParamsCall { id })))).await?;
     let mut irms = IRMS.to_vec();
     for x in &r {
@@ -74,7 +74,7 @@ pub async fn buscar<P: Provider>(p: &P, d: &Dir, colaterales: &[(&'static str, A
             }
         }
     }
-    // LLTV habilitados en Moolah
+    // LLTVs enabled on Moolah
     let cands = lltvs_candidatos();
     let r = multicall(p, d.multicall, &cands.iter().map(|l| (d.moolah, enc(IMoolah::isLltvEnabledCall { lltv: *l }))).collect::<Vec<_>>()).await?;
     let lltvs: Vec<U256> = cands.iter().zip(&r).filter(|(_, x)| dec::<IMoolah::isLltvEnabledCall>(x) == Some(true)).map(|(l, _)| *l).collect();
@@ -133,8 +133,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn el_id_es_el_de_moolah() {
-        // abi.encode de cinco palabras de 32 bytes, como MarketParamsLib.id de Moolah
+    fn the_id_is_moolahs() {
+        // abi.encode of five 32-byte words, as Moolah's MarketParamsLib.id
         let m = IMoolah::MarketParams {
             loanToken: PRESTAMOS[0].1,
             collateralToken: address!("02Fca66C1D1aFB4E2A7884261eB00F63598a7436"),
@@ -153,7 +153,7 @@ mod tests {
     }
 
     #[test]
-    fn los_lltv_candidatos_cubren_los_de_lista() {
+    fn candidate_lltvs_cover_listas() {
         let c = lltvs_candidatos();
         let e15 = U256::from(10u64).pow(U256::from(15u64));
         for x in [330u64, 500, 600, 625, 700, 750, 800, 850, 860, 865, 900, 915, 945, 965] {

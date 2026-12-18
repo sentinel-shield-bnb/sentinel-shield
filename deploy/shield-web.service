@@ -1,20 +1,20 @@
 [Unit]
-Description=Shield - datos publicos de la web (JSON sin claves; sin red)
+Description=Shield - the website's public data (JSON with no keys; no network)
 After=shield-vigia.service
 
 [Service]
 Type=oneshot
 User=shield
 Group=shield
-ExecStart=/srv/shield/bin/shield web --db /srv/shield/data/vigia.db --salida /srv/shield-web/datos/shield.json
+ExecStart=/srv/shield/bin/shield web --db /srv/shield/data/vigia.db --out /srv/shield-web/datos/shield.json
 WorkingDirectory=/srv/shield/data
 Environment=RUST_LOG=warn
-# el JSON queda shield:caddy 0640 (la carpeta datos/ tiene setgid del grupo caddy)
+# the JSON ends up shield:caddy 0640 (the datos/ folder is setgid to the caddy group)
 UMask=0027
 TimeoutStartSec=60
 
-# Ficheros: solo ve el binario, la base del vigia (SQLite en WAL necesita escribir su indice)
-# y datos/ de la web. Ni la configuracion con la URL del RPC ni el resto de /srv.
+# Files: it only sees the binary, the watcher's database (SQLite in WAL mode writes its index)
+# and the website's datos/. Not the config with the RPC URL, nor the rest of /srv.
 TemporaryFileSystem=/srv:ro
 BindReadOnlyPaths=/srv/shield/bin
 BindPaths=/srv/shield/data /srv/shield-web/datos
@@ -27,7 +27,7 @@ PrivateIPC=true
 ProtectProc=invisible
 ProcSubset=pid
 
-# Sin red
+# No network
 PrivateNetwork=true
 RestrictAddressFamilies=AF_UNIX
 

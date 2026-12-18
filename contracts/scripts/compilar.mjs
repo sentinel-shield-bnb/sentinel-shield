@@ -1,6 +1,6 @@
-// Compila ShieldVault, los dobles de prueba y el Moolah real con solc 0.8.34 de npm (los mismos
-// ajustes que Lista: via-IR y optimizador con 20 pasadas). Deja un JSON por contrato en artifacts/
-// con abi, bytecode y referencias a librerias. Si las fuentes no cambian, no recompila.
+// Compiles ShieldVault, the test doubles and the real Moolah with solc 0.8.34 from npm (Lista's own
+// settings: via-IR and 20 optimizer runs). Leaves one JSON per contract in artifacts/ with the ABI,
+// bytecode and library references. If the sources have not changed, it does not recompile.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,7 +24,7 @@ function solidity(dir) {
 }
 
 if (!fs.existsSync(path.join(RAIZ, MOOLAH))) {
-  console.error('Falta el codigo de Moolah: ejecuta antes `npm run moolah`.');
+  console.error('Moolah\'s code is missing: run `npm run moolah` first.');
   process.exit(1);
 }
 
@@ -48,7 +48,7 @@ huella.update(fs.readFileSync(path.join(RAIZ, 'package-lock.json')));
 const firma = huella.digest('hex');
 const ficheroFirma = path.join(SALIDA, '.firma');
 if (fs.existsSync(ficheroFirma) && fs.readFileSync(ficheroFirma, 'utf8') === firma && QUIERO.every((n) => fs.existsSync(path.join(SALIDA, n + '.json')))) {
-  console.log('artifacts/ al dia: no recompilo');
+  console.log('artifacts/ up to date: not recompiling');
   process.exit(0);
 }
 
@@ -59,7 +59,7 @@ function importar(ruta) {
   return { contents: fs.readFileSync(abs, 'utf8') };
 }
 
-console.log(`solc ${solc.version()}: ${entradas.length} ficheros (via-IR; Moolah tarda unos minutos)...`);
+console.log(`solc ${solc.version()}: ${entradas.length} files (via-IR; Moolah takes a few minutes)...`);
 const t0 = Date.now();
 const salida = JSON.parse(solc.compile(JSON.stringify({ language: 'Solidity', sources: fuentes, settings: ajustes }), { import: importar }));
 const errores = (salida.errors || []).filter((e) => e.severity === 'error');
@@ -74,7 +74,7 @@ for (const [fichero, contratos] of Object.entries(salida.contracts)) {
   for (const [nombre, c] of Object.entries(contratos)) {
     if (!QUIERO.includes(nombre)) continue;
     if (vistos.has(nombre) && vistos.get(nombre) !== fichero) {
-      console.error(`${nombre} aparece en ${vistos.get(nombre)} y en ${fichero}`);
+      console.error(`${nombre} appears in ${vistos.get(nombre)} and in ${fichero}`);
       process.exit(1);
     }
     vistos.set(nombre, fichero);
@@ -82,14 +82,14 @@ for (const [fichero, contratos] of Object.entries(salida.contracts)) {
     fs.writeFileSync(path.join(SALIDA, nombre + '.json'), JSON.stringify(art));
     const bytes = c.evm.deployedBytecode.object.length / 2;
     if (['ShieldVault', 'ShieldVaultFactory', 'Moolah'].includes(nombre)) {
-      console.log(`  ${nombre.padEnd(20)} ${String(bytes).padStart(6)} bytes desplegados${bytes > LIMITE_EIP170 ? ' (MAS DEL LIMITE DE 24.576)' : ''}`);
+      console.log(`  ${nombre.padEnd(20)} ${String(bytes).padStart(6)} deployed bytes${bytes > LIMITE_EIP170 ? ' (OVER THE 24,576 LIMIT)' : ''}`);
     }
   }
 }
 const faltan = QUIERO.filter((n) => !vistos.has(n));
 if (faltan.length) {
-  console.error('no salieron del compilador: ' + faltan.join(', '));
+  console.error('missing from the compiler output: ' + faltan.join(', '));
   process.exit(1);
 }
 fs.writeFileSync(ficheroFirma, firma);
-console.log(`compilado en ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+console.log(`compiled in ${((Date.now() - t0) / 1000).toFixed(0)} s`);

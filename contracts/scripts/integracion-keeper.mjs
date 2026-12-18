@@ -1,8 +1,8 @@
-// Prueba de integracion del keeper del agente contra una cadena local de Hardhat con el Moolah real:
-// el agente despliega la fabrica con el bytecode que lleva, sella la direccion de la vault invisible de
-// un prestamo, y en el rescate la crea y repaga en una transaccion, como hara en BNB Smart Chain.
-// Despues verifica el codigo contra un Sourcify y un Etherscan de mentira que recompilan.
-// Uso: node scripts/integracion-keeper.mjs
+// Integration test of the agent's keeper against a local Hardhat chain with the real Moolah: the
+// agent deploys the factory with the bytecode it carries, seals a loan's invisible-vault address, and
+// in the rescue deploys it and repays in one transaction, as it will on BNB Smart Chain. Then it
+// verifies the code against fake Sourcify and Etherscan servers that recompile.
+// Usage: node scripts/integracion-keeper.mjs
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,13 +18,13 @@ const RPC = `http://127.0.0.1:${PUERTO}`;
 const art = (n) => JSON.parse(readFileSync(join(raiz, 'artifacts', `${n}.json`), 'utf8'));
 const E18 = 10n ** 18n;
 
-// en su propio grupo de procesos, para pararlo entero al terminar (npx deja vivo al hijo si no)
+// in its own process group, to stop all of it at the end (otherwise npx leaves the child alive)
 const nodo = spawn('npx', ['hardhat', 'node', '--port', String(PUERTO)], { cwd: raiz, detached: true, env: { ...process.env, HARDHAT_DISABLE_TELEMETRY_PROMPT: 'true' } });
 let salida = '';
 nodo.stdout.on('data', (d) => (salida += d));
 const listo = new Promise((ok, mal) => {
   const t = setInterval(() => { if (salida.includes('Started HTTP')) { clearInterval(t); ok(); } }, 200);
-  setTimeout(() => mal(new Error('el nodo de Hardhat no arranca')), 60000);
+  setTimeout(() => mal(new Error('the Hardhat node does not start')), 60000);
 });
 
 async function desplegar(firmante, nombre, args = [], libs = {}) {
@@ -38,7 +38,7 @@ async function desplegar(firmante, nombre, args = [], libs = {}) {
 
 try {
   await listo;
-  console.log('  nodo listo');
+  console.log('  node ready');
   const prov = new ethers.JsonRpcProvider(RPC, undefined, { staticNetwork: true });
   const [admin, prestamista, prestatario, dueno] = await Promise.all([0, 1, 2, 3].map((i) => prov.getSigner(i)));
   const usdt = await desplegar(admin, 'MockERC20', ['Tether USD', 'USDT', 18]);
@@ -65,42 +65,42 @@ try {
   await (await nvdab.connect(prestatario).approve(moolah.target, ethers.MaxUint256)).wait();
   await (await moolah.connect(prestatario).supplyCollateral(params, 1000n * E18, await prestatario.getAddress(), '0x')).wait();
   await (await moolah.connect(prestatario).borrow(params, 85_000n * E18, 0, await prestatario.getAddress(), await prestatario.getAddress())).wait();
-  console.log(`  cadena local: Moolah real en ${moolah.target}, mercado ${id.slice(0, 10)}…, deuda 85.000 USDT`);
+  console.log(`  local chain: real Moolah at ${moolah.target}, market ${id.slice(0, 10)}…, debt 85,000 USDT`);
 
-  // el agente, con su propia copia de ethers y los contratos que lleva en agente/contratos
+  // the agent, with its own copy of ethers and the contracts it carries in agente/contratos
   const { Keeper } = await import('../../agente/src/keeper.mjs');
   const datos = mkdtempSync(join(tmpdir(), 'shield-keeper-'));
   const k = new Keeper({ rpc: RPC, datos, cadena: 31337n, moolah: moolah.target, usdt: usdt.target });
   const direccion = k.crear();
-  assert.equal(k.crear(), direccion, 'crear dos veces no cambia la cartera');
+  assert.equal(k.crear(), direccion, 'creating twice does not change the wallet');
   await (await admin.sendTransaction({ to: direccion, value: E18 })).wait();
 
-  // como en el VPS antes de esta version: una fabrica vieja apuntada sin version
+  // as on the server before v0.6: an old factory recorded without a version
   const { writeFileSync } = await import('node:fs');
   writeFileSync(join(datos, 'contratos.json'), JSON.stringify({ fabrica: usdt.target, fabrica_tx: '0x' + '00'.repeat(32), fabrica_bloque: 1, moolah: moolah.target }));
   await assert.rejects(async () => k.fabrica(), /older version/);
   const f = await k.desplegarFabrica();
   assert.equal(f.nueva, true);
-  assert.equal(f.sustituye, usdt.target, 'la vieja queda apuntada');
+  assert.equal(f.sustituye, usdt.target, 'the old one stays recorded');
   assert.equal(k.contratos().fabrica_version, 2);
   assert.deepEqual(k.contratos().anteriores.map((x) => x.fabrica), [usdt.target]);
-  assert.equal((await k.desplegarFabrica()).nueva, false, 'la fabrica no se despliega dos veces');
-  console.log(`  fabrica de vaults invisibles desplegada por el keeper: ${f.fabrica} (${f.gas} de gas)`);
+  assert.equal((await k.desplegarFabrica()).nueva, false, 'the factory is not deployed twice');
+  console.log(`  invisible-vault factory deployed by the keeper: ${f.fabrica} (${f.gas} gas)`);
 
-  // proteger: la direccion sellada se calcula sin tocar la cadena
+  // protect: the sealed address is computed without touching the chain
   const { nuevoSello, sellar } = await import('../../agente/src/sello.mjs');
   const s = nuevoSello({ caida: 10, disparo: 5, objetivo: 10 });
   const prestamo = { mercado: id, prestatario: await prestatario.getAddress(), dueno: await dueno.getAddress(), sello: s.sello };
   const vault = await k.direccionSellada(prestamo);
   assert.equal(vault, await k.direccionSellada(prestamo));
   assert.notEqual(vault, await k.direccionSellada({ ...prestamo, sello: nuevoSello({ caida: 10, disparo: 5, objetivo: 10 }).sello }), 'otro sello, otra direccion');
-  assert.equal(await prov.getCode(vault), '0x', 'no existe en la cadena');
+  assert.equal(await prov.getCode(vault), '0x', 'it does not exist on-chain');
   assert.equal(sellar(s.nonce, s.texto), s.sello);
   await assert.rejects(k.crearYDefender(prestamo), /NoFunds/);
-  assert.equal(await prov.getCode(vault), '0x', 'un rescate sin dinero no deja nada desplegado');
-  console.log(`  vault invisible del prestamo: ${vault} (sin codigo en la cadena)`);
+  assert.equal(await prov.getCode(vault), '0x', 'a rescue with no money leaves nothing deployed');
+  console.log(`  the loan's invisible vault: ${vault} (no code on-chain)`);
 
-  // llega el pago del agente a la direccion sellada (aqui, acunado) y el keeper rescata en una transaccion
+  // the agent's payment reaches the sealed address (minted here) and the keeper rescues in one transaction
   await (await usdt.mint(vault, 8_875n * E18)).wait();
   assert.equal(await k.saldoEn(vault, usdt.target), 8_875n * E18);
   assert.equal(await k.esperarSaldoEn(vault, usdt.target, 8_875n * E18, 10000), 8_875n * E18);
@@ -113,27 +113,27 @@ try {
   assert.equal(e.prestatario, await prestatario.getAddress());
   assert.equal(e.dueno, await dueno.getAddress());
   assert.equal(e.saldo, 0n);
-  // la transaccion del rescate revela el sello: con el, cualquiera recalcula la direccion
+  // the rescue transaction reveals the seal: with it, anyone can recompute the address
   const rc = await prov.getTransactionReceipt(d.tx);
   const iFab = new ethers.Interface(JSON.parse(readFileSync(join(raiz, '..', 'agente', 'contratos', 'ShieldVaultFactory.json'), 'utf8')).abi);
   const ev = rc.logs.map((l) => { try { return iFab.parseLog(l); } catch { return null; } }).find((x) => x?.name === 'VaultCreated');
   assert.equal(ev.args.seal, s.sello);
-  console.log(`  rescate: vault creada y ${ethers.formatUnits(d.repagado, 18)} USDT repagados en una transaccion, deuda ${ethers.formatUnits(d.deudaAntes, 18)} -> ${ethers.formatUnits(d.deudaDespues, 18)} (${d.gas} de gas)`);
-  // la segunda vez solo repaga
+  console.log(`  rescue: vault deployed and ${ethers.formatUnits(d.repagado, 18)} USDT repaid in one transaction, debt ${ethers.formatUnits(d.deudaAntes, 18)} -> ${ethers.formatUnits(d.deudaDespues, 18)} (${d.gas} gas)`);
+  // the second time it only repays
   await (await usdt.mint(vault, 100n * E18)).wait();
   const d2 = await k.crearYDefender({ ...prestamo, maximo: 40n * E18 });
   assert.equal(d2.creada, false);
   assert.equal(d2.repagado, 40n * E18);
-  assert.equal(await k.estadoVault(usdt.target), null, 'un token no es una vault');
-  await assert.rejects(k.vault({ ...prestamo, mercado: ethers.id('no existe') }), /UnknownMarket/);
+  assert.equal(await k.estadoVault(usdt.target), null, 'a token is not a vault');
+  await assert.rejects(k.vault({ ...prestamo, mercado: ethers.id('does not exist') }), /UnknownMarket/);
   const vk = await k.vault(prestamo);
   assert.deepEqual([vk.vault, vk.nueva], [vault, false]);
-  // y el keeper de siempre sigue sabiendo llamar a defend en una vault ya creada
+  // and the keeper can still call defend on a vault that already exists
   const d3 = await k.defend(vault);
   assert.equal(d3.repagado, 60n * E18);
-  console.log(`  segundo rescate (${d2.gas} de gas) y defend directo (${d3.gas} de gas)`);
+  console.log(`  second rescue (${d2.gas} gas) and direct defend (${d3.gas} gas)`);
 
-  // la orden shield-agente, como en el VPS: cada una termina sola y con codigo 0
+  // the shield-agente command, as on the server: each one ends on its own with exit code 0
   const { execFile } = await import('node:child_process');
   const conf = mkdtempSync(join(tmpdir(), 'shield-cli-'));
   writeFileSync(join(conf, 'shield.env'), `BSC_RPC_URL=${RPC}\n`);
@@ -152,7 +152,7 @@ try {
   assert.equal(r.codigo, 0, r.salida);
   assert.match(r.salida, /Invisible-vault factory deployed: 0x/);
   assert.ok(!/provider destroyed|ERROR/.test(r.salida), r.salida);
-  // un prestamo protegido (lo que deja «proteger» tras la firma del dueno) y su vault creada a mano
+  // a protected loan (what «protect» leaves after the owner signs) and its vault deployed by hand
   const s2 = nuevoSello({ caida: 10, disparo: 5, objetivo: 10 });
   const kCli = new Keeper({ rpc: RPC, datos: datosCli, cadena: 31337n, moolah: moolah.target });
   const vaultCli = await kCli.direccionSellada({ ...prestamo, sello: s2.sello });
@@ -177,7 +177,7 @@ try {
   assert.match(r.salida, /Factory: 0x/);
   console.log('  shield-agente commands: keeper, factory, seal, vault and defend finish on their own');
 
-  // verificacion del codigo (deploy/verificar.mjs) contra un Sourcify y un Etherscan de mentira que recompilan
+  // code verification (deploy/verificar.mjs) against fake Sourcify and Etherscan servers that recompile
   const { arrancarExploradores } = await import('./exploradores-falsos.mjs');
   const ex = await arrancarExploradores({ rpc: RPC });
   const verificar = (args, clave = 'clave-falsa') => new Promise((ok) => execFile(process.execPath, [join(raiz, '..', 'deploy', 'verificar.mjs'), ...args], {
@@ -190,7 +190,7 @@ try {
     assert.match(r.salida, /carries exactly this version's bytecode/);
     assert.match(r.salida, /verified on Sourcify \(exact match\)/);
     assert.match(r.salida, /verified on BscScan/);
-    assert.ok(!r.salida.includes('clave-falsa'), 'la clave no debe salir en pantalla');
+    assert.ok(!r.salida.includes('clave-falsa'), 'the key must not be printed');
     const env = ex.registro.find((x) => x.servicio === 'etherscan');
     assert.equal(env.chainid, '31337');
     r = await verificar([]);
@@ -210,19 +210,19 @@ try {
     r = await verificar([await prestatario.getAddress()]);
     assert.equal(r.codigo, 1, r.salida);
     assert.match(r.salida, /has no code/);
-    console.log('  verificacion: Sourcify y BscScan recompilan la entrada y coincide con la fabrica y la vault');
+    console.log('  verification: Sourcify and BscScan recompile the input and it matches the factory and the vault');
   } finally {
     ex.cerrar();
   }
 
-  // un keeper en otra cadena no hace nada
+  // a keeper on another chain does nothing
   const malo = new Keeper({ rpc: RPC, datos, cadena: 56n, moolah: moolah.target, usdt: usdt.target });
   await assert.rejects(malo.defend(vault), /chain 31337, not chain 56/);
   k.cerrar();
   malo.cerrar();
-  console.log('  integracion del keeper: todo bien');
+  console.log('  keeper integration: all good');
 } catch (e) {
-  console.error('FALLO:', e);
+  console.error('FAILED:', e);
   process.exitCode = 1;
 } finally {
   try { process.kill(-nodo.pid, 'SIGTERM'); } catch { nodo.kill(); }

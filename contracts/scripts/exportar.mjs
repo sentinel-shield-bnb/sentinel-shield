@@ -1,6 +1,6 @@
-// Copia al agente el ABI y el bytecode de ShieldVault y su fabrica, para desplegarlos y usarlos
-// desde el VPS sin compilar alli. Con --comprobar, falla si la copia del agente no es la que sale
-// de compilar ahora (lo ejecuta `npm test`).
+// Copies ShieldVault's and its factory's ABI and bytecode to the agent, so the server can deploy and
+// use them without compiling there. With --comprobar (check), it fails if the agent's copy is not
+// what compiling now produces (`npm test` runs it).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,14 +18,14 @@ for (const nombre of ['ShieldVault', 'ShieldVaultFactory']) {
   if (comprobar) {
     let actual = '';
     try { actual = readFileSync(ruta, 'utf8'); } catch {}
-    if (actual !== texto) { console.error(`  ${nombre}: la copia del agente no coincide con lo compilado`); mal++; }
-    else console.log(`  ${nombre}: la copia del agente coincide con lo compilado`);
+    if (actual !== texto) { console.error(`  ${nombre}: the agent's copy does not match the build`); mal++; }
+    else console.log(`  ${nombre}: the agent's copy matches the build`);
   } else {
     writeFileSync(ruta, texto);
-    console.log(`  ${nombre}: ${(a.bytecode.length - 2) / 2} bytes de despliegue -> agente/contratos/`);
+    console.log(`  ${nombre}: ${(a.bytecode.length - 2) / 2} deploy bytes -> agente/contratos/`);
   }
 }
-// la pagina de verificacion recalcula la direccion de cada vault con este bytecode
+// the verification page recomputes each vault's address with this bytecode
 {
   const v = JSON.parse(readFileSync(join(aqui, '..', 'artifacts', 'ShieldVault.json'), 'utf8'));
   const ruta = join(aqui, '..', '..', 'web', 'shieldvault.json');
@@ -33,8 +33,8 @@ for (const nombre of ['ShieldVault', 'ShieldVaultFactory']) {
   if (comprobar) {
     let actual = '';
     try { actual = readFileSync(ruta, 'utf8'); } catch {}
-    if (actual !== texto) { console.error('  web/shieldvault.json no coincide con lo compilado'); mal++; }
-    else console.log('  web/shieldvault.json coincide con lo compilado');
+    if (actual !== texto) { console.error('  web/shieldvault.json does not match the build'); mal++; }
+    else console.log('  web/shieldvault.json matches the build');
   } else {
     writeFileSync(ruta, texto);
     console.log('  ShieldVault -> web/shieldvault.json');

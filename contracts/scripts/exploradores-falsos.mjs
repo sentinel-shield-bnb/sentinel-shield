@@ -1,7 +1,7 @@
-// Sourcify y Etherscan de mentira para probar deploy/verificar.mjs en local. No se fian de lo que
-// reciben: recompilan la entrada estandar con solc, como hacen los de verdad, y la comparan con la
-// cadena local (codigo de creacion para la fabrica; codigo desplegado, sin los inmutables, y
-// argumentos del constructor para las vaults).
+// Fake Sourcify and Etherscan to test deploy/verificar.mjs locally. They do not trust what they
+// receive: they recompile the standard JSON input with solc, as the real ones do, and compare it with
+// the local chain (creation code for the factory; deployed code without immutables, plus constructor
+// arguments, for vaults).
 import http from 'node:http';
 import solc from 'solc';
 
@@ -17,17 +17,17 @@ export async function arrancarExploradores({ rpc }) {
     }
     return compilados.get(clave);
   }
-  // Compara con la cadena. Devuelve null si todo cuadra o el motivo del fallo.
+  // Compares with the chain. Returns null if everything matches, or the reason it fails.
   async function comprobar({ entrada, identificador, direccion, args, tx }) {
     const [fichero, nombre] = identificador.split(':');
     const c = compilar(entrada).contracts?.[fichero]?.[nombre];
-    if (!c) return `no hay ${identificador} en la entrada`;
+    if (!c) return `no ${identificador} in the input`;
     if (tx) {
-      // Sourcify no recibe los argumentos: los saca de lo que sobra tras el codigo de creacion
+      // Sourcify gets no arguments: it takes them from what follows the creation code
       const t = (await llamar('eth_getTransactionByHash', [tx])).input.toLowerCase();
       const propio = ('0x' + c.evm.bytecode.object).toLowerCase();
       const cuadra = args === undefined ? t.startsWith(propio) && t.length > propio.length : t === propio + args.toLowerCase();
-      return cuadra ? null : 'el codigo de creacion no coincide';
+      return cuadra ? null : 'the creation code does not match';
     }
     let enCadena = (await llamar('eth_getCode', [direccion, 'latest'])).slice(2).toLowerCase();
     let propio = c.evm.deployedBytecode.object.toLowerCase();
@@ -38,12 +38,12 @@ export async function arrancarExploradores({ rpc }) {
         propio = propio.slice(0, start * 2) + tapa + propio.slice((start + length) * 2);
       }
     }
-    if (enCadena !== propio) return 'el codigo desplegado no coincide';
+    if (enCadena !== propio) return 'the deployed code does not match';
     if (args !== undefined) {
       const sel = { MOOLAH: '0x195be17a', MARKET_ID: '0x454dab23', BORROWER: '0x065d570f', OWNER: '0x117803e3' };
       let esperado = '';
       for (const s of Object.values(sel)) esperado += (await llamar('eth_call', [{ to: direccion, data: s }, 'latest'])).slice(2).toLowerCase();
-      if (esperado !== args.toLowerCase()) return 'los argumentos del constructor no coinciden';
+      if (esperado !== args.toLowerCase()) return 'the constructor arguments do not match';
     }
     return null;
   }
@@ -90,7 +90,7 @@ export async function arrancarExploradores({ rpc }) {
         return responder(res, 200, { status: '0', message: 'NOTOK', result: 'campos mal formados' });
       }
       const entrada = JSON.parse(f.sourceCode);
-      // como BscScan: compila con la seleccion de salida que trae la entrada
+      // like BscScan: compiles with the output selection the input brings
       const sel = entrada.settings?.outputSelection?.['*']?.['*'] ?? [];
       if (!sel.includes('evm.deployedBytecode') || !sel.includes('metadata')) return responder(res, 200, { status: '1', message: 'OK', result: (guids.set('guid-roto', { consultas: 1, fallo: 'Other Exception - Please contact us for more information.' }), 'guid-roto') });
       const esFabrica = f.contractname.endsWith(':ShieldVaultFactory');
@@ -111,7 +111,7 @@ export async function arrancarExploradores({ rpc }) {
       if (g.consultas++ === 0) return responder(res, 200, { status: '0', message: 'NOTOK', result: 'Pending in queue' });
       return responder(res, 200, g.fallo ? { status: '0', message: 'NOTOK', result: g.fallo.startsWith('Other Exception') ? g.fallo : `Fail - Unable to verify. ${g.fallo}` } : { status: '1', message: 'OK', result: 'Pass - Verified' });
     }
-    responder(res, 404, { status: '0', result: 'no existe' });
+    responder(res, 404, { status: '0', result: 'not found' });
   });
 
   const escuchar = (s) => new Promise((ok) => s.listen(0, '127.0.0.1', () => ok(`http://127.0.0.1:${s.address().port}`)));

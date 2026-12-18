@@ -1,5 +1,5 @@
-//! Base de datos de lo que ve `shield vigilar` (SQLite, modo WAL), en
-//! `/srv/shield/data/vigia.db`.
+//! Database of what `shield watch` sees (SQLite, WAL mode), at `/srv/shield/data/vigia.db`.
+//! Table and column names stay in Spanish so existing databases keep working.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -35,7 +35,7 @@ pub struct Registro {
     conn: Connection,
 }
 
-/// Una muestra de una accion, para calcular los huecos de reapertura.
+/// A stock's sample, used to compute the reopening gaps.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Muestra {
     pub t_ms: i64,
@@ -52,8 +52,8 @@ pub struct CambioFila {
     pub origen: String,
 }
 
-/// Un cierre completo de una accion visto en las muestras: precio al cerrar, ultimo precio que
-/// dio el oraculo de precios con la accion cerrada y primer precio al reabrir.
+/// A stock's whole closure seen in the samples: price at the close, the last price the price
+/// oracle gave while closed, and the first price at the reopening.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Hueco {
     pub cierre_ms: i64,
@@ -64,32 +64,32 @@ pub struct Hueco {
 }
 
 impl Hueco {
-    /// Salto del precio entre el cierre y la reapertura, en %.
+    /// Price jump between the close and the reopening, in %.
     pub fn salto_pct(&self) -> f64 {
         (self.precio_apertura / self.precio_cierre - 1.0) * 100.0
     }
 
-    /// Error (en %) de prever la reapertura con el ultimo precio visto con la accion cerrada.
+    /// Error (in %) of forecasting the reopening with the last price seen while closed.
     pub fn error_ultimo_pct(&self) -> Option<f64> {
         self.ultimo_cerrada.map(|u| (u / self.precio_apertura - 1.0) * 100.0)
     }
 
-    /// Error (en %) de quedarse con el precio del cierre.
+    /// Error (in %) of keeping the closing price.
     pub fn error_cierre_pct(&self) -> f64 {
         (self.precio_cierre / self.precio_apertura - 1.0) * 100.0
     }
 }
 
-/// Cierres completos (cierre y reapertura dentro de las muestras) de una serie ordenada.
+/// Whole closures (close and reopening inside the samples) of a sorted series.
 pub fn huecos(muestras: &[Muestra]) -> Vec<Hueco> {
     let mut out = Vec::new();
     let mut ultimo_abierta: Option<f64> = None;
-    // (cuando cerro, precio al cerrar, ultimo precio con la accion cerrada)
+    // (when it closed, price at the close, last price while closed)
     let mut cerrada: Option<(i64, f64, Option<f64>)> = None;
     let mut antes: Option<bool> = None;
     for m in muestras {
         if m.abierta {
-            // si reabre sin precio, se espera a la primera muestra abierta que lo traiga
+            // if it reopens with no price, wait for the first open sample that has one
             if let (Some((cierre_ms, precio_cierre, ultimo)), Some(p)) = (cerrada, m.precio) {
                 out.push(Hueco { cierre_ms, apertura_ms: m.t_ms, precio_cierre, ultimo_cerrada: ultimo, precio_apertura: p });
                 cerrada = None;
@@ -102,7 +102,7 @@ pub fn huecos(muestras: &[Muestra]) -> Vec<Hueco> {
                 c.2 = m.precio;
             }
         } else if antes == Some(true) {
-            // solo cuenta un cierre que se vio pasar (habia una muestra abierta antes) y con precio
+            // only a closure seen happening (an open sample before it) and with a price counts
             if let Some(p) = ultimo_abierta {
                 cerrada = Some((m.t_ms, p, m.precio));
             }
@@ -114,7 +114,7 @@ pub fn huecos(muestras: &[Muestra]) -> Vec<Hueco> {
 
 impl Registro {
     pub fn abrir(ruta: &Path) -> Result<Self> {
-        let conn = Connection::open(ruta).with_context(|| format!("no puedo abrir {}", ruta.display()))?;
+        let conn = Connection::open(ruta).with_context(|| format!("cannot open {}", ruta.display()))?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "busy_timeout", 5000)?;
@@ -124,7 +124,7 @@ impl Registro {
 
     pub fn abrir_lectura(ruta: &Path) -> Result<Self> {
         let conn = Connection::open_with_flags(ruta, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI)
-            .with_context(|| format!("no puedo abrir {} (¿ha corrido ya `shield vigilar`?)", ruta.display()))?;
+            .with_context(|| format!("cannot open {} (has `shield watch` run yet?)", ruta.display()))?;
         conn.pragma_update(None, "busy_timeout", 5000)?;
         Ok(Self { conn })
     }
@@ -135,7 +135,7 @@ impl Registro {
         Ok(Self { conn })
     }
 
-    /// Guarda una foto: una fila por accion.
+    /// Stores a snapshot: one row per stock.
     pub fn guardar_foto(&self, f: &Foto) -> Result<()> {
         let mut st = self.conn.prepare_cached(
             "INSERT INTO lista_muestras (t_ms, bloque, token, simbolo, global, registrada, habilitada, abierta, precio)
@@ -157,7 +157,7 @@ impl Registro {
         Ok(())
     }
 
-    /// Apunta un cambio de estado. Devuelve false si ya estaba apuntado.
+    /// Records a state change. Returns false if it was already recorded.
     pub fn guardar_cambio(&self, t_ms: i64, bloque: u64, ambito: &str, simbolo: &str, abierta: bool, origen: &str) -> Result<bool> {
         let n = self.conn.execute(
             "INSERT OR IGNORE INTO lista_cambios (t_ms, bloque, ambito, simbolo, abierta, origen) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -166,7 +166,7 @@ impl Registro {
         Ok(n > 0)
     }
 
-    /// Ultimo estado apuntado de cada ambito ('global' o la direccion de una accion).
+    /// The last recorded state of each scope ('global' or a stock's address).
     pub fn ultimo_estado(&self) -> Result<HashMap<String, bool>> {
         let mut st = self.conn.prepare(
             "SELECT c.ambito, c.abierta FROM lista_cambios c
@@ -176,7 +176,7 @@ impl Registro {
         Ok(filas.collect::<rusqlite::Result<HashMap<_, _>>>()?)
     }
 
-    /// Cambios de estado desde un instante, por orden.
+    /// State changes since an instant, in order.
     pub fn cambios(&self, desde_ms: i64) -> Result<Vec<CambioFila>> {
         let mut st = self
             .conn
@@ -187,14 +187,14 @@ impl Registro {
         Ok(filas.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
-    /// Acciones con muestras: (direccion, simbolo).
+    /// Stocks with samples: (address, symbol).
     pub fn tokens(&self) -> Result<Vec<(String, String)>> {
         let mut st = self.conn.prepare("SELECT token, MAX(simbolo) FROM lista_muestras GROUP BY token ORDER BY 2")?;
         let filas = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(filas.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
-    /// Muestras de una accion desde un instante, por orden. Las que no dicen si esta abierta se saltan.
+    /// A stock's samples since an instant, in order. Those that do not say whether it is open are skipped.
     pub fn muestras(&self, token: &str, desde_ms: i64) -> Result<Vec<Muestra>> {
         let mut st = self.conn.prepare_cached(
             "SELECT t_ms, abierta, precio FROM lista_muestras WHERE token = ?1 AND t_ms >= ?2 AND abierta IS NOT NULL ORDER BY t_ms",
@@ -203,14 +203,14 @@ impl Registro {
         Ok(filas.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
-    /// Ultima foto guardada: (hora en ms, bloque, interruptor global).
+    /// The last stored snapshot: (time in ms, block, global switch).
     pub fn ultima_foto(&self) -> Result<Option<(i64, i64, Option<bool>)>> {
         let mut st = self.conn.prepare_cached("SELECT t_ms, bloque, global FROM lista_muestras ORDER BY rowid DESC LIMIT 1")?;
         let mut filas = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
         Ok(filas.next().transpose()?)
     }
 
-    /// Numero de muestras y primera y ultima hora (ms).
+    /// Number of samples and first and last time (ms).
     pub fn resumen(&self) -> Result<(i64, Option<i64>, Option<i64>)> {
         Ok(self.conn.query_row("SELECT COUNT(*), MIN(t_ms), MAX(t_ms) FROM lista_muestras", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?)
     }
@@ -227,38 +227,38 @@ mod tests {
     }
 
     #[test]
-    fn hueco_de_un_cierre_completo() {
-        // abierta a 100, cierra, el oraculo sigue dando precio (101, 102) y reabre a 103
+    fn gap_of_a_whole_closure() {
+        // open at 100, closes, the oracle keeps giving prices (101, 102) and it reopens at 103
         let serie = [m(1, true, Some(100.0)), m(2, false, Some(101.0)), m(3, false, Some(102.0)), m(4, true, Some(103.0)), m(5, true, Some(104.0))];
         let h = huecos(&serie);
         assert_eq!(h.len(), 1);
         assert_eq!(h[0], Hueco { cierre_ms: 2, apertura_ms: 4, precio_cierre: 100.0, ultimo_cerrada: Some(102.0), precio_apertura: 103.0 });
         assert!((h[0].salto_pct() - 3.0).abs() < 1e-9);
-        // prever con el ultimo precio cerrada falla menos que quedarse con el del cierre
+        // forecasting with the last price while closed misses less than keeping the closing one
         assert!(h[0].error_ultimo_pct().unwrap().abs() < h[0].error_cierre_pct().abs());
     }
 
     #[test]
-    fn sin_precio_cerrada_y_cierres_incompletos() {
-        // el oraculo no da precio con la accion cerrada
+    fn no_price_while_closed_and_incomplete_closures() {
+        // the oracle gives no price while the stock is closed
         let h = huecos(&[m(1, true, Some(50.0)), m(2, false, None), m(3, true, Some(49.0))]);
         assert_eq!(h.len(), 1);
         assert_eq!(h[0].ultimo_cerrada, None);
         assert_eq!(h[0].error_ultimo_pct(), None);
-        // empieza cerrada (no se vio el cierre): no cuenta; y un cierre que no ha reabierto tampoco
+        // starts closed (the close was not seen): it does not count; nor does a closure not yet reopened
         assert!(huecos(&[m(1, false, Some(50.0)), m(2, true, Some(51.0))]).is_empty());
         assert!(huecos(&[m(1, true, Some(50.0)), m(2, false, Some(51.0))]).is_empty());
-        // reabre sin precio y lo da en la muestra siguiente
+        // reopens with no price and gives one in the next sample
         let h = huecos(&[m(1, true, Some(50.0)), m(2, false, None), m(3, true, None), m(4, true, Some(52.0))]);
         assert_eq!(h.len(), 1);
         assert_eq!((h[0].apertura_ms, h[0].precio_apertura), (4, 52.0));
-        // dos cierres seguidos
+        // two closures in a row
         let serie = [m(1, true, Some(10.0)), m(2, false, None), m(3, true, Some(11.0)), m(4, false, Some(11.5)), m(5, true, Some(12.0))];
         assert_eq!(huecos(&serie).len(), 2);
     }
 
     #[test]
-    fn guarda_fotos_y_cambios() {
+    fn stores_snapshots_and_changes() {
         let reg = Registro::en_memoria().unwrap();
         let nvda = address!("02Fca66C1D1aFB4E2A7884261eB00F63598a7436");
         let foto = |t_s: i64, global: bool, precio: u64| Foto {
@@ -287,7 +287,7 @@ mod tests {
 
         assert!(reg.guardar_cambio(1000, 101, "global", "global", true, "inicio").unwrap());
         assert!(reg.guardar_cambio(2000, 102, "global", "global", false, "muestra").unwrap());
-        // repetido: no se apunta dos veces
+        // repeated: not recorded twice
         assert!(!reg.guardar_cambio(2000, 102, "global", "global", false, "muestra").unwrap());
         assert_eq!(reg.ultimo_estado().unwrap().get("global"), Some(&false));
         let c = reg.cambios(1500).unwrap();

@@ -1,4 +1,4 @@
-//! Configuracion: lee un fichero KEY=VALUE. Las variables de entorno mandan sobre el fichero.
+//! Configuration: reads a KEY=VALUE file. Environment variables take precedence over the file.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -24,9 +24,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lee_claves_y_valores() {
+    fn reads_keys_and_values() {
         let ruta = std::env::temp_dir().join(format!("shield_config_{}.env", std::process::id()));
-        std::fs::write(&ruta, "# comentario\n\nBSC_RPC_URL=\"https://nodo.ejemplo/abc\"\n OTRA = 1 \nsin_igual\n").unwrap();
+        std::fs::write(&ruta, "# comment\n\nBSC_RPC_URL=\"https://nodo.ejemplo/abc\"\n OTRA = 1 \nsin_igual\n").unwrap();
         let m = load_dotenv(&ruta);
         let _ = std::fs::remove_file(&ruta);
         assert_eq!(m.get("BSC_RPC_URL").map(String::as_str), Some("https://nodo.ejemplo/abc"));

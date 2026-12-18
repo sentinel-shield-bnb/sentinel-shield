@@ -1,8 +1,8 @@
-//! Lista Lending (Moolah) en BNB Smart Chain, en solo lectura: el interruptor de mercado de
-//! las acciones tokenizadas (bStocks), sus precios y la salud de una posicion.
+//! Lista Lending (Moolah) on BNB Smart Chain, read-only: the market switch of tokenized stocks
+//! (bStocks), their prices and a position's health.
 //!
-//! No contiene claves ni codigo de firma: recibe un proveedor ya construido y solo hace
-//! `eth_call` y `eth_getLogs`.
+//! It holds no keys and no signing code: it receives a ready-made provider and only does
+//! `eth_call` and `eth_getLogs`.
 
 pub mod bindings;
 pub mod cadena;

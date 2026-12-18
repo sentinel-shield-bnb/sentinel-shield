@@ -2,7 +2,7 @@
 # Instala o actualiza Shield en el VPS, aislado del resto de proyectos.
 #
 # Uso, como root, con el paquete extraido en una carpeta de root:
-#   bash /root/shield-v0.5.0/deploy/instalar.sh
+#   bash /root/shield-v0.5.1/deploy/instalar.sh
 #
 # Que hace:
 #   1. Crea el usuario de sistema `shield`, sin contrasena, sin shell de acceso y sin grupos extra.
@@ -43,7 +43,7 @@ como() { sudo -u "$USR" -H "$@"; }
 
 [ "$(id -u)" -eq 0 ] || fallo "ejecutalo como root"
 [ -f "$AQUI/Cargo.toml" ] && [ -f "$AQUI/deploy/$UNIT" ] || fallo "no encuentro el paquete en $AQUI"
-case "$AQUI/" in "$RAIZ"/*) fallo "ejecutalo desde la copia de root (por ejemplo /root/shield-v0.5.0), no desde $RAIZ" ;; esac
+case "$AQUI/" in "$RAIZ"/*) fallo "ejecutalo desde la copia de root (por ejemplo /root/shield-v0.5.1), no desde $RAIZ" ;; esac
 [ "$(uname -m)" = x86_64 ] || fallo "este instalador es para x86_64"
 NODE=$RAIZ/node
 AENV=$RAIZ/config/agente.env
@@ -131,7 +131,7 @@ como bash -c "set -uo pipefail; export PATH=$NODE/bin:\$PATH; cd $RAIZ/src/agent
   npm prune --omit=dev --ignore-scripts --no-audit --no-fund >> npm.log 2>&1 || { tail -30 npm.log; exit 1; }" | sed 's/^/  /'
 rm -rf "$RAIZ/agente.nuevo"
 mkdir "$RAIZ/agente.nuevo"
-cp -a "$RAIZ/src/agente/package.json" "$RAIZ/src/agente/src" "$RAIZ/src/agente/node_modules" "$RAIZ/agente.nuevo/"
+cp -a "$RAIZ/src/agente/package.json" "$RAIZ/src/agente/src" "$RAIZ/src/agente/contratos" "$RAIZ/src/agente/node_modules" "$RAIZ/agente.nuevo/"
 chown -R root:"$USR" "$RAIZ/agente.nuevo"
 chmod -R u+rwX,g+rX,g-w,o-rwx "$RAIZ/agente.nuevo"
 rm -rf "$RAIZ/agente"
@@ -145,6 +145,8 @@ EOF
 chown root:"$USR" "$RAIZ/bin/shield-agente"
 chmod 750 "$RAIZ/bin/shield-agente"
 carpeta "$USR" "$USR" 700 "$RAIZ/data/agente"
+# la orden instalada tiene que arrancar (carga todos sus modulos y contratos)
+como "$RAIZ/bin/shield-agente" ayuda >/dev/null 2>"$RAIZ/src/agente/arranque.log" || { sed 's/^/  /' "$RAIZ/src/agente/arranque.log" | tail -20; fallo "el agente instalado no arranca"; }
 stat -c '  %U:%G %a %n' "$RAIZ/agente" "$RAIZ/bin/shield-agente" "$RAIZ/data/agente"
 if [ -f "$AENV" ]; then
   chown root:"$USR" "$AENV"

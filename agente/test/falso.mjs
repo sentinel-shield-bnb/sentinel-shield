@@ -4,7 +4,7 @@
 import { createHash, generateKeyPairSync, randomBytes, sign as firmarEc } from "node:crypto";
 import { agentCreateCommitment, walletRequestChallenge } from "@near-intents-agent-api/sdk";
 import { verifyAuthenticationResponse } from "@simplewebauthn/server";
-import { ORIGEN, RP_ID, USDT_BSC } from "../src/config.mjs";
+import { ORIGEN, RP_ID, USDC_BSC, USDT_BSC } from "../src/config.mjs";
 import * as web from "../../web/webauthn.js";
 
 const sha = (b) => createHash("sha256").update(b).digest();
@@ -119,7 +119,7 @@ export class ApiFalsa {
     const p = u.pathname;
     const ag = /^\/v1\/agents\/([^/]+)(\/.*)?$/.exec(p);
     if (m === "GET" && p === "/v1/network") return { cuerpo: { network: "mainnet", contract_id: "x.near", supported_owner_types: ["near", "passkey"], status: { overall: "operational", checked_at: null, components: [] } } };
-    if (m === "GET" && p === "/v1/tokens") return { cuerpo: { data: [{ asset_id: USDT_BSC, symbol: "USDT", decimals: 18, blockchain: "bsc", price: 1, price_updated_at: null, price_expires_at: null }] } };
+    if (m === "GET" && p === "/v1/tokens") return { cuerpo: { data: [USDT_BSC, USDC_BSC].map((asset_id, i) => ({ asset_id, symbol: i ? "USDC" : "USDT", decimals: 18, blockchain: "bsc", price: 1, price_updated_at: null, price_expires_at: null })) } };
     if (m === "GET" && p === "/v1/whoami") return { cuerpo: { api_key_id: "a".repeat(64), tenant_id: this.tenant } };
     if (m === "POST" && p === "/v1/generate-intent") return this.generar(c);
     if (m === "POST" && p === "/v1/submit-intent") return this.enviar(c);
@@ -133,7 +133,7 @@ export class ApiFalsa {
       const sub = ag[2] ?? "";
       if (m === "GET" && sub === "") return { cuerpo: { id: a.id, name: a.nombre, status: a.status, archived: false, deleted: false, owner: a.dueno } };
       if (m === "GET" && sub === "/policy") return { cuerpo: { wallet_id: "w", revision: 1, policy_hash: "h", status: "APPLIED", applied_at: null, transaction_hash: null, provider_policy_synced: true, cooldowns: { policy_change_available_at: null, unfreeze_available_at: null }, policy: a.politica, usage: { budget: { daily: { limit_usd: a.politica.budget.daily_usd, spent_usd: String(a.gastado), remaining_usd: null, resets_at: null } } } } };
-      if (m === "GET" && sub === "/balances") return { cuerpo: { balances: [{ asset_id: USDT_BSC, balance_raw: this.saldo.toString(), balance: null, available_raw: this.saldo.toString(), available: null }] } };
+      if (m === "GET" && sub === "/balances") return { cuerpo: { balances: [{ asset_id: USDT_BSC, balance_raw: this.saldo.toString(), balance: null, available_raw: this.saldo.toString(), available: null }, { asset_id: USDC_BSC, balance_raw: (this.saldoUsdc ?? 0n).toString(), balance: null, available_raw: (this.saldoUsdc ?? 0n).toString(), available: null }] } };
       if (m === "POST" && sub === "/deposit") {
         if (!h["idempotency-key"]) return err(400, "validation_failed", "request", "idempotency");
         const op = { id: this.id("op"), tipo: "deposit", status: "PENDING_DEPOSIT", agente: a.id, t: new Date().toISOString(), detalles: { action: "deposit", deposit_address: "0x" + "d".repeat(40), min_amount: "1000000000000000000", expires_at: "2026-12-21T00:00:00Z", refund_to: "x" } };
@@ -249,19 +249,25 @@ export class ApiFalsa {
     if (!h["idempotency-key"]) return err(400, "validation_failed", "request", "idempotency");
     const destinos = a.politica.destinations.mode === "any" ? null : a.politica.destinations.list.map((d) => d.address);
     const fuera = destinos && !destinos.includes(c.recipient);
+    const activoFuera = !a.politica.assets.includes(c.asset);
+    const esUsdc = c.asset === USDC_BSC;
+    const saldo = esUsdc ? (this.saldoUsdc ?? 0n) : this.saldo;
     const importe = BigInt(c.amount_out ?? c.amount);
     const entra = c.amount_out ? (importe * 1002n) / 1000n : importe;
     if (c.dry) {
       const warnings = [];
       if (fuera) warnings.push({ code: "policy_destination_denied", detail: "not in policy" });
-      if (entra > this.saldo) warnings.push({ code: "insufficient_balance", detail: "saldo", available_amount: this.saldo.toString() });
+      if (activoFuera) warnings.push({ code: "policy_asset_denied", detail: "asset not in policy" });
+      if (entra > saldo) warnings.push({ code: "insufficient_balance", detail: "saldo", available_amount: saldo.toString() });
       return { cuerpo: { dry: true, type: "withdraw", quote: { amount_in: entra.toString(), amount_out: importe.toString() }, spend: { amount_usd: "1.00", budget: {} }, owner_approval: false, fee: { amount_usd: "0.02", percent: "0.2" }, warnings } };
     }
     if (a.congelado) return err(409, "wallet_frozen", "policy", "frozen");
     if (fuera) return err(403, "policy_destination_denied", "policy", `${c.recipient} is not an allowed destination`);
+    if (activoFuera) return err(403, "policy_asset_denied", "policy", "asset not in policy");
     if (c.max_amount_in && entra > BigInt(c.max_amount_in)) return err(409, "above_max_amount_in", "provider", "ceiling");
-    if (entra > this.saldo) return err(409, "insufficient_balance", "balance", "saldo", { retryable: false, available_amount: this.saldo.toString() });
-    this.saldo -= entra;
+    if (entra > saldo) return err(409, "insufficient_balance", "balance", "saldo", { retryable: false, available_amount: saldo.toString() });
+    if (esUsdc) this.saldoUsdc = saldo - entra;
+    else this.saldo -= entra;
     this.retiradas.push(c);
     const op = { id: this.id("op"), tipo: "withdraw", status: "SUCCESS", agente: a.id, t: new Date().toISOString(), detalles: { action: "withdraw", request: c, amount_in: entra.toString(), amount_out: importe.toString(), destination_tx_hash: "0x" + "ab".repeat(32) } };
     this.ops.set(op.id, op);

@@ -6,7 +6,7 @@ Built for the BNB Chain Privacy Hackathon, NEAR Intents track (confidential agen
 
 ## Status
 
-**v0.5.0: the full defense loop.** The watcher plans each protected loan every minute; when the loan would cross its trigger at a forecast reopening price, the agent pays the loan's ShieldVault from its NEAR Intents confidential balance and a keeper calls `defend`, which repays the loan on Lista. It starts in simulation mode. The agent can only pay inside a policy its owner signs with a passkey. Live at https://shield.h10xindex.xyz.
+**v0.5.1: the full defense loop.** The watcher plans each protected loan every minute; when the loan would cross its trigger at a forecast reopening price, the agent pays the loan's ShieldVault from its NEAR Intents confidential balance and a keeper calls `defend`, which repays the loan on Lista. It starts in simulation mode. The agent can only pay inside a policy its owner signs with a passkey. Live at https://shield.h10xindex.xyz.
 
 Lista prices its bStocks markets through `StockOracle`, which has a market-hours switch per stock. While a stock is closed, borrowing, withdrawing collateral and liquidating revert, but repaying still works. That window is where Shield acts: it forecasts the reopening price and repays just enough before anyone can liquidate.
 
@@ -51,7 +51,7 @@ Needs `BSC_RPC_URL` (an archive-free BSC endpoint is enough) in the file passed 
 | Shield server | The partner API key and one grant token | Read, ask for deposit addresses, and withdraw inside the policy |
 | Anyone | | Verify an execution's proof against the API's transparency log |
 
-The policy the owner signs allows one action (`withdraw`), one asset (USDT on BNB Chain), a daily USD budget, a per-payment maximum, and only the loan's ShieldVault as destination, from the confidential balance. A withdrawal anywhere else is refused by the API with `policy_destination_denied`, even if the server is compromised.
+The policy the owner signs allows one action (`withdraw`), two assets (USDT and USDC on BNB Chain, the loan tokens NEAR Intents carries; Lista's bStock markets with liquidity lend USD1, U and USDC), a daily USD budget, a per-payment maximum, and only the loan's ShieldVault as destination, from the confidential balance. A withdrawal anywhere else is refused by the API with `policy_destination_denied`, even if the server is compromised.
 
 Before showing the owner anything to sign, the agent checks with the SDK that the passkey challenge commits to exactly the policy and grant on screen (`verifyAgentCreateIntent`, `verifyPasskeyChallenge`). The owner signs on [`web/dueno.html`](web/dueno.html), a static page with no network calls: the request travels in the URL fragment and the signature comes back by copy and paste.
 
@@ -60,7 +60,7 @@ Before showing the owner anything to sign, the agent checks with the SDK that th
 | `red` | Agent API status, USDT on BNB Chain, API key check |
 | `dueno` | Creates the owner's passkey |
 | `crear --destino <vault> --presupuesto 50 --maximo 100` | Creates the agent; the owner signs the policy with Face ID |
-| `deposito [--origen usdc]`, `saldo` | Deposit address for the confidential balance (USDC is converted to USDT on arrival), and the balance |
+| `deposito [--origen usdc]`, `saldo` | Deposit address for the confidential balance in USDT or USDC, and the balances |
 | `defender --destino <vault> (--cantidad N \| --mercado <id> --prestatario <addr> --caida 15) [--simular]` | Pays the defense: exact amount to the vault, idempotent, with the reason in the execution's note |
 | `probar-destino --destino <addr>` | Tries to pay outside the policy; must be refused |
 | `cambiar --destino <vault> --presupuesto 50 --maximo 100` | New rules, e.g. once the vault is deployed; the owner signs the whole policy again |
@@ -68,7 +68,7 @@ Before showing the owner anything to sign, the agent checks with the SDK that th
 | `congelar`, `descongelar` | The owner stops or resumes the agent |
 
 ```bash
-cd agente && npm ci && npm test   # Node 24: 23 tests against an in-memory Agent API, passkey signatures checked with @simplewebauthn/server
+cd agente && npm ci && npm test   # Node 24: 24 tests against an in-memory Agent API, passkey signatures checked with @simplewebauthn/server
 ```
 
 ## Keeper and automatic defense

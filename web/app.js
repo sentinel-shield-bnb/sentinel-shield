@@ -228,7 +228,7 @@
       el('td', { class: 'num' }, x.forecastLtvPct == null ? '-' : x.forecastLtvPct.toFixed(2) + ' %' + (x.forecastDropPct ? ' (−' + x.forecastDropPct + ' %)' : '')),
       el('td', { class: 'num' }, x.triggerPct == null ? '-' : x.triggerPct.toFixed(1) + ' %'),
       el('td', {}, x.error ? 'Check failed' : (estado[x.decision] || '-')),
-      el('td', {}, x.lastDefense ? [hace(Date.parse(x.lastDefense.at)), ': ', x.lastDefense.repaid, ' USDT repaid · ', enlaceTx(x.lastDefense.defendTx, 'tx')] : '-'),
+      el('td', {}, x.lastDefense ? [hace(Date.parse(x.lastDefense.at)), ': ', x.lastDefense.repaid, ' ', x.lastDefense.asset || '', ' repaid · ', enlaceTx(x.lastDefense.defendTx, 'tx')] : '-'),
     )));
   }
 

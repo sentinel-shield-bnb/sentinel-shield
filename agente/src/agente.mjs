@@ -1,7 +1,7 @@
 // El agente de Shield sobre la Agent API de NEAR Intents.
 //
 // Lo que puede hacer el servidor: leer, pedir direcciones de deposito y, con su concesion (grant),
-// retirar USDT a las direcciones que el dueno firmo en la politica. Lo que solo puede hacer el
+// retirar USDT o USDC a las direcciones que el dueno firmo en la politica. Lo que solo puede hacer el
 // dueno, con su passkey: crear el agente, cambiar sus reglas, congelarlo y descongelarlo.
 import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from "node:fs";
@@ -16,11 +16,10 @@ import {
   verifyOperationProof,
   verifyPasskeyChallenge,
 } from "@near-intents-agent-api/sdk";
-import { API_URL, CADENA, LOG_ORIGEN, ORIGENES, TESTIGO_CLAVE, USDT_BSC, USDT_DECIMALES, rutas } from "./config.mjs";
+import { API_URL, CADENA, LOG_ORIGEN, MONEDAS, TESTIGO_CLAVE, moneda, monedaDeToken, rutas } from "./config.mjs";
 import { enlaceFirma, enlaceRegistro, leerFirma, leerRegistro } from "./dueno.mjs";
-import { aAtomico, construirPolitica, deAtomico, destinosDe, direccion, resumir } from "./politica.mjs";
+import { aAtomico, activosDe, construirPolitica, deAtomico, destinosDe, direccion, resumir } from "./politica.mjs";
 
-const USDT_BSC_CONTRATO = "0x55d398326f99059ff775485246999027b3197955";
 const EN_CURSO = new Set(["PROCESSING", "QUEUED"]);
 
 /** Error para el usuario: se muestra su mensaje sin traza. */
@@ -50,7 +49,8 @@ const canonico = (v) =>
   : v !== null && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonico(v[k])}`).join(",")}}`
   : JSON.stringify(v ?? null);
 const unaLinea = (t, max) => String(t).replace(/\s+/g, " ").trim().slice(0, max);
-const usdt = (raw) => `${deAtomico(raw, USDT_DECIMALES)} USDT`;
+/** Importe legible en una moneda (por defecto USDT). */
+const importeDe = (raw, m = MONEDAS.usdt) => `${deAtomico(raw, m.decimales)} ${m.simbolo}`;
 
 export class Agente {
   /**
@@ -121,8 +121,11 @@ export class Agente {
     const n = await this.api.getNetwork();
     this.decir(`Agent API: ${n.status.overall} · red ${n.network} · duenos admitidos: ${n.supported_owner_types.join(", ")}`);
     for (const c of n.status.components ?? []) if (c.status !== "operational") this.decir(`  ${c.id}: ${c.status}${c.reason ? ` (${c.reason})` : ""}`);
-    const t = (await this.api.getTokens()).find((x) => x.asset_id === USDT_BSC);
-    this.decir(t ? `USDT de BSC: ${t.asset_id} · ${t.decimals} decimales · precio ${t.price ?? "-"}` : `AVISO: ${USDT_BSC} ya no esta en /v1/tokens`);
+    const tokens = await this.api.getTokens();
+    for (const m of Object.values(MONEDAS)) {
+      const t = tokens.find((x) => x.asset_id === m.asset);
+      this.decir(t ? `${m.simbolo} de BSC: ${t.asset_id} · ${t.decimals} decimales · precio ${t.price ?? "-"}` : `AVISO: ${m.asset} ya no esta en /v1/tokens`);
+    }
     const w = await this.api.whoami();
     this.decir(`Clave de la API: valida (id ${String(w.api_key_id).slice(0, 12)}…)`);
     if (existsSync(this.ruta("agente.json"))) {
@@ -148,11 +151,11 @@ export class Agente {
     return dueno;
   }
 
-  async crear({ destinos, presupuesto, maximo, porHora, nombre = "Shield", diasGrant = 90 }) {
+  async crear({ destinos, presupuesto, maximo, porHora, nombre = "Shield", diasGrant = 90, monedas }) {
     if (existsSync(this.ruta("agente.json"))) throw new Aviso(`ya hay un agente: ${this.agente().agent_id}`);
     if (!existsSync(this.ruta("dueno.json"))) throw new Aviso("primero la passkey del dueno: «dueno»");
     const dueno = leerJson(this.ruta("dueno.json"));
-    const politica = construirPolitica({ destinos, presupuestoDiarioUsd: presupuesto, maximoPorPago: maximo, accionesPorHora: porHora });
+    const politica = construirPolitica({ destinos, presupuestoDiarioUsd: presupuesto, maximoPorPago: maximo, accionesPorHora: porHora, monedas });
     // la concesion del agente: el token se queda aqui; el dueno firma solo su huella
     const { token, commitment } = createGrantCredential();
     writeFileSync(this.ruta("grant.pendiente"), `${token}\n`, { mode: 0o600 });
@@ -189,23 +192,17 @@ export class Agente {
 
   async deposito({ cantidad, origen = "usdt" } = {}) {
     const { agent_id } = this.agente();
-    const o = ORIGENES[String(origen).toLowerCase()];
-    if (!o) throw new Aviso(`origen no admitido: ${origen} (usdt o usdc, de BNB Chain)`);
-    const pet = { origin_asset: o.asset };
-    // otro token se convierte a USDT al llegar: la politica solo deja mover USDT
-    if (o.asset !== USDT_BSC) pet.destination_asset = USDT_BSC;
-    if (cantidad) pet.amount = aAtomico(cantidad, o.decimales).toString();
+    const m = moneda(origen);
+    const pet = { origin_asset: m.asset };
+    if (cantidad) pet.amount = aAtomico(cantidad, m.decimales).toString();
     const r = await this.api.deposit(agent_id, pet, { idempotencyKey: createIdempotencyKey() });
     const d = r.details ?? {};
     if (!d.deposit_address) throw new Aviso("la API no ha dado direccion de deposito: no envies nada");
-    const minimo = d.min_amount ? `${deAtomico(d.min_amount, o.decimales)} ${o.simbolo}` : "-";
     this.decir(
-      `Envia ${o.simbolo} por BNB Smart Chain (BEP-20) a esta direccion, desde tu cartera:`,
+      `Envia ${m.simbolo} por BNB Smart Chain (BEP-20) a esta direccion, desde tu cartera:`,
       `  ${d.deposit_address}`,
-      `  Minimo: ${minimo}${d.memo ? ` · memo: ${d.memo}` : ""} · antes de ${d.expires_at ?? "-"}`,
-      o.asset !== USDT_BSC
-        ? `Llega al saldo confidencial del agente convertido a USDT${d.expected_amount_out ? ` (unos ${usdt(d.expected_amount_out)})` : ""}. Seguimiento: estado ${r.correlation_id}`
-        : `Llega al saldo confidencial del agente. Seguimiento: estado ${r.correlation_id}`,
+      `  Minimo: ${d.min_amount ? importeDe(d.min_amount, m) : "-"}${d.memo ? ` · memo: ${d.memo}` : ""} · antes de ${d.expires_at ?? "-"}`,
+      `Llega al saldo confidencial del agente como ${m.simbolo}. Seguimiento: estado ${r.correlation_id}`,
       "Si envias menos del minimo, o despues de esa hora, el dinero vuelve al saldo del agente, no a tu cartera.",
     );
     return r;
@@ -215,9 +212,13 @@ export class Agente {
     const { agent_id } = this.agente();
     const b = await this.api.getBalances(agent_id);
     const filas = b.balances ?? b.data ?? [];
-    const u = filas.find((x) => x.asset_id === USDT_BSC || x.asset === USDT_BSC);
-    this.decir(u ? `Saldo confidencial: ${usdt(u.balance_raw ?? "0")} · disponible ${usdt(u.available_raw ?? u.balance_raw ?? "0")}` : "Saldo confidencial: 0 USDT");
-    return u;
+    const out = {};
+    for (const m of Object.values(MONEDAS)) {
+      const u = filas.find((x) => x.asset_id === m.asset || x.asset === m.asset);
+      out[m.clave] = u ?? null;
+      this.decir(`Saldo confidencial en ${m.simbolo}: ${importeDe(u?.balance_raw ?? "0", m)} · disponible ${importeDe(u?.available_raw ?? u?.balance_raw ?? "0", m)}`);
+    }
+    return out;
   }
 
   /** Lee el plan de defensa que calcula el vigia (`shield posicion --json`). */
@@ -237,17 +238,20 @@ export class Agente {
     return p;
   }
 
-  async defender({ destino, cantidad, mercado, prestatario, caida, motivo, simular = false, keeper = null }) {
+  async defender({ destino, cantidad, mercado, prestatario, caida, motivo, simular = false, keeper = null, moneda: monedaPedida = "usdt" }) {
     const { agent_id } = this.agente();
     const a = direccion(destino);
     let importe;
     let razon = motivo;
+    let m;
     if (cantidad) {
-      importe = aAtomico(cantidad);
+      m = moneda(monedaPedida);
+      importe = aAtomico(cantidad, m.decimales);
     } else {
       if (!mercado || !prestatario) throw new Aviso("indica --cantidad, o --mercado y --prestatario para calcularla");
       const p = await this.plan({ mercado, prestatario, caida });
-      if (p.prestado.token.toLowerCase() !== USDT_BSC_CONTRATO) throw new Aviso(`el prestamo es en ${p.prestado.simbolo}; este agente solo paga USDT`);
+      m = monedaDeToken(p.prestado.token);
+      if (!m) throw new Aviso(`el prestamo es en ${p.prestado.simbolo}; el agente paga USDT o USDC`);
       if (p.decision !== "defender") {
         this.decir("No hay que defender: nada que pagar.");
         return null;
@@ -256,16 +260,18 @@ export class Agente {
       razon ??= `LTV previsto ${p.ltv_previsto_pct}% con una caida del ${p.caida_pct}% (disparo ${p.disparo_pct}%): repagar ${p.repago} para volver al ${p.objetivo_pct}%`;
     }
     if (importe <= 0n) throw new Aviso("nada que pagar");
-    const permitidos = destinosDe((await this.api.getPolicy(agent_id)).policy);
+    const politica = (await this.api.getPolicy(agent_id)).policy;
+    const permitidos = destinosDe(politica);
     if (!permitidos.includes(a)) throw new Aviso(`${a} no esta en la politica firmada (${permitidos.join(", ") || "ninguno"})`);
+    if (!activosDe(politica).includes(m.asset)) throw new Aviso(`la politica firmada no deja pagar ${m.simbolo}: cambiala con «cambiar» (el dueno firma)`);
 
     const asistente = this.asistente();
-    const base = { asset: USDT_BSC, amount_out: importe.toString(), chain: CADENA, recipient: a };
+    const base = { asset: m.asset, amount_out: importe.toString(), chain: CADENA, recipient: a };
     // vista previa: comision, presupuesto y avisos de la politica, sin mover nada
     const q = await asistente.withdraw(agent_id, { ...base, max_amount_in: ((importe * 105n) / 100n).toString(), dry: true });
     const entra = BigInt(q.quote?.amount_in ?? (importe * 103n) / 100n);
     this.decir(
-      `Pago: ${usdt(importe)} a ${a} en BSC · sale del saldo ${usdt(entra)} · comision ${q.fee ? `${q.fee.amount_usd} USD (${q.fee.percent} %)` : "-"}`,
+      `Pago: ${importeDe(importe, m)} a ${a} en BSC · sale del saldo ${importeDe(entra, m)} · comision ${q.fee ? `${q.fee.amount_usd} USD (${q.fee.percent} %)` : "-"}`,
       `Gasto en USD: ${q.spend?.amount_usd ?? "-"}${q.owner_approval ? " · ESPERA LA APROBACION DEL DUENO" : ""}`,
     );
     for (const w of q.warnings ?? []) this.decir(`  aviso ${w.code}: ${w.detail}`);
@@ -291,8 +297,8 @@ export class Agente {
     const d = s.details ?? {};
     this.decir(
       `Resultado: ${s.status}${s.failure_code ? ` (${s.failure_code})` : ""}`,
-      ...(d.amount_out ? [`  Recibido en el destino: ${usdt(d.amount_out)}`] : []),
-      ...(d.amount_in ? [`  Salido del saldo confidencial: ${usdt(d.amount_in)}`] : []),
+      ...(d.amount_out ? [`  Recibido en el destino: ${importeDe(d.amount_out, m)}`] : []),
+      ...(d.amount_in ? [`  Salido del saldo confidencial: ${importeDe(d.amount_in, m)}`] : []),
       ...(d.destination_tx_hash ? [`  Transaccion en BSC: https://bscscan.com/tx/${d.destination_tx_hash}`] : []),
     );
     if (EN_CURSO.has(s.status)) this.decir(`Sigue en curso: «estado ${r.correlation_id}».`);
@@ -304,24 +310,26 @@ export class Agente {
   async llamarDefend(keeper, vault, importe) {
     const antes = await keeper.estadoVault(vault);
     if (!antes) throw new Aviso(`${vault} no es una vault de Shield: el dinero esta alli, pero no hay defend que llamar`);
+    const m = monedaDeToken(antes.token) ?? { simbolo: "", decimales: 18 };
     const saldo = await keeper.esperarSaldo(vault, importe);
-    if (saldo < importe) this.decir(`AVISO: la vault tiene ${usdt(saldo)}, menos de lo pagado; defend usa lo que haya.`);
+    if (saldo < importe) this.decir(`AVISO: la vault tiene ${importeDe(saldo, m)}, menos de lo pagado; defend usa lo que haya.`);
     const d = await keeper.defend(vault);
     this.decir(
-      `Defend: ${usdt(d.repagado)} repagados en Lista · deuda ${usdt(d.deudaAntes)} -> ${usdt(d.deudaDespues)}`,
+      `Defend: ${importeDe(d.repagado, m)} repagados en Lista · deuda ${importeDe(d.deudaAntes, m)} -> ${importeDe(d.deudaDespues, m)}`,
       `  Transaccion en BSC: https://bscscan.com/tx/${d.tx}`,
     );
     return d;
   }
 
   /** Para la demo: intenta pagar a una direccion que la politica no permite. Debe rechazarse sin mover nada. */
-  async probarDestino({ destino, cantidad = "1" }) {
+  async probarDestino({ destino, cantidad = "1", moneda: clave = "usdt" }) {
     const { agent_id } = this.agente();
     const a = direccion(destino);
+    const m = moneda(clave);
     try {
       const r = await this.asistente().withdraw(
         agent_id,
-        { asset: USDT_BSC, amount: aAtomico(cantidad).toString(), chain: CADENA, recipient: a, note: "prueba: destino fuera de la politica" },
+        { asset: m.asset, amount: aAtomico(cantidad, m.decimales).toString(), chain: CADENA, recipient: a, note: "prueba: destino fuera de la politica" },
         { idempotencyKey: createIdempotencyKey() },
       );
       this.decir(`AVISO: la API ha aceptado el pago a ${a} (${r.correlation_id}, ${r.status}). Revisa la politica y congela el agente.`);
@@ -340,7 +348,7 @@ export class Agente {
     this.decir(`${s.correlation_id}: ${s.type} · ${s.status}${s.failure_code ? ` (${s.failure_code})` : ""} · actualizado ${s.updated_at}`);
     const d = s.details ?? {};
     for (const k of ["deposit_address", "amount_in", "amount_out", "expected_amount_out", "tx_hash", "destination_tx_hash", "intent_hash", "grant_install", "transaction_hash"]) {
-      if (d[k] != null) this.decir(`  ${k}: ${/amount/.test(k) ? usdt(d[k]) : d[k]}`);
+      if (d[k] != null) this.decir(`  ${k}: ${/amount/.test(k) ? deAtomico(d[k], 18) : d[k]}`);
     }
     return s;
   }
@@ -361,11 +369,11 @@ export class Agente {
   }
 
   /** Nuevas reglas (por ejemplo, la direccion de la vault ya desplegada). El dueno firma la politica entera. */
-  async cambiar({ destinos, presupuesto, maximo, porHora }) {
+  async cambiar({ destinos, presupuesto, maximo, porHora, monedas }) {
     const a = this.agente();
     const actual = await this.api.getPolicy(a.agent_id);
     if (actual.policy === null || actual.revision === null) throw new Aviso("la politica actual aun no esta lista (policy_not_ready)");
-    const politica = construirPolitica({ destinos, presupuestoDiarioUsd: presupuesto, maximoPorPago: maximo, accionesPorHora: porHora });
+    const politica = construirPolitica({ destinos, presupuestoDiarioUsd: presupuesto, maximoPorPago: maximo, accionesPorHora: porHora, monedas });
     const g = await this.api.generateIntent({ type: "policy_update", agent_id: a.agent_id, expected_revision: actual.revision, policy: politica });
     // lo que se muestra al dueno tiene que ser exactamente lo que se ha pedido
     if (canonico(g.preview?.policy) !== canonico(politica)) throw new Aviso("la API propone otra politica distinta de la pedida: no se firma nada");

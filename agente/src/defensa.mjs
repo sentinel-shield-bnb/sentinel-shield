@@ -6,12 +6,12 @@
 // por pago y presupuesto diario los impone la Agent API, no este codigo.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { USDT_BSC_CONTRATO, USDT_DECIMALES } from "./config.mjs";
+import { monedaDeToken } from "./config.mjs";
 import { Aviso, describirError } from "./agente.mjs";
-import { deAtomico, direccion, destinosDe } from "./politica.mjs";
+import { activosDe, deAtomico, direccion, destinosDe } from "./politica.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
-const VERSION = "0.5.0";
+const VERSION = "0.5.1";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -52,7 +52,8 @@ export class Defensa {
   async proteger({ mercado, prestatario, vault, caida = 10, disparo = 5, objetivo = 10 }) {
     const v = direccion(vault);
     const p = await this.agente.plan({ mercado, prestatario, callado: true });
-    if (p.prestado.token.toLowerCase() !== USDT_BSC_CONTRATO.toLowerCase()) throw new Aviso(`el prestamo es en ${p.prestado.simbolo}; el agente solo paga USDT`);
+    const m = monedaDeToken(p.prestado.token);
+    if (!m) throw new Aviso(`el prestamo es en ${p.prestado.simbolo}; el agente paga USDT o USDC`);
     if (p.broker) throw new Aviso("el mercado tiene broker: solo el broker puede repagar, una vault no sirve");
     const e = await this.keeper.estadoVault(v);
     if (!e) throw new Aviso(`${v} no es una vault de Shield: creala con «vault»`);
@@ -60,11 +61,12 @@ export class Defensa {
       throw new Aviso("esa vault es de otro prestamo (mercado o prestatario distintos)");
     }
     const { agent_id } = this.agente.agente();
-    const destinos = destinosDe((await this.agente.api.getPolicy(agent_id)).policy);
-    if (!destinos.includes(v)) throw new Aviso(`la politica firmada no deja pagar a ${v}: anadela con «cambiar» (el dueno firma)`);
+    const politica = (await this.agente.api.getPolicy(agent_id)).policy;
+    if (!destinosDe(politica).includes(v)) throw new Aviso(`la politica firmada no deja pagar a ${v}: anadela con «cambiar» (el dueno firma)`);
+    if (!activosDe(politica).includes(m.asset)) throw new Aviso(`la politica firmada no deja pagar ${m.simbolo}: cambiala con «cambiar» (el dueno firma)`);
     if (!(caida >= 0 && caida < 90) || !(disparo > 0) || !(objetivo > disparo)) throw new Aviso("parametros no validos: caida 0-90, objetivo > disparo > 0 (puntos bajo el LLTV)");
     const lista = this.prestamos().filter((x) => !(x.mercado === mercado && x.prestatario.toLowerCase() === prestatario.toLowerCase()));
-    const nuevo = { mercado, prestatario, vault: v, caida: Number(caida), disparo: Number(disparo), objetivo: Number(objetivo), simbolo: `${p.colateral.simbolo}/${p.prestado.simbolo}`, desde: new Date(this.ahora()).toISOString() };
+    const nuevo = { mercado, prestatario, vault: v, moneda: m.clave, caida: Number(caida), disparo: Number(disparo), objetivo: Number(objetivo), simbolo: `${p.colateral.simbolo}/${p.prestado.simbolo}`, desde: new Date(this.ahora()).toISOString() };
     lista.push(nuevo);
     guardar(this.ruta("prestamos.json"), lista);
     this.agente.decir(
@@ -101,12 +103,15 @@ export class Defensa {
         }
         const v = await this.keeper.estadoVault(x.vault);
         if (!v) throw new Error(`${x.vault} ya no es una vault de Shield`);
+        const m = monedaDeToken(p.prestado.token);
+        if (!m) throw new Error(`el prestamo es en ${p.prestado.simbolo}; el agente paga USDT o USDC`);
+        const t = (raw) => deAtomico(raw, m.decimales);
         const repago = BigInt(p.repago_raw);
         const falta = repago > v.saldo ? repago - v.saldo : 0n;
         const motivo = `LTV previsto ${p.ltv_previsto_pct}% (caida ${p.caida_pct}%, accion ${p.accion_abierta === false ? "cerrada" : "abierta"}) sobre el disparo ${p.disparo_pct}%: repagar ${p.repago} para volver al ${p.objetivo_pct}%`;
         if (modo !== "real") {
-          this.agente.decir(`[${x.simbolo}] SIMULACION: pagaria ${deAtomico(falta, USDT_DECIMALES)} USDT a la vault (ya tiene ${deAtomico(v.saldo, USDT_DECIMALES)}) y llamaria a defend. ${motivo}`);
-          e.simulada = { cuando: e.revisado, pagaria: deAtomico(falta, USDT_DECIMALES), motivo };
+          this.agente.decir(`[${x.simbolo}] SIMULACION: pagaria ${t(falta)} ${m.simbolo} a la vault (ya tiene ${t(v.saldo)}) y llamaria a defend. ${motivo}`);
+          e.simulada = { cuando: e.revisado, pagaria: t(falta), moneda: m.simbolo, motivo };
           e.enfriamiento = new Date(this.ahora() + ENFRIAMIENTO_MS).toISOString();
           continue;
         }
@@ -114,7 +119,7 @@ export class Defensa {
         let pago = null;
         let d;
         if (falta > 0n) {
-          pago = await this.agente.defender({ destino: x.vault, cantidad: deAtomico(falta, USDT_DECIMALES), motivo, keeper: this.keeper });
+          pago = await this.agente.defender({ destino: x.vault, cantidad: t(falta), moneda: m.clave, motivo, keeper: this.keeper });
           if (pago?.status !== "SUCCESS") throw new Error(`el pago termino en ${pago?.status ?? "?"}${pago?.failure_code ? ` (${pago.failure_code})` : ""}`);
           d = pago.defensa;
         } else {
@@ -122,10 +127,11 @@ export class Defensa {
         }
         e.ultima = {
           cuando: new Date(this.ahora()).toISOString(),
-          pagado: deAtomico(falta, USDT_DECIMALES),
-          repagado: deAtomico(d.repagado, USDT_DECIMALES),
-          deuda_antes: deAtomico(d.deudaAntes, USDT_DECIMALES),
-          deuda_despues: deAtomico(d.deudaDespues, USDT_DECIMALES),
+          moneda: m.simbolo,
+          pagado: t(falta),
+          repagado: t(d.repagado),
+          deuda_antes: t(d.deudaAntes),
+          deuda_despues: t(d.deudaDespues),
           tx_defend: d.tx,
           tx_pago: pago?.details?.destination_tx_hash ?? null,
           op: pago?.correlation_id ?? null,
@@ -161,7 +167,7 @@ export class Defensa {
         triggerPct: e.plan?.disparo ?? null,
         targetPct: e.plan?.objetivo ?? null,
         decision: e.plan?.decision ?? null,
-        lastDefense: e.ultima ? { at: e.ultima.cuando, repaid: e.ultima.repagado, debtBefore: e.ultima.deuda_antes, debtAfter: e.ultima.deuda_despues, defendTx: e.ultima.tx_defend, paymentTx: e.ultima.tx_pago } : null,
+        lastDefense: e.ultima ? { at: e.ultima.cuando, asset: e.ultima.moneda ?? null, repaid: e.ultima.repagado, debtBefore: e.ultima.deuda_antes, debtAfter: e.ultima.deuda_despues, defendTx: e.ultima.tx_defend, paymentTx: e.ultima.tx_pago } : null,
         error: e.error ? "check failed" : null,
       };
     });

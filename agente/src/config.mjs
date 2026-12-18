@@ -7,11 +7,24 @@ export const USDT_BSC = "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.o
 export const USDT_DECIMALES = 18;
 export const CADENA = "bsc";
 
-/** Lo que se puede depositar: llega siempre como USDT de BSC al saldo confidencial. */
-export const ORIGENES = {
-  usdt: { asset: USDT_BSC, simbolo: "USDT", decimales: 18 },
-  usdc: { asset: "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near", simbolo: "USDC", decimales: 18 },
+/** USDC de BNB Smart Chain en NEAR Intents (18 decimales, como en BSC). */
+export const USDC_BSC = "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near";
+
+/** Monedas que el agente puede pagar: su token en BSC y su activo en NEAR Intents. Los mercados de
+ *  bStocks de Lista prestan USDT, USD1, U y USDC; NEAR Intents tiene USDT y USDC de BSC. */
+export const MONEDAS = {
+  usdt: { clave: "usdt", simbolo: "USDT", asset: USDT_BSC, token: "0x55d398326f99059fF775485246999027B3197955", decimales: 18 },
+  usdc: { clave: "usdc", simbolo: "USDC", asset: USDC_BSC, token: "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d", decimales: 18 },
 };
+
+export function moneda(clave = "usdt") {
+  const m = MONEDAS[String(clave).toLowerCase()];
+  if (!m) throw new Error(`moneda no admitida: ${clave} (usdt o usdc)`);
+  return m;
+}
+
+export const monedaDeToken = (token) => Object.values(MONEDAS).find((m) => m.token.toLowerCase() === String(token).toLowerCase()) ?? null;
+export const monedaDeAsset = (asset) => Object.values(MONEDAS).find((m) => m.asset === asset) ?? null;
 
 /** Donde vive la passkey del dueno: la pagina de firma de Shield. */
 export const RP_ID = "shield.h10xindex.xyz";

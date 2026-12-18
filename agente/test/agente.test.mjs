@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { AgentCreateVerificationError, createAgentApi } from "@near-intents-agent-api/sdk";
 import { Agente, Aviso } from "../src/agente.mjs";
 import { Defensa } from "../src/defensa.mjs";
-import { ORIGEN, USDT_BSC } from "../src/config.mjs";
+import { ORIGEN, USDC_BSC, USDT_BSC } from "../src/config.mjs";
 import { leerFirma, leerRegistro } from "../src/dueno.mjs";
 import { aAtomico, construirPolitica, deAtomico } from "../src/politica.mjs";
 import * as web from "../../web/webauthn.js";
@@ -52,11 +52,14 @@ test("cantidades exactas en unidades atomicas", () => {
   assert.throws(() => aAtomico("0.0000000000000000001"));
 });
 
-test("la politica solo deja retirar USDT de BSC a las vaults, con presupuesto y maximo", () => {
+test("la politica solo deja retirar USDT y USDC de BSC a las vaults, con presupuesto y maximo", () => {
   const p = construirPolitica({ destinos: ["0xABCDEFabcdef0123456789012345678901234567", VAULT], presupuestoDiarioUsd: "50", maximoPorPago: "100" });
   assert.deepEqual(p.actions, ["withdraw"]);
   assert.equal(p.confidential, true);
-  assert.deepEqual(p.assets, [USDT_BSC]);
+  assert.deepEqual(p.assets, [USDT_BSC, USDC_BSC]);
+  assert.equal(p.limits.per_transaction[USDC_BSC], (100n * E18).toString());
+  assert.deepEqual(construirPolitica({ destinos: [VAULT], presupuestoDiarioUsd: "5", maximoPorPago: "1", monedas: ["usdc"] }).assets, [USDC_BSC]);
+  assert.throws(() => construirPolitica({ destinos: [VAULT], presupuestoDiarioUsd: "5", maximoPorPago: "1", monedas: ["usd1"] }), /moneda no admitida/);
   assert.equal(p.destinations.mode, "only");
   assert.deepEqual(p.destinations.list.map((d) => [d.action, d.chain, d.address, d.memo]), [
     ["withdraw", "bsc", "0xabcdefabcdef0123456789012345678901234567", null],
@@ -223,7 +226,8 @@ test("deposito y saldo", async () => {
   assert.ok(salida.some((l) => l.includes("0xdddd")));
   falsa.saldo = 7n * E18 / 2n;
   await ag.saldo();
-  assert.ok(salida.some((l) => l.includes("Saldo confidencial: 3.5 USDT")));
+  assert.ok(salida.some((l) => l.includes("Saldo confidencial en USDT: 3.5 USDT")));
+  assert.ok(salida.some((l) => l.includes("Saldo confidencial en USDC: 0 USDC")));
 });
 
 test("cambiar la politica: el dueno firma las reglas nuevas y el agente paga al nuevo destino", async () => {
@@ -237,18 +241,14 @@ test("cambiar la politica: el dueno firma las reglas nuevas y el agente paga al 
   await assert.rejects(ag.cambiar({ destinos: [VAULT], presupuesto: "60", maximo: "100" }), /otra politica distinta/);
 });
 
-test("deposito en USDC: llega convertido a USDT, y otros tokens no se admiten", async () => {
+test("deposito en USDC: llega como USDC, y otros tokens no se admiten", async () => {
   const { falsa, ag, salida } = await creado();
   await ag.deposito({ cantidad: "1", origen: "usdc" });
   const dep = falsa.peticiones.filter((p) => p.ruta.endsWith("/deposit")).at(-1);
-  assert.deepEqual(dep.cuerpo, {
-    origin_asset: "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near",
-    destination_asset: USDT_BSC,
-    amount: (1n * E18).toString(),
-  });
+  assert.deepEqual(dep.cuerpo, { origin_asset: USDC_BSC, amount: (1n * E18).toString() });
   assert.ok(salida.some((l) => l.startsWith("Envia USDC por BNB Smart Chain")));
-  assert.ok(salida.some((l) => l.includes("convertido a USDT")));
-  await assert.rejects(ag.deposito({ origen: "btc" }), /origen no admitido/);
+  assert.ok(salida.some((l) => l.includes("como USDC")));
+  await assert.rejects(ag.deposito({ origen: "btc" }), /moneda no admitida/);
 });
 
 test("defender con --defend: tras el pago, el keeper llama a defend en la vault", async () => {
@@ -256,7 +256,7 @@ test("defender con --defend: tras el pago, el keeper llama a defend en la vault"
   falsa.saldo = 50n * E18;
   const llamadas = [];
   const keeper = {
-    estadoVault: async (v) => (v === VAULT ? { vault: v, deuda: 100n * E18, saldo: 0n } : null),
+    estadoVault: async (v) => (v === VAULT ? { vault: v, deuda: 100n * E18, saldo: 0n, token: "0x55d398326f99059fF775485246999027B3197955" } : null),
     esperarSaldo: async (v, minimo) => { llamadas.push(["esperar", v, minimo]); return minimo; },
     defend: async (v) => { llamadas.push(["defend", v]); return { tx: "0x" + "cd".repeat(32), repagado: 10n * E18, deudaAntes: 100n * E18, deudaDespues: 90n * E18 }; },
   };
@@ -302,7 +302,7 @@ async function conDefensa({ plan = planDe(), keeper = keeperFalso(), web = true 
 }
 
 test("proteger comprueba el token, el broker, la vault y la politica antes de guardar", async () => {
-  await assert.rejects((await conDefensa({ plan: planDe({ token: "0x8d0D000Ee44948FC98c9B98A4FA4921476f08B0d" }) })).d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vault: VAULT }), /solo paga USDT/);
+  await assert.rejects((await conDefensa({ plan: planDe({ token: "0x8d0D000Ee44948FC98c9B98A4FA4921476f08B0d" }) })).d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vault: VAULT }), /paga USDT o USDC/);
   await assert.rejects((await conDefensa({ plan: planDe({ broker: "0x" + "b0".repeat(20) }) })).d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vault: VAULT }), /broker/);
   await assert.rejects((await conDefensa()).d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vault: OTRA }), /no es una vault de Shield/);
   await assert.rejects((await conDefensa({ keeper: keeperFalso({ prestatario: OTRA }) })).d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vault: VAULT }), /otro prestamo/);
@@ -395,4 +395,25 @@ test("con la decision «vigilar» no hace nada", async () => {
   assert.equal(e.plan.abierta, true);
   assert.equal(falsa.retiradas.length + keeper.llamadas.length, 0);
   assert.throws(() => d.ponerModo("loco"), /real o simulacion/);
+});
+
+test("un prestamo en USDC: la politica nueva lo permite y el agente paga USDC a la vault", async () => {
+  const USDC = "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d";
+  const keeper = keeperFalso();
+  const plan = planDe({ token: USDC });
+  const { d, falsa, ag } = await conDefensa({ keeper, plan: (args) => ({ ...plan(args), prestado: { token: USDC, simbolo: "USDC" } }) });
+  // la politica de antes, solo con USDT, no deja proteger un prestamo en USDC
+  await ag.cambiar({ destinos: [VAULT], presupuesto: "50000", maximo: "25000", monedas: ["usdt"] });
+  await assert.rejects(d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vault: VAULT }), /no deja pagar USDC/);
+  await assert.rejects(ag.defender({ destino: VAULT, cantidad: "1", moneda: "usdc" }), /no deja pagar USDC/);
+  await ag.cambiar({ destinos: [VAULT], presupuesto: "50000", maximo: "25000" });
+  const p = await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vault: VAULT });
+  assert.equal(p.moneda, "usdc");
+  falsa.saldoUsdc = 30_000n * E18;
+  d.ponerModo("real");
+  const e = Object.values(await d.ciclo())[0];
+  assert.equal(falsa.retiradas.at(-1).asset, USDC_BSC);
+  assert.equal(falsa.retiradas.at(-1).amount_out, (22_000n * E18).toString());
+  assert.equal(e.ultima.moneda, "USDC");
+  assert.equal(falsa.saldo, 0n, "no toca el USDT");
 });

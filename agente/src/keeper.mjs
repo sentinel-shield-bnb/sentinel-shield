@@ -132,7 +132,7 @@ export class Keeper {
     return { vault, nueva: true, tx: tx.hash, gas: r.gasUsed };
   }
 
-  /** Lo que hay en una vault: si es de Shield, su deuda y su saldo en USDT. */
+  /** Lo que hay en una vault: si es de Shield, su deuda y su saldo en la moneda del prestamo. */
   async estadoVault(vault) {
     if (!(await this.tieneCodigo(vault))) return null;
     const v = new Contract(vault, VAULT.abi, this.proveedor);
@@ -142,13 +142,15 @@ export class Keeper {
     } catch {
       return null; // no es una vault de Shield
     }
-    const [dueno, mercado, deuda, saldo] = await Promise.all([v.OWNER(), v.MARKET_ID(), v.debt(), new Contract(this.usdt, ERC20, this.proveedor).balanceOf(vault)]);
-    return { vault: getAddress(vault), prestatario, dueno, mercado, deuda, saldo };
+    const [dueno, mercado, deuda, token] = await Promise.all([v.OWNER(), v.MARKET_ID(), v.debt(), v.LOAN_TOKEN()]);
+    const saldo = await new Contract(token, ERC20, this.proveedor).balanceOf(vault);
+    return { vault: getAddress(vault), prestatario, dueno, mercado, deuda, token, saldo };
   }
 
-  /** Espera a que la vault tenga al menos `minimo` USDT (el pago del agente ya liquidado). */
+  /** Espera a que la vault tenga al menos `minimo` de la moneda del prestamo (el pago del agente ya liquidado). */
   async esperarSaldo(vault, minimo, maxMs = 180_000) {
-    const usdt = new Contract(this.usdt, ERC20, this.proveedor);
+    const token = await new Contract(vault, VAULT.abi, this.proveedor).LOAN_TOKEN();
+    const usdt = new Contract(token, ERC20, this.proveedor);
     const fin = Date.now() + maxMs;
     for (;;) {
       const s = await usdt.balanceOf(vault);
@@ -179,5 +181,5 @@ export class Keeper {
   }
 }
 
-export const usdtTexto = (x) => `${deAtomico(x)} USDT`;
+export const importeTexto = (x, simbolo = "") => `${deAtomico(x)}${simbolo ? ` ${simbolo}` : ""}`;
 export const bnbTexto = (x) => `${formatEther(x)} BNB`;

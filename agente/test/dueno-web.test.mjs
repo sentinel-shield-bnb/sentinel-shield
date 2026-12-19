@@ -2,12 +2,12 @@
 // against NEAR's own SDK, and against the links the agent really prints: a link from an honest
 // server passes, and any change a hacked server could make turns signing off.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import vm from "node:vm";
-import { agentCreateCommitment, createAgentApi, offchainMessageChallenge, walletRequestChallenge } from "@near-intents-agent-api/sdk";
+import { agentCreateCommitment, createAgentApi, jwkThumbprintUri, offchainMessageChallenge, walletRequestChallenge } from "@near-intents-agent-api/sdk";
 import { hexlify, randomBytes } from "ethers";
 import { Agente } from "../src/agente.mjs";
 import { ORIGEN } from "../src/config.mjs";
@@ -214,8 +214,54 @@ test("check-signing grant: shows NEAR's grant message for a throwaway key, and s
   const firmas = falsa.firmasValidas;
   const r = await ag.comprobarFirma({ que: "grant" });
   assert.equal(r.reto, true);
-  assert.equal(r.mensaje.action, "issue_grant");
-  assert.ok(salida.some((l) => l === "    action: issue_grant"));
+  assert.equal(r.mensaje.domain, "near-intents-agent-api.agent-grant.v6");
+  assert.ok(salida.some((l) => l === "    domain: near-intents-agent-api.agent-grant.v6"));
   assert.ok(salida.some((l) => /The key's public part \(x .{10}…\) appears in what the passkey signs/.test(l)));
   assert.equal(falsa.firmasValidas, firmas, "nothing signed");
+});
+
+test("key-grant: the owner signs a grant bound to a key the server keeps; then the agent signs every request with it, and revoke-token removes the bearer secret", async () => {
+  const { ag, salida, falsa } = await creado();
+  assert.equal(ag.credencial().tipo, "token");
+  const r = await ag.grantConClave();
+  // the phone got the key and NEAR's message, and words the grant from them
+  const d = await ultimoEnlace(salida);
+  assert.equal(d.t, "grant_issue");
+  const c = await R.comprobar(d, null);
+  assert.equal(c.ok, true, c.fallos.join(" "));
+  const huella = jwkThumbprintUri(d.jwk).split(":").pop();
+  assert.equal(r.huella, huella);
+  assert.ok(c.politica[0].endsWith(huella), "the phone shows the same fingerprint as the server");
+  assert.ok(salida.some((l) => l.includes(`same fingerprint: ${huella.slice(0, 16)}`)));
+  assert.match(c.hechos.join(" "), /bound to exactly this key/);
+  // what a hacked server could change: another key next to the message, or another account inside it
+  const otra = copia(d);
+  otra.jwk = { ...otra.jwk, x: "B".repeat(43) };
+  assert.match((await R.comprobar(otra, null)).fallos.join(" "), /binds another key/);
+  const o = R.leerMensaje(d.m.payload);
+  o.tenant_id = "f".repeat(64);
+  const x = copia(d);
+  x.m.payload = R.canonico(o);
+  x.o.challenge = R.retoMensaje(x.m);
+  assert.match((await R.comprobar(x, null)).fallos.join(" "), /another API account/);
+  // the key was tried with a free payment preview, signed by the key
+  assert.equal(ag.credencial().tipo, "key");
+  assert.ok(falsa.conPrueba >= 1);
+  // revoke-token: the old grant is revoked and its token deleted; payments keep working with the key
+  const revocados = await ag.revocarToken();
+  assert.equal(revocados.length, 1);
+  assert.ok(!existsSync(join(ag.datos, "grant.token")));
+  falsa.saldo = 1000n * 10n ** 18n;
+  const antes = falsa.conPrueba;
+  await ag.defender({ destino: "0x1111111111111111111111111111111111111111", cantidad: "1" });
+  assert.equal(falsa.conPrueba, antes + 2, "the preview and the payment, each with its own proof");
+  await assert.rejects(ag.grantConClave(), /already acts with its own key/);
+});
+
+test("key-grant: the server refuses a grant message that binds another key", async () => {
+  const { ag, falsa, salida } = await creado();
+  falsa.trampa = "otra-clave";
+  await assert.rejects(ag.grantConClave(), /binds another credential/);
+  assert.ok(!salida.some((l) => l.includes("grant_issue") && l.includes("#z=")));
+  assert.equal(ag.credencial().tipo, "token");
 });

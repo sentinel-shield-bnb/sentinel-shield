@@ -181,7 +181,8 @@ Each one is stated plainly, with what reduces it today and what is planned.
 
 They cannot redirect funds or change the policy.
 - *Today:* the hardening listed above; the owner can freeze the agent with the passkey; the recovery code lets the owner deploy a vault and withdraw.
-- *Planned:* replace the bearer grant token with a key-bound credential (Agent API workload identity with a public key), so no long-lived bearer secret sits on the server.
+- *Today (v0.10.6):* `key-grant` replaces the bearer grant token with a key-bound credential (Agent API workload identity, `public_key`): an Ed25519 key generated on the server, whose public part the owner signs into a grant; the phone recomputes NEAR's grant message and shows the key's fingerprint to compare with the server's. Every request of the agent then carries a proof the key signs for that exact request (method, URL, body, idempotency key), spent on first use. `revoke-token` revokes the old token grant and deletes it, so no bearer secret is left on the server.
+- *What remains:* the private key itself sits on the server (file mode 600, owned by `shield`), so a full compromise can still use it until the owner freezes the agent; a hardware key or KMS would remove that too.
 
 **R5. The owner must still read what the phone shows.** A passkey signs only a 32-byte challenge, so a compromised server could try to show one thing and ask for a signature over another. Since v0.10 the signing page does not trust the server's summary. Before it enables the button, it recomputes on the phone, with no libraries ([`web/reto.js`](../web/reto.js)):
 - the challenge, from the NEAR wallet request or off-chain message it hashes;

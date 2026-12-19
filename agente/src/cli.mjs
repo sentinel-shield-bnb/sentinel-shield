@@ -39,6 +39,9 @@ Control:
   status <op_...>             status of an operation
   proof <op_...>              verifies an operation's cryptographic proof
   freeze | unfreeze           the owner stops or resumes the agent (passkey signature)
+  key-grant                   gives the agent a key that never leaves this server: the owner signs a grant bound
+                              to it, and every request is signed by the key (no bearer token)
+  revoke-token                once the key works, revokes the old token grant and deletes the token from here
   check-signing [grant]       asks NEAR for an unchanged policy (or, with grant, a grant bound to a throwaway
                               key) and shows what the passkey would sign, as the owner's page checks it (signs nothing)
 BNB Chain (keeper: a gas-only wallet that cannot take anything):
@@ -77,7 +80,7 @@ const COMANDOS = {
   "test-destination": "probar-destino", policy: "politica", change: "cambiar", status: "estado", proof: "prueba",
   freeze: "congelar", unfreeze: "descongelar", factory: "fabrica", copilot: "copiloto", "copilot-tee": "copiloto-tee",
   protect: "proteger", reseal: "resellar", rescue: "rescatar", seal: "sello", unprotect: "desproteger", loans: "prestamos", mode: "modo",
-  check: "revisar", watch: "vigilar", help: "ayuda", "check-signing": "comprobar-firma",
+  check: "revisar", watch: "vigilar", help: "ayuda", "check-signing": "comprobar-firma", "key-grant": "grant-clave", "revoke-token": "revocar-token",
 };
 const OPCIONES_EN = {
   destination: "destino", budget: "presupuesto", max: "maximo", "per-hour": "por-hora", name: "nombre", amount: "cantidad",
@@ -157,6 +160,8 @@ export async function main(argv, { io, api, keeper, copiloto } = {}) {
       await ag.crear({ destinos: o.destino, presupuesto: o.presupuesto, maximo: o.maximo, porHora: o["por-hora"] ? Number(o["por-hora"]) : undefined, nombre: o.nombre, monedas: o.moneda });
       break;
     case "politica": await ag.politica(); break;
+    case "grant-clave": await ag.grantConClave(); break;
+    case "revocar-token": await ag.revocarToken(); break;
     case "comprobar-firma": await ag.comprobarFirma({ que: arg === "grant" ? "grant" : "policy" }); break;
     case "cambiar":
       if (!o.destino?.length || !o.presupuesto || !o.maximo) throw new Aviso("change needs --destination, --budget and --max (the whole policy)");

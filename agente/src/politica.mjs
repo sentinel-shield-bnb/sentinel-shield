@@ -119,6 +119,30 @@ export function leerMensaje(texto) {
   }
 }
 
+/** The domain of NEAR's grant messages (seen on mainnet, December 2026). */
+export const DOMINIO_GRANT = "near-intents-agent-api.agent-grant.v6";
+
+/**
+ * Whether a passkey grant_issue binds exactly this credential to this agent, field by field, as the
+ * owner's page checks it. Returns {ok, motivo, mensaje}.
+ */
+export function revisarGrant(generado, { tenantId, agentId, credential }) {
+  const m = typeof generado?.preview?.offchain_message?.payload === "string" ? leerMensaje(generado.preview.offchain_message.payload) : null;
+  if (!m) return { ok: false, motivo: "the passkey request carries no message Shield can read" };
+  if (m.domain !== DOMINIO_GRANT) return { ok: false, motivo: `NEAR's grant message has a format Shield does not know (${m.domain ?? "no domain"})` };
+  const f = [];
+  if (m.agent_id !== agentId) f.push("it is for another agent");
+  if (m.tenant_id !== tenantId) f.push("it is for another API account");
+  if (m.network !== "mainnet") f.push(`it is for ${m.network}`);
+  let igual = false;
+  try {
+    igual = canonicoApi(m.credential) === canonicoApi(credential);
+  } catch { /* no credential */ }
+  if (!igual) f.push("it binds another credential");
+  if (!(m.expires_at_ms > Date.now())) f.push("it has already expired");
+  return f.length ? { ok: false, motivo: f.join("; "), mensaje: m } : { ok: true, mensaje: m };
+}
+
 /** The domain of NEAR's owner messages (seen on mainnet, December 2026). */
 export const DOMINIO_DUENO = "near-intents-agent-api.owner-admin.v2";
 

@@ -101,9 +101,10 @@ All of this ran on mainnet with real funds. Each claim, with links, is in [docs/
 | Invisible-vault factory deployed, source verified | BscScan (Pass), Sourcify (exact match) |
 | **First rescue**: sealed vault signed with Face ID; 2 USDC paid from the confidential balance; vault deployed and debt repaid in one transaction (19.00 → 17.00 USDC) | [Payment](https://bscscan.com/tx/0x0786281e0436695c6df2fa4f58abc7c22834ea33619fe283b303063325de1262) · [rescue](https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae) |
 | The owner's phone checks every signature, and loans hold reserve vaults: the first real signature recomputed the challenge, the policy (`target_id`) and two new vault addresses on the phone, and moved the demo loan off its public vault | Policy revision 5, 19 Dec 2026 |
+| **An automatic rescue**: with New York closed, the service applied the off-hours rule, paid a sealed vault from the confidential balance, sent the rescue privately to block builders and moved the loan to its reserve vault, with nobody touching anything | [Rescue transaction](https://bscscan.com/tx/0x3968b94e4cca0be5adbd4f357aa9f51b61fd7ed3d182a7f244e1d07688b0615b) · [verify it](https://shield.h10xindex.xyz/verificar.html#vault=0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D) |
 | Off-hours mode: NYSE's trading calendar (2026–2028, holidays and early closes) decides when the forecast drop applies; the watcher measures every off-hours window, from the close to the next open | `shield report` and the website's "Off-hours moves" |
 | Risk copilot answers verified against a fresh TEE attestation | Intel TDX UpToDate + 8 NVIDIA GH100 via NRAS, with Shield's nonce |
-| Tests | 45 Rust, 50 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
+| Tests | 45 Rust, 52 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
 
 ## Quick start
 
@@ -144,6 +145,7 @@ Configuration lives outside the code, in `/srv/shield/config/` (root:shield 640)
 | `shield position --market <id> --borrower <addr> [--drop 15]` | Loan health and the repayment back to target |
 | `shield-agente protect --market <id> --borrower <addr> [--vaults 3]` | Seals an invisible vault and reserve vaults; the owner signs them with one Face ID |
 | `shield-agente reseal --market <id> --borrower <addr> [--vaults 2]` | Seals more reserve vaults for a protected loan |
+| `shield-agente key-grant`, `revoke-token` | The agent gets its own key (the owner signs it on the phone); then the old bearer token is revoked and deleted |
 | `shield-agente check-signing [grant]` | Asks NEAR for a signing request and shows, field by field, what the passkey would sign; signs nothing |
 | `shield-agente deposit --from usdc --chain base --amount 5` | Funds the reserve from another network: it lands as BSC USDC, with no link to the loan on BNB Chain |
 | `shield-agente rescue --market <id> --borrower <addr> [--amount N]` | Pays the sealed address and deploys + repays in one transaction |
@@ -195,8 +197,8 @@ docs/              problem, threat model, architecture, evidence, business and r
 - **Shield never takes custody:** the reserve stays in the owner's own agent, under the owner's signed policy.
 
 Next:
-- **Privacy hardening:** a key-bound agent credential.
-- **Hosted mode** for Lista borrowers.
+- **Hosted mode** for Lista borrowers, and more markets as Lista lists them.
+- **An external contract review** before larger amounts.
 
 Details: [docs/BUSINESS.md](docs/BUSINESS.md).
 

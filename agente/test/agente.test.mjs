@@ -409,6 +409,16 @@ test("in simulation it computes and logs without paying, and the public data doe
   for (const secreto of [p.vault, p.vault.toLowerCase(), MERCADO, PRESTATARIO, p.sello, p.nonce]) assert.ok(!texto.includes(secreto), `does not publish ${secreto}`);
   assert.ok(!texto.toLowerCase().includes("balance") && !texto.includes("saldo"), "does not publish the reserve");
   assert.equal(statSync(join(webDir, "defensa.json")).mode & 0o777, 0o640);
+  // the next simulated pass stays quiet for a while...
+  const antes = salida.filter((l) => l.includes("SIMULATION")).length;
+  await d.ciclo();
+  assert.equal(salida.filter((l) => l.includes("SIMULATION")).length, antes);
+  // ...but it does not hold back a real rescue: switched to live, it rescues on the next pass
+  falsa.saldo = 30_000n * E18;
+  d.ponerModo("real");
+  const r = Object.values(await d.ciclo())[0];
+  assert.ok(r.ultima?.tx_rescate, "rescued at once after the switch to live");
+  assert.ok(!salida.some((l) => l.includes("there was one recently")));
 });
 
 test("in live mode it pays the sealed address what is missing and the keeper deploys and repays in one transaction; then the seal is published and the loan moves to a reserve vault", async () => {

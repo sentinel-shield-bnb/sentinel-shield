@@ -1,7 +1,7 @@
 // A fake in-memory Agent API and a fake passkey authenticator, to test the agent with no network.
 // The fake API builds signing requests like the real one (the policy's commitment inside the
 // wallet_request and a WebAuthn challenge over it), and checks signatures with @simplewebauthn/server.
-import { createHash, generateKeyPairSync, randomBytes, sign as firmarEc } from "node:crypto";
+import { createHash, createPublicKey, generateKeyPairSync, randomBytes, sign as firmarEc, verify as verificarFirma } from "node:crypto";
 import { agentCreateCommitment, offchainMessageChallenge, walletRequestChallenge } from "@near-intents-agent-api/sdk";
 import { verifyAuthenticationResponse } from "@simplewebauthn/server";
 import { ORIGEN, RP_ID, USDC_BSC, USDT_BSC } from "../src/config.mjs";
@@ -108,6 +108,9 @@ export class ApiFalsa {
     const u = new URL(url);
     const h = Object.fromEntries(Object.entries(init.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
     const cuerpo = init.body ? JSON.parse(init.body) : undefined;
+    h.__crudo = init.body ?? "";
+    h.__url = `${u.origin}${u.pathname}`;
+    h.__metodo = init.method ?? "GET";
     this.peticiones.push({ metodo: init.method ?? "GET", ruta: u.pathname, h, cuerpo });
     const publicas = ["/v1/network", "/v1/tokens"];
     if (!publicas.includes(u.pathname) && h["x-api-key"] !== "clave-de-prueba") return this.resp(err(401, "invalid_api_key", "auth", "bad key"));
@@ -153,6 +156,18 @@ export class ApiFalsa {
         return { status: 202, cuerpo: this.estado(op) };
       }
       if (m === "POST" && sub === "/withdraw") return this.retirar(a, h, c);
+      if (m === "GET" && sub === "/grants") {
+        const lista = [{ grant_id: a.grantId, credential_type: "token", label: "shield-defensa", revoked_at: a.tokenRevocado ?? null }, ...(a.claves ?? []).map((k) => ({ grant_id: k.id, credential_type: "public_key", label: k.label, revoked_at: k.revocado ?? null }))];
+        return { cuerpo: { data: lista } };
+      }
+      const rv = /^\/grants\/([^/]+)\/revoke$/.exec(sub ?? "");
+      if (m === "POST" && rv) {
+        if (rv[1] === a.grantId) a.tokenRevocado ??= new Date().toISOString();
+        const k = (a.claves ?? []).find((x) => x.id === rv[1]);
+        if (k) k.revocado ??= new Date().toISOString();
+        this.revocados = [...(this.revocados ?? []), rv[1]];
+        return { cuerpo: { grant_id: rv[1], revoked_reason: "partner_revoked" } };
+      }
     }
     return err(404, "not_found", "request", `${m} ${p}`);
   }
@@ -173,7 +188,7 @@ export class ApiFalsa {
         chain_id: "mainnet", signer_id: "dueno.near", nonce: 1, created_at: new Date().toISOString(), timeout_secs: 600,
         request: { external: [{ receiver_id: "custodia.near", actions: [{ action: "function_call", payload: { function_name: "store_wallet_policy", args: Buffer.from(JSON.stringify({ agent_policy_hash: hash })).toString("base64") } }] }] },
       };
-      const op = { id: this.id("op"), tipo: "agent_create", status: "PENDING_SIGNATURE", agente, t: new Date().toISOString(), c, firmada, grantCredencial: c.grant.credential };
+      const op = { id: this.id("op"), tipo: "agent_create", status: "PENDING_SIGNATURE", agente, t: new Date().toISOString(), c, firmada, grantCredencial: c.grant.credential, grantId };
       this.ops.set(op.id, op);
       return {
         cuerpo: {
@@ -233,9 +248,13 @@ export class ApiFalsa {
       const ahora = Math.floor(Date.now() / 1000) * 1000;
       const offchain_message = {
         chain_id: "mainnet", signer_id: "dueno.near", timestamp: new Date(ahora).toISOString(),
-        payload: canonical({ action: "issue_grant", agent_id: c.agent_id, credential: c.credential, domain: "near-intents-agent-api.owner-admin.v2", label: c.label, network: "mainnet", tenant_id: this.tenant }),
+        payload: canonical({
+          agent_id: c.agent_id, credential: this.trampa === "otra-clave" ? { ...c.credential, jwk: { ...c.credential.jwk, x: "A".repeat(43) } } : c.credential,
+          domain: "near-intents-agent-api.agent-grant.v6", expires_at_ms: Date.parse(c.expires_at), issued_at_ms: ahora, label: c.label, network: "mainnet",
+          nonce: shaHex({ n: this.n }), owner: a.dueno, owner_epoch: 1, recipient: "api.agentsonintents.com", tenant_id: this.tenant, wallet_id: "w",
+        }),
       };
-      const op = { id: this.id("op"), tipo: "grant_issue", status: "PENDING_SIGNATURE", agente: c.agent_id, t: new Date().toISOString() };
+      const op = { id: this.id("op"), tipo: "grant_issue", status: "PENDING_SIGNATURE", agente: c.agent_id, t: new Date().toISOString(), credencial: c.credential, etiqueta: c.label };
       this.ops.set(op.id, op);
       return { cuerpo: {
         correlation_id: op.id, type: "grant_issue", agent_id: c.agent_id, status: "PENDING_SIGNATURE", expires_at: "2026-12-18T12:00:00Z", signer: a.dueno,
@@ -262,9 +281,15 @@ export class ApiFalsa {
     if (!v.verified) return err(400, "signature_invalid", "auth", String(v.e?.message ?? "no"));
     this.firmasValidas = (this.firmasValidas ?? 0) + 1;
     if (op.tipo === "agent_create") {
-      this.agentes.set(op.agente, { id: op.agente, nombre: op.c.name, dueno: op.c.owner, politica: op.firmada, grant: op.grantCredencial, status: "ACTIVE", congelado: false, gastado: 0 });
+      this.agentes.set(op.agente, { id: op.agente, nombre: op.c.name, dueno: op.c.owner, politica: op.firmada, grant: op.grantCredencial, grantId: op.grantId, status: "ACTIVE", congelado: false, gastado: 0 });
       op.status = "SUCCESS";
       op.detalles = { revision: 1, policy_hash: "h", transaction_hash: "tx", agent_id: op.agente, grant_install: "installed" };
+    } else if (op.tipo === "grant_issue") {
+      const ag = this.agentes.get(op.agente);
+      const id = shaHex({ grant: this.id("grt") });
+      ag.claves = [...(ag.claves ?? []), { id, jwk: op.credencial.jwk, label: op.etiqueta }];
+      op.status = "SUCCESS";
+      op.detalles = { grant: { grant_id: id } };
     } else if (op.tipo === "policy_update") {
       const ag = this.agentes.get(op.agente);
       ag.politica = op.politica;
@@ -283,9 +308,31 @@ export class ApiFalsa {
     return new Uint8Array(Buffer.concat([Buffer.from([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]), xy.subarray(0, 32), Buffer.from([0x22, 0x58, 0x20]), xy.subarray(32)]));
   }
 
+  /** A grant proof (X-Grant-Proof): a JWT the grant's key signs for exactly this request. */
+  prueba(a, h) {
+    const [cab, carga, firma] = String(h["x-grant-proof"]).split(".");
+    let c;
+    try {
+      c = JSON.parse(Buffer.from(carga, "base64url").toString("utf8"));
+    } catch {
+      return false;
+    }
+    const k = (a.claves ?? []).find((x) => x.id === c.grant_id && !x.revocado);
+    if (!k) return false;
+    const clave = createPublicKey({ key: { ...k.jwk }, format: "jwk" });
+    if (!verificarFirma(null, Buffer.from(`${cab}.${carga}`), clave, Buffer.from(firma, "base64url"))) return false;
+    if ((this.jtis ??= new Set()).has(c.jti)) return false; // spent on first use
+    this.jtis.add(c.jti);
+    return c.htm === h.__metodo.toUpperCase() && c.aud === h.__url && c.body_sha256 === createHash("sha256").update(h.__crudo).digest("hex") && c.idempotency_key === h["idempotency-key"];
+  }
+
   retirar(a, h, c) {
     const token = h["x-grant-token"];
-    if (!token || createHash("sha256").update(token).digest("hex") !== a.grant) return err(403, "agent_grant_required", "grant", "no grant");
+    if (h["x-grant-proof"]) {
+      if (token) return err(400, "validation_failed", "auth", "a token or a proof, not both");
+      if (!this.prueba(a, h)) return err(403, "agent_grant_required", "grant", "bad proof");
+      this.conPrueba = (this.conPrueba ?? 0) + 1;
+    } else if (!token || a.tokenRevocado || createHash("sha256").update(token).digest("hex") !== a.grant) return err(403, "agent_grant_required", "grant", "no grant");
     if (!h["idempotency-key"]) return err(400, "validation_failed", "request", "idempotency");
     const destinos = a.politica.destinations.mode === "any" ? null : a.politica.destinations.list.map((d) => d.address);
     const fuera = destinos && !destinos.includes(c.recipient);

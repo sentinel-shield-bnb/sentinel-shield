@@ -100,6 +100,14 @@
   const limpio = (h) => String(h ?? '').toLowerCase().replace(/^0x/, '');
   /** The domain of NEAR's owner messages (seen on mainnet, December 2026). */
   const DOMINIO_DUENO = 'near-intents-agent-api.owner-admin.v2';
+  const DOMINIO_GRANT = 'near-intents-agent-api.agent-grant.v6';
+
+  /** RFC 7638 thumbprint of a public JWK (Ed25519 or P-256), base64url: what the server prints. */
+  async function huella(jwk) {
+    const campos = jwk.kty === 'OKP' ? { crv: jwk.crv, kty: jwk.kty, x: jwk.x } : { crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y };
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(canonico(campos))));
+    return aBase64url(h);
+  }
 
   /** NEAR's owner message (the JSON text of an off-chain message), or null. */
   function leerMensaje(texto) {
@@ -186,7 +194,7 @@
 
   const nombreTipo = {
     agent_create: 'Create the agent', policy_update: 'Change the agent\'s rules',
-    agent_freeze: 'Freeze the agent', agent_unfreeze: 'Unfreeze the agent',
+    agent_freeze: 'Freeze the agent', agent_unfreeze: 'Unfreeze the agent', grant_issue: 'Give the agent its own key',
   };
 
   /**
@@ -340,9 +348,41 @@
           : { address: d.address, nuevo: false, etiqueta: `${d.action} on ${d.chain ?? 'NEAR Intents'}: check it is your own wallet or a vault you protected before` });
       }
     }
+    // 5. a grant for a key: exactly this key, for this agent and account
+    if (datos.t === 'grant_issue') {
+      if (!datos.m || !datos.jwk) {
+        fallos.push('A grant must come as NEAR\'s grant message, with the key it binds.');
+        return r;
+      }
+      const f = [];
+      if (mensaje.domain !== DOMINIO_GRANT) f.push(`NEAR's message has a format this page does not know (${mensaje.domain ?? 'no domain'}): update Shield before signing.`);
+      else {
+        if (mensaje.tenant_id !== datos.ten) f.push('The signed message is for another API account (tenant).');
+        if (mensaje.network !== 'mainnet') f.push(`The signed message is for ${mensaje.network}, not mainnet.`);
+        let igual = false;
+        try {
+          igual = canonico(mensaje.credential) === canonico({ type: 'public_key', jwk: datos.jwk });
+        } catch { /* no credential */ }
+        if (!igual) f.push('The signed message binds another key: this is not what you would be signing.');
+        if (!(mensaje.expires_at_ms > Date.now())) f.push('The grant in the signed message has already expired.');
+      }
+      if (f.length) {
+        fallos.push(...f);
+        return r;
+      }
+      const hu = await huella(datos.jwk);
+      const hasta = new Date(mensaje.expires_at_ms).toISOString().slice(0, 10);
+      hechos.push(`The signed message gives agent ${corta(datos.ag)} a credential bound to exactly this key (fingerprint ${hu.slice(0, 16)}…), until ${hasta}: recomputed here.`);
+      r.politica = [
+        `Key-bound credential: ${datos.jwk.kty === 'OKP' ? datos.jwk.crv : 'P-256'} key, fingerprint ${hu}`,
+        `Compare it with the fingerprint the Shield server printed: they must be the same`,
+        `Label: ${mensaje.label ?? '-'} · valid until ${hasta}`,
+        'The agent will sign each of its requests with this key; it cannot change the rules you signed.',
+      ];
+    }
     r.ok = true;
     return r;
   }
 
-  global.shieldReto = { leerMensaje, retoPeticion, retoMensaje, serializarPeticion, serializarMensaje, canonico, compromisoPolitica, compromisoCreacion, enClaro, comprobar, nombreTipo };
+  global.shieldReto = { huella, leerMensaje, retoPeticion, retoMensaje, serializarPeticion, serializarMensaje, canonico, compromisoPolitica, compromisoCreacion, enClaro, comprobar, nombreTipo };
 })(typeof window !== 'undefined' ? window : globalThis);

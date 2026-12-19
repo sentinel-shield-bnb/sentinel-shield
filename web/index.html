@@ -37,7 +37,7 @@
     <p class="lead">Tokenized stocks trade around the clock; Wall Street is closed 80% of the week. A loan backed by them on Lista Lending can be liquidated at 4 a.m. on a Sunday, on a thin market, while its owner sleeps. Shield watches it every minute and repays just enough from a NEAR Intents confidential balance, through an invisible vault that appears on-chain only in the transaction that rescues the loan.</p>
     <div class="pills">
       <span class="pill" id="vivo">Connecting to the watcher…</span>
-      <a class="pill ok" href="verificar.html#vault=0x3A2BdDFDdc03D4340D93D636412B90d53B611a70">First mainnet rescue · 19 Dec 2026 · verify it</a>
+      <a class="pill ok" href="verificar.html#vault=0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D">First automatic rescue · 19 Dec 2026 · sent privately · verify it</a>
     </div>
   </section>
 
@@ -79,14 +79,15 @@
         </tbody>
       </table>
     </div>
-    <h3 class="sub-h">Our first rescue, as a liquidator saw it</h3>
+    <h3 class="sub-h">The first automatic rescue, as a liquidator saw it</h3>
     <ol class="linea">
-      <li><span class="t">Before</span><span>A loan on Lista's NVDAB/USDC market: 0.2878 NVDAB as collateral, 19.00 USDC borrowed, LTV about 46.8%. Nothing on BNB Chain said it was protected: its vault's address had been signed into the agent's policy inside NEAR Intents, out of sight.</span></li>
-      <li><span class="t">Payment</span><span>A NEAR Intents withdrawal sent 2 USDC to <a href="https://bscscan.com/address/0x3A2BdDFDdc03D4340D93D636412B90d53B611a70" target="_blank" rel="noopener">0x3A2B…1a70</a>, an address with no code and no history. Nothing in it names the loan or Shield. <a href="https://bscscan.com/tx/0x0786281e0436695c6df2fa4f58abc7c22834ea33619fe283b303063325de1262" target="_blank" rel="noopener">Transaction</a></span></li>
-      <li><span class="t">Rescue</span><span>One keeper transaction deployed the vault at that address and repaid 2 USDC on Lista: debt 19.00 → 17.00 USDC, LTV 41.8%. For this demo we triggered it by hand; the loan was well below its trigger. <a href="https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae" target="_blank" rel="noopener">Transaction</a></span></li>
-      <li><span class="t">Proof</span><span>Shield then published the seal, the nonce and the rules (drop 10%, trigger 5 points and target 10 points below the 75% LLTV). Anyone can recompute the vault's address from them and see that the rules were fixed before the owner signed. <a href="verificar.html#vault=0x3A2BdDFDdc03D4340D93D636412B90d53B611a70">Verify it in your browser</a></span></li>
+      <li><span class="t">Before</span><span>Saturday 19 December, 06:37 in New York, market closed. A loan on Lista's NVDAB/USDC market: 0.2878 NVDAB as collateral, 17.00 USDC borrowed, LTV 41.8%. Shield's off-hours rule assumed a 10% drop while New York is shut: forecast LTV 46.4%, above the loan's 45% trigger. Nothing on BNB Chain said the loan was protected.</span></li>
+      <li><span class="t">Payment</span><span>Nobody pressed anything. A minute later the service paid 1.61 USDC from the agent's NEAR Intents confidential balance to <a href="https://bscscan.com/address/0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D" target="_blank" rel="noopener">0x5b78…Fb5D</a>, an address with no code and no history. <a href="https://bscscan.com/tx/0x050d25691100229698c95fda381a77b3d4949a83b2e0b10d9ce40bd8685d1a98" target="_blank" rel="noopener">Transaction</a></span></li>
+      <li><span class="t">Rescue</span><span>One keeper transaction, sent privately straight to block builders and never in the public mempool, deployed the vault at that address and repaid 1.61 USDC on Lista: debt 17.00 → 15.39 USDC, LTV 37.8%. <a href="https://bscscan.com/tx/0x3968b94e4cca0be5adbd4f357aa9f51b61fd7ed3d182a7f244e1d07688b0615b" target="_blank" rel="noopener">Transaction</a></span></li>
+      <li><span class="t">Proof</span><span>Shield published the seal, the nonce and the rules (drop 10%, trigger 30 and target 33 points below the 75% LLTV: demo rules, set so that a defense was due that morning). Anyone can recompute the vault's address from them. <a href="verificar.html#vault=0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D">Verify it in your browser</a></span></li>
+      <li><span class="t">Then</span><span>The loan moved to its reserve vault, signed beforehand and still sealed. From the public data, nobody can tell whether it is still defended.</span></li>
     </ol>
-    <p class="nota">What still leaks: the payment lands seconds to minutes before the rescue, so someone watching every NEAR Intents withdrawal could guess that a rescue is coming, without knowing which loan. In this demo the reserve and the keeper were funded from the borrower's own wallet, which links them; real users should fund both from an unrelated source. Details in the <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md">threat model</a>.</p>
+    <p class="nota">Our first rescue, a manual one on the same loan two hours earlier, is <a href="verificar.html#vault=0x3A2BdDFDdc03D4340D93D636412B90d53B611a70">verifiable too</a>. What still leaks: the NEAR Intents payment is public and lands seconds before the rescue, so someone watching every withdrawal could guess that a rescue is coming, without knowing which loan. This demo's reserve was first funded from the borrower's own wallet, which links them; since v0.10.3 it can be funded from another network (we added 3 USDC from Base), and so should the keeper's gas. Details in the <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md">threat model</a>.</p>
   </section>
 
   <section id="live">
@@ -208,7 +209,7 @@
       <li class="hecho"><span class="ver">v0.10.2 · Dec 19</span><span>A new sealed vault after every rescue: reserve vaults signed with the first, so the published vault and rules are spent</span><span class="est">Live</span></li>
       <li class="hecho"><span class="ver">v0.10.3 · Dec 19</span><span>Reserve funded from another network: it lands as BSC USDC in the confidential balance, with no link to the loan on BNB Chain</span><span class="est">Live</span></li>
       <li class="hecho"><span class="ver">v0.10.4 · Dec 19</span><span>Rescues sent privately, straight to block builders: nothing in the public mempool before they land</span><span class="est">Live</span></li>
-      <li class="curso"><span class="ver">v0.10.x · Jan</span><span>Key-bound agent credential: the agent signs every request with its own key instead of a bearer token</span><span class="est">Next</span></li>
+      <li class="hecho"><span class="ver">v0.10.6 · Dec 19</span><span>Key-bound agent credential: the agent signs every request with its own key; no bearer token left on the server</span><span class="est">Live</span></li>
       <li><span class="ver">v1.0 · Jan</span><span>Hackathon submission: demo and pitch</span><span class="est">Planned</span></li>
     </ol>
   </section>

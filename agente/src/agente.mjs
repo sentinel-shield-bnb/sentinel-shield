@@ -4,7 +4,7 @@
 // to the addresses the owner signed into the policy. What only the owner can do, with the passkey:
 // create the agent, change its rules, freeze it and unfreeze it.
 import { execFile } from "node:child_process";
-import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import {
@@ -12,6 +12,8 @@ import {
   createGrantCredential,
   createIdempotencyKey,
   createWorkloadKey,
+  jwkThumbprintUri,
+  localJwkSigner,
   fetchWitnessCheckpoint,
   verifyAgentCreateIntent,
   verifyOperationProof,
@@ -19,7 +21,7 @@ import {
 } from "@near-intents-agent-api/sdk";
 import { API_URL, CADENA, LOG_ORIGEN, MONEDAS, TESTIGO_CLAVE, moneda, monedaDeAsset, monedaDeToken, rutas } from "./config.mjs";
 import { enlaceFirma, enlaceRegistro, leerFirma, leerRegistro } from "./dueno.mjs";
-import { aAtomico, activosDe, construirPolitica, deAtomico, destinosDe, direccion, leerMensaje, resumir, revisarCambio } from "./politica.mjs";
+import { aAtomico, activosDe, construirPolitica, deAtomico, destinosDe, direccion, leerMensaje, resumir, revisarCambio, revisarGrant } from "./politica.mjs";
 
 const EN_CURSO = new Set(["PROCESSING", "QUEUED"]);
 
@@ -83,10 +85,105 @@ export class Agente {
     return leerJson(this.ruta("agente.json"));
   }
 
+  /**
+   * The client the agent acts with. With a key-bound grant (`key-grant`), every request is signed by
+   * the agent's own key (X-Grant-Proof) and no bearer secret is used; otherwise, the grant token.
+   */
   asistente() {
+    const k = this.ruta("clave-grant.json");
+    if (existsSync(k)) {
+      const { grantId, privateJwk } = leerJson(k);
+      return this.api.forGrantProof({ grantId, signer: localJwkSigner(privateJwk) });
+    }
     const r = this.ruta("grant.token");
     if (!existsSync(r)) throw new Aviso("there is no grant to act with: create the agent with «create»");
     return this.api.forGrant(readFileSync(r, "utf8").trim());
+  }
+
+  /** How the agent authenticates its actions now. */
+  credencial() {
+    if (existsSync(this.ruta("clave-grant.json"))) return { tipo: "key", ...leerJson(this.ruta("clave-grant.json")) };
+    if (existsSync(this.ruta("grant.token"))) return { tipo: "token" };
+    return { tipo: "none" };
+  }
+
+  /** A free preview of a 1-unit payment to the policy's first destination: proves the agent can act. */
+  async probarCredencial() {
+    const { agent_id } = this.agente();
+    const politica = (await this.api.getPolicy(agent_id)).policy;
+    const destino = destinosDe(politica)[0];
+    const m = moneda(monedaDeAsset(activosDe(politica)[0])?.clave ?? "usdt");
+    if (!destino) throw new Aviso("the policy has no destination to try a preview with");
+    const importe = aAtomico("1", m.decimales);
+    await this.asistente().withdraw(agent_id, { asset: m.asset, amount_out: importe.toString(), chain: CADENA, recipient: destino, max_amount_in: ((importe * 105n) / 100n).toString(), dry: true }, { idempotencyKey: createIdempotencyKey() });
+    return true;
+  }
+
+  /**
+   * Replaces the agent's bearer token with a key that never leaves this server: generates an
+   * Ed25519 key, the owner signs a grant bound to its public part, and from then on the agent
+   * signs every request with it. The old token keeps working until «revoke-token».
+   */
+  async grantConClave({ dias = 90 } = {}) {
+    const { agent_id } = this.agente();
+    if (existsSync(this.ruta("clave-grant.json"))) throw new Aviso("the agent already acts with its own key: nothing to do");
+    const { privateJwk, publicJwk } = createWorkloadKey("Ed25519");
+    const huella = jwkThumbprintUri(publicJwk).split(":").pop();
+    writeFileSync(this.ruta("clave-grant.pendiente.json"), `${JSON.stringify({ privateJwk, publicJwk, creada: new Date().toISOString() })}\n`, { mode: 0o600 });
+    const credential = { type: "public_key", jwk: publicJwk };
+    const etiqueta = "shield-defense (key-bound)";
+    const g = await this.api.generateIntent({
+      type: "grant_issue", agent_id, label: etiqueta, credential,
+      expires_at: new Date(Date.now() + dias * 86_400_000).toISOString(),
+    });
+    const ten = await this.tenant();
+    const rv = revisarGrant(g, { tenantId: ten, agentId: agent_id, credential });
+    if (!rv.ok) throw new Aviso(`what the passkey would sign does not match: ${rv.motivo}. Nothing is signed`);
+    const lineas = [
+      "Give the agent a credential bound to a key that never leaves the Shield server:",
+      `  Ed25519 key, fingerprint ${huella}`,
+      `  label «${etiqueta}», valid until ${new Date(rv.mensaje.expires_at_ms).toISOString().slice(0, 10)}`,
+      "From then on every request of the agent is signed by that key: no bearer token is needed.",
+    ];
+    this.decir("You are about to sign:", ...lineas.map((l) => `  ${l}`), `Check that the phone shows the same fingerprint: ${huella.slice(0, 16)}…`);
+    const s = await this.firmarComoDueno(g, lineas, { ten, jwk: publicJwk });
+    if (s.status !== "SUCCESS") throw new Aviso(`the grant ended in ${s.status}${s.failure_code ? ` (${s.failure_code})` : ""}`);
+    let grantId = s.details?.grant?.grant_id;
+    if (!grantId) {
+      const gs = await this.api.listGrants(agent_id);
+      grantId = gs.find((x) => x.credential_type === "public_key" && !x.revoked_at && x.label === etiqueta)?.grant_id;
+    }
+    if (!grantId) throw new Aviso("the grant was issued but its ID cannot be found: the key stays in clave-grant.pendiente.json");
+    writeFileSync(this.ruta("clave-grant.json"), `${JSON.stringify({ grantId, privateJwk, publicJwk, huella, emitida: new Date().toISOString() })}\n`, { mode: 0o600 });
+    rmSync(this.ruta("clave-grant.pendiente.json"), { force: true });
+    try {
+      await this.probarCredencial();
+    } catch (e) {
+      // the key does not work: back to the token, and say so
+      renameSync(this.ruta("clave-grant.json"), this.ruta("clave-grant.fallida.json"));
+      throw new Aviso(`the key-bound grant ${grantId} was issued but a payment preview with it failed (${e.message}): the agent keeps using its token`);
+    }
+    this.decir(
+      `Key-bound grant ${grantId}: issued, and a payment preview signed with the key was accepted.`,
+      "From now on the agent signs every request with its own key. The old token still works as a fallback: «revoke-token» revokes it and deletes it from this server.",
+    );
+    return { grantId, huella };
+  }
+
+  /** Revokes the agent's token grants (the API key is enough) once the key-bound grant works, and
+   * deletes the token from this server: then no bearer secret is left. */
+  async revocarToken() {
+    const { agent_id } = this.agente();
+    if (!existsSync(this.ruta("clave-grant.json"))) throw new Aviso("first give the agent its own key: «key-grant»");
+    await this.probarCredencial();
+    const gs = await this.api.listGrants(agent_id);
+    const viejos = gs.filter((x) => x.credential_type === "token" && !x.revoked_at);
+    for (const x of viejos) await this.api.revokeGrant(agent_id, x.grant_id);
+    rmSync(this.ruta("grant.token"), { force: true });
+    this.decir(viejos.length
+      ? `Revoked ${viejos.length} token grant${viejos.length === 1 ? "" : "s"} (${viejos.map((x) => x.grant_id).join(", ")}) and deleted the token from this server. The agent acts only with its key now.`
+      : "No live token grant was left; the token file is deleted. The agent acts only with its key.");
+    return viejos.map((x) => x.grant_id);
   }
 
   async esperar(id) {
@@ -144,6 +241,8 @@ export class Agente {
       this.decir(`Agent ${a.agent_id}: ${v.status ?? "?"}`);
       const p = await this.api.getPolicy(a.agent_id);
       this.decir(`Policy: revision ${p.revision ?? "-"} · ${p.status ?? "-"} (signing requests are checked by «check-signing» and on the owner's phone)`);
+      const cr = this.credencial();
+      this.decir(cr.tipo === "key" ? `Agent credential: its own Ed25519 key (fingerprint ${String(cr.huella).slice(0, 16)}…), every request signed${existsSync(this.ruta("grant.token")) ? "; the old token is still there until «revoke-token»" : "; no bearer token on this server"}` : "Agent credential: a bearer grant token («key-grant» binds it to a key instead)");
     } else {
       this.decir("Agent: not created yet");
     }

@@ -24,7 +24,7 @@ import { aAtomico, deAtomico, direccion } from "./politica.mjs";
 import { nuevoSello, reglasDeReserva } from "./sello.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
-const VERSION = "0.10.5";
+const VERSION = "0.10.6";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -314,11 +314,14 @@ export class Defensa {
         const repago = BigInt(p.repago_raw);
         const motivo = `Forecast LTV ${p.ltv_previsto_pct}% (drop ${p.caida_pct}%, ${p.accion_abierta === false ? "stock switched off on Lista" : p.fuera_de_horario ? "New York closed" : "New York open"}) above the ${p.disparo_pct}% trigger: repay ${p.repago} to get back to ${p.objetivo_pct}%`;
         if (modo !== "real") {
+          // a simulation only logs, once every few minutes: it must not hold back a real rescue
+          // when the mode changes to live, so it keeps its own pause
+          if (e.silencio && this.ahora() < Date.parse(e.silencio)) continue;
           const saldo = await this.keeper.saldoEn(x.vault, p.prestado.token);
           const falta = repago > saldo ? repago - saldo : 0n;
           this.agente.decir(`[${x.simbolo}] SIMULATION: would pay ${deAtomico(falta, m.decimales)} ${m.simbolo} to the invisible vault, then deploy it and repay in one transaction. ${motivo}`);
           e.simulada = { cuando: e.revisado, pagaria: deAtomico(falta, m.decimales), moneda: m.simbolo, motivo };
-          e.enfriamiento = new Date(this.ahora() + ENFRIAMIENTO_MS).toISOString();
+          e.silencio = new Date(this.ahora() + ENFRIAMIENTO_MS).toISOString();
           continue;
         }
         this.agente.decir(`[${x.simbolo}] RESCUE: ${motivo}`);

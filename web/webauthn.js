@@ -30,6 +30,13 @@ export function desempaquetar(texto) {
   return JSON.parse(dec.decode(deB64u(texto)));
 }
 
+/** A signing request from a `#z=` link: deflate-raw, inflated by the browser itself. */
+export async function descomprimir(texto) {
+  if (typeof DecompressionStream === "undefined") throw new Error("This browser cannot open Shield's signing links: update it (iOS 16.4 or later).");
+  const flujo = new Blob([deB64u(texto)]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return JSON.parse(await new Response(flujo).text());
+}
+
 // --- registration ----------------------------------------------------------------------------
 
 export function opcionesDeRegistro({ rpId, usuario }) {

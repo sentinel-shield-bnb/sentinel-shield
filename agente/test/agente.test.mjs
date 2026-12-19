@@ -12,7 +12,7 @@ import { aAtomico, construirPolitica, deAtomico } from "../src/politica.mjs";
 import { sellar } from "../src/sello.mjs";
 import { getAddress, keccak256 } from "ethers";
 import * as web from "../../web/webauthn.js";
-import { ApiFalsa, Autenticador, USDC_BASE, firmarEnlace, registrar } from "./falso.mjs";
+import { ApiFalsa, Autenticador, USDC_BASE, datosDeEnlace, firmarEnlace, registrar } from "./falso.mjs";
 
 const VAULT = "0x1111111111111111111111111111111111111111";
 const OTRA = "0x2222222222222222222222222222222222222222";
@@ -101,8 +101,8 @@ test("create: the owner signs with the passkey and the API accepts the signature
   assert.ok(!salida.join("\n").includes(token), "the grant token is not shown");
   assert.ok(!salida.join("\n").includes("clave-de-prueba"), "the API key is not shown");
   // the link carries the summary of what is signed
-  const enlace = salida.find((l) => l.includes("#f="));
-  const datosEnlace = web.desempaquetar(new URL(enlace).hash.slice(3));
+  const enlace = salida.find((l) => l.includes("#z="));
+  const datosEnlace = await datosDeEnlace(enlace);
   assert.equal(datosEnlace.t, "agent_create");
   assert.ok(datosEnlace.r.some((l) => l.includes(`withdraw on bsc to ${VAULT}`)));
   assert.ok(datosEnlace.r.some((l) => l.includes("50 USD per day")));
@@ -120,7 +120,7 @@ test("create: if the API asks to sign a policy other than the one it shows, no l
   const m = montar({ trampa: "politica" });
   await m.ag.registrarDueno();
   await assert.rejects(m.ag.crear({ destinos: [VAULT], presupuesto: "50", maximo: "100" }), AgentCreateVerificationError);
-  assert.ok(!m.salida.some((l) => l.includes("#f=")), "no signing link");
+  assert.ok(!m.salida.some((l) => l.includes("#z=")), "no signing link");
   assert.equal(m.falsa.firmasValidas, undefined);
   assert.ok(!existsSync(join(m.datos, "agente.json")));
 });
@@ -132,11 +132,14 @@ test("a signature for another request or from another site is not sent", async (
     intent: { standard: "webauthn", payload: { challenge: Buffer.alloc(32, 7).toString("base64url"), rpId: "shield.h10xindex.xyz", allowCredentials: [], userVerification: "required", timeout: 1 } },
   };
   const enlace = `${ORIGEN}/dueno.html#f=${web.empaquetar({ v: 1, t: "agent_freeze", c: "op_1", r: [], o: generado.intent.payload })}`;
-  assert.ok(leerFirma(firmarEnlace(enlace, llave), generado).credential);
-  assert.throws(() => leerFirma(firmarEnlace(enlace, llave), { ...generado, correlation_id: "op_2" }), /another request/);
-  assert.throws(() => leerFirma(firmarEnlace(enlace, llave, "https://evil.example"), generado), /evil/);
+  assert.ok(leerFirma(await firmarEnlace(enlace, llave), generado).credential);
+  const otra = await firmarEnlace(enlace, llave);
+  assert.throws(() => leerFirma(otra, { ...generado, correlation_id: "op_2" }), /another request/);
+  const mala = await firmarEnlace(enlace, llave, "https://evil.example");
+  assert.throws(() => leerFirma(mala, generado), /evil/);
   const otroReto = { ...generado, intent: { ...generado.intent, payload: { ...generado.intent.payload, challenge: Buffer.alloc(32, 8).toString("base64url") } } };
-  assert.throws(() => leerFirma(firmarEnlace(enlace, llave), otroReto), /not for this request/);
+  const vieja = await firmarEnlace(enlace, llave);
+  assert.throws(() => leerFirma(vieja, otroReto), /not for this request/);
   assert.throws(() => leerFirma("¿esto es un bloque?", generado), /not the block/);
   assert.throws(() => leerFirma("esto no es un bloque", generado), /cannot be read/);
 });
@@ -217,7 +220,7 @@ test("if the passkey challenge does not match what is shown, no signature is req
   falsa.trampa = "reto";
   const antes = salida.length;
   await assert.rejects(ag.congelar(), /nothing is signed/);
-  assert.ok(!salida.slice(antes).some((l) => l.includes("#f=")));
+  assert.ok(!salida.slice(antes).some((l) => l.includes("#z=")));
 });
 
 test("deposit and balance", async () => {
@@ -497,7 +500,7 @@ test("protect seals reserve vaults with rules moved toward an earlier defense; r
   // one signature for all four: all are destinations, and the phone got the four seals
   const lista = politicaDe(falsa).destinations.list.map((x) => x.address);
   for (const v of [p, ...p.reserva]) assert.ok(lista.includes(v.vault.toLowerCase()));
-  const enlace = web.desempaquetar(new URL([...salida].reverse().find((l) => l.includes("#f="))).hash.slice(3));
+  const enlace = await datosDeEnlace([...salida].reverse().find((l) => l.includes("dueno.html#z=")));
   assert.deepEqual(enlace.vs.map((v) => v.v), [p.vault, ...p.reserva.map((v) => v.vault)]);
   assert.equal(new Set([p.vault, ...p.reserva.map((v) => v.vault)]).size, 4);
   // spend them all with manual rescues, then reseal: the loan moves to a new vault at once

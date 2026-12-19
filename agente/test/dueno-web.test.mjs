@@ -14,7 +14,7 @@ import { ORIGEN } from "../src/config.mjs";
 import { compromisoPolitica, construirPolitica } from "../src/politica.mjs";
 import { nuevoSello } from "../src/sello.mjs";
 import * as web from "../../web/webauthn.js";
-import { ApiFalsa, Autenticador, firmarEnlace, registrar } from "./falso.mjs";
+import { ApiFalsa, Autenticador, datosDeEnlace, firmarEnlace, registrar } from "./falso.mjs";
 
 const ctx = { TextEncoder, TextDecoder, crypto: globalThis.crypto, atob, btoa };
 vm.createContext(ctx);
@@ -75,11 +75,11 @@ async function creado() {
   await ag.crear({ destinos: [VAULT], presupuesto: "20", maximo: "10" });
   return { falsa, ag, salida };
 }
-const ultimoEnlace = (salida) => web.desempaquetar(new URL([...salida].reverse().find((l) => l.includes("#f="))).hash.slice(3));
+const ultimoEnlace = (salida) => datosDeEnlace([...salida].reverse().find((l) => l.includes("dueno.html#z=")));
 
 test("agent creation: the page recomputes the challenge and the policy-and-grant hash", async () => {
   const { salida } = await creado();
-  const d = ultimoEnlace(salida);
+  const d = await ultimoEnlace(salida);
   assert.equal(d.v, 2);
   const r = await R.comprobar(d, null);
   assert.equal(r.ok, true, r.fallos.join(" "));
@@ -97,7 +97,7 @@ test("protecting a loan: the page recomputes the new vault from its seal and the
   const vault = C.direccionVault({ fabrica: FABRICA, moolah: contrato.moolah, mercado: MERCADO, prestatario: PRESTATARIO, dueno: PRESTATARIO, sello: s.sello, bytecode: contrato.bytecode });
   const sellada = { v: vault, mercado: MERCADO, prestatario: PRESTATARIO, dueno: PRESTATARIO, nonce: s.nonce, reglas: s.texto, fabrica: FABRICA };
   await ag.agregarDestino({ destino: vault, moneda: "usdc", lineas: ["Protect"], vault: sellada });
-  const d = ultimoEnlace(salida);
+  const d = await ultimoEnlace(salida);
   assert.equal(d.t, "policy_update");
   assert.equal(d.rev, 2);
   const r = await R.comprobar(d, contrato);
@@ -112,14 +112,14 @@ test("protecting a loan: the page recomputes the new vault from its seal and the
   const casos = [
     ["other rules for the vault", (x) => { x.vs[0].reglas = x.vs[0].reglas.replace('"disparo":5', '"disparo":1'); }, /does not come from its seal/],
     ["another nonce", (x) => { x.vs[0].nonce = hexlify(randomBytes(32)); }, /does not come from its seal/],
-    ["another policy", (x) => { x.p.destinations.mode = "any"; }, /does not match the policy shown/],
+    ["another policy next to the message", (x) => { x.p = { ...R.leerMensaje(x.m.payload).policy, destinations: { mode: "any", list: [] } }; }, /not the one shown|does not match the policy shown/],
     ["another revision", (x) => { x.rev = 3; }, /does not match the policy shown|changes revision/],
     ["another agent", (x) => { x.ag = "agt_otro"; }, /another agent|does not match the policy shown/],
     ["another challenge", (x) => { x.o.challenge = "A".repeat(43); }, /does not hash the message shown/],
     ["another message", (x) => { x.m.payload = x.m.payload.replace('"network":"mainnet"', '"network":"testnet"'); }, /does not hash the message shown/],
     ["no message", (x) => { delete x.m; }, /does not include the message/],
     ["a freeze label", (x) => { x.t = "agent_freeze"; }, /does something else/],
-    ["a vault outside the policy", (x) => { x.p.destinations.list = x.p.destinations.list.filter((y) => y.address !== vault); }, /does not match|not among/],
+    ["a vault outside the policy", (x) => { const p = R.leerMensaje(x.m.payload).policy; x.p = { ...p, destinations: { ...p.destinations, list: p.destinations.list.filter((y) => y.address !== vault) } }; }, /does not match|not among|not the one shown/],
   ];
   for (const [nombre, cambio, motivo] of casos) {
     const x = copia(d);
@@ -146,7 +146,7 @@ test("protecting a loan: the page recomputes the new vault from its seal and the
     ["another revision", (o) => { o.expected_revision = 7; }, /changes revision 7/],
     ["the hash tucked into a nested field", (o) => { o.note = { memo: o.target_id }; o.target_id = "0".repeat(64); }, /does not match the policy shown/],
     ["another tenant", (o) => { o.tenant_id = "f".repeat(64); }, /another API account/],
-    ["another policy inside the message", (o) => { o.policy.budget.daily_usd = "99999"; }, /policy inside the signed message is not the one shown/],
+    ["another policy inside the message", (o) => { o.policy.budget.daily_usd = "99999"; }, /policy inside the signed message is not the one shown|does not match the policy shown/],
     ["testnet", (o) => { o.network = "testnet"; }, /for testnet/],
     ["an unknown message format", (o) => { o.domain = "near-intents-agent-api.owner-admin.v3"; }, /format this page does not know/],
   ];
@@ -162,7 +162,7 @@ test("protecting a loan: the page recomputes the new vault from its seal and the
     falsa.trampa = trampa;
     const antes = salida.length;
     await assert.rejects(ag.agregarDestino({ destino: "0x3333333333333333333333333333333333333333", moneda: "usdc" }), motivo, trampa);
-    assert.ok(!salida.slice(antes).some((l) => l.includes("#f=")), "no signing link");
+    assert.ok(!salida.slice(antes).some((l) => l.includes("#z=")), "no signing link");
   }
 });
 
@@ -181,7 +181,7 @@ test("freezing by owner message: the page checks the message only asks to freeze
 test("freezing: the page checks the message only calls freeze", async () => {
   const { ag, salida } = await creado();
   await ag.congelar();
-  const d = ultimoEnlace(salida);
+  const d = await ultimoEnlace(salida);
   const r = await R.comprobar(d, null);
   assert.equal(r.ok, true, r.fallos.join(" "));
   assert.ok(r.hechos.some((l) => l === "The signed message only calls freeze."));

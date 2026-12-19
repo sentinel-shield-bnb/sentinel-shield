@@ -1,10 +1,14 @@
 // What travels between the server and the owner's page: signing links and pasted answers.
 import { createPublicKey } from "node:crypto";
+import { deflateRawSync } from "node:zlib";
 import { ORIGEN, PAGINA_DUENO, RP_ID } from "./config.mjs";
 
 const B64U = /^[A-Za-z0-9_-]+$/;
 
 export const empaquetar = (o) => Buffer.from(JSON.stringify(o), "utf8").toString("base64url");
+/** The signing request, compressed (deflate-raw): a policy with many vaults still fits in a link a
+ * phone opens whole. The page inflates it with the browser's own DecompressionStream. */
+export const comprimir = (o) => deflateRawSync(Buffer.from(JSON.stringify(o), "utf8"), { level: 9 }).toString("base64url");
 
 export function desempaquetar(texto) {
   const t = String(texto).replace(/\s+/g, "");
@@ -32,7 +36,7 @@ export function enlaceFirma(generado, lineas, extra = {}) {
     v: 2, t: generado.type, c: generado.correlation_id, r: lineas, s: aviso, o: generado.intent.payload, e: generado.expires_at,
     w: pv.wallet_request, m: pv.offchain_message, ag: generado.agent_id, ...extra,
   };
-  return `${PAGINA_DUENO}#f=${empaquetar(datos)}`;
+  return `${PAGINA_DUENO}#z=${comprimir(datos)}`;
 }
 
 /** Validates the block the page returns after creating the passkey. */

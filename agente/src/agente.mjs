@@ -510,7 +510,12 @@ export class Agente {
     if (!rv.ok) throw new Aviso(`what the passkey would sign does not match: ${rv.motivo}. Nothing is signed`);
     const lineas = [...extra, `Revision ${actual.revision} -> ${revision}`, ...resumir(politica)];
     this.decir("New rules you are about to sign:", ...lineas.map((l) => `  ${l}`));
-    const s = await this.firmarComoDueno(g, lineas, { p: g.preview.policy, rev: revision, ten, vs: vaults });
+    // the link carries the policy only if NEAR's message does not (the page words it from the message),
+    // and only the first server lines: the page shows the rules it worked out itself
+    const s = await this.firmarComoDueno(g, lineas, {
+      p: g.preview.offchain_message ? undefined : g.preview.policy, rev: revision, ten, vs: vaults,
+      r: [...extra, `Revision ${actual.revision} -> ${revision}`],
+    });
     if (s.status !== "SUCCESS") throw new Aviso(`the change ended in ${s.status}${s.failure_code ? ` (${s.failure_code})` : ""}`);
     escribirJson(this.ruta("agente.json"), { ...a, destinos: destinosDe(politica), cambiado: new Date().toISOString() });
     return s;

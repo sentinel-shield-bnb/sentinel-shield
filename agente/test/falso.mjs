@@ -67,8 +67,14 @@ export class Autenticador {
 }
 
 /** Lo que hace el dueno en la pagina: abrir el enlace, firmar y copiar el bloque. */
-export function firmarEnlace(enlace, autenticador, origen = ORIGEN) {
-  const datos = web.desempaquetar(new URL(enlace).hash.slice(3));
+/** What a signing link carries, as the owner's page reads it (#z= compressed, #f= plain). */
+export async function datosDeEnlace(enlace) {
+  const h = new URL(enlace).hash;
+  return h.startsWith("#z=") ? web.descomprimir(h.slice(3)) : web.desempaquetar(h.slice(3));
+}
+
+export async function firmarEnlace(enlace, autenticador, origen = ORIGEN) {
+  const datos = await datosDeEnlace(enlace);
   const cred = autenticador.firmar(web.opcionesDeFirma(datos.o), origen);
   return web.empaquetar({ tipo: "firma", c: datos.c, credential: web.respuestaDeFirma(cred) });
 }

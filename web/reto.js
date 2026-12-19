@@ -261,15 +261,17 @@
 
     // 3. the policy hash must commit to the policy worded here
     if (conPolitica) {
-      if (!datos.p || !datos.ten || !datos.ag) {
+      // the policy: the one inside NEAR's owner message, or (agent creation) the one in the link
+      const politica = datos.p ?? (datos.m ? mensaje.policy : undefined);
+      if (!politica || !datos.ten || !datos.ag) {
         fallos.push('The request does not include the policy, so its hash cannot be checked here.');
         return r;
       }
       let esperado;
       try {
         esperado = datos.t === 'agent_create'
-          ? await compromisoCreacion({ tenantId: datos.ten, agentId: datos.ag, policy: datos.p, grant: datos.g })
-          : await compromisoPolitica({ tenantId: datos.ten, agentId: datos.ag, revision: datos.rev, policy: datos.p });
+          ? await compromisoCreacion({ tenantId: datos.ten, agentId: datos.ag, policy: politica, grant: datos.g })
+          : await compromisoPolitica({ tenantId: datos.ten, agentId: datos.ag, revision: datos.rev, policy: politica });
       } catch (e) {
         fallos.push(`The policy hash cannot be computed: ${e.message}.`);
         return r;
@@ -292,7 +294,7 @@
           if (mensaje.network !== 'mainnet') f.push(`The signed message is for ${mensaje.network}, not mainnet.`);
           let igual = false;
           try {
-            igual = canonico(mensaje.policy) === canonico(datos.p);
+            igual = canonico(mensaje.policy) === canonico(politica);
           } catch { /* no policy in the message */ }
           if (!igual) f.push('The policy inside the signed message is not the one shown: this is not what you would be signing.');
           if (limpio(mensaje.target_id) !== esperado) f.push('The policy hash you would sign does not match the policy shown: this is not what you would be signing.');
@@ -303,10 +305,10 @@
         }
         hechos.push(`The signed message carries exactly the rules below, and its target_id (${esperado.slice(0, 10)}…) is their hash for revision ${datos.rev}, agent ${corta(datos.ag)}: recomputed here.`);
       }
-      r.politica = enClaro(datos.p);
+      r.politica = enClaro(politica);
 
       // 4. each destination: a new vault re-derived here, or one you must recognise
-      const lista = (datos.p.destinations?.list ?? []);
+      const lista = (politica.destinations?.list ?? []);
       let vs = [];
       if (Array.isArray(datos.vs) && datos.vs.length) {
         if (!contrato) {

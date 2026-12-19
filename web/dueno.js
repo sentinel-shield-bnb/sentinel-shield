@@ -2,7 +2,7 @@
 // fragment and goes back by copying a block of text to Shield's server. Before the button works, the
 // page recomputes here what the passkey would sign (reto.js), so a hacked server cannot show one
 // thing and get a signature for another.
-import { desempaquetar, empaquetar, opcionesDeFirma, opcionesDeRegistro, respuestaDeFirma, respuestaDeRegistro } from "./webauthn.js";
+import { descomprimir, desempaquetar, empaquetar, opcionesDeFirma, opcionesDeRegistro, respuestaDeFirma, respuestaDeRegistro } from "./webauthn.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -111,7 +111,7 @@ async function revisar(datos) {
   $("firmar").disabled = false;
 }
 
-function iniciar() {
+async function iniciar() {
   $("copiar").addEventListener("click", copiar);
   if (!window.PublicKeyCredential) {
     mostrar("nada");
@@ -123,10 +123,10 @@ function iniciar() {
     $("crear").addEventListener("click", crear);
     return;
   }
-  if (h.startsWith("#f=")) {
+  if (h.startsWith("#z=") || h.startsWith("#f=")) {
     let datos;
     try {
-      datos = desempaquetar(h.slice(3));
+      datos = h.startsWith("#z=") ? await descomprimir(h.slice(3)) : desempaquetar(h.slice(3));
       if (datos.v === 1) throw new Error("This link comes from an older Shield version, which this page can no longer check. Run the command on the server again.");
       if (datos.v !== 2 || !datos.o?.challenge) throw new Error("This link is not a Shield signature request.");
       if (datos.o.rpId !== location.hostname) throw new Error(`This request is for ${datos.o.rpId}, not for this page.`);

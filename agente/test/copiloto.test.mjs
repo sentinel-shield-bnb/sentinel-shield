@@ -82,7 +82,15 @@ function agenteFalso() {
       };
     },
     saldo: async ({ callado }) => (assert.equal(callado, true), { usdt: "0.49", usdc: "4" }),
-    historial: async () => [{ simbolo: "NVDAB", horas: 65.5, salto_pct: -3.21 }, { simbolo: "TSLAB", horas: 65.5, salto_pct: 5 }],
+    historial: async () => ({
+      huecos: [{ simbolo: "NVDAB", horas: 65.5, salto_pct: -3.21 }, { simbolo: "TSLAB", horas: 65.5, salto_pct: 5 }],
+      fuera: [
+        { simbolo: "NVDAB", horas: 65.5, terminado: true, caida_max_pct: -2.456, subida_max_pct: 3.104, apertura_pct: 1.5 },
+        { simbolo: "NVDAB", horas: 17.5, terminado: false, caida_max_pct: -0.5, subida_max_pct: 0, apertura_pct: null },
+        { simbolo: "TSLAB", horas: 65.5, terminado: true, caida_max_pct: -9, subida_max_pct: 0, apertura_pct: -4 },
+      ],
+      bolsaAbierta: false,
+    }),
   };
 }
 
@@ -123,6 +131,12 @@ test("an answer signed by the attested key, with our nonce, is verified", async 
   assert.equal(hechos.question, "will I make it through the weekend?");
   assert.deepEqual(hechos.facts.confidential_reserve, { usdt: "0.49", usdc: "4" });
   assert.deepEqual(hechos.facts.measured_reopening_gaps, [{ hours_closed: 65.5, gap_pct: -3.21 }], "only its own stock's gaps");
+  assert.deepEqual(hechos.facts.measured_off_hours_moves, [
+    { hours: 65.5, finished: true, deepest_drop_pct: -2.46, highest_rise_pct: 3.1, close_to_open_pct: 1.5 },
+    { hours: 17.5, finished: false, deepest_drop_pct: -0.5, highest_rise_pct: 0, close_to_open_pct: null },
+  ], "only its own stock's off-hours moves");
+  assert.equal(hechos.facts.loan.wall_street_open, false);
+  assert.match(mensajes[0].content, /around the clock/);
   assert.equal(hechos.facts.scenarios.length, 5);
   assert.deepEqual(hechos.facts.scenarios.map((e) => e.decision), ["watch", "watch", "watch", "watch", "watch"], "decisions in English");
   assert.equal(JSON.parse(enviado).response_format.json_schema.strict, true);

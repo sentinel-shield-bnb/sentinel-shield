@@ -54,9 +54,9 @@ export const ESQUEMA = {
   },
 };
 
-export const SISTEMA = `You are Shield's risk copilot. Shield defends Lista Lending loans (BNB Chain) that use tokenized stocks (bStocks) as collateral. While a stock is closed (nights, weekends and Wall Street holidays), Lista blocks liquidations, borrowing and collateral withdrawals, but not repayments; at the reopening the price can gap. Shield repays part of the debt from a confidential reserve before the loan can be liquidated.
-Shield's rules are measured in points below the market's LLTV: "trigger": if the forecast LTV goes above LLTV minus trigger, Shield repays; "target": it repays until the LTV is back at LLTV minus target; "drop": the price drop, in %, assumed while the stock is closed.
-You receive facts computed by Shield's code: the loan, drop scenarios with the repayment each would need, the available confidential reserve and the price gaps measured at reopenings. Do not recompute or invent numbers: use those.
+export const SISTEMA = `You are Shield's risk copilot. Shield defends Lista Lending loans (BNB Chain) that use tokenized stocks (bStocks) as collateral. Lista prices bStocks around the clock, also while the New York market is closed (nights, weekends and holidays): then the price comes from thin off-hours trading and can move sharply before the next open, and a loan can be liquidated at that price. Lista can also switch a stock off, which blocks liquidations, borrowing and collateral withdrawals, but not repayments. Shield repays part of the debt from a confidential reserve before the loan can be liquidated.
+Shield's rules are measured in points below the market's LLTV: "trigger": if the forecast LTV goes above LLTV minus trigger, Shield repays; "target": it repays until the LTV is back at LLTV minus target; "drop": the price drop, in %, assumed while the New York market is closed or the stock is switched off.
+You receive facts computed by Shield's code: the loan, whether the New York market is open, drop scenarios with the repayment each would need, the available confidential reserve, the price moves measured while the New York market was closed (the deepest drop below the closing price, and the move from the close to the next open) and the price gaps measured when Lista reopened a switched-off stock. Do not recompute or invent numbers: use those.
 Answer clearly and briefly for the loan's owner. Rate the risk (low, medium or high), explain why in 2 to 5 short sentences and propose rules: drop between 0 and 60, trigger between 1 and 30, target greater than the trigger and at most 45. Take into account whether the reserve covers the scenarios' repayments. If the owner asks something, answer it in "answer"; otherwise leave "answer" empty. Do not give investment advice or promise outcomes.
 Return only a JSON object with these keys: "risk" ("low", "medium" or "high"), "summary" (text), "explanation" (list of texts), "proposal" (object with "drop", "trigger" and "target", numbers), "reason" (text) and "answer" (text).`;
 
@@ -292,7 +292,9 @@ export async function analizar({ agente, defensa, copiloto, mercado, prestatario
   }
   const reserva = await agente.saldo({ callado: true });
   const simboloColateral = base.colateral.simbolo;
-  const huecos = (await agente.historial()).filter((h) => h.simbolo === simboloColateral);
+  const medido = await agente.historial();
+  const huecos = medido.huecos.filter((h) => h.simbolo === simboloColateral);
+  const fuera = medido.fuera.filter((h) => h.simbolo === simboloColateral);
   // only what is needed: no addresses, no market id, no vault
   const hechos = {
     now_utc: new Date(ahora()).toISOString(),
@@ -302,6 +304,7 @@ export async function analizar({ agente, defensa, copiloto, mercado, prestatario
       collateral: base.colateral.cantidad ?? null,
       stock_price_usd: base.precio ?? null,
       stock_open: base.accion_abierta,
+      wall_street_open: medido.bolsaAbierta ?? (base.fuera_de_horario == null ? null : !base.fuera_de_horario),
       ltv_pct: base.ltv_pct,
       lltv_pct: base.lltv_pct,
       liquidation_incentive_pct: base.incentivo_pct ?? null,
@@ -309,6 +312,13 @@ export async function analizar({ agente, defensa, copiloto, mercado, prestatario
     current_rules: { drop: reglas.caida, trigger: reglas.disparo, target: reglas.objetivo, protected: Boolean(x && x.estado === "armado") },
     scenarios: escenarios,
     confidential_reserve: reserva,
+    measured_off_hours_moves: fuera.map((h) => ({
+      hours: Number(h.horas.toFixed(1)),
+      finished: h.terminado,
+      deepest_drop_pct: Number(h.caida_max_pct.toFixed(2)),
+      highest_rise_pct: Number(h.subida_max_pct.toFixed(2)),
+      close_to_open_pct: h.apertura_pct == null ? null : Number(h.apertura_pct.toFixed(2)),
+    })),
     measured_reopening_gaps: huecos.map((h) => ({ hours_closed: Number(h.horas.toFixed(1)), gap_pct: Number(h.salto_pct.toFixed(2)) })),
   };
   const mensajes = [

@@ -224,28 +224,35 @@ export class Agente {
     return callado ? disponible : out;
   }
 
-  /** The reopening price gaps the watcher has recorded (`shield informe --json`). */
+  /**
+   * What the watcher has measured (`shield report --json`): the price gaps when Lista reopened a
+   * switched-off stock, the price moves while the New York market was closed, and whether it is open now.
+   */
   async historial() {
     try {
-      const { stdout } = await this.ejecutar(this.shield, ["informe", "--json"], { timeout: 60_000, maxBuffer: 4 << 20 });
+      const { stdout } = await this.ejecutar(this.shield, ["report", "--json"], { timeout: 60_000, maxBuffer: 4 << 20 });
       const j = JSON.parse(stdout);
-      return Array.isArray(j.huecos) ? j.huecos : [];
+      return {
+        huecos: Array.isArray(j.huecos) ? j.huecos : [],
+        fuera: Array.isArray(j.fuera_de_horario) ? j.fuera_de_horario : [],
+        bolsaAbierta: typeof j.bolsa_abierta === "boolean" ? j.bolsa_abierta : null,
+      };
     } catch {
-      return [];
+      return { huecos: [], fuera: [], bolsaAbierta: null };
     }
   }
 
   /** Reads the defense plan the watcher computes (`shield posicion --json`). */
   async plan({ mercado, prestatario, caida = 0, soloCerrada = false, disparo, objetivo, callado = false }) {
     const args = ["posicion", "--mercado", mercado, "--prestatario", prestatario, "--caida", String(caida), "--json"];
-    if (soloCerrada) args.push("--solo-cerrada");
+    if (soloCerrada) args.push("--off-hours-only");
     if (disparo != null) args.push("--disparo-puntos", String(disparo));
     if (objetivo != null) args.push("--objetivo-puntos", String(objetivo));
     const { stdout } = await this.ejecutar(this.shield, args, { timeout: 60_000, maxBuffer: 1 << 20 });
     const p = JSON.parse(stdout);
     if (callado) return p;
     this.decir(
-      `Loan ${p.colateral.simbolo}/${p.prestado.simbolo} · stock ${p.accion_abierta === false ? "CLOSED" : p.accion_abierta ? "open" : "?"} · debt ${p.deuda} ${p.prestado.simbolo}`,
+      `Loan ${p.colateral.simbolo}/${p.prestado.simbolo} · stock ${p.accion_abierta === false ? "CLOSED" : p.accion_abierta ? "open" : "?"} on Lista · New York ${p.fuera_de_horario ? "closed (off-hours)" : "open"} · debt ${p.deuda} ${p.prestado.simbolo}`,
       `LTV ${p.ltv_pct ?? "-"} % · forecast ${p.ltv_previsto_pct ?? "-"} % (drop ${p.caida_pct} %) · trigger ${p.disparo_pct} % · target ${p.objetivo_pct} % · LLTV ${p.lltv_pct} %`,
       `Decision: ${p.decision}${p.decision === "defender" ? ` · repay ${p.repago} ${p.prestado.simbolo}` : ""}`,
     );

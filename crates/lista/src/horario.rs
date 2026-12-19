@@ -71,6 +71,77 @@ pub fn hora_utc(t_s: i64) -> String {
     format!("{y:04}-{m:02}-{d:02} {:02}:{:02}", s / 3600, s % 3600 / 60)
 }
 
+/// NYSE full-day holidays (New York dates), from NYSE's published 2026–2028 calendar.
+const FESTIVOS: [(i32, u32, u32); 29] = [
+    (2026, 1, 1), (2026, 1, 19), (2026, 2, 16), (2026, 4, 3), (2026, 5, 25), (2026, 6, 19), (2026, 7, 3), (2026, 9, 7), (2026, 11, 26), (2026, 12, 25),
+    (2027, 1, 1), (2027, 1, 18), (2027, 2, 15), (2027, 3, 26), (2027, 5, 31), (2027, 6, 18), (2027, 7, 5), (2027, 9, 6), (2027, 11, 25), (2027, 12, 24),
+    (2028, 1, 17), (2028, 2, 21), (2028, 4, 14), (2028, 5, 29), (2028, 6, 19), (2028, 7, 4), (2028, 9, 4), (2028, 11, 23), (2028, 12, 25),
+];
+
+/// Days when NYSE closes early, at 13:00 New York time.
+const CIERRES_TEMPRANOS: [(i32, u32, u32); 5] = [(2026, 11, 27), (2026, 12, 24), (2027, 11, 26), (2028, 7, 3), (2028, 11, 24)];
+
+/// The NYSE core session of a New York date, as UTC seconds `[open, close)`: 9:30 to 16:00
+/// (13:00 on early-close days). `None` on weekends and holidays.
+pub fn sesion_nueva_york(y: i32, m: u32, d: u32) -> Option<(i64, i64)> {
+    let dias = dias_desde_civil(y, m, d);
+    let dow = (dias + 4).rem_euclid(7);
+    if dow == 0 || dow == 6 || FESTIVOS.contains(&(y, m, d)) {
+        return None;
+    }
+    let cierre_min = if CIERRES_TEMPRANOS.contains(&(y, m, d)) { 13 * 60 } else { 16 * 60 };
+    // the offset at local noon: daylight saving time changes at 2:00 on Sundays, never on a trading day
+    let desfase = desfase_ny_s(dias * 86_400 + 17 * 3600);
+    let medianoche = dias * 86_400 - desfase;
+    Some((medianoche + (9 * 60 + 30) * 60, medianoche + cierre_min * 60))
+}
+
+/// The New York date of an instant.
+fn fecha_ny(t_s: i64) -> i64 {
+    (t_s + desfase_ny_s(t_s)).div_euclid(86_400)
+}
+
+/// true while NYSE's core session is open.
+pub fn bolsa_abierta(t_s: i64) -> bool {
+    let (y, m, d) = civil_desde_dias(fecha_ny(t_s));
+    sesion_nueva_york(y, m, d).is_some_and(|(a, c)| t_s >= a && t_s < c)
+}
+
+/// Sessions that start between two instants (by New York date), in order.
+pub fn sesiones(desde_s: i64, hasta_s: i64) -> Vec<(i64, i64)> {
+    (fecha_ny(desde_s) - 1..=fecha_ny(hasta_s) + 1)
+        .filter_map(|dia| {
+            let (y, m, d) = civil_desde_dias(dia);
+            sesion_nueva_york(y, m, d)
+        })
+        .filter(|&(a, c)| c >= desde_s && a <= hasta_s)
+        .collect()
+}
+
+/// The next time NYSE opens or closes after `t_s`: (open now, instant of the next change).
+pub fn siguiente_cambio_bolsa(t_s: i64) -> (bool, i64) {
+    let abierta = bolsa_abierta(t_s);
+    for (a, c) in sesiones(t_s, t_s + 10 * 86_400) {
+        if abierta && t_s < c && t_s >= a {
+            return (true, c);
+        }
+        if !abierta && a > t_s {
+            return (false, a);
+        }
+    }
+    (abierta, t_s)
+}
+
+/// Off-hours windows `(close, next open)` that overlap `[desde_s, hasta_s]`: the stretches with
+/// Wall Street closed (nights, weekends, holidays), when bStocks keep trading on thin markets.
+pub fn ventanas_fuera_de_horario(desde_s: i64, hasta_s: i64) -> Vec<(i64, i64)> {
+    let s = sesiones(desde_s - 6 * 86_400, hasta_s + 6 * 86_400);
+    s.windows(2)
+        .map(|w| (w[0].1, w[1].0))
+        .filter(|&(cierre, apertura)| apertura >= desde_s && cierre <= hasta_s)
+        .collect()
+}
+
 /// A state change: open (can be liquidated) or closed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cambio {
@@ -269,6 +340,41 @@ mod tests {
         // with the stock off from the start, the global switch does not open it
         let (inicial, cambios) = efectivo(&g, &[], true, false);
         assert!(!inicial && cambios.is_empty());
+    }
+
+    #[test]
+    fn nyse_sessions_holidays_and_early_closes() {
+        // Friday 18 Dec 2026, winter (UTC-5): 9:30 to 16:00 New York = 14:30 to 21:00 UTC
+        assert_eq!(sesion_nueva_york(2026, 12, 18), Some((utc(2026, 12, 18, 14, 30), utc(2026, 12, 18, 21, 0))));
+        // weekend, Christmas and an early close on Christmas Eve at 13:00 New York
+        assert_eq!(sesion_nueva_york(2026, 12, 19), None);
+        assert_eq!(sesion_nueva_york(2026, 12, 25), None);
+        assert_eq!(sesion_nueva_york(2026, 12, 24), Some((utc(2026, 12, 24, 14, 30), utc(2026, 12, 24, 18, 0))));
+        // summer (UTC-4): 9:30 New York = 13:30 UTC; Independence Day observed on Friday 3 July 2026
+        assert_eq!(sesion_nueva_york(2026, 7, 2), Some((utc(2026, 7, 2, 13, 30), utc(2026, 7, 2, 20, 0))));
+        assert_eq!(sesion_nueva_york(2026, 7, 3), None);
+        // 2027: Christmas observed on Friday 24 Dec
+        assert_eq!(sesion_nueva_york(2027, 12, 24), None);
+        assert!(bolsa_abierta(utc(2026, 12, 18, 16, 0)));
+        assert!(!bolsa_abierta(utc(2026, 12, 18, 21, 0)));
+        assert!(!bolsa_abierta(utc(2026, 12, 19, 16, 0)));
+    }
+
+    #[test]
+    fn off_hours_windows_and_next_change() {
+        // from Friday 18 Dec to Tuesday 22 Dec 2026: Thursday night, the weekend, Monday night
+        let v = ventanas_fuera_de_horario(utc(2026, 12, 18, 6, 0), utc(2026, 12, 22, 12, 0));
+        assert_eq!(v, vec![
+            (utc(2026, 12, 17, 21, 0), utc(2026, 12, 18, 14, 30)),
+            (utc(2026, 12, 18, 21, 0), utc(2026, 12, 21, 14, 30)),
+            (utc(2026, 12, 21, 21, 0), utc(2026, 12, 22, 14, 30)),
+        ]);
+        // Christmas: closes early on Thursday 24 at 13:00 and reopens on Monday 28
+        let v = ventanas_fuera_de_horario(utc(2026, 12, 24, 19, 0), utc(2026, 12, 24, 20, 0));
+        assert_eq!(v, vec![(utc(2026, 12, 24, 18, 0), utc(2026, 12, 28, 14, 30))]);
+        // Saturday morning: closed, opens Monday at 9:30 New York
+        assert_eq!(siguiente_cambio_bolsa(utc(2026, 12, 19, 7, 0)), (false, utc(2026, 12, 21, 14, 30)));
+        assert_eq!(siguiente_cambio_bolsa(utc(2026, 12, 21, 15, 0)), (true, utc(2026, 12, 21, 21, 0)));
     }
 
     #[test]

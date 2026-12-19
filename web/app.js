@@ -135,9 +135,42 @@
     const abiertas = conEstado.filter((s) => s.open).length;
     g.replaceChildren(
       el('span', { class: 'estado ' + (abierto === false ? 'cerrada' : 'abierta') }, abierto == null ? 'UNKNOWN' : abierto ? 'OPEN' : 'CLOSED'),
-      el('span', { class: 'titulo' }, abierto === false ? 'Market closed: liquidations frozen, repayments still work' : 'Market open: liquidations possible'),
+      el('span', { class: 'titulo' }, abierto === false ? "Lista's switch closed: liquidations frozen, repayments still work" : "Lista's switch open: liquidations possible"),
       el('span', { class: 'det' }, `${abiertas} of ${conEstado.length} stocks open`),
     );
+  }
+
+  // New York's session, from NYSE's calendar (computed by the watcher)
+  function pintarBolsa(d) {
+    const b = $('bolsa');
+    const w = d.wallStreet;
+    if (!w) { b.hidden = true; return; }
+    b.hidden = false;
+    b.replaceChildren(
+      el('span', { class: 'estado ' + (w.open ? 'abierta' : 'cerrada') }, w.open ? 'NYSE OPEN' : 'NYSE CLOSED'),
+      el('span', { class: 'titulo' }, w.open ? 'New York is trading: prices follow the session' : "New York is closed: off-hours prices, Shield's stricter rules apply"),
+      el('span', { class: 'det' }, (w.open ? 'Closes ' : 'Opens ') + horaNY(w.nextChange)),
+    );
+  }
+
+  function pintarFuera(d) {
+    const tb = $('fuera').tBodies[0];
+    const v = d.offHours || [];
+    if (!v.length) {
+      tb.replaceChildren(el('tr', {}, el('td', { class: 'vacio', colspan: 7 }, 'Nothing measured yet. A stretch appears here once the watcher has seen New York close.')));
+      return;
+    }
+    tb.replaceChildren(...v.slice(0, 60).map((x) => el('tr', {},
+      el('td', { class: 'simbolo' }, x.symbol),
+      el('td', {}, horaNY(x.closedAt)),
+      el('td', {}, horaNY(x.opensAt)),
+      el('td', { class: 'num' }, precio(x.closePrice)),
+      el('td', { class: 'num ' + signo(x.lowPct) }, pct(x.lowPct)),
+      el('td', { class: 'num ' + signo(x.highPct) }, pct(x.highPct)),
+      x.finished
+        ? el('td', { class: 'num ' + signo(x.openPct), title: `Jump at the open, from the last off-hours price: ${pct(x.jumpAtOpenPct)}` }, pct(x.openPct))
+        : el('td', { class: 'num tenue' }, `now ${pct(x.lastPct)}`),
+    )));
   }
 
   function pintarAcciones(d) {
@@ -262,8 +295,10 @@
 
   function pintar(d) {
     pintarVivo(d);
+    pintarBolsa(d);
     pintarGlobal(d);
     pintarAcciones(d);
+    pintarFuera(d);
     pintarFuente(d);
     pintarCambios(d);
     pintarHuecos(d);

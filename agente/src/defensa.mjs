@@ -21,7 +21,7 @@ import { aAtomico, deAtomico, direccion } from "./politica.mjs";
 import { nuevoSello } from "./sello.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
-const VERSION = "0.9.0";
+const VERSION = "0.9.1";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -229,7 +229,7 @@ export class Defensa {
       }
       try {
         const p = await this.agente.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, callado: true });
-        e.plan = { abierta: p.accion_abierta, ltv: p.ltv_pct, ltv_previsto: p.ltv_previsto_pct, caida: p.caida_pct, disparo: p.disparo_pct, objetivo: p.objetivo_pct, decision: p.decision, repago: p.repago, bloque: p.bloque };
+        e.plan = { abierta: p.accion_abierta, fuera_de_horario: p.fuera_de_horario ?? null, ltv: p.ltv_pct, ltv_previsto: p.ltv_previsto_pct, caida: p.caida_pct, disparo: p.disparo_pct, objetivo: p.objetivo_pct, decision: p.decision, repago: p.repago, bloque: p.bloque };
         e.error = null;
         if (p.decision !== "defender") continue;
         if (e.enfriamiento && this.ahora() < Date.parse(e.enfriamiento)) {
@@ -239,7 +239,7 @@ export class Defensa {
         const m = monedaDeToken(p.prestado.token);
         if (!m) throw new Error(`the loan is in ${p.prestado.simbolo}; the agent pays USDT or USDC`);
         const repago = BigInt(p.repago_raw);
-        const motivo = `Forecast LTV ${p.ltv_previsto_pct}% (drop ${p.caida_pct}%, stock ${p.accion_abierta === false ? "closed" : "open"}) above the ${p.disparo_pct}% trigger: repay ${p.repago} to get back to ${p.objetivo_pct}%`;
+        const motivo = `Forecast LTV ${p.ltv_previsto_pct}% (drop ${p.caida_pct}%, ${p.accion_abierta === false ? "stock switched off on Lista" : p.fuera_de_horario ? "New York closed" : "New York open"}) above the ${p.disparo_pct}% trigger: repay ${p.repago} to get back to ${p.objetivo_pct}%`;
         if (modo !== "real") {
           const saldo = await this.keeper.saldoEn(x.vault, p.prestado.token);
           const falta = repago > saldo ? repago - saldo : 0n;

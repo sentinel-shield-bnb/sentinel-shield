@@ -18,14 +18,17 @@ pub struct Parametros {
     pub disparo_puntos: f64,
     pub objetivo_puntos: f64,
     pub caida_pct: f64,
-    /// Apply the drop only while the stock is closed (with the market open, the price is the real one).
+    /// Apply the drop only off-hours: while the stock is switched off, or while the New York market
+    /// is closed and bStocks trade on thin markets. During the session the price is the real one.
     pub solo_cerrada: bool,
+    /// The New York market is closed now (nights, weekends, holidays).
+    pub fuera_de_horario: bool,
 }
 
 impl Parametros {
     /// The drop that applies to this position.
     pub fn caida_para(&self, x: &Posicion) -> f64 {
-        if self.solo_cerrada && x.abierta != Some(false) { 0.0 } else { self.caida_pct }
+        if self.solo_cerrada && x.abierta != Some(false) && !self.fuera_de_horario { 0.0 } else { self.caida_pct }
     }
 }
 
@@ -148,6 +151,7 @@ pub fn json(x: &Posicion, mercado: B256, prestatario: Address, k: Parametros, p:
         "colateral": { "token": x.colateral_token.to_checksum(None), "simbolo": x.colateral_simbolo, "decimales": x.dec_colateral, "cantidad": dec(x.colateral, x.dec_colateral) },
         "prestado": { "token": x.prestado.to_checksum(None), "simbolo": x.prestado_simbolo, "decimales": x.dec_prestado },
         "accion_abierta": x.abierta,
+        "fuera_de_horario": k.fuera_de_horario,
         "mercado_de_acciones": x.es_mercado_de_acciones,
         "deuda": dec(x.deuda, x.dec_prestado),
         "deuda_raw": x.deuda.to_string(),
@@ -203,7 +207,7 @@ mod tests {
         }
     }
 
-    const K: Parametros = Parametros { disparo_puntos: 5.0, objetivo_puntos: 10.0, caida_pct: 0.0, solo_cerrada: false };
+    const K: Parametros = Parametros { disparo_puntos: 5.0, objetivo_puntos: 10.0, caida_pct: 0.0, solo_cerrada: false, fuera_de_horario: false };
 
     #[test]
     fn spec_example_at_todays_price() {
@@ -232,7 +236,7 @@ mod tests {
     }
 
     #[test]
-    fn the_drop_applies_only_while_closed() {
+    fn the_drop_applies_only_off_hours() {
         let k = Parametros { caida_pct: 20.0, solo_cerrada: true, ..K };
         let mut x = pos(75_000, 145);
         x.abierta = Some(true);
@@ -245,6 +249,11 @@ mod tests {
         assert_eq!(j["caida_pct"], 20.0);
         x.abierta = Some(true);
         assert_eq!(json(&x, B256::ZERO, Address::ZERO, k, &calcular(&x, k), 1)["caida_pct"], 0.0);
+        // with the stock open on Lista but Wall Street closed, the drop applies too
+        let k = Parametros { fuera_de_horario: true, ..k };
+        assert_eq!(calcular(&x, k).decision, Decision::Defender);
+        let j = json(&x, B256::ZERO, Address::ZERO, k, &calcular(&x, k), 1);
+        assert_eq!((j["caida_pct"].as_f64(), j["fuera_de_horario"].as_bool()), (Some(20.0), Some(true)));
     }
 
     #[test]

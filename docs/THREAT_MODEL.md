@@ -188,8 +188,8 @@ They cannot redirect funds or change the policy.
 - *Planned:* submit rescues through a private BNB Chain RPC.
 
 **R7. Prices can outrun a one-minute watcher.** A move from below the trigger to above the LLTV within one block interval, or a gap larger than the reserve, cannot be stopped.
-- *Today:* a forecast drop applied off-hours, triggers several points under the LLTV, and the copilot's sizing advice.
-- *Planned:* off-hours rules tied to the New York trading calendar, measured from the watcher's own data.
+- *Today:* off-hours rules tied to NYSE's trading calendar (2026–2028, with holidays and early closes): the forecast drop applies whenever New York is closed or Lista switches the stock off. Triggers sit several points under the LLTV. The watcher measures every off-hours window (deepest drop below the close, and the move to the next open), and the copilot sizes the rules from those measurements.
+- *Planned:* calendar updates beyond 2028, and drop sizes learned per stock from a longer record.
 
 **R8. Single server.** If the host is down, no rescue happens. Funds stay safe: in the confidential balance or in the vault, which only the owner can withdraw from.
 - *Planned:* a second keeper on a separate host.

@@ -135,9 +135,9 @@ sequenceDiagram
 | `shield status` | Verifies Lista's contracts on-chain and shows the switch and prices now |
 | `shield switch --days 7` | Replays the switch events and reports the real schedule, in New York time (needs an archive RPC in `BSC_LOGS_RPC_URL` for old blocks) |
 | `shield watch` | Stores a snapshot of the switch and prices every minute (SQLite) |
-| `shield report [--json]` | Switch changes and reopening gaps measured so far |
+| `shield report [--json]` | Whether New York is open, the off-hours moves (deepest drop and close-to-open move per window), switch changes and reopening gaps measured so far |
 | `shield markets [--json]` | Finds Moolah's markets with a bStock as collateral on-chain, with no third-party API: tries every plausible loan token, oracle, IRM and enabled LLTV, and reports broker and liquidation whitelist |
-| `shield position --market <id> --borrower <addr> [--drop 15] [--json]` | Loan health and the repayment that brings it back to target, at today's price or at a forecast price; `--json` is what the agent reads |
+| `shield position --market <id> --borrower <addr> [--drop 15] [--off-hours-only] [--json]` | Loan health and the repayment that brings it back to target, at today's price or at a forecast price; with `--off-hours-only` the drop counts only while New York is closed (NYSE calendar) or the stock is switched off, which is how the defense service runs; `--json` is what the agent reads |
 | `shield web` | Writes the public JSON for the page from what the watcher recorded |
 
 The repayment that brings LTV back to target T, with debt D and collateral value V, is **R = D − T × V**. No collateral is sold and no liquidation incentive is paid.

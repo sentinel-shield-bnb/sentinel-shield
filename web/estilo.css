@@ -82,6 +82,7 @@ td.priv { color: var(--mint); }
 .estado.cerrada { color: var(--amber); background: var(--amber-soft); border: 1px solid var(--amber-line); }
 .sube { color: var(--mint); }
 .baja { color: var(--down); }
+td.tenue { color: var(--text-3); }
 .vacio { color: var(--text-3); text-align: center; padding: 28px 16px; white-space: normal; }
 svg.chispa { display: block; width: 220px; height: 46px; }
 .leyenda { display: inline-flex; align-items: center; gap: 6px; }

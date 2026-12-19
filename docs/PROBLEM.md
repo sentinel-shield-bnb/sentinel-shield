@@ -18,6 +18,8 @@ Lista's oracle has a market switch per stock. When a stock is switched off, borr
 
 So **a bStocks loan on Lista can be liquidated at any minute of the week**, including the 80 % when the reference market is closed, liquidity is thin, and the borrower is asleep.
 
+That is why Shield's off-hours mode follows NYSE's own calendar rather than Lista's switch: the stricter rules apply on nights, weekends and holidays, and the watcher records each off-hours window, how far the price fell below the close and where it stood at the next open (`shield report`, and the "Off-hours moves" section of the website).
+
 ## 3. Off-hours prices gap
 
 - A study published on 18 November 2026 found that NVDAB tracked Nvidia closely, but **tokenized Nvidia markets still had weekend price gaps, and some lending price feeds lagged** [5].

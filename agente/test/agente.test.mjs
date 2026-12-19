@@ -404,7 +404,7 @@ test("in live mode it pays the sealed address what is missing and the keeper dep
   assert.equal(falsa.retiradas.length, 1);
   assert.equal(falsa.retiradas[0].amount_out, (20_000n * E18).toString(), "only what is missing");
   assert.equal(falsa.retiradas[0].recipient, p.vault.toLowerCase());
-  assert.match(falsa.retiradas[0].note, /Forecast LTV 70.3% \(drop 10%, stock closed\)/);
+  assert.match(falsa.retiradas[0].note, /Forecast LTV 70.3% \(drop 10%, stock switched off on Lista\)/);
   const [, rescate] = keeper.llamadas.find((x) => x[0] === "crearYDefender");
   assert.deepEqual([rescate.mercado, rescate.prestatario, rescate.dueno, rescate.sello, rescate.maximo], [MERCADO, p.prestatario, p.dueno, p.sello, 22_000n * E18]);
   assert.equal(e.ultima.pagado, "20000");

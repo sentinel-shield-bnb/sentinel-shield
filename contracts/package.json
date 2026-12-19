@@ -1,6 +1,6 @@
 {
   "name": "shield-contracts",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
   "description": "ShieldVault: per-loan contract that can only repay one Lista Lending (Moolah) loan or refund its owner",
   "license": "MIT",

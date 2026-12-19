@@ -22,6 +22,7 @@
   <nav>
     <a href="#problem">Problem</a>
     <a href="#live">Live data</a>
+    <a href="#offhours">Off-hours</a>
     <a href="#how">How it works</a>
     <a href="#privacy">Privacy</a>
     <a href="#roadmap">Roadmap</a>
@@ -63,7 +64,8 @@
 
   <section id="live">
     <h2>Lista's bStocks oracle, live</h2>
-    <p class="intro">The price Lista uses for each bStock, read from BNB Chain every minute. Its oracle also has a market switch per stock: when a stock is switched off, borrowing, withdrawing collateral and liquidating are frozen, but repaying still works. So far Lista has kept every stock open around the clock, so Shield defends at any hour, and also while a stock is switched off.</p>
+    <p class="intro">The price Lista uses for each bStock, read from BNB Chain every minute, next to the New York session from NYSE's own calendar, holidays and early closes included. While New York is closed, Shield applies its stricter off-hours rules. Lista's oracle also has a market switch per stock: when a stock is switched off, borrowing, withdrawing collateral and liquidating are frozen, but repaying still works. So far Lista has kept every stock open around the clock, so Shield defends at any hour.</p>
+    <div class="global" id="bolsa" hidden></div>
     <div class="global" id="global"></div>
     <div class="tabla">
       <table id="acciones">
@@ -72,6 +74,17 @@
       </table>
     </div>
     <p class="nota" id="fuente"></p>
+  </section>
+
+  <section id="offhours">
+    <h2>Off-hours moves</h2>
+    <p class="intro">Every stretch with New York closed (nights, weekends, holidays), measured on Lista's own price: the price at the close, how far it fell below it and rose above it while New York was shut, and where it stood at the next open. A loan can be liquidated at any of those prices; this is the risk Shield's off-hours rules are sized for.</p>
+    <div class="tabla">
+      <table id="fuera">
+        <thead><tr><th>Stock</th><th>New York closed</th><th>Next open</th><th class="num">Close</th><th class="num">Deepest drop</th><th class="num">Highest rise</th><th class="num">At the open</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
   </section>
 
   <section id="defense">
@@ -162,8 +175,8 @@
       <li class="hecho"><span class="ver">v0.7.1 · Dec 18</span><span><a href="verificar.html">Rescue verifier</a> that runs in your browser: seal, vault address and the rescue transaction, read from BNB Chain</span><span class="est">Live</span></li>
       <li class="hecho"><span class="ver">v0.8 · Dec 18</span><span>Everything in English, with the original command names kept as aliases</span><span class="est">Live</span></li>
       <li class="hecho"><span class="ver">v0.9 · Dec 19</span><span>First rescue on mainnet: confidential payment to a sealed address, vault deployed and debt repaid in one transaction. Threat model and data-backed problem statement</span><span class="est">Live</span></li>
-      <li class="curso"><span class="ver">v0.9.1 · Dec</span><span>Off-hours mode: stricter rules whenever Wall Street is closed, and measured off-hours price drift</span><span class="est">Next</span></li>
-      <li><span class="ver">v0.10 · Jan</span><span>Privacy hardening: private rescue submission, key-bound agent credential, seal rotation after each rescue</span><span class="est">Planned</span></li>
+      <li class="hecho"><span class="ver">v0.9.1 · Dec 19</span><span>Off-hours mode: stricter rules whenever New York is closed, from NYSE's calendar, and every off-hours move measured on Lista's price</span><span class="est">Live</span></li>
+      <li class="curso"><span class="ver">v0.10 · Jan</span><span>Privacy hardening: private rescue submission, key-bound agent credential, seal rotation after each rescue</span><span class="est">Next</span></li>
       <li><span class="ver">v1.0 · Jan</span><span>Hackathon submission: demo and pitch</span><span class="est">Planned</span></li>
     </ol>
   </section>

@@ -8,7 +8,8 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
 use shield_lista::cadena;
-use shield_lista::registro::{huecos, Muestra, Registro};
+use shield_lista::horario::{siguiente_cambio_bolsa, ventanas_fuera_de_horario};
+use shield_lista::registro::{huecos, movimientos_fuera, Muestra, Registro};
 
 /// One point of a stock's series: time, price and whether it was open the whole slot.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -49,7 +50,8 @@ fn r4(x: f64) -> f64 {
 }
 
 fn r2(x: f64) -> f64 {
-    (x * 100.0).round() / 100.0
+    // + 0.0 turns -0.0 into 0.0
+    (x * 100.0).round() / 100.0 + 0.0
 }
 
 /// Minutes per point of the published series.
@@ -64,6 +66,8 @@ pub fn generar(reg: &Registro, ahora_ms: i64, dias: f64, version: &str) -> Resul
     let ultima = reg.ultima_foto()?;
     let mut acciones = Vec::new();
     let mut saltos = Vec::new();
+    let mut fuera = Vec::new();
+    let ventanas = t0.map(|t0| ventanas_fuera_de_horario(t0 / 1000, ahora_ms / 1000)).unwrap_or_default();
     for (token, simbolo) in reg.tokens()? {
         let ms = reg.muestras(&token, desde_ms)?;
         let ultima_m = ms.last().copied();
@@ -79,8 +83,23 @@ pub fn generar(reg: &Registro, ahora_ms: i64, dias: f64, version: &str) -> Resul
             "price24h": precio_en(&ms, ahora_ms - 86_400_000).map(r4),
             "series": serie,
         }));
-        // reopening gaps come from everything recorded, not just the window
-        for h in huecos(&reg.muestras(&token, 0)?) {
+        // reopening gaps and off-hours moves come from everything recorded, not just the window
+        let todas = reg.muestras(&token, 0)?;
+        for x in movimientos_fuera(&todas, &ventanas) {
+            fuera.push(json!({
+                "symbol": simbolo,
+                "closedAt": x.cierre_ms,
+                "opensAt": x.apertura_ms,
+                "finished": x.precio_apertura.is_some(),
+                "closePrice": r4(x.precio_cierre),
+                "lowPct": r2(x.caida_max_pct()),
+                "highPct": r2(x.subida_max_pct()),
+                "lastPct": r2((x.ultimo / x.precio_cierre - 1.0) * 100.0),
+                "openPct": x.apertura_pct().map(r2),
+                "jumpAtOpenPct": x.salto_apertura_pct().map(r2),
+            }));
+        }
+        for h in huecos(&todas) {
             saltos.push(json!({
                 "symbol": simbolo,
                 "closedAt": h.cierre_ms,
@@ -95,6 +114,8 @@ pub fn generar(reg: &Registro, ahora_ms: i64, dias: f64, version: &str) -> Resul
         }
     }
     saltos.sort_by_key(|v| std::cmp::Reverse(v["reopenedAt"].as_i64().unwrap_or(0)));
+    fuera.sort_by_key(|v| std::cmp::Reverse(v["closedAt"].as_i64().unwrap_or(0)));
+    let (bolsa, siguiente) = siguiente_cambio_bolsa(ahora_ms / 1000);
     let mut cambios: Vec<Value> = reg
         .cambios(0)?
         .into_iter()
@@ -120,9 +141,11 @@ pub fn generar(reg: &Registro, ahora_ms: i64, dias: f64, version: &str) -> Resul
             "intervalSec": 60,
         },
         "global": { "open": ultima.and_then(|u| u.2) },
+        "wallStreet": { "open": bolsa, "nextChange": siguiente * 1000, "calendar": "NYSE core session, 2026-2028" },
         "stocks": acciones,
         "changes": cambios,
         "gaps": saltos,
+        "offHours": fuera,
     }))
 }
 

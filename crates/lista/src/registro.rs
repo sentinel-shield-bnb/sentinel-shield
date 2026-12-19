@@ -112,6 +112,70 @@ pub fn huecos(muestras: &[Muestra]) -> Vec<Hueco> {
     out
 }
 
+/// How far a stock's price moved while Wall Street was closed, from the last price at the close to
+/// the first price after the next open. `precio_apertura` is `None` while the window is still running.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MovimientoFuera {
+    pub cierre_ms: i64,
+    pub apertura_ms: i64,
+    pub precio_cierre: f64,
+    pub minimo: f64,
+    pub maximo: f64,
+    pub ultimo: f64,
+    pub precio_apertura: Option<f64>,
+}
+
+impl MovimientoFuera {
+    fn pct(&self, p: f64) -> f64 {
+        (p / self.precio_cierre - 1.0) * 100.0
+    }
+    /// The deepest drop below the closing price while closed, in % (0 or negative).
+    pub fn caida_max_pct(&self) -> f64 {
+        self.pct(self.minimo).min(0.0)
+    }
+    /// The highest rise above the closing price while closed, in % (0 or positive).
+    pub fn subida_max_pct(&self) -> f64 {
+        self.pct(self.maximo).max(0.0)
+    }
+    /// From the close to the next open, in %.
+    pub fn apertura_pct(&self) -> Option<f64> {
+        self.precio_apertura.map(|p| self.pct(p))
+    }
+    /// The jump at the open, from the last off-hours price, in %.
+    pub fn salto_apertura_pct(&self) -> Option<f64> {
+        self.precio_apertura.map(|p| (p / self.ultimo - 1.0) * 100.0)
+    }
+}
+
+/// How close to the edge of a window a sample must be to count as its close or open price.
+const MARGEN_MS: i64 = 15 * 60_000;
+
+/// Off-hours moves of a sorted series, one per window `(close, open)` in seconds. A window needs a
+/// price near its close and at least one price inside it; it is finished once a price near the
+/// open exists, and still running if the series ends before the open.
+pub fn movimientos_fuera(muestras: &[Muestra], ventanas_s: &[(i64, i64)]) -> Vec<MovimientoFuera> {
+    let con_precio: Vec<(i64, f64)> = muestras.iter().filter_map(|m| m.precio.map(|p| (m.t_ms, p))).collect();
+    let Some(&(fin_ms, _)) = con_precio.last() else { return Vec::new() };
+    let mut out = Vec::new();
+    for &(cierre_s, apertura_s) in ventanas_s {
+        let (cierre_ms, apertura_ms) = (cierre_s * 1000, apertura_s * 1000);
+        let Some(&(_, precio_cierre)) = con_precio.iter().rev().find(|(t, _)| *t <= cierre_ms && *t >= cierre_ms - MARGEN_MS) else {
+            continue;
+        };
+        let dentro: Vec<f64> = con_precio.iter().filter(|(t, _)| *t > cierre_ms && *t < apertura_ms).map(|x| x.1).collect();
+        let Some(&ultimo) = dentro.last() else { continue };
+        let precio_apertura = con_precio.iter().find(|(t, _)| *t >= apertura_ms && *t <= apertura_ms + MARGEN_MS).map(|x| x.1);
+        if precio_apertura.is_none() && fin_ms >= apertura_ms + MARGEN_MS {
+            // the window ended but the record has a hole at the open
+            continue;
+        }
+        let minimo = dentro.iter().copied().fold(f64::INFINITY, f64::min);
+        let maximo = dentro.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        out.push(MovimientoFuera { cierre_ms, apertura_ms, precio_cierre, minimo, maximo, ultimo, precio_apertura });
+    }
+    out
+}
+
 impl Registro {
     pub fn abrir(ruta: &Path) -> Result<Self> {
         let conn = Connection::open(ruta).with_context(|| format!("cannot open {}", ruta.display()))?;
@@ -224,6 +288,28 @@ mod tests {
 
     fn m(t: i64, abierta: bool, precio: Option<f64>) -> Muestra {
         Muestra { t_ms: t, abierta, precio }
+    }
+
+    #[test]
+    fn off_hours_moves() {
+        let m = |t_min: i64, p: f64| Muestra { t_ms: t_min * 60_000, abierta: true, precio: Some(p) };
+        // a window from minute 100 to minute 200: close at 100, a dip to 92 and a rise to 103, open at 101
+        let ms = vec![m(99, 100.0), m(120, 92.0), m(150, 103.0), m(199, 99.0), m(201, 101.0)];
+        let v = movimientos_fuera(&ms, &[(100 * 60, 200 * 60)]);
+        assert_eq!(v.len(), 1);
+        let x = v[0];
+        assert_eq!((x.precio_cierre, x.minimo, x.maximo, x.ultimo, x.precio_apertura), (100.0, 92.0, 103.0, 99.0, Some(101.0)));
+        assert!((x.caida_max_pct() + 8.0).abs() < 1e-9 && (x.subida_max_pct() - 3.0).abs() < 1e-9);
+        assert!((x.apertura_pct().unwrap() - 1.0).abs() < 1e-9);
+        assert!((x.salto_apertura_pct().unwrap() - (101.0 / 99.0 - 1.0) * 100.0).abs() < 1e-9);
+        // still running: no open price yet
+        let v = movimientos_fuera(&ms[..4], &[(100 * 60, 200 * 60)]);
+        assert_eq!(v[0].precio_apertura, None);
+        // no price near the close (record started later): skipped
+        assert!(movimientos_fuera(&ms[1..], &[(100 * 60, 200 * 60)]).is_empty());
+        // finished, but a hole at the open: skipped
+        let hueco = vec![m(99, 100.0), m(120, 92.0), m(260, 101.0)];
+        assert!(movimientos_fuera(&hueco, &[(100 * 60, 200 * 60)]).is_empty());
     }
 
     #[test]

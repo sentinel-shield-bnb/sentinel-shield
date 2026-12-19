@@ -3,7 +3,7 @@
 //! - `status`: checks the contracts on-chain and shows the market switch and prices.
 //! - `switch`: walks the switch's events backwards and reports its real schedule.
 //! - `watch`: stores a snapshot of the switch and prices every minute in SQLite.
-//! - `report`: summarizes what was stored: switch changes and reopening gaps.
+//! - `report`: summarizes what was stored: switch changes, off-hours moves and reopening gaps.
 //! - `position`: a loan's health and the repayment that brings it back to the target LTV.
 //!
 //! The Spanish names of earlier versions (`estado`, `interruptor`, `vigilar`, `informe`, `posicion`,
@@ -25,9 +25,12 @@ use crate::plan;
 use crate::secretos;
 use shield_lista::cadena::{Dir, BSTOCKS};
 use shield_lista::defensa::{self, a_f64};
-use shield_lista::horario::{cierres, efectivo, es_fin_de_semana, estado_inicial, hora_mas_repetida, hora_ny, hora_utc, mediana, Cambio, Cierre};
+use shield_lista::horario::{
+    bolsa_abierta, cierres, efectivo, es_fin_de_semana, estado_inicial, hora_mas_repetida, hora_ny, hora_utc, mediana, siguiente_cambio_bolsa,
+    ventanas_fuera_de_horario, Cambio, Cierre,
+};
 use shield_lista::lectura::{self, EventoInt, Foto};
-use shield_lista::registro::{huecos, Registro};
+use shield_lista::registro::{huecos, movimientos_fuera, MovimientoFuera, Registro};
 use shield_lista::vigia;
 use clap::Subcommand;
 
@@ -69,7 +72,7 @@ pub enum Cmd {
         #[arg(long, value_delimiter = ',', value_name = "ADDRESSES")]
         tokens: Vec<Address>,
     },
-    /// Summary of what `watch` stored: switch changes and reopening gaps
+    /// Summary of what `watch` stored: switch changes, off-hours moves and reopening gaps
     #[command(name = "report", alias = "informe")]
     Informe {
         #[arg(long, value_name = "FILE", default_value = "/srv/shield/data/vigia.db")]
@@ -77,7 +80,7 @@ pub enum Cmd {
         /// Last hours to summarize (0 = everything)
         #[arg(long = "hours", alias = "horas", value_name = "HOURS", default_value_t = 0.0)]
         horas: f64,
-        /// Only the reopening gaps, as JSON (the copilot reads it)
+        /// The measured moves and gaps, as JSON (the copilot reads it)
         #[arg(long)]
         json: bool,
     },
@@ -110,8 +113,8 @@ pub enum Cmd {
         /// Forecast price drop at the reopening, in %: LTV and repayment are computed at that price
         #[arg(long = "drop", alias = "caida", value_name = "PERCENT", default_value_t = 0.0)]
         caida: f64,
-        /// Apply the drop only while the stock is closed
-        #[arg(long = "closed-only", alias = "solo-cerrada")]
+        /// Apply the drop only off-hours: New York market closed, or the stock switched off
+        #[arg(long = "off-hours-only", aliases = ["closed-only", "solo-cerrada"])]
         solo_cerrada: bool,
         /// JSON output, for the agent
         #[arg(long)]
@@ -265,6 +268,8 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
             println!();
             pintar_foto(&f);
             println!();
+            println!("{}", linea_bolsa(ahora_s()));
+            println!();
             match lectura::ritmo(&p, 2000).await {
                 Ok((_, _, por_bloque)) => {
                     println!("Chain pace: {por_bloque:.2} s per block ({:.0} blocks a day).", 86_400.0 / por_bloque)
@@ -297,7 +302,7 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
         Cmd::Posicion { mercado, prestatario, disparo_puntos, objetivo_puntos, caida, solo_cerrada, json } => {
             let (rpc, _) = rpc_bsc(env)?;
             let p = http_provider(&rpc, CUPS)?;
-            let k = plan::Parametros { disparo_puntos, objetivo_puntos, caida_pct: caida, solo_cerrada };
+            let k = plan::Parametros { disparo_puntos, objetivo_puntos, caida_pct: caida, solo_cerrada, fuera_de_horario: !bolsa_abierta(ahora_s()) };
             if json {
                 let bloque = p.get_block_number().await?;
                 let x = lectura::posicion(&p, &d, mercado, prestatario).await?;
@@ -498,6 +503,32 @@ async fn interruptor_en<P: Provider, PL: Provider>(
     Ok(())
 }
 
+fn ahora_s() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+/// "New York market (NYSE core session): CLOSED · opens Mon 21-Dec 09:30 NY · off-hours rules apply".
+fn linea_bolsa(t_s: i64) -> String {
+    let (abierta, siguiente) = siguiente_cambio_bolsa(t_s);
+    if abierta {
+        format!("New York market (NYSE core session): OPEN · closes {} NY", hora_ny(siguiente))
+    } else {
+        format!("New York market (NYSE core session): CLOSED · opens {} NY · off-hours rules apply", hora_ny(siguiente))
+    }
+}
+
+/// Each stock's off-hours moves in the record, from `desde_ms`.
+fn fuera_de_horario(reg: &Registro, desde_ms: i64, hasta_ms: i64) -> Result<Vec<(String, String, MovimientoFuera)>> {
+    let ventanas = ventanas_fuera_de_horario(desde_ms / 1000, hasta_ms / 1000);
+    let mut v = Vec::new();
+    for (token, simbolo) in reg.tokens()? {
+        for x in movimientos_fuera(&reg.muestras(&token, desde_ms)?, &ventanas) {
+            v.push((format!("{token}"), simbolo.clone(), x));
+        }
+    }
+    Ok(v)
+}
+
 /// The recorded reopening gaps, as JSON: what the copilot uses as history (Spanish keys, read by the agent).
 fn informe_json(db: &Path, horas: f64) -> Result<()> {
     let reg = Registro::abrir_lectura(db)?;
@@ -523,7 +554,25 @@ fn informe_json(db: &Path, horas: f64) -> Result<()> {
             }
         }
     }
-    println!("{}", serde_json::json!({ "muestras": n, "desde_ms": t0, "hasta_ms": t1, "huecos": v }));
+    let mut f = Vec::new();
+    if let (Some(t0), Some(t1)) = (t0, t1) {
+        for (token, simbolo, x) in fuera_de_horario(&reg, desde_ms.max(t0), t1)? {
+            f.push(serde_json::json!({
+                "simbolo": simbolo,
+                "token": token,
+                "cierre_ms": x.cierre_ms,
+                "apertura_ms": x.apertura_ms,
+                "horas": (x.apertura_ms - x.cierre_ms) as f64 / 3_600_000.0,
+                "terminado": x.precio_apertura.is_some(),
+                "precio_cierre": x.precio_cierre,
+                "caida_max_pct": x.caida_max_pct(),
+                "subida_max_pct": x.subida_max_pct(),
+                "apertura_pct": x.apertura_pct(),
+                "salto_apertura_pct": x.salto_apertura_pct(),
+            }));
+        }
+    }
+    println!("{}", serde_json::json!({ "muestras": n, "desde_ms": t0, "hasta_ms": t1, "bolsa_abierta": bolsa_abierta(ahora_s()), "huecos": v, "fuera_de_horario": f }));
     Ok(())
 }
 
@@ -550,6 +599,35 @@ fn informe(db: &Path, horas: f64) -> Result<()> {
         );
     }
     println!();
+    println!("{}", linea_bolsa(ahora_s()));
+    println!();
+    println!("Off-hours moves (Lista's price while the New York market is closed, against the price at the close):");
+    let movs = fuera_de_horario(&reg, desde_ms.max(t0), t1)?;
+    if movs.is_empty() {
+        println!("  None yet: a close of the New York market must be recorded first.");
+    }
+    let mut peores = Vec::new();
+    for (_, simbolo, x) in &movs {
+        peores.push(x.caida_max_pct());
+        println!(
+            "  {:<8} {} -> {} NY ({:.1} h)  close {:.4}  low {:+.2} %  high {:+.2} %  {}",
+            simbolo,
+            hora_ny(x.cierre_ms / 1000),
+            hora_ny(x.apertura_ms / 1000),
+            (x.apertura_ms - x.cierre_ms) as f64 / 3_600_000.0,
+            x.precio_cierre,
+            x.caida_max_pct(),
+            x.subida_max_pct(),
+            match (x.apertura_pct(), x.salto_apertura_pct()) {
+                (Some(a), Some(j)) => format!("open {a:+.2} % (jump at the open {j:+.2} %)"),
+                _ => format!("still closed: now {:+.2} %", (x.ultimo / x.precio_cierre - 1.0) * 100.0),
+            }
+        );
+    }
+    if let Some(peor) = peores.iter().copied().reduce(f64::min) {
+        println!("  Deepest off-hours drop recorded: {peor:+.2} %.");
+    }
+    println!();
     println!("Reopening gaps (price at the close, last price while closed and first price at the reopening):");
     let (mut err_ultimo, mut err_cierre, mut total) = (Vec::new(), Vec::new(), 0usize);
     for (token, simbolo) in reg.tokens()? {
@@ -574,7 +652,7 @@ fn informe(db: &Path, horas: f64) -> Result<()> {
         }
     }
     if total == 0 {
-        println!("  None yet: a whole closure and its reopening must be seen first.");
+        println!("  None yet: Lista has not switched a stock off and back on while the watcher was running.");
     } else {
         let n_ultimo = err_ultimo.len();
         println!();
@@ -607,6 +685,7 @@ async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: Addre
                 None => "the switch could not be read",
             }
         );
+        println!("{}", linea_bolsa(ahora_s()));
     } else {
         println!("This market does not use the stock oracle ({}): it has no market hours.", x.oraculo);
     }
@@ -649,7 +728,7 @@ async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: Addre
     if k.caida_para(&x) > 0.0 {
         if let (Some(pp), Some(lp)) = (pl.precio_previsto, pl.ltv_previsto) {
             println!(
-                "With a {:.2} % drop at the reopening: collateral worth {:.4} {} · forecast LTV {:.2} %",
+                "With a {:.2} % off-hours drop: collateral worth {:.4} {} · forecast LTV {:.2} %",
                 k.caida_para(&x),
                 a_f64(defensa::valor_colateral(x.colateral, pp), x.dec_prestado as u32),
                 x.prestado_simbolo,
@@ -810,7 +889,7 @@ mod tests {
         let m = "0x0f0b5f3b7b57e54b0cc23cff602a83ae1eb6080a0c6d7fb58e9523888b0fc17a";
         let b = "0xFcC4343f766Af57a157BCe775631eaC1736a3b38";
         for args in [
-            vec!["shield", "position", "--market", m, "--borrower", b, "--drop", "10", "--trigger-points", "6", "--target-points", "12", "--closed-only", "--json"],
+            vec!["shield", "position", "--market", m, "--borrower", b, "--drop", "10", "--trigger-points", "6", "--target-points", "12", "--off-hours-only", "--json"],
             vec!["shield", "posicion", "--mercado", m, "--prestatario", b, "--caida", "10", "--disparo-puntos", "6", "--objetivo-puntos", "12", "--solo-cerrada", "--json"],
         ] {
             match T::try_parse_from(&args).unwrap().cmd {

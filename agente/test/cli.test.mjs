@@ -42,3 +42,50 @@ test("the terminal: help, network and usage errors", async () => {
   await assert.rejects(main(["saldo"], { io, api }), /there is no agent yet/);
   await assert.rejects(main(["made-up"], { io, api }), /unknown command/);
 });
+
+test("keeper fund, new and status from the terminal", async () => {
+  process.env.SHIELD_AGENTE_DATOS = mkdtempSync(join(tmpdir(), "shield-cli-"));
+  const falsa = new ApiFalsa();
+  const api = createAgentApi({ apiKey: "clave-de-prueba", baseUrl: "http://localhost:9", fetch: falsa.fetch });
+  const salida = [];
+  const io = { decir: (t) => salida.push(t), preguntar: async () => "" };
+  const ACTUAL = "0x" + "4b".repeat(20);
+  const SIGUIENTE = "0x" + "5c".repeat(20);
+  let siguiente = null;
+  const k = {
+    existe: () => true, direccion: () => ACTUAL, siguiente: () => siguiente,
+    prepararNuevo: () => (siguiente = SIGUIENTE), anteriores: () => [],
+    comprobarRed: async () => {}, contratos: () => ({ fabrica: "0x" + "fa".repeat(20), fabrica_version: 2 }),
+    promover: async () => (siguiente ? { esperando: true, saldo: 0n, necesita: 3n * 10n ** 14n, nueva: siguiente } : null),
+    saldo: async () => 10n ** 15n, costeRescate: async () => 10n ** 14n,
+  };
+  const pedidos = [];
+  const recarga = () => ({
+    cotizar: async (x) => { pedidos.push(x); return { envia: "2", moneda: "USDC", red: "base", deposito: "0x" + "de".repeat(20), memo: null, recibe: "0.00285", recibe_minimo: "0.0028", perdida_pct: 1.5, antes_de: "2026-12-19T17:00:00Z", reembolso: x.reembolso }; },
+    revisar: async () => [{ creada: "2026-12-19T15:00:00Z", envia: "2", moneda: "USDC", red: "base", recibe: "0.00285", keeper: ACTUAL, estado: "SUCCESS", recibido: "0.00284", tx_bsc: "0x" + "b5".repeat(32) }],
+  });
+  const ctx = { io, api, keeper: () => k, recarga };
+  await main(["keeper"], ctx);
+  assert.ok(salida.some((l) => /0\.001 BNB · enough for about 10 rescues \(0\.0001 BNB each/.test(l)), salida.join("\n"));
+  salida.length = 0;
+  await main(["keeper", "fund", "--chain", "base", "--amount", "2", "--refund", "0x" + "a1".repeat(20)], ctx);
+  assert.equal(pedidos[0].keeper, ACTUAL);
+  assert.equal(pedidos[0].moneda, "usdc");
+  assert.ok(salida.some((l) => l.includes("Send exactly 2 USDC on base")));
+  assert.ok(salida.some((l) => l.includes("0x" + "de".repeat(20))));
+  assert.ok(salida.some((l) => l.startsWith("Checked: 1Click's answer pays exactly this keeper")));
+  salida.length = 0;
+  // a new keeper: prepared, then funded instead of the current one, which goes on until it has gas
+  await main(["keeper", "new"], ctx);
+  assert.ok(salida.some((l) => l === `Next keeper: ${SIGUIENTE}`));
+  assert.ok(salida.some((l) => /takes over by itself/.test(l)));
+  await main(["keeper", "fund", "--chain", "base", "--amount", "2", "--refund", "0x" + "a1".repeat(20)], ctx);
+  assert.equal(pedidos[1].keeper, SIGUIENTE, "the prepared keeper is the one funded");
+  salida.length = 0;
+  await main(["keeper"], ctx);
+  assert.ok(salida.some((l) => l.startsWith(`Next keeper: ${SIGUIENTE} · 0.0 BNB, it takes over at 0.0003 BNB`)), salida.join("\n"));
+  salida.length = 0;
+  await main(["keeper", "fund", "status"], ctx);
+  assert.match(salida[0], /done · 0\.00284 BNB arrived/);
+  await assert.rejects(main(["keeper", "retire"], ctx), /--to/);
+});

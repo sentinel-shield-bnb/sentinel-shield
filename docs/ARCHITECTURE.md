@@ -186,7 +186,11 @@ The keeper is a BNB Chain wallet on the server that only pays gas. Stolen, it ca
 
 | Command (`shield-agente`) | What it does |
 | --- | --- |
-| `keeper [create]` | Keeper address and BNB balance; `create` makes it the first time |
+| `keeper [create]` | Keeper address, BNB balance and how many rescues it pays for; `create` makes it the first time |
+| `keeper fund --chain base --amount 2 --refund <addr>` | A one-time 1Click deposit address on another network: what is sent there arrives as BNB at the keeper (or at the next keeper, if one is prepared). Shield checks that 1Click's answer pays exactly the keeper, in BNB, and refunds the given address. The agent's balance is not touched: its policy still pays only sealed vaults |
+| `keeper fund status` | How each top-up is going, with the BNB Chain transaction when it lands |
+| `keeper new` | Prepares a next keeper; it takes over by itself once it holds gas for three rescues, so there is never a moment without a keeper able to pay |
+| `keeper retire --to <addr>` | Sends the BNB left in replaced keepers to the owner; refuses the current or next keeper as destination |
 | `factory` | Deploys `ShieldVaultFactory` with the bytecode in [`agente/contratos/`](../agente/contratos/), checked against a fresh compile by `npm test` in `contracts/` |
 | `protect --market <id> --borrower <addr> [--owner <addr>] [--drop 10] [--trigger 5] [--target 10] [--vaults 3]` | Seals the loan's vault and reserve vaults and has the owner sign them into the policy with one signature |
 | `reseal --market <id> --borrower <addr> [--vaults 2]` | Seals more reserve vaults; a loan whose vault is spent moves to the first new one at once |

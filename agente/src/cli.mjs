@@ -10,6 +10,7 @@ import { claveApi, claveCopiloto, monedaDeToken, rpcBsc, rpcEnvio, rutas } from 
 import { Copiloto, analizar, aplicarPropuesta, mostrar } from "./copiloto.mjs";
 import { Defensa } from "./defensa.mjs";
 import { FABRICA_VERSION, Keeper, bnbTexto, importeTexto } from "./keeper.mjs";
+import { ErrorRecarga, Recarga, lineaRecarga } from "./recarga.mjs";
 import { existsSync, readFileSync } from "node:fs";
 
 const AYUDA = `shield-agente: Shield's agent on NEAR Intents, from the server's terminal
@@ -45,7 +46,15 @@ Control:
   check-signing [grant]       asks NEAR for an unchanged policy (or, with grant, a grant bound to a throwaway
                               key) and shows what the passkey would sign, as the owner's page checks it (signs nothing)
 BNB Chain (keeper: a gas-only wallet that cannot take anything):
-  keeper [create]             keeper address and BNB balance (create: the first time)
+  keeper [create]             keeper address, BNB balance and how many rescues it pays for (create: the first time)
+  keeper fund --chain base --amount 2 --refund 0x.. [--from usdc]
+                              gas from another network: 1Click gives a deposit address there, and what you send
+                              arrives as BNB at the keeper, from NEAR Intents' wallets (no link to yours).
+                              --refund: your address on that network, where a failed swap goes back
+  keeper fund status          how each top-up is going
+  keeper new                  prepares a new keeper that has never touched your wallets; fund it with «keeper fund»
+                              and it takes over by itself once it has gas for a few rescues
+  keeper retire --to 0x..     sends the BNB left in replaced keepers to your wallet
   factory                     deploys the invisible-vault factory (once; replaces an older one)
   vault --market 0x.. --borrower 0x..
                               deploys a protected loan's vault now (reveals its seal), e.g. so the owner can withdraw
@@ -86,7 +95,7 @@ const OPCIONES_EN = {
   destination: "destino", budget: "presupuesto", max: "maximo", "per-hour": "por-hora", name: "nombre", amount: "cantidad",
   from: "origen", chain: "red", to: "hacia", asset: "moneda", market: "mercado", borrower: "prestatario", drop: "caida", reason: "motivo",
   "dry-run": "simular", owner: "dueno", trigger: "disparo", target: "objetivo", question: "pregunta", apply: "aplicar",
-  model: "modelo", lang: "idioma", help: "ayuda",
+  model: "modelo", lang: "idioma", refund: "reembolso", help: "ayuda",
 };
 // --vaults keeps its English name (there was no Spanish one)
 
@@ -116,6 +125,7 @@ const base = {
   aplicar: { type: "boolean" },
   modelo: { type: "string" },
   idioma: { type: "string" },
+  reembolso: { type: "string" },
   ayuda: { type: "boolean", short: "h" },
 };
 const opciones = { ...base };
@@ -133,12 +143,12 @@ function leer(argv) {
     if (v === undefined) continue;
     o[es] = Array.isArray(v) && Array.isArray(o[es]) ? [...o[es], ...v] : v;
   }
-  const [c, arg] = positionals;
-  return { o, cmd: COMANDOS[c] ?? c, arg };
+  const [c, arg, arg2] = positionals;
+  return { o, cmd: COMANDOS[c] ?? c, arg, arg2 };
 }
 
-export async function main(argv, { io, api, keeper, copiloto } = {}) {
-  const { o, cmd, arg } = leer(argv);
+export async function main(argv, { io, api, keeper, copiloto, recarga } = {}) {
+  const { o, cmd, arg, arg2 } = leer(argv);
   const decir = (...l) => l.forEach((x) => io.decir(x));
   if (!cmd || o.ayuda || cmd === "ayuda") {
     decir(AYUDA);
@@ -152,6 +162,7 @@ export async function main(argv, { io, api, keeper, copiloto } = {}) {
   const defensa = (k) => new Defensa({ agente: ag, keeper: k, datos: rutas().datos, web: rutas().web });
   const numero = (x, def) => (x == null ? def : Number(x));
   copiloto ??= () => new Copiloto({ clave: claveCopiloto(), modelo: o.modelo });
+  recarga ??= () => new Recarga({ datos: rutas().datos });
   switch (cmd) {
     case "red": await ag.red(); break;
     case "dueno": await ag.registrarDueno(); break;
@@ -182,14 +193,60 @@ export async function main(argv, { io, api, keeper, copiloto } = {}) {
       if (arg === "create" || arg === "crear") {
         const nueva = !k.existe();
         const d = k.crear();
-        decir(nueva ? `Keeper created: ${d}` : `There already was a keeper: ${d}`, "Send about 0.003 BNB to that address on BNB Smart Chain, for gas only. Its key stays on the server and is never shown.");
+        decir(nueva ? `Keeper created: ${d}` : `There already was a keeper: ${d}`, "It only pays gas. Fund it from another network, so nothing ties it to your wallets: «keeper fund --chain base --amount 2 --refund <your Base address>». Its key stays on the server and is never shown.");
+      } else if (arg === "new" || arg === "nuevo") {
+        const d = k.prepararNuevo();
+        decir(
+          `Next keeper: ${d}`,
+          "It has never touched any of your wallets. Fund it from another network: «keeper fund --chain base --amount 2 --refund <your Base address>».",
+          "The current keeper goes on defending until the new one has gas for a few rescues; then the new one takes over by itself.",
+          "Do not send it BNB from a wallet of yours, and do not move the old keeper's BNB to it: either would link them again.",
+        );
+      } else if (arg === "fund" || arg === "recargar") {
+        const r = recarga();
+        if (arg2 === "status" || arg2 === "estado") {
+          const h = await r.revisar();
+          if (!h.length) decir("No top-ups yet: «keeper fund --chain base --amount 2 --refund <your Base address>».");
+          for (const x of h.slice(-10)) decir(lineaRecarga(x));
+          break;
+        }
+        const destino = k.siguiente() ?? (k.existe() ? k.direccion() : null);
+        if (!destino) throw new Aviso("there is no keeper yet: run «keeper create» first");
+        let x;
+        try {
+          x = await r.cotizar({ red: o.red, moneda: o.origen ?? "usdc", cantidad: o.cantidad, reembolso: o.reembolso, keeper: destino });
+        } catch (e) {
+          if (e instanceof ErrorRecarga) throw new Aviso(e.message);
+          throw e;
+        }
+        decir(
+          `Send exactly ${x.envia} ${x.moneda} on ${x.red} to this address (1Click's, used once):`,
+          `  ${x.deposito}${x.memo ? ` · memo: ${x.memo}` : ""}`,
+          `  The ${k.siguiente() ? "next keeper" : "keeper"} ${destino} receives about ${x.recibe} BNB${x.recibe_minimo ? ` (at least ${x.recibe_minimo})` : ""}${x.perdida_pct !== null ? ` · fees and slippage about ${x.perdida_pct}%` : ""}.`,
+          `  Before ${x.antes_de}. If the swap fails, the money goes back to ${x.reembolso} on ${x.red}.`,
+          "Checked: 1Click's answer pays exactly this keeper, in BNB on BNB Smart Chain, and refunds your address.",
+          "Pay from a wallet that has never touched the borrower's address (an exchange account works). On BNB Chain the BNB comes from NEAR Intents' wallets, which everyone shares.",
+          "Follow it with: keeper fund status",
+        );
+      } else if (arg === "retire" || arg === "retirar") {
+        if (!o.hacia) throw new Aviso("retire needs --to <your wallet on BNB Chain>");
+        const out = await k.vaciarAnteriores(o.hacia);
+        if (!out.length) decir("The replaced keepers hold no BNB worth moving.");
+        for (const x of out) decir(`${bnbTexto(x.valor)} from ${x.desde} to ${o.hacia} · https://bscscan.com/tx/${x.hash}`);
       } else if (!k.existe()) {
         decir("There is no keeper yet: run «keeper create».");
       } else {
         await k.comprobarRed();
+        const p = await k.promover();
+        if (p?.nueva && !p.esperando) decir(`The new keeper ${p.nueva} has gas: it is the keeper now.${p.anterior ? ` The old one (${p.anterior}) is kept: «keeper retire --to <your wallet>» empties it.` : ""}`);
         const c = k.contratos();
         const version = c.fabrica && c.fabrica_version !== FABRICA_VERSION ? " (older version: deploy the new one with «factory»)" : "";
-        decir(`Keeper: ${k.direccion()} · ${bnbTexto(await k.saldo())}`, `Factory: ${c.fabrica ?? "not deployed («factory»)"}${version}`);
+        const saldo = await k.saldo();
+        const coste = await k.costeRescate();
+        const rescates = coste > 0n ? saldo / coste : null;
+        decir(`Keeper: ${k.direccion()} · ${bnbTexto(saldo)}${rescates !== null ? ` · enough for about ${rescates} rescue${rescates === 1n ? "" : "s"} (${bnbTexto(coste)} each at today's gas price)` : ""}`, `Factory: ${c.fabrica ?? "not deployed («factory»)"}${version}`);
+        if (p?.esperando) decir(`Next keeper: ${p.nueva} · ${bnbTexto(p.saldo)}, it takes over at ${bnbTexto(p.necesita)} («keeper fund»).`);
+        for (const a of k.anteriores()) decir(`Replaced keeper: ${a.address} · ${bnbTexto(await k.saldo(a.address))}`);
       }
       break;
     }

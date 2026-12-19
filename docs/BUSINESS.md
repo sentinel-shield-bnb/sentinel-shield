@@ -50,6 +50,7 @@ No token. Three simple sources of revenue, all cheaper for the user than the liq
 | v0.10.3: reserve funded from another network | 19 Dec 2026 | `deposit --chain base`: it lands as BSC USDC in the confidential balance, with no link to the loan on BNB Chain | Done |
 | v0.10.4: rescues sent privately | 19 Dec 2026 | Through a private BNB Chain RPC straight to block builders, with a public fallback | Done |
 | v0.10.6: key-bound agent credential | 19 Dec 2026 | The agent signs every request with its own key; the bearer token is revoked and deleted | Done |
+| v0.11: keeper gas from another network | 19 Dec 2026 | `keeper fund --chain base`: BNB arrives from NEAR Intents' shared wallets; `keeper new` replaces a keeper that touched the owner's wallet | Done |
 | v1.0: hackathon submission | Jan 2027 | Demo and pitch videos, final evidence | Planned |
 | Owner dashboard and hosted mode | Q1 2027 | Loan health, forecasts and proofs per owner; multi-owner service; second keeper on a separate host; external contract review | Planned |
 | Lending-partner pilot | Q2 2027 | "Protect this loan" inside a lender's interface; alerts | Planned |

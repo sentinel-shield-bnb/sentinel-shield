@@ -134,6 +134,41 @@ try {
   console.log(`  second rescue (${d2.gas} gas) and direct defend (${d3.gas} gas)`);
   assert.equal(d.ruta, 'public', 'without a private RPC it goes through the public mempool');
 
+  // a new keeper that has never touched the owner's wallets: it takes over only once it has gas
+  const viejo = k.direccion();
+  const nuevo = k.prepararNuevo();
+  assert.equal(k.prepararNuevo(), nuevo, 'preparing twice gives the same next keeper');
+  assert.notEqual(nuevo, viejo);
+  const coste = await k.costeRescate();
+  assert.ok(coste > 0n);
+  assert.equal((await k.promover()).esperando, true, 'without gas it does not take over');
+  assert.equal(k.direccion(), viejo);
+  await (await admin.sendTransaction({ to: nuevo, value: coste * 2n })).wait();
+  assert.equal((await k.promover()).esperando, true, 'gas for two rescues is not enough');
+  await (await admin.sendTransaction({ to: nuevo, value: coste * 2n })).wait();
+  const p = await k.promover();
+  assert.deepEqual([p.anterior, p.nueva], [viejo, nuevo]);
+  assert.equal(k.direccion(), nuevo);
+  assert.equal(k.siguiente(), null);
+  assert.deepEqual(k.anteriores().map((x) => x.address), [viejo]);
+  // the same Keeper object, as in the running service, now signs with the new wallet on the same vault
+  await (await usdt.mint(vault, 10n * E18)).wait();
+  const d4 = await k.defend(vault);
+  assert.equal((await prov.getTransaction(d4.tx)).from, nuevo);
+  assert.equal(d4.repagado, 10n * E18);
+  // the old keeper's BNB goes back to the owner, never to the new keeper
+  await assert.rejects(k.vaciarAnteriores(nuevo), /link the two/);
+  await assert.rejects(k.vaciarAnteriores(viejo), /replaced keeper/);
+  // read through the keeper's provider: it has no response cache
+  const antes = await k.saldo(await dueno.getAddress());
+  const v = await k.vaciarAnteriores(await dueno.getAddress());
+  assert.equal(v.length, 1);
+  assert.equal(v[0].desde, viejo);
+  assert.equal(await k.saldo(await dueno.getAddress()) - antes, v[0].valor);
+  assert.equal(await k.saldo(viejo), 0n, 'nothing is left in the old keeper');
+  assert.deepEqual(await k.vaciarAnteriores(await dueno.getAddress()), [], 'nothing left to move');
+  console.log(`  new keeper: takes over once it has gas (${ethers.formatEther(coste)} BNB a rescue), defends the same vault, the old one emptied to the owner`);
+
   // private submission: the signed transaction goes to the private RPC first
   const { createServer } = await import('node:http');
   const kPriv = new Keeper({ rpc: RPC, envio: RPC, datos, cadena: 31337n, moolah: moolah.target, usdt: usdt.target });
@@ -182,7 +217,7 @@ try {
   }, (e, stdout, stderr) => ok({ codigo: e ? (e.code ?? 1) : 0, salida: stdout + stderr })));
   let r = await cli(['keeper', 'create']);
   assert.equal(r.codigo, 0, r.salida);
-  assert.match(r.salida, /Send about 0.003 BNB to that address/);
+  assert.match(r.salida, /Fund it from another network/);
   const dirCli = r.salida.match(/0x[0-9a-fA-F]{40}/)[0];
   await (await admin.sendTransaction({ to: dirCli, value: E18 })).wait();
   r = await cli(['factory']);
@@ -212,7 +247,25 @@ try {
   r = await cli(['keeper']);
   assert.equal(r.codigo, 0, r.salida);
   assert.match(r.salida, /Factory: 0x/);
-  console.log('  shield-agente commands: keeper, factory, seal, vault and defend finish on their own');
+  // a new keeper from the terminal: prepared, funded (here by hand), it takes over, the old one is emptied
+  r = await cli(['keeper', 'new']);
+  assert.equal(r.codigo, 0, r.salida);
+  const sigCli = r.salida.match(/Next keeper: (0x[0-9a-fA-F]{40})/)[1];
+  r = await cli(['keeper']);
+  assert.match(r.salida, new RegExp(`Next keeper: ${sigCli} · 0.0 BNB, it takes over at`));
+  await (await admin.sendTransaction({ to: sigCli, value: E18 / 100n })).wait();
+  r = await cli(['keeper']);
+  assert.equal(r.codigo, 0, r.salida);
+  assert.match(r.salida, new RegExp(`The new keeper ${sigCli} has gas: it is the keeper now`));
+  assert.match(r.salida, new RegExp(`Keeper: ${sigCli} · 0.01 BNB · enough for about \\d+ rescues`));
+  assert.match(r.salida, new RegExp(`Replaced keeper: ${dirCli} · 0.9`));
+  r = await cli(['keeper', 'retire', '--to', sigCli]);
+  assert.notEqual(r.codigo, 0);
+  assert.match(r.salida, /link the two/);
+  r = await cli(['keeper', 'retire', '--to', await dueno.getAddress()]);
+  assert.equal(r.codigo, 0, r.salida);
+  assert.match(r.salida, new RegExp(`0.9\\d+ BNB from ${dirCli} to ${await dueno.getAddress()} · https://bscscan.com/tx/0x`));
+  console.log('  shield-agente commands: keeper (new, retire), factory, seal, vault and defend finish on their own');
 
   // code verification (deploy/verificar.mjs) against fake Sourcify and Etherscan servers that recompile
   const { arrancarExploradores } = await import('./exploradores-falsos.mjs');

@@ -87,7 +87,7 @@
       <li><span class="t">Proof</span><span>Shield published the seal, the nonce and the rules (drop 10%, trigger 30 and target 33 points below the 75% LLTV: demo rules, set so that a defense was due that morning). Anyone can recompute the vault's address from them. <a href="verificar.html#vault=0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D">Verify it in your browser</a></span></li>
       <li><span class="t">Then</span><span>The loan moved to its reserve vault, signed beforehand and still sealed. From the public data, nobody can tell whether it is still defended.</span></li>
     </ol>
-    <p class="nota">Our first rescue, a manual one on the same loan two hours earlier, is <a href="verificar.html#vault=0x3A2BdDFDdc03D4340D93D636412B90d53B611a70">verifiable too</a>. What still leaks: the NEAR Intents payment is public and lands seconds before the rescue, so someone watching every withdrawal could guess that a rescue is coming, without knowing which loan. This demo's reserve was first funded from the borrower's own wallet, which links them; since v0.10.3 it can be funded from another network (we added 3 USDC from Base), and so should the keeper's gas. Details in the <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md">threat model</a>.</p>
+    <p class="nota">Our first rescue, a manual one on the same loan two hours earlier, is <a href="verificar.html#vault=0x3A2BdDFDdc03D4340D93D636412B90d53B611a70">verifiable too</a>. What still leaks: the NEAR Intents payment is public and lands seconds before the rescue, so someone watching every withdrawal could guess that a rescue is coming, without knowing which loan. This demo's reserve was first funded from the borrower's own wallet, which links them; since v0.10.3 it can be funded from another network (we added 3 USDC from Base), and since v0.11 so can the keeper's gas, through a new keeper that never touched the borrower's wallet. Details in the <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md">threat model</a>.</p>
   </section>
 
   <section id="live">
@@ -210,6 +210,7 @@
       <li class="hecho"><span class="ver">v0.10.3 · Dec 19</span><span>Reserve funded from another network: it lands as BSC USDC in the confidential balance, with no link to the loan on BNB Chain</span><span class="est">Live</span></li>
       <li class="hecho"><span class="ver">v0.10.4 · Dec 19</span><span>Rescues sent privately, straight to block builders: nothing in the public mempool before they land</span><span class="est">Live</span></li>
       <li class="hecho"><span class="ver">v0.10.6 · Dec 19</span><span>Key-bound agent credential: the agent signs every request with its own key; no bearer token left on the server</span><span class="est">Live</span></li>
+      <li class="hecho"><span class="ver">v0.11 · Dec 19</span><span>Keeper gas from another network: BNB arrives from NEAR Intents' shared wallets, and a new keeper replaces one that ever touched the owner's wallet</span><span class="est">Live</span></li>
       <li><span class="ver">v1.0 · Jan</span><span>Hackathon submission: demo and pitch</span><span class="est">Planned</span></li>
     </ol>
   </section>

@@ -17,14 +17,17 @@
 // the destinations, the per-payment limit and the daily budget.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { getAddress } from "ethers";
+import { formatEther, getAddress } from "ethers";
 import { monedaDeToken } from "./config.mjs";
 import { Aviso, describirError } from "./agente.mjs";
 import { aAtomico, deAtomico, direccion } from "./politica.mjs";
 import { nuevoSello, reglasDeReserva } from "./sello.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
-const VERSION = "0.10.6";
+/** How often the keeper's gas is checked, and below how many rescues' worth it warns. */
+const GAS_CADA_MS = 60 * 60_000;
+const GAS_AVISO_RESCATES = 5;
+const VERSION = "0.11.0";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -289,8 +292,32 @@ export class Defensa {
     return e.ultima;
   }
 
+  /**
+   * Once an hour: lets a prepared new keeper take over once it has gas, and warns when the keeper has
+   * gas for only a few rescues left. Recorded in keeper-gas.json. It never throws.
+   */
+  async revisarGas() {
+    if (!this.keeper?.costeRescate || (this._gas && this.ahora() - this._gas < GAS_CADA_MS)) return null;
+    this._gas = this.ahora();
+    try {
+      const p = await this.keeper.promover();
+      if (p?.nueva && !p.esperando) this.agente.decir(`Keeper: the new keeper ${p.nueva} has gas and takes over now.${p.anterior ? ` The old one (${p.anterior}) is kept: «keeper retire --to <your wallet>» empties it.` : ""}`);
+      const saldo = await this.keeper.saldo();
+      const coste = await this.keeper.costeRescate();
+      const rescates = coste > 0n ? Number(saldo / coste) : null;
+      const g = { revisado: new Date(this.ahora()).toISOString(), keeper: this.keeper.direccion(), saldo_bnb: formatEther(saldo), coste_rescate_bnb: formatEther(coste), rescates, siguiente: p?.esperando ? { keeper: p.nueva, saldo_bnb: formatEther(p.saldo) } : null };
+      guardar(this.ruta("keeper-gas.json"), g);
+      if (rescates !== null && rescates < GAS_AVISO_RESCATES) this.agente.decir(`WARNING: the keeper has ${g.saldo_bnb} BNB, gas for about ${rescates} rescue${rescates === 1 ? "" : "s"}. Top it up from another network: «keeper fund --chain base --amount 2 --refund <your Base address>».`);
+      return g;
+    } catch (err) {
+      this.agente.decir(`Keeper gas check failed: ${describirError(err)}`);
+      return null;
+    }
+  }
+
   /** One pass over every loan. It never throws: each failure is recorded in its loan's state. */
   async ciclo() {
+    await this.revisarGas();
     const estado = leer(this.ruta("defensa-estado.json"), {});
     const modo = this.modo();
     for (const x of this.prestamos()) {

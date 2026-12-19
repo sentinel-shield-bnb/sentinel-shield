@@ -2,7 +2,7 @@
 // rescue, deploys the loan's invisible vault and repays in the same transaction (`createAndDefend`).
 // Even if someone steals it, it can take nothing: `defend` only repays the borrower's debt and
 // `withdraw` only pays the vault's owner.
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AbiCoder, Contract, ContractFactory, Interface, JsonRpcProvider, MaxUint256, Network, NonceManager, Wallet, concat, formatEther, getAddress, getCreate2Address, isAddress, keccak256 } from "ethers";
 import { CADENA_ID, MOOLAH, USDT_BSC_CONTRATO } from "./config.mjs";
@@ -17,6 +17,9 @@ const iFabrica = new Interface(FABRICA.abi);
 const abi = AbiCoder.defaultAbiCoder();
 /** Factory version this code ships: version 2 seals each vault's address. */
 export const FABRICA_VERSION = 2;
+/** Gas a rescue may use: deploying the vault and repaying in one transaction took about 1.06 million
+ * gas in the integration test; later defends of the same vault take about 150,000. */
+export const GAS_RESCATE = 1_200_000n;
 const HEX32 = /^0x[0-9a-fA-F]{64}$/;
 
 function guardar(ruta, valor, modo = 0o600) {
@@ -139,9 +142,94 @@ export class Keeper {
 
   cartera() {
     if (!this.existe()) throw new Error("there is no keeper: create it with «keeper create»");
-    // a single wallet per keeper, with its own nonce counter
-    this._cartera ??= new NonceManager(new Wallet(JSON.parse(readFileSync(this.ruta("keeper.json"), "utf8")).clave, this.proveedor));
+    // a single wallet per keeper, with its own nonce counter; if «keeper new» replaced the keeper
+    // while the service runs, the next transaction already uses the new one
+    const k = JSON.parse(readFileSync(this.ruta("keeper.json"), "utf8"));
+    if (this._carteraDe !== k.address) {
+      this._cartera = new NonceManager(new Wallet(k.clave, this.proveedor));
+      this._carteraDe = k.address;
+    }
     return this._cartera;
+  }
+
+  /**
+   * Prepares the next keeper: a new wallet that has never touched the borrower's. It takes over only
+   * once it has gas (see «promover»), so there is never a moment without a keeper able to pay.
+   * Returns its address (the same one if it was already prepared).
+   */
+  prepararNuevo() {
+    const r = this.ruta("keeper.siguiente.json");
+    if (existsSync(r)) return JSON.parse(readFileSync(r, "utf8")).address;
+    const w = Wallet.createRandom();
+    guardar(r, { address: w.address, clave: w.privateKey, creada: new Date().toISOString() });
+    return w.address;
+  }
+
+  /** The prepared next keeper's address, or null. */
+  siguiente() {
+    const r = this.ruta("keeper.siguiente.json");
+    return existsSync(r) ? JSON.parse(readFileSync(r, "utf8")).address : null;
+  }
+
+  /**
+   * If the next keeper holds BNB for at least `rescates` rescues, it becomes the keeper: the current
+   * one moves to keepers-anteriores/ (its key too, so «keeper retire» can empty it). The factory and
+   * the vaults do not change: anyone may call them, so the new keeper rescues the same loans.
+   * Returns null (nothing prepared), {esperando, saldo, necesita} or {anterior, nueva}.
+   */
+  async promover({ rescates = 3n } = {}) {
+    const sig = this.siguiente();
+    if (!sig) return null;
+    const saldo = await this.proveedor.getBalance(sig);
+    const necesita = (await this.costeRescate()) * rescates;
+    if (saldo === 0n || saldo < necesita) return { esperando: true, saldo, necesita, nueva: sig };
+    let anterior = null;
+    if (this.existe()) {
+      const dir = this.ruta("keepers-anteriores");
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      anterior = this.direccion();
+      renameSync(this.ruta("keeper.json"), join(dir, `keeper-${new Date().toISOString().replace(/[:.]/g, "-")}-${anterior.slice(2, 10)}.json`));
+    }
+    renameSync(this.ruta("keeper.siguiente.json"), this.ruta("keeper.json"));
+    return { anterior, nueva: sig };
+  }
+
+  /** The keepers replaced by a new one: [{address, archivo}], oldest first. */
+  anteriores() {
+    const dir = this.ruta("keepers-anteriores");
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir).filter((n) => n.endsWith(".json")).sort().map((n) => ({ address: JSON.parse(readFileSync(join(dir, n), "utf8")).address, archivo: join(dir, n) }));
+  }
+
+  /** BNB a rescue costs now, at the network's gas price. */
+  async costeRescate() {
+    const f = await this.proveedor.getFeeData();
+    return (f.gasPrice ?? 0n) * GAS_RESCATE;
+  }
+
+  /**
+   * Sends all the BNB of the replaced keepers, less the gas of each transfer, to `destino`. It
+   * refuses the current keeper as `destino`: that would tie the new keeper to the old one.
+   * Returns [{desde, valor, hash}] (wallets with too little to pay for the transfer are skipped).
+   */
+  async vaciarAnteriores(destino) {
+    if (!isAddress(destino)) throw new Error(`invalid address: ${destino}`);
+    const a = getAddress(destino);
+    if ((this.existe() && a === getAddress(this.direccion())) || (this.siguiente() && a === getAddress(this.siguiente()))) throw new Error("that is the current or the next keeper: sending the old keeper's BNB there would link the two");
+    if (this.anteriores().some((k) => getAddress(k.address) === a)) throw new Error("that is a replaced keeper: give an address of yours");
+    await this.comprobarRed();
+    const out = [];
+    for (const k of this.anteriores()) {
+      const w = new Wallet(JSON.parse(readFileSync(k.archivo, "utf8")).clave, this.proveedor);
+      const saldo = await this.proveedor.getBalance(w.address);
+      const precio = (await this.proveedor.getFeeData()).gasPrice ?? 0n;
+      const coste = precio * 21_000n;
+      if (saldo <= coste) continue;
+      const tx = await w.sendTransaction({ to: a, value: saldo - coste, gasLimit: 21_000n, gasPrice: precio, type: 0 });
+      await tx.wait(this.confirmaciones);
+      out.push({ desde: w.address, valor: saldo - coste, hash: tx.hash });
+    }
+    return out;
   }
 
   cerrar() {
@@ -158,8 +246,8 @@ export class Keeper {
     if (id !== this.cadena) throw new Error(`the RPC is for chain ${id}, not chain ${this.cadena}`);
   }
 
-  async saldo() {
-    return this.proveedor.getBalance(this.direccion());
+  async saldo(direccion = this.direccion()) {
+    return this.proveedor.getBalance(direccion);
   }
 
   async tieneCodigo(a) {

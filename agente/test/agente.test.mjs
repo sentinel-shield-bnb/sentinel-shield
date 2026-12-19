@@ -647,3 +647,36 @@ test("rescues go through a private RPC by default; shield.env can change it or t
   assert.equal(env("BSC_RPC_URL=https://x\nBSC_SEND_RPC_URL=public\n"), null);
   assert.equal(env("BSC_SEND_RPC_URL=https://otro.example/rpc\n"), "https://otro.example/rpc");
 });
+
+test("the keeper's gas: checked once an hour, a warning when it is low, and a prepared keeper takes over", async () => {
+  const keeper = keeperFalso();
+  let saldo = 3n * 10n ** 14n;
+  let siguiente = null;
+  Object.assign(keeper, {
+    direccion: () => "0x" + "4b".repeat(20),
+    saldo: async () => saldo,
+    costeRescate: async () => 10n ** 14n,
+    promover: async () => siguiente,
+  });
+  const { d, datos, salida, avanzar } = await conDefensa({ keeper });
+  const g = await d.revisarGas();
+  assert.equal(g.rescates, 3);
+  assert.equal(g.saldo_bnb, "0.0003");
+  assert.ok(salida.some((l) => /WARNING: the keeper has 0\.0003 BNB, gas for about 3 rescues.*keeper fund --chain base/.test(l)));
+  assert.deepEqual(JSON.parse(readFileSync(join(datos, "keeper-gas.json"), "utf8")).rescates, 3);
+  // not again within the hour
+  assert.equal(await d.revisarGas(), null);
+  avanzar(61 * 60_000);
+  saldo = 10n ** 16n;
+  siguiente = { anterior: "0x" + "4b".repeat(20), nueva: "0x" + "5c".repeat(20) };
+  salida.length = 0;
+  const g2 = await d.revisarGas();
+  assert.equal(g2.rescates, 100);
+  assert.ok(salida.some((l) => l.startsWith("Keeper: the new keeper 0x5c5c") && l.includes("keeper retire")));
+  assert.ok(!salida.some((l) => l.startsWith("WARNING")), "no warning with gas for 100 rescues");
+  // a failure (RPC down) is logged, never thrown into the pass
+  avanzar(61 * 60_000);
+  keeper.saldo = async () => { throw new Error("RPC down"); };
+  assert.equal(await d.revisarGas(), null);
+  assert.ok(salida.some((l) => l.startsWith("Keeper gas check failed")));
+});

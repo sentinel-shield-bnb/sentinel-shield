@@ -104,7 +104,7 @@ All of this ran on mainnet with real funds. Each claim, with links, is in [docs/
 | **An automatic rescue**: with New York closed, the service applied the off-hours rule, paid a sealed vault from the confidential balance, sent the rescue privately to block builders and moved the loan to its reserve vault, with nobody touching anything | [Rescue transaction](https://bscscan.com/tx/0x3968b94e4cca0be5adbd4f357aa9f51b61fd7ed3d182a7f244e1d07688b0615b) · [verify it](https://shield.h10xindex.xyz/verificar.html#vault=0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D) |
 | Off-hours mode: NYSE's trading calendar (2026–2028, holidays and early closes) decides when the forecast drop applies; the watcher measures every off-hours window, from the close to the next open | `shield report` and the website's "Off-hours moves" |
 | Risk copilot answers verified against a fresh TEE attestation | Intel TDX UpToDate + 8 NVIDIA GH100 via NRAS, with Shield's nonce |
-| Tests | 45 Rust, 52 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
+| Tests | 45 Rust, 57 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
 
 ## Quick start
 
@@ -148,6 +148,8 @@ Configuration lives outside the code, in `/srv/shield/config/` (root:shield 640)
 | `shield-agente key-grant`, `revoke-token` | The agent gets its own key (the owner signs it on the phone); then the old bearer token is revoked and deleted |
 | `shield-agente check-signing [grant]` | Asks NEAR for a signing request and shows, field by field, what the passkey would sign; signs nothing |
 | `shield-agente deposit --from usdc --chain base --amount 5` | Funds the reserve from another network: it lands as BSC USDC, with no link to the loan on BNB Chain |
+| `shield-agente keeper fund --chain base --amount 2 --refund <addr>` | Gas from another network: 1Click turns USDC on Base into BNB at the keeper, paid from NEAR Intents' shared wallets |
+| `shield-agente keeper new`, `keeper retire --to <addr>` | A new keeper that has never touched the owner's wallets; it takes over once it has gas, and the old one's BNB goes back to the owner |
 | `shield-agente rescue --market <id> --borrower <addr> [--amount N]` | Pays the sealed address and deploys + repays in one transaction |
 | `shield-agente copilot --market <id> --borrower <addr> [--apply]` | Verified risk analysis and proposed rules |
 | `shield-agente balance`, `policy`, `proof <op>`, `freeze` | Reserve, signed rules, execution proofs, emergency stop |

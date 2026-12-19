@@ -162,3 +162,25 @@ a.pill { text-decoration: none; }
 a.pill:hover { filter: brightness(1.15); }
 .cifras li::before { display: none; }
 .cifras h3 { color: var(--mint); font-size: 24px; margin: 0 0 8px; }
+
+/* What a liquidator sees */
+.vista th .sub { display: block; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--text-3); }
+.vista td { min-width: 150px; vertical-align: top; }
+.vista td.q { min-width: 130px; color: var(--text-2); }
+td.mal { color: var(--down); }
+.sub-h { margin: 34px 0 14px; }
+.linea { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.linea li { display: grid; grid-template-columns: 96px 1fr; gap: 6px 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.linea li:last-child { border-bottom: 0; }
+.linea .t { color: var(--mint); font-weight: 600; }
+@media (max-width: 640px) {
+  .linea li { grid-template-columns: 1fr; }
+  /* on a phone each row becomes a card, so the Shield column stays in view */
+  .vista thead { display: none; }
+  .vista, .vista tbody, .vista tr, .vista td { display: block; min-width: 0; }
+  .vista tr { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .vista tr:last-child { border-bottom: 0; }
+  .vista td { padding: 4px 0; border: 0; }
+  .vista td.q { font-weight: 620; color: var(--text); padding-bottom: 6px; }
+  .vista td[data-l]::before { content: attr(data-l) ": "; color: var(--text-3); }
+}

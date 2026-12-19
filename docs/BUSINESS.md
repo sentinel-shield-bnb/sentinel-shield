@@ -44,6 +44,7 @@ No token. Three simple sources of revenue, all cheaper for the user than the liq
 | First mainnet rescue | 19 Dec 2026 | Sealed vault, confidential payment, deploy and repay in one transaction | Done |
 | v0.9: threat model, data-backed problem, BNB-style docs | 19 Dec 2026 | This documentation | Done |
 | v0.9.1: off-hours mode | Dec 2026 | Stricter rules whenever the New York market is closed, from its trading calendar. The watcher measures how far off-hours prices drift before the next open | Done |
+| v0.9.2: what a liquidator sees | 19 Dec 2026 | The attacker's view on the website: an undefended loan, a public backstop and Shield side by side, with the first rescue step by step | Done |
 | v0.10: privacy hardening | Jan 2027 | Rescues through a private BNB Chain RPC; key-bound agent credential instead of a bearer token; seal rotated after every rescue; signing request re-checked in the owner's browser; private funding guidance | Next |
 | v1.0: hackathon submission | Jan 2027 | Demo and pitch videos, final evidence | Planned |
 | Owner dashboard and hosted mode | Q1 2027 | Loan health, forecasts and proofs per owner; multi-owner service; second keeper on a separate host; external contract review | Planned |

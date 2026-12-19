@@ -105,6 +105,12 @@ The website shows only *how many* loans are sealed.
 1. A NEAR Intents withdrawal pays the sealed address.
 2. The keeper calls `createAndDefend`, which deploys the vault, emits `VaultCreated` (with the seal) and `Defended` (with the repayment), and repays.
 
+**Worked example: the first mainnet rescue (19 December 2026).** Before it, the demo loan (0.2878 NVDAB, 19.00 USDC borrowed) had nothing on BNB Chain tying it to a defense. Then:
+1. a NEAR Intents withdrawal paid 2 USDC to `0x3A2B…1a70`, an address with no code and no history ([transaction](https://bscscan.com/tx/0x0786281e0436695c6df2fa4f58abc7c22834ea33619fe283b303063325de1262));
+2. one keeper transaction deployed the vault there and repaid 2 USDC: debt 19.00 → 17.00 ([transaction](https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae)). It was triggered by hand for the demo; the loan was well below its trigger.
+
+The website's [liquidator's view](https://shield.h10xindex.xyz/#liquidator) sets this next to an undefended loan and a public backstop.
+
 **After a rescue.** Shield publishes that loan's seal, nonce and rules in `datos/defensa.json`, so anyone can check that the vault and its rules were fixed before the owner signed. The **reserve's remaining size is never published**.
 
 | Information | A1 / A2 before protection | After protection, before a rescue | After a rescue | Shield server | NEAR Intents insider (A6) |

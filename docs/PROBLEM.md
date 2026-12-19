@@ -13,8 +13,8 @@ Binance's bStocks are tokenized US shares on BNB Chain, backed one to one. They 
 Lista Lending added bStocks as collateral on 18 June 2026, pitching borrowing "around the clock". Borrowing utilization grew from **5.5 % to 46.2 % in under three months**, and the bStocks collateral base reached **$9.64 million**, with five more bStocks added by 10 November [4].
 
 Lista's oracle has a market switch per stock. When a stock is switched off, borrowing, withdrawing collateral and liquidating revert, and repaying still works. **In practice Lista keeps bStocks open all the time.** Shield's watcher has recorded the switch every minute since 18 December 2026 (01:06 New York time), and it had not closed once by Saturday 19 December, not even after Friday's close. The oracle kept repricing:
-- NVDAB was at **136.87** at 11:42 on Friday 18 December, New York time;
-- with Wall Street shut, it was at **141.17** at 01:22 on Saturday, **3.1 % higher**.
+- Lista priced NVDAB at **140.19** at Friday's 16:00 close (18 December, New York time);
+- with Wall Street shut, it had moved as much as **1.39 %** above that by 03:02 on Saturday, and CRCLB **3.33 %**. `shield report` lists every stock and every off-hours stretch.
 
 So **a bStocks loan on Lista can be liquidated at any minute of the week**, including the 80 % when the reference market is closed, liquidity is thin, and the borrower is asleep.
 

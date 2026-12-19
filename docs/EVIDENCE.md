@@ -18,6 +18,7 @@ Each claim Shield makes, its status, and where to check it. **Live** means it ra
 | The invisible-vault factory is deployed and its source verified | Live | [`0x93C4…DefED`](https://bscscan.com/address/0x93c4565ebb6996bc030525e4a87787a46addefed#code) on BscScan (Pass) and [Sourcify](https://repo.sourcify.dev/56/0x93c4565ebb6996bc030525e4a87787a46addefed) (exact match); deployment [`0x1738…acef`](https://bscscan.com/tx/0x17385ed68e26f77821b70cd999cf83404c7ab137022c8cbe7e3cdc33175facef) |
 | The keeper is a gas-only wallet | Live | [`0xd6d8…4Cdb`](https://bscscan.com/address/0xd6d840028978936B2117c699f03ffa1B7f494Cdb) |
 | The risk copilot answers from a TEE attested right now | Live | NEAR AI key `0x3b753b4406613c5e70ae640508632b600424fa0c`: Intel TDX quote UpToDate and 8 NVIDIA GH100 accepted by NRAS, both with Shield's nonce. Evidence JSON kept on the server for each answer |
+| Off-hours mode: the forecast drop applies whenever the New York market is closed, from NYSE's calendar, and the watcher measures every off-hours stretch on Lista's prices | Live since v0.9.1 | `shield report` on Saturday 19 Dec, 03:02 New York time: NYSE closed since Friday 16:00, six stocks measured; CRCLB up to +3.33 %, NVDAB up to +1.39 % above Friday's close. Public data: `offHours` in https://shield.h10xindex.xyz/datos/shield.json |
 | A demo loan on Lista (NVDAB/USDC, LLTV 75 %) | Live | Market `0x0f0b5f3b…c17a`: 0.2878 NVDAB collateral, 19 USDC borrowed (LTV 47.4 %), 17 after the rescue (LTV 41.8 %) |
 | **First rescue on mainnet** (19 Dec 2026): the owner sealed an invisible vault and signed it into the policy with Face ID; the agent paid 2 USDC from its confidential balance to the sealed address; one keeper transaction deployed the vault and repaid 2 USDC on Lista (debt 19.00 → 17.00) | Live | Sealed vault [`0x3A2B…1a70`](https://bscscan.com/address/0x3A2BdDFDdc03D4340D93D636412B90d53B611a70) (no code until the rescue). Confidential payment `op_zdn8RXlClCon3y1-aj5X65FqKw8SkiQ-Y_hCW4dp9BU`, BNB Chain [`0x0786…1262`](https://bscscan.com/tx/0x0786281e0436695c6df2fa4f58abc7c22834ea33619fe283b303063325de1262) (fee 0.03 USD, 1.48 %). Rescue [`0x7bfa…66ae`](https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae). Seal, nonce and rules published in [`datos/defensa.json`](https://shield.h10xindex.xyz/datos/defensa.json); verify it at https://shield.h10xindex.xyz/verificar.html |
 
@@ -31,7 +32,7 @@ Each claim Shield makes, its status, and where to check it. **Live** means it ra
 | Copilot verification rejects another key, a changed answer or a stale nonce | `agente/test/copiloto.test.mjs` with fake NEAR AI and NRAS servers |
 | The agent never shows a signing link whose challenge does not match the policy on screen | `agente/test/agente.test.mjs` |
 | Deployed bytecode equals a fresh compile of this repository | `npm test` in `contracts/` recompiles the standard JSON input |
-| Watcher maths: repayment to target, Moolah's rounding, liquidation incentive, New York time | 42 Rust tests (`cargo test`) |
+| Watcher maths: repayment to target, Moolah's rounding, liquidation incentive, New York time, NYSE sessions, holidays and early closes, off-hours moves | 45 Rust tests (`cargo test`) |
 
 ## Planned
 

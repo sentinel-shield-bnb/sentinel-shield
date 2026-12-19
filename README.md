@@ -40,6 +40,8 @@ Data and sources: [docs/PROBLEM.md](docs/PROBLEM.md).
 | Rules (drop, trigger, target) | **Hidden** | That vault's rules: public | Not stored there |
 | Copilot inputs | **Hidden** | **Hidden** | Not sent there; NEAR AI's host sees only ciphertext |
 
+Seen from the attacker's side, next to an undefended loan and a public backstop, with our first rescue step by step: **[What a liquidator sees](https://shield.h10xindex.xyz/#liquidator)**.
+
 Shield is honest about its limits:
 - Confidential Intents is access control, not cryptography: NEAR Intents' operators can read it.
 - Deposits and payouts on public chains can be matched by amount and time.

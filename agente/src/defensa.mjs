@@ -15,6 +15,7 @@
 // It starts in simulation mode: it computes and logs without paying. Going live is an explicit step
 // («mode live»). In both modes the owner's signed policy rules: the Agent API, not this code, enforces
 // the destinations, the per-payment limit and the daily budget.
+import { randomInt } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { formatEther, getAddress } from "ethers";
@@ -22,12 +23,42 @@ import { monedaDeToken } from "./config.mjs";
 import { Aviso, describirError } from "./agente.mjs";
 import { aAtomico, deAtomico, direccion } from "./politica.mjs";
 import { nuevoSello, reglasDeReserva } from "./sello.mjs";
+import { cifrarPanel, datosPanel, leerClavePanel } from "./panel.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
 /** How often the keeper's gas is checked, and below how many rescues' worth it warns. */
 const GAS_CADA_MS = 60 * 60_000;
 const GAS_AVISO_RESCATES = 5;
-const VERSION = "0.11.0";
+/** Prefund: the vault is paid at a random moment between these two delays after it became the
+ * loan's vault, so the payment says nothing about when a rescue will come. */
+const ADELANTO_MIN_MS = 60 * 60_000;
+const ADELANTO_MAX_MS = 24 * 3600_000;
+/** A failed prefund is tried again this much later; it never holds back a rescue. */
+const ADELANTO_REINTENTO_MS = 60 * 60_000;
+/** The owner's panel asks NEAR Intents for the confidential balance at most this often. */
+const SALDOS_CADA_MS = 5 * 60_000;
+
+/**
+ * How much to set aside in the vault ahead of time, in the loan token's units. Unless the owner
+ * fixed it: what a defense right at the trigger would repay, R = D × (1 − target / trigger), plus a
+ * random 20 to 50 % so the amount does not repeat, at most what a partial repayment may take on
+ * Lista (the debt must stay above the minimum loan), rounded down to cents.
+ */
+export function cantidadAdelanto(p, { cantidad = null } = {}, azar = 0.5, decimales = 18) {
+  const deuda = BigInt(p.deuda_raw);
+  const minimo = BigInt(p.prestamo_minimo_raw ?? 0);
+  const centimo = 10n ** BigInt(Math.max(0, decimales - 2));
+  if (cantidad) return aAtomico(cantidad, decimales);
+  const disparo = Number(p.disparo_pct);
+  const objetivo = Number(p.objetivo_pct);
+  if (!(disparo > 0) || !(objetivo > 0) || objetivo >= disparo) return 0n;
+  const base = (deuda * BigInt(Math.round((1 - objetivo / disparo) * 1e6))) / 1_000_000n;
+  let x = (base * BigInt(Math.round((1.2 + 0.3 * azar) * 1000))) / 1000n;
+  const tope = deuda > minimo + 2n ? deuda - minimo - 2n : 0n;
+  if (x > tope) x = tope;
+  return (x / centimo) * centimo;
+}
+const VERSION = "0.12.0";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -46,6 +77,7 @@ export class Defensa {
     this.datos = o.datos;
     this.web = o.web ?? null;
     this.ahora = o.ahora ?? Date.now;
+    this.azar = o.azar ?? (() => randomInt(0, 1_000_000) / 1_000_000);
   }
 
   ruta(n) {
@@ -219,7 +251,7 @@ export class Defensa {
   }
 
   /** Pays whatever the sealed address is missing, then deploys and repays in one transaction. Returns the record. */
-  async rescate(x, { repago, token, m, motivo }) {
+  async rescate(x, { repago, token, m, motivo, todo = false, adelanto = null }) {
     const saldo = await this.keeper.saldoEn(x.vault, token);
     const falta = repago > saldo ? repago - saldo : 0n;
     let pago = null;
@@ -229,11 +261,19 @@ export class Defensa {
       const llegado = await this.keeper.esperarSaldoEn(x.vault, token, repago);
       if (llegado < repago) this.agente.decir(`WARNING: the sealed address holds ${deAtomico(llegado, m.decimales)} ${m.simbolo}, less than expected; the rescue uses what is there.`);
     }
-    const d = await this.keeper.crearYDefender({ mercado: x.mercado, prestatario: x.prestatario, dueno: x.dueno, sello: x.sello, maximo: repago });
+    // money set aside ahead of time is all used: left in a spent, public vault it would show that
+    // the loan is still defended (the contract still keeps the debt above Lista's minimum loan)
+    const maximo = todo && saldo > repago ? saldo : repago;
+    const d = await this.keeper.crearYDefender({ mercado: x.mercado, prestatario: x.prestatario, dueno: x.dueno, sello: x.sello, maximo });
     this.agente.decir(
       `Rescue: ${d.creada ? "vault deployed and " : ""}${deAtomico(d.repagado, m.decimales)} ${m.simbolo} repaid on Lista in one transaction · debt ${deAtomico(d.deudaAntes, m.decimales)} -> ${deAtomico(d.deudaDespues, m.decimales)}`,
       `  BSC transaction: https://bscscan.com/tx/${d.tx} · ${d.ruta === "private" ? "sent privately, straight to block builders" : "sent through the public mempool"}`,
     );
+    let resto = 0n;
+    if (maximo > repago) {
+      resto = await this.keeper.saldoEn(x.vault, token);
+      if (resto > 0n) this.agente.decir(`WARNING: ${deAtomico(resto, m.decimales)} ${m.simbolo} set aside is left in the vault (Lista's minimum loan capped the repayment). It is the owner's: they can take it back with the vault's withdraw from their wallet.`);
+    }
     // the vault now exists and its seal is public
     if (!x.revelado) {
       x.revelado = { cuando: new Date(this.ahora()).toISOString(), tx: d.tx, bloque: d.bloque };
@@ -251,7 +291,67 @@ export class Defensa {
       vault_creada: d.creada,
       tx_pago: pago?.details?.destination_tx_hash ?? null,
       op: pago?.correlation_id ?? null,
+      adelanto: adelanto ?? null,
+      resto: resto > 0n ? deAtomico(resto, m.decimales) : null,
     };
+  }
+
+  /** Turns prefund on (optionally with a fixed amount) or off for a protected loan. */
+  ponerAdelanto({ mercado, prestatario, activo = true, cantidad = null }) {
+    const x = this.buscar(mercado, prestatario);
+    if (!x) throw new Aviso("that loan is not protected: «protect»");
+    if (cantidad !== null && !(Number(cantidad) > 0)) throw new Aviso("--amount must be a positive number");
+    x.adelanto = activo ? { activo: true, cantidad: cantidad === null ? null : String(cantidad) } : null;
+    this.guardarPrestamo(x, { mismo: true });
+    return x;
+  }
+
+  /**
+   * Prefund: pays the loan's sealed vault ahead of time, at a random moment, so that on the day of a
+   * rescue only the keeper's transaction appears and no NEAR Intents payment lands seconds before
+   * it. Only for loans with prefund on, and only while the vault is still invisible. It never throws:
+   * a failure is retried an hour later, and never holds back a rescue.
+   */
+  async adelantar(x, e, p, modo) {
+    if (!x.adelanto?.activo || x.revelado || !this.keeper) return;
+    const m = monedaDeToken(p.prestado.token);
+    if (!m) return;
+    if (e.adelanto?.vault !== x.vault) {
+      const espera = ADELANTO_MIN_MS + Math.floor(this.azar() * (ADELANTO_MAX_MS - ADELANTO_MIN_MS));
+      e.adelanto = { vault: x.vault, cuando: new Date(this.ahora() + espera).toISOString() };
+    }
+    const a = e.adelanto;
+    if (a.pagado || this.ahora() < Date.parse(a.cuando)) return;
+    try {
+      const objetivo = cantidadAdelanto(p, x.adelanto, this.azar(), m.decimales);
+      if (objetivo < 10n ** BigInt(m.decimales)) {
+        if (!a.nota) this.agente.decir(`[${x.simbolo}] prefund skipped: the loan is too close to Lista's minimum loan for a useful amount (at most ${deAtomico(objetivo, m.decimales)} ${m.simbolo} could be repaid in part).`);
+        a.nota = "too close to Lista's minimum loan";
+        a.cuando = new Date(this.ahora() + ADELANTO_REINTENTO_MS).toISOString();
+        return;
+      }
+      const saldo = await this.keeper.saldoEn(x.vault, p.prestado.token);
+      if (saldo >= objetivo) {
+        a.pagado = { cuando: new Date(this.ahora()).toISOString(), cantidad: deAtomico(saldo, m.decimales), moneda: m.simbolo, ya_estaba: true };
+        return;
+      }
+      const cantidad = deAtomico(objetivo - saldo, m.decimales);
+      if (modo !== "real") {
+        if (!a.simulado) this.agente.decir(`[${x.simbolo}] SIMULATION: would set aside ${cantidad} ${m.simbolo} in the invisible vault now, ahead of any rescue.`);
+        a.simulado = new Date(this.ahora()).toISOString();
+        return;
+      }
+      const motivo = `Prefund of ${x.simbolo}: ${cantidad} ${m.simbolo} set aside in the invisible vault, ahead of any rescue`;
+      this.agente.decir(`[${x.simbolo}] ${motivo}`);
+      const pago = await this.agente.defender({ destino: x.vault, cantidad, moneda: m.clave, motivo });
+      if (pago?.status !== "SUCCESS") throw new Error(`the payment ended in ${pago?.status ?? "?"}${pago?.failure_code ? ` (${pago.failure_code})` : ""}`);
+      a.pagado = { cuando: new Date(this.ahora()).toISOString(), cantidad, moneda: m.simbolo, op: pago?.correlation_id ?? null, tx: pago?.details?.destination_tx_hash ?? null };
+      a.error = null;
+    } catch (err) {
+      a.error = describirError(err);
+      a.cuando = new Date(this.ahora() + ADELANTO_REINTENTO_MS).toISOString();
+      this.agente.decir(`[${x.simbolo}] prefund failed, trying again in an hour: ${a.error}`);
+    }
   }
 
   /** Manual rescue of a protected loan: the plan's amount if a defense is due, or the amount given. */
@@ -283,7 +383,8 @@ export class Defensa {
     this.agente.decir(motivo);
     const estado = leer(this.ruta("defensa-estado.json"), {});
     const e = (estado[claveDe(x)] ??= {});
-    e.ultima = await this.rescate(x, { repago, token: p.prestado.token, m, motivo });
+    const adelanto = e.adelanto?.vault === x.vault && e.adelanto.pagado && !e.adelanto.pagado.ya_estaba ? e.adelanto.pagado : null;
+    e.ultima = await this.rescate(x, { repago, token: p.prestado.token, m, motivo, todo: !cantidad, adelanto });
     e.enfriamiento = new Date(this.ahora() + ENFRIAMIENTO_MS).toISOString();
     this.rotar(x, e.ultima);
     guardar(this.ruta("defensa-estado.json"), estado);
@@ -329,9 +430,12 @@ export class Defensa {
       }
       try {
         const p = await this.agente.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, callado: true });
-        e.plan = { abierta: p.accion_abierta, fuera_de_horario: p.fuera_de_horario ?? null, ltv: p.ltv_pct, ltv_previsto: p.ltv_previsto_pct, caida: p.caida_pct, disparo: p.disparo_pct, objetivo: p.objetivo_pct, decision: p.decision, repago: p.repago, bloque: p.bloque };
+        e.plan = { abierta: p.accion_abierta, fuera_de_horario: p.fuera_de_horario ?? null, ltv: p.ltv_pct, ltv_previsto: p.ltv_previsto_pct, caida: p.caida_pct, disparo: p.disparo_pct, objetivo: p.objetivo_pct, decision: p.decision, repago: p.repago, bloque: p.bloque, lltv: p.lltv_pct ?? null, deuda: p.deuda ?? null, moneda: p.prestado?.simbolo ?? null };
         e.error = null;
-        if (p.decision !== "defender") continue;
+        if (p.decision !== "defender") {
+          await this.adelantar(x, e, p, modo);
+          continue;
+        }
         if (e.enfriamiento && this.ahora() < Date.parse(e.enfriamiento)) {
           this.agente.decir(`[${x.simbolo}] a defense is due, but there was one recently: waiting until ${e.enfriamiento}`);
           continue;
@@ -352,7 +456,8 @@ export class Defensa {
           continue;
         }
         this.agente.decir(`[${x.simbolo}] RESCUE: ${motivo}`);
-        e.ultima = await this.rescate(x, { repago, token: p.prestado.token, m, motivo });
+        const adelanto = e.adelanto?.vault === x.vault && e.adelanto.pagado && !e.adelanto.pagado.ya_estaba ? e.adelanto.pagado : null;
+        e.ultima = await this.rescate(x, { repago, token: p.prestado.token, m, motivo, todo: true, adelanto });
         e.enfriamiento = new Date(this.ahora() + ENFRIAMIENTO_MS).toISOString();
         this.rotar(x, e.ultima);
       } catch (err) {
@@ -364,7 +469,41 @@ export class Defensa {
     }
     guardar(this.ruta("defensa-estado.json"), estado);
     this.publicar(estado, modo);
+    await this.publicarPanel(estado, modo);
     return estado;
+  }
+
+  /**
+   * The owner's private panel: everything the service knows, encrypted with the key that only the
+   * owner's link carries («panel»), written next to the public data. Without that key there is no
+   * panel. It never throws.
+   */
+  async publicarPanel(estado, modo) {
+    if (!this.web) return null;
+    try {
+      const clave = leerClavePanel(this.ruta("panel.key"));
+      if (!clave) return null;
+      if (!this._saldos || this.ahora() - this._saldos.t >= SALDOS_CADA_MS) {
+        try {
+          this._saldos = { t: this.ahora(), disponible: await this.agente.saldo({ callado: true }), error: null };
+        } catch (err) {
+          this._saldos = { t: this.ahora(), disponible: this._saldos?.disponible ?? null, error: describirError(err) };
+        }
+      }
+      const c = this.agente.credencial?.() ?? { tipo: "none" };
+      // never the key itself: only what it is and until when it is valid
+      const credencial = { tipo: c.tipo, huella: c.huella ?? null, emitida: c.emitida ?? null, caduca: c.caduca ?? (c.emitida ? new Date(Date.parse(c.emitida) + 90 * 24 * 3600_000).toISOString() : null) };
+      const datos = datosPanel({
+        version: VERSION, modo, ahora: this.ahora(), prestamos: this.prestamos(), estado,
+        saldos: { consultado: new Date(this._saldos.t).toISOString(), disponible: this._saldos.disponible, error: this._saldos.error },
+        gas: leer(this.ruta("keeper-gas.json"), null), credencial,
+      });
+      guardar(join(this.web, "panel.enc"), cifrarPanel(datos, clave), 0o640);
+      return datos;
+    } catch (err) {
+      this.agente.decir(`WARNING: the owner's panel was not written (${describirError(err)}); the defense keeps running`);
+      return null;
+    }
   }
 
   /** The public data. Before a rescue, only how many loans are protected: not which, nor their vaults.
@@ -372,7 +511,7 @@ export class Defensa {
   publicar(estado, modo, { desdeCli = false } = {}) {
     if (!this.web) return;
     const lista = this.prestamos();
-    const ultimaDe = (u) => (u ? { at: u.cuando, asset: u.moneda ?? null, paid: u.pagado ?? null, repaid: u.repagado, debtBefore: u.deuda_antes, debtAfter: u.deuda_despues, rescueTx: u.tx_rescate ?? u.tx_defend ?? null, submission: u.envio ?? null, paymentTx: u.tx_pago, nearOperation: u.op ?? null } : null);
+    const ultimaDe = (u) => (u ? { at: u.cuando, asset: u.moneda ?? null, paid: u.pagado ?? null, repaid: u.repagado, debtBefore: u.deuda_antes, debtAfter: u.deuda_despues, rescueTx: u.tx_rescate ?? u.tx_defend ?? null, submission: u.envio ?? null, paymentTx: u.tx_pago, nearOperation: u.op ?? null, prefunded: u.adelanto ? { at: u.adelanto.cuando, amount: u.adelanto.cantidad, paymentTx: u.adelanto.tx ?? null, nearOperation: u.adelanto.op ?? null } : null } : null);
     const entrada = (x, v, e, ultima, actual) => ({
       pair: x.simbolo,
       market: x.mercado,

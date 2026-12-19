@@ -89,3 +89,23 @@ test("keeper fund, new and status from the terminal", async () => {
   assert.match(salida[0], /done · 0\.00284 BNB arrived/);
   await assert.rejects(main(["keeper", "retire"], ctx), /--to/);
 });
+
+test("panel: the link to the owner's panel, and a new key on request", async () => {
+  process.env.SHIELD_AGENTE_DATOS = mkdtempSync(join(tmpdir(), "shield-cli-"));
+  const falsa = new ApiFalsa();
+  const api = createAgentApi({ apiKey: "clave-de-prueba", baseUrl: "http://localhost:9", fetch: falsa.fetch });
+  const salida = [];
+  const io = { decir: (t) => salida.push(t), preguntar: async () => "" };
+  await main(["panel"], { io, api });
+  const primero = salida.find((l) => l.includes("panel.html#k=")).trim();
+  assert.match(primero, /^https:\/\/shield\.h10xindex\.xyz\/panel\.html#k=[A-Za-z0-9_-]{43}$/);
+  assert.equal(salida[0], "Panel key created. Your private panel:");
+  salida.length = 0;
+  await main(["panel"], { io, api });
+  assert.equal(salida.find((l) => l.includes("#k=")).trim(), primero, "the same link until «panel new»");
+  salida.length = 0;
+  await main(["panel", "new"], { io, api });
+  assert.equal(salida[0], "New panel key: the old link no longer opens anything.");
+  assert.notEqual(salida.find((l) => l.includes("#k=")).trim(), primero);
+  await assert.rejects(main(["panel", "x"], { io, api }), /panel new/);
+});

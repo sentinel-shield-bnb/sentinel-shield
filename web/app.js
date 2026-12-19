@@ -281,7 +281,7 @@
         el('td', { class: 'num' }, r ? cuatro(r.repaid) + ' ' + (r.asset || '') : '-'),
         el('td', { class: 'num', title: r ? r.debtBefore + ' → ' + r.debtAfter : '' }, r ? cuatro(r.debtBefore) + ' → ' + cuatro(r.debtAfter) : '-'),
         el('td', {}, el('code', { title: 'nonce ' + x.nonce }, 'seal ' + corta(x.seal)), el('br', {}), el('span', { class: 'reglas', title: x.strategy }, reglas(x.strategy))),
-        el('td', {}, el('a', { href: 'verificar.html#vault=' + x.vault }, 'verify'), ' · ', r && r.rescueTx ? enlaceTx(r.rescueTx, r.submission === 'private' ? 'rescue (sent privately)' : 'rescue') : enlaceTx(x.revealTx, 'rescue'), r && r.paymentTx ? [' · ', enlaceTx(r.paymentTx, 'payment')] : ''),
+        el('td', {}, el('a', { href: 'verificar.html#vault=' + x.vault }, 'verify'), ' · ', r && r.rescueTx ? enlaceTx(r.rescueTx, r.submission === 'private' ? 'rescue (sent privately)' : 'rescue') : enlaceTx(x.revealTx, 'rescue'), r && r.paymentTx ? [' · ', enlaceTx(r.paymentTx, 'payment')] : '', r && r.prefunded && r.prefunded.paymentTx ? [' · ', enlaceTx(r.prefunded.paymentTx, 'set aside ahead')] : ''),
       );
     }));
   }

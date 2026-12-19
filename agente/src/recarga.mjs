@@ -13,6 +13,9 @@ const REDES = { arbitrum: "arb", ethereum: "eth", polygon: "pol", optimism: "op"
 /** Networks whose addresses are EVM addresses (the refund address is checked as one). */
 const EVM = new Set(["base", "arb", "eth", "op", "pol", "avax", "bera", "gnosis"]);
 const FINALES = new Set(["SUCCESS", "REFUNDED", "FAILED"]);
+/** How long the deposit address takes a deposit: 1Click refunds one that arrives later. */
+const PLAZO_MS = 24 * 3600_000;
+const MOTIVOS = { QUOTE_EXPIRED: "the deposit arrived after the deadline", SLIPPAGE_EXCEEDED: "the price moved more than 1 %", DEPOSIT_TOO_SMALL: "the deposit was smaller than asked" };
 
 export class ErrorRecarga extends Error {}
 
@@ -107,7 +110,7 @@ export class Recarga {
       refundType: "ORIGIN_CHAIN",
       recipient: destinoKeeper,
       recipientType: "DESTINATION_CHAIN",
-      deadline: new Date(this.ahora() + 2 * 3600_000).toISOString(),
+      deadline: new Date(this.ahora() + PLAZO_MS).toISOString(),
     };
     const r = await this.llamar("POST", "/v0/quote", pedido);
     const q = r?.quote ?? {};
@@ -134,7 +137,8 @@ export class Recarga {
       perdida_pct: perdida === null ? null : Number(perdida.toFixed(2)),
       deposito: q.depositAddress,
       memo: q.depositMemo ?? null,
-      antes_de: q.deadline ?? pedido.deadline,
+      // the request's deadline is the one that counts: quote.deadline is when 1Click stops watching
+      antes_de: pedido.deadline,
       keeper: destinoKeeper,
       reembolso,
       bnb: bnb.assetId,
@@ -154,8 +158,13 @@ export class Recarga {
       rec.revisada = new Date(this.ahora()).toISOString();
       const d = s?.swapDetails ?? {};
       const tx = (d.destinationChainTxHashes ?? [])[0];
-      if (tx?.hash) rec.tx_bsc = tx.hash;
+      if (rec.estado === "SUCCESS" && tx?.hash) rec.tx_bsc = tx.hash;
       if (d.amountOutFormatted) rec.recibido = d.amountOutFormatted;
+      if (rec.estado === "REFUNDED") {
+        rec.devuelto = d.refundedAmountFormatted ?? null;
+        rec.motivo = d.refundReason ?? null;
+        rec.tx_devolucion = tx?.hash ?? null;
+      }
     }
     guardar(this.ruta(), h);
     return h;
@@ -165,6 +174,7 @@ export class Recarga {
 /** One line per top-up, for the terminal. */
 export function lineaRecarga(r) {
   const estado = { PENDING_DEPOSIT: "waiting for your deposit", KNOWN_DEPOSIT_TX: "deposit seen", PROCESSING: "swapping", SUCCESS: "done", INCOMPLETE_DEPOSIT: "deposit too small", REFUNDED: "refunded to you", FAILED: "failed" }[r.estado] ?? r.estado;
-  const recibido = r.estado === "SUCCESS" ? ` · ${r.recibido ?? r.recibe} BNB arrived${r.tx_bsc ? ` · https://bscscan.com/tx/${r.tx_bsc}` : ""}` : "";
+  const recibido = r.estado === "SUCCESS" ? ` · ${r.recibido ?? r.recibe} BNB arrived${r.tx_bsc ? ` · https://bscscan.com/tx/${r.tx_bsc}` : ""}`
+    : r.estado === "REFUNDED" ? `${r.devuelto ? `: ${r.devuelto} ${r.moneda} to ${r.reembolso}` : ""}${r.motivo ? ` · ${MOTIVOS[r.motivo] ?? r.motivo}` : ""}${r.tx_devolucion ? ` · tx ${r.tx_devolucion}` : ""}` : "";
   return `${r.creada.slice(0, 16).replace("T", " ")} · ${r.envia} ${r.moneda} on ${r.red} → about ${r.recibe} BNB for ${r.keeper.slice(0, 6)}…${r.keeper.slice(-4)} · ${estado}${recibido}`;
 }

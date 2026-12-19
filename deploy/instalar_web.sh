@@ -5,7 +5,7 @@
 # `shield` pointing to the same IP as sentinel.h10xindex.xyz.
 #
 # Usage, as root, from the package copy:
-#   bash /root/shield-v0.11.0/deploy/instalar_web.sh
+#   bash /root/shield-v0.12.0/deploy/instalar_web.sh
 #
 # What it does:
 #   1. Checks the DNS (if it does not resolve yet, it goes on: Caddy gets the certificate once it does).
@@ -41,10 +41,10 @@ carpeta() { # owner group mode path
 }
 
 [ "$(id -u)" -eq 0 ] || fallo "run it as root"
-for f in web/index.html web/estilo.css web/app.js web/dueno.html web/dueno.js web/webauthn.js web/verificar.html web/verificar.js web/comprobar.js web/keccak.js web/reto.js web/shieldvault.json deploy/shield-web.service deploy/shield-web.timer deploy/shield.caddy; do
+for f in web/index.html web/estilo.css web/app.js web/dueno.html web/dueno.js web/webauthn.js web/verificar.html web/verificar.js web/comprobar.js web/keccak.js web/reto.js web/panel.html web/panel.js web/shieldvault.json deploy/shield-web.service deploy/shield-web.timer deploy/shield.caddy; do
   [ -f "$AQUI/$f" ] || fallo "$AQUI/$f is missing"
 done
-case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.11.0)" ;; esac
+case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.12.0)" ;; esac
 id "$USR" >/dev/null 2>&1 || fallo "user $USR does not exist: install Shield first with deploy/instalar.sh"
 [ -x "$BIN" ] || fallo "$BIN is missing: install Shield first with deploy/instalar.sh"
 "$BIN" web --help >/dev/null 2>&1 || fallo "$BIN has no web command: install this version first with deploy/instalar.sh"
@@ -72,9 +72,9 @@ fi
 
 paso "2/6 website folders"
 carpeta root caddy 750 "$WEB"
-install -o root -g caddy -m 640 "$AQUI/web/index.html" "$AQUI/web/estilo.css" "$AQUI/web/app.js" "$AQUI/web/dueno.html" "$AQUI/web/dueno.js" "$AQUI/web/webauthn.js" "$AQUI/web/verificar.html" "$AQUI/web/verificar.js" "$AQUI/web/comprobar.js" "$AQUI/web/keccak.js" "$AQUI/web/reto.js" "$AQUI/web/shieldvault.json" "$WEB/"
+install -o root -g caddy -m 640 "$AQUI/web/index.html" "$AQUI/web/estilo.css" "$AQUI/web/app.js" "$AQUI/web/dueno.html" "$AQUI/web/dueno.js" "$AQUI/web/webauthn.js" "$AQUI/web/verificar.html" "$AQUI/web/verificar.js" "$AQUI/web/comprobar.js" "$AQUI/web/keccak.js" "$AQUI/web/reto.js" "$AQUI/web/panel.html" "$AQUI/web/panel.js" "$AQUI/web/shieldvault.json" "$WEB/"
 carpeta "$USR" caddy 2750 "$WEB/datos"
-stat -c '  %U:%G %a %n' "$WEB" "$WEB"/index.html "$WEB"/estilo.css "$WEB"/app.js "$WEB"/dueno.html "$WEB"/dueno.js "$WEB"/webauthn.js "$WEB"/verificar.html "$WEB"/verificar.js "$WEB"/comprobar.js "$WEB"/keccak.js "$WEB"/reto.js "$WEB"/shieldvault.json "$WEB"/datos
+stat -c '  %U:%G %a %n' "$WEB" "$WEB"/index.html "$WEB"/estilo.css "$WEB"/app.js "$WEB"/dueno.html "$WEB"/dueno.js "$WEB"/webauthn.js "$WEB"/verificar.html "$WEB"/verificar.js "$WEB"/comprobar.js "$WEB"/keccak.js "$WEB"/reto.js "$WEB"/panel.html "$WEB"/panel.js "$WEB"/shieldvault.json "$WEB"/datos
 
 paso "3/6 website data every minute (no network)"
 install -o root -g root -m 644 "$AQUI/deploy/shield-web.service" /etc/systemd/system/shield-web.service
@@ -133,6 +133,7 @@ else
   done
   echo "  page:              $CODIGO (must be 200)"
   echo "  verifier page:     $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/verificar.html") (must be 200)"
+  echo "  owner's panel:     $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/panel.html") (must be 200; with no key it shows demo data)"
   echo "  data:              $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/datos/shield.json") (must be 200)"
   echo "  .env:              $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/.env") (must be 404)"
   echo "  datos/ listing:    $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/datos/") (must be 404)"

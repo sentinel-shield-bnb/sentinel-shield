@@ -24,6 +24,7 @@
     <a href="#liquidator">Liquidator's view</a>
     <a href="#live">Live data</a>
     <a href="#offhours">Off-hours</a>
+    <a href="panel.html">Owner's panel</a>
     <a href="#how">How it works</a>
     <a href="#privacy">Privacy</a>
     <a href="#roadmap">Roadmap</a>
@@ -87,7 +88,7 @@
       <li><span class="t">Proof</span><span>Shield published the seal, the nonce and the rules (drop 10%, trigger 30 and target 33 points below the 75% LLTV: demo rules, set so that a defense was due that morning). Anyone can recompute the vault's address from them. <a href="verificar.html#vault=0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D">Verify it in your browser</a></span></li>
       <li><span class="t">Then</span><span>The loan moved to its reserve vault, signed beforehand and still sealed. From the public data, nobody can tell whether it is still defended.</span></li>
     </ol>
-    <p class="nota">Our first rescue, a manual one on the same loan two hours earlier, is <a href="verificar.html#vault=0x3A2BdDFDdc03D4340D93D636412B90d53B611a70">verifiable too</a>. What still leaks: the NEAR Intents payment is public and lands seconds before the rescue, so someone watching every withdrawal could guess that a rescue is coming, without knowing which loan. This demo's reserve was first funded from the borrower's own wallet, which links them; since v0.10.3 it can be funded from another network (we added 3 USDC from Base), and since v0.11 so can the keeper's gas, through a new keeper that never touched the borrower's wallet. Details in the <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md">threat model</a>.</p>
+    <p class="nota">Our first rescue, a manual one on the same loan two hours earlier, is <a href="verificar.html#vault=0x3A2BdDFDdc03D4340D93D636412B90d53B611a70">verifiable too</a>. What leaked here: the NEAR Intents payment is public and landed seconds before the rescue, so someone watching every withdrawal could guess that a rescue was coming, without knowing which loan. Since v0.11.1 the vault can be paid hours ahead instead, at a random moment (<code>prefund</code>), so the rescue needs no payment right before it. This demo's reserve was first funded from the borrower's own wallet, which links them; since v0.10.3 it can be funded from another network (we added 3 USDC from Base), and since v0.11 so can the keeper's gas, through a new keeper that never touched the borrower's wallet. Details in the <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md">threat model</a>.</p>
   </section>
 
   <section id="live">
@@ -211,6 +212,8 @@
       <li class="hecho"><span class="ver">v0.10.4 · Dec 19</span><span>Rescues sent privately, straight to block builders: nothing in the public mempool before they land</span><span class="est">Live</span></li>
       <li class="hecho"><span class="ver">v0.10.6 · Dec 19</span><span>Key-bound agent credential: the agent signs every request with its own key; no bearer token left on the server</span><span class="est">Live</span></li>
       <li class="hecho"><span class="ver">v0.11 · Dec 19</span><span>Keeper gas from another network: BNB arrives from NEAR Intents' shared wallets, and a new keeper replaces one that ever touched the owner's wallet</span><span class="est">Live</span></li>
+      <li class="hecho"><span class="ver">v0.11.1 · Dec 19</span><span>Payment separated from the rescue: the invisible vault is paid hours ahead, at a random moment, so a rescue needs no NEAR Intents payment right before it</span><span class="est">Live</span></li>
+      <li class="hecho"><span class="ver">v0.12 · Dec 19</span><span>The owner's private panel on the phone: loans, reserve, keeper and warnings, published only encrypted with a key carried by the owner's link (<a href="panel.html">see the demo</a>)</span><span class="est">Live</span></li>
       <li><span class="ver">v1.0 · Jan</span><span>Hackathon submission: demo and pitch</span><span class="est">Planned</span></li>
     </ol>
   </section>

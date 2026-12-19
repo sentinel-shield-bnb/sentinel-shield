@@ -28,11 +28,12 @@ function unoClick({ trampa = (r) => r, estados = ["PROCESSING", "SUCCESS"] } = {
       if (BigInt(q.amount) < 500_000n) return json(400, { message: "Amount is too low for bridge, try at least 500000" });
       return json(201, trampa({
         timestamp: "2026-12-19T15:00:00Z", signature: "ed25519:x", quoteRequest: { ...q },
-        quote: { depositAddress: "0x" + "de".repeat(20), amountIn: q.amount, amountInFormatted: "2.0", amountInUsd: "2.0", amountOut: "2850000000000000", amountOutFormatted: "0.00285", amountOutUsd: "1.97", minAmountOut: "2821500000000000", deadline: "2026-12-19T17:00:00Z" },
+        quote: { depositAddress: "0x" + "de".repeat(20), deadline: "2026-12-22T15:00:00Z", amountIn: q.amount, amountInFormatted: "2.0", amountInUsd: "2.0", amountOut: "2850000000000000", amountOutFormatted: "0.00285", amountOutUsd: "1.97", minAmountOut: "2821500000000000" },
       }));
     }
     if (u.pathname === "/v0/status") {
       const status = f.estados.shift() ?? "SUCCESS";
+      if (status === "REFUNDED") return json(200, { status, swapDetails: { refundedAmountFormatted: "1.9976", refundReason: "QUOTE_EXPIRED", destinationChainTxHashes: [{ hash: "0x" + "86".repeat(32) }] } });
       return json(200, { status, swapDetails: status === "SUCCESS" ? { amountOutFormatted: "0.00284", destinationChainTxHashes: [{ hash: "0x" + "b5".repeat(32) }] } : {} });
     }
     return json(404, { message: "no" });
@@ -59,6 +60,8 @@ test("keeper fund: a 1Click deposit on Base that pays BNB to the keeper, checked
   assert.equal(x.deposito, "0x" + "de".repeat(20));
   assert.equal(x.recibe, "0.00285");
   assert.equal(x.perdida_pct, 1.5);
+  assert.equal(q.deadline, "2026-12-20T15:00:00.000Z", "24 hours to send it");
+  assert.equal(x.antes_de, q.deadline, "the deadline shown is the request's, not quote.deadline (when 1Click stops watching)");
   // the record stays private to the service user
   assert.equal(statSync(r.ruta()).mode & 0o777, 0o600);
   assert.equal(r.historial().length, 1);
@@ -104,4 +107,13 @@ test("keeper fund: clear errors before asking 1Click for anything", async () => 
   await assert.rejects(r.cotizar({ red: "base", cantidad: "0.1", reembolso: MIA_BASE, keeper: KEEPER }), (e) => e instanceof ErrorRecarga && /too low/.test(e.message));
   const caida = new Recarga({ datos: mkdtempSync(join(tmpdir(), "shield-recarga-")), fetch: async () => { throw new Error("ECONNREFUSED"); } });
   await assert.rejects(caida.cotizar({ red: "base", cantidad: "2", reembolso: MIA_BASE, keeper: KEEPER }), /cannot be reached/);
+});
+
+test("keeper fund status: a refund says how much came back, to where and why", async () => {
+  const r = nueva(unoClick({ estados: ["REFUNDED"] }));
+  await r.cotizar({ red: "base", cantidad: "2", reembolso: MIA_BASE, keeper: KEEPER });
+  const [x] = await r.revisar();
+  assert.equal(x.estado, "REFUNDED");
+  assert.equal(x.tx_bsc, undefined, "a refund is not a BNB Chain transaction");
+  assert.match(lineaRecarga(x), new RegExp(`refunded to you: 1\\.9976 USDC to ${MIA_BASE} · the deposit arrived after the deadline · tx 0x(86){32}`));
 });

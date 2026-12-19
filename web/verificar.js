@@ -64,6 +64,10 @@
       espera.remove();
       fila(lista, false, 'Read the rescue from BNB Chain', [`no public RPC answered (${e.message}); open it on BscScan: `, enlaceTx(L.revealTx, corta(L.revealTx))]);
     }
+    const ad = L.lastRescue && L.lastRescue.prefunded;
+    if (ad && ad.nearOperation) {
+      fila(lista, null, 'Set aside ahead of time from the NEAR Intents confidential balance', [`${ad.amount} ${(L.lastRescue && L.lastRescue.asset) || ''} on ${String(ad.at).slice(0, 16).replace('T', ' ')} UTC, not right before the rescue · operation `, el('code', {}, ad.nearOperation), ad.paymentTx ? [' · ', enlaceTx(ad.paymentTx, 'payment on BNB Chain')] : '']);
+    }
     if (L.lastRescue && L.lastRescue.nearOperation) {
       fila(lista, null, 'Paid from the NEAR Intents confidential balance', ['operation ', el('code', {}, L.lastRescue.nearOperation), L.lastRescue.paymentTx ? [' · ', enlaceTx(L.lastRescue.paymentTx, 'payment on BNB Chain')] : '', ' · its inclusion proof in the Agent API transparency log is checked with ', el('code', {}, 'shield-agente proof')]);
     }

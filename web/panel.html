@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shield · owner's panel</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#060807">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shield">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%2366df9c' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23eef3ef' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/archivo@5.3.0/wdth.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter-tight@5.3.0/wght.css">
+<link rel="stylesheet" href="estilo.css">
+<script src="panel.js" defer></script>
+</head>
+<body class="panel">
+<header class="top">
+  <a class="marca" href="index.html">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="m23 32 6.5 6.5L42 26" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Shield</span>
+  </a>
+  <span class="pill tenue" id="tipo">Owner's panel</span>
+</header>
+
+<main>
+  <section>
+    <p class="eyebrow">Private to the owner</p>
+    <h1 id="titulo">Your loans, at a glance</h1>
+    <div class="pills" id="estado"><span class="pill tenue">Loading…</span></div>
+    <div id="demo" hidden></div>
+    <ul class="avisos" id="avisos"></ul>
+    <div id="prestamos"></div>
+    <div class="rejilla" id="resto"></div>
+    <p class="nota" id="pie"></p>
+  </section>
+</main>
+
+<footer>
+  <p>Shield · the server publishes this panel only encrypted (AES-256-GCM); it is decrypted on this device with the key in the owner's link, after the #, which a browser never sends to any server.</p>
+  <p><a href="index.html">Public site</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">code on GitHub</a></p>
+</footer>
+</body>
+</html>

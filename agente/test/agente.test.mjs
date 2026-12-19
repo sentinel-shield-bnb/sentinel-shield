@@ -5,11 +5,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { AgentCreateVerificationError, createAgentApi } from "@near-intents-agent-api/sdk";
 import { Agente, Aviso } from "../src/agente.mjs";
-import { Defensa } from "../src/defensa.mjs";
+import { Defensa, cantidadAdelanto } from "../src/defensa.mjs";
 import { ENVIO_PRIVADO, ORIGEN, USDC_BSC, USDT_BSC, rpcEnvio } from "../src/config.mjs";
 import { leerFirma, leerRegistro } from "../src/dueno.mjs";
 import { aAtomico, construirPolitica, deAtomico } from "../src/politica.mjs";
 import { sellar } from "../src/sello.mjs";
+import { descifrarPanel, nuevaClavePanel } from "../src/panel.mjs";
 import { getAddress, keccak256 } from "ethers";
 import * as web from "../../web/webauthn.js";
 import { ApiFalsa, Autenticador, USDC_BASE, datosDeEnlace, firmarEnlace, registrar } from "./falso.mjs";
@@ -679,4 +680,145 @@ test("the keeper's gas: checked once an hour, a warning when it is low, and a pr
   keeper.saldo = async () => { throw new Error("RPC down"); };
   assert.equal(await d.revisarGas(), null);
   assert.ok(salida.some((l) => l.startsWith("Keeper gas check failed")));
+});
+
+test("prefund: the size comes from the rules, with a random extra, capped by Lista's minimum loan", () => {
+  const p = { deuda_raw: (85_000n * E18).toString(), prestamo_minimo_raw: (15n * E18).toString(), disparo_pct: 57.5, objetivo_pct: 52.5 };
+  // R = 85,000 × (1 − 52.5/57.5) = 7,391.30; plus 20 % (azar 0) to 50 % (azar 1)
+  assert.equal(deAtomico(cantidadAdelanto(p, {}, 0)), "8869.61");
+  assert.equal(deAtomico(cantidadAdelanto(p, {}, 1)), "11087.01");
+  assert.equal(deAtomico(cantidadAdelanto(p, { cantidad: "1000" }, 0.7)), "1000", "an amount fixed by the owner is used as it is");
+  // the demo loan after its rescue: 15.39 owed, 15 minimum, so at most 0.38 could be repaid in part
+  const demo = { deuda_raw: (15_386_900n * 10n ** 12n).toString(), prestamo_minimo_raw: (15n * E18).toString(), disparo_pct: 44, objetivo_pct: 42 };
+  assert.equal(deAtomico(cantidadAdelanto(demo, {}, 0.5)), "0.38");
+  assert.equal(cantidadAdelanto({ ...p, objetivo_pct: 60 }, {}, 0.5), 0n, "nonsense rules give nothing");
+});
+
+test("prefund: the vault is paid at a random moment ahead of time, and the rescue then needs no payment right before it", async () => {
+  const o = { decision: "vigilar" };
+  const keeper = keeperFalso();
+  // a defense right after the trigger: it repays less than was set aside
+  const plan = (args) => ({ ...planDe(o)(args), repago: "9000", repago_raw: (9_000n * E18).toString() });
+  const { d, falsa, salida, avanzar, webDir } = await conDefensa({ plan, keeper });
+  d.azar = () => 0.5;
+  falsa.saldo = 30_000n * E18;
+  const x = await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO });
+  await assert.rejects(async () => d.ponerAdelanto({ mercado: MERCADO, prestatario: "0x" + "99".repeat(20) }), /not protected/);
+  d.ponerAdelanto({ mercado: MERCADO, prestatario: PRESTATARIO });
+  // simulation: it schedules and, when due, only logs
+  let e = Object.values(await d.ciclo())[0];
+  const cuando = Date.parse(e.adelanto.cuando);
+  assert.equal(cuando, Date.parse("2026-12-19T15:00:00Z") + 3600_000 + Math.floor(0.5 * 23 * 3600_000), "between 1 and 24 hours later");
+  assert.equal(e.adelanto.vault, x.vault);
+  avanzar(cuando - Date.parse("2026-12-19T15:00:00Z"));
+  await d.ciclo();
+  assert.equal(falsa.retiradas.length, 0);
+  assert.ok(salida.some((l) => /SIMULATION: would set aside 9978\.\d+ USDT in the invisible vault/.test(l)), salida.join("\n"));
+  // live: paid once, and never again for the same vault
+  d.ponerModo("real");
+  e = Object.values(await d.ciclo())[0];
+  assert.equal(falsa.retiradas.length, 1);
+  assert.equal(getAddress(falsa.retiradas[0].recipient), x.vault);
+  assert.match(e.adelanto.pagado.cantidad, /^9978\./);
+  assert.ok(e.adelanto.pagado.op);
+  keeper.saldos.set(x.vault.toLowerCase(), aAtomico(e.adelanto.pagado.cantidad, 18));
+  await d.ciclo();
+  assert.equal(falsa.retiradas.length, 1, "not paid twice");
+  // the public data says nothing of it before a rescue
+  let pub = readFileSync(join(webDir, "defensa.json"), "utf8");
+  assert.ok(!pub.includes(x.vault) && !pub.includes(e.adelanto.pagado.op) && !pub.includes("9978"));
+  // a defense becomes due: the keeper uses what was set aside, with no NEAR payment before it
+  o.decision = "defender";
+  e = Object.values(await d.ciclo())[0];
+  assert.equal(falsa.retiradas.length, 1, "no payment right before the rescue");
+  const [, llamada] = keeper.llamadas.find(([n]) => n === "crearYDefender");
+  assert.equal(llamada.maximo, aAtomico(e.ultima.adelanto.cantidad, 18), "everything set aside is used, nothing left in the spent vault");
+  assert.equal(e.ultima.pagado, "0");
+  assert.equal(e.ultima.resto, null);
+  pub = JSON.parse(readFileSync(join(webDir, "defensa.json"), "utf8"));
+  const r = pub.loans[0].lastRescue;
+  assert.equal(r.paymentTx, null);
+  assert.equal(r.prefunded.nearOperation, e.ultima.adelanto.op, "after the rescue, the prefund that paid for it is published");
+  assert.equal(r.prefunded.at, "2026-12-20T03:30:00.000Z");
+  // the loan moved to a reserve vault: a new prefund is scheduled for it, at a new random moment
+  const [y] = d.prestamos();
+  assert.notEqual(y.vault, x.vault);
+  o.decision = "vigilar";
+  avanzar(11 * 60_000);
+  e = Object.values(await d.ciclo())[0];
+  assert.equal(e.adelanto.vault, y.vault);
+  assert.equal(e.adelanto.pagado, undefined);
+  // off: nothing more is set aside
+  d.ponerAdelanto({ mercado: MERCADO, prestatario: PRESTATARIO, activo: false });
+  avanzar(25 * 3600_000);
+  await d.ciclo();
+  assert.equal(falsa.retiradas.length, 1);
+});
+
+test("prefund: too close to Lista's minimum loan it is skipped, and a failure never holds back a rescue", async () => {
+  const o = { decision: "vigilar" };
+  const keeper = keeperFalso();
+  const { d, falsa, salida, avanzar } = await conDefensa({ plan: planDe(o), keeper });
+  d.azar = () => 0;
+  d.ponerModo("real");
+  await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO });
+  d.ponerAdelanto({ mercado: MERCADO, prestatario: PRESTATARIO });
+  await d.ciclo();
+  avanzar(3600_000);
+  // no money in the confidential balance: the payment fails, it is retried in an hour
+  falsa.saldo = 0n;
+  let e = Object.values(await d.ciclo())[0];
+  assert.ok(e.adelanto.error);
+  assert.ok(salida.some((l) => l.includes("prefund failed, trying again in an hour")));
+  assert.equal(e.enfriamiento, undefined, "no pause on rescues");
+  // a defense due right after the failure still goes ahead
+  falsa.saldo = 30_000n * E18;
+  o.decision = "defender";
+  e = Object.values(await d.ciclo())[0];
+  assert.ok(e.ultima?.tx_rescate);
+  assert.equal(e.ultima.adelanto, null);
+  // a loan at Lista's minimum: nothing useful to set aside
+  const p2 = await conDefensa({ plan: (args) => ({ ...planDe({ decision: "vigilar" })(args), deuda_raw: (15_386_900n * 10n ** 12n).toString(), disparo_pct: 44, objetivo_pct: 42 }) });
+  p2.d.ponerModo("real");
+  p2.falsa.saldo = 30_000n * E18;
+  await p2.d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO });
+  p2.d.ponerAdelanto({ mercado: MERCADO, prestatario: PRESTATARIO });
+  await p2.d.ciclo();
+  p2.avanzar(25 * 3600_000);
+  const e2 = Object.values(await p2.d.ciclo())[0];
+  assert.equal(p2.falsa.retiradas.length, 0);
+  assert.match(e2.adelanto.nota, /minimum loan/);
+  assert.ok(p2.salida.some((l) => l.includes("prefund skipped") && l.includes("at most 0.38")));
+});
+
+test("the owner's panel: written encrypted next to the public data on every pass, only once there is a key, never with secrets", async () => {
+  const { d, datos, webDir, ag, avanzar } = await conDefensa();
+  const x = await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO });
+  await d.ciclo();
+  assert.ok(!existsSync(join(webDir, "panel.enc")), "no key, no panel");
+  const clave = nuevaClavePanel(join(datos, "panel.key"));
+  // a key-bound credential on disk: its private key must never reach the panel
+  writeFileSync(join(datos, "clave-grant.json"), JSON.stringify({ grantId: "g".repeat(64), privateJwk: { d: "SECRETO-PRIVADO" }, publicJwk: { x: "pub" }, huella: "PeL3viS1dBXS0_aSS35V", emitida: "2026-12-19T13:18:13Z" }));
+  let lecturas = 0;
+  const saldo = ag.saldo.bind(ag);
+  ag.saldo = async (o) => { lecturas += 1; return saldo(o); };
+  await d.ciclo();
+  const ruta = join(webDir, "panel.enc");
+  assert.equal(statSync(ruta).mode & 0o777, 0o640);
+  const texto = readFileSync(ruta, "utf8");
+  for (const secreto of [x.vault, x.sello, MERCADO, "NVDAB", "PeL3viS1"]) assert.ok(!texto.includes(secreto), `the file shows nothing in clear: ${secreto}`);
+  const p = descifrarPanel(JSON.parse(texto), clave);
+  assert.equal(p.prestamos[0].vault, x.vault);
+  assert.equal(p.prestamos[0].simbolo, "NVDAB/USDT");
+  assert.equal(p.prestamos[0].plan.decision, "defender");
+  assert.equal(p.credencial.tipo, "key");
+  assert.equal(p.credencial.caduca, "2027-03-19T13:18:13.000Z", "90 days after it was issued");
+  assert.ok(!JSON.stringify(p).includes("SECRETO-PRIVADO"), "never the agent's private key");
+  assert.ok(p.saldos.disponible, "the confidential balance");
+  // the balance is read at most every five minutes
+  await d.ciclo();
+  assert.equal(lecturas, 1);
+  avanzar(5 * 60_000);
+  await d.ciclo();
+  assert.equal(lecturas, 2);
 });

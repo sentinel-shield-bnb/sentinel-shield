@@ -154,7 +154,7 @@ export class Agente {
       grantId = gs.find((x) => x.credential_type === "public_key" && !x.revoked_at && x.label === etiqueta)?.grant_id;
     }
     if (!grantId) throw new Aviso("the grant was issued but its ID cannot be found: the key stays in clave-grant.pendiente.json");
-    writeFileSync(this.ruta("clave-grant.json"), `${JSON.stringify({ grantId, privateJwk, publicJwk, huella, emitida: new Date().toISOString() })}\n`, { mode: 0o600 });
+    writeFileSync(this.ruta("clave-grant.json"), `${JSON.stringify({ grantId, privateJwk, publicJwk, huella, emitida: new Date().toISOString(), caduca: new Date(Date.now() + dias * 24 * 3600_000).toISOString() })}\n`, { mode: 0o600 });
     rmSync(this.ruta("clave-grant.pendiente.json"), { force: true });
     try {
       await this.probarCredencial();

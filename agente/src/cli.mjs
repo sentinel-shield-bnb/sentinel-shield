@@ -11,7 +11,9 @@ import { Copiloto, analizar, aplicarPropuesta, mostrar } from "./copiloto.mjs";
 import { Defensa } from "./defensa.mjs";
 import { FABRICA_VERSION, Keeper, bnbTexto, importeTexto } from "./keeper.mjs";
 import { ErrorRecarga, Recarga, lineaRecarga } from "./recarga.mjs";
+import { enlacePanel, leerClavePanel, nuevaClavePanel } from "./panel.mjs";
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const AYUDA = `shield-agente: Shield's agent on NEAR Intents, from the server's terminal
 
@@ -72,10 +74,15 @@ Automatic defense (invisible vaults):
                               seals more reserve vaults for a protected loan (one owner signature)
   rescue --market 0x.. --borrower 0x.. [--amount 2]
                               rescue now: pays the invisible vault and the keeper deploys it and repays in one transaction
+  prefund [on|off] --market 0x.. --borrower 0x.. [--amount 2]
+                              sets money aside in the invisible vault ahead of time, at a random moment within a day,
+                              so a rescue needs no NEAR Intents payment right before it (amount: sized from the rules)
   seal --market 0x.. --borrower 0x..
                               recovery codes of a loan's vaults (private: do not share them)
   unprotect --market 0x.. --borrower 0x..
   loans                       protected loans and their latest state
+  panel [new]                 the link to your private panel on the phone: loans, reserve, keeper, warnings.
+                              Encrypted on the server with a key only that link carries; «panel new» replaces the key
   mode [live|simulation]      simulation computes and logs without paying (the default after install)
   check                       one pass now (the service runs one every minute)
   watch                       the loop of the shield-defensa service
@@ -88,7 +95,7 @@ const COMANDOS = {
   network: "red", owner: "dueno", create: "crear", deposit: "deposito", balance: "saldo", pay: "defender",
   "test-destination": "probar-destino", policy: "politica", change: "cambiar", status: "estado", proof: "prueba",
   freeze: "congelar", unfreeze: "descongelar", factory: "fabrica", copilot: "copiloto", "copilot-tee": "copiloto-tee",
-  protect: "proteger", reseal: "resellar", rescue: "rescatar", seal: "sello", unprotect: "desproteger", loans: "prestamos", mode: "modo",
+  protect: "proteger", reseal: "resellar", rescue: "rescatar", prefund: "adelanto", panel: "panel", seal: "sello", unprotect: "desproteger", loans: "prestamos", mode: "modo",
   check: "revisar", watch: "vigilar", help: "ayuda", "check-signing": "comprobar-firma", "key-grant": "grant-clave", "revoke-token": "revocar-token",
 };
 const OPCIONES_EN = {
@@ -223,7 +230,7 @@ export async function main(argv, { io, api, keeper, copiloto, recarga } = {}) {
           `Send exactly ${x.envia} ${x.moneda} on ${x.red} to this address (1Click's, used once):`,
           `  ${x.deposito}${x.memo ? ` · memo: ${x.memo}` : ""}`,
           `  The ${k.siguiente() ? "next keeper" : "keeper"} ${destino} receives about ${x.recibe} BNB${x.recibe_minimo ? ` (at least ${x.recibe_minimo})` : ""}${x.perdida_pct !== null ? ` · fees and slippage about ${x.perdida_pct}%` : ""}.`,
-          `  Before ${x.antes_de}. If the swap fails, the money goes back to ${x.reembolso} on ${x.red}.`,
+          `  Send it before ${x.antes_de.slice(0, 16).replace("T", " ")} UTC (24 hours): later, 1Click refunds it. If the swap fails, the money goes back to ${x.reembolso} on ${x.red}.`,
           "Checked: 1Click's answer pays exactly this keeper, in BNB on BNB Smart Chain, and refunds your address.",
           "Pay from a wallet that has never touched the borrower's address (an exchange account works). On BNB Chain the BNB comes from NEAR Intents' wallets, which everyone shares.",
           "Follow it with: keeper fund status",
@@ -231,7 +238,8 @@ export async function main(argv, { io, api, keeper, copiloto, recarga } = {}) {
       } else if (arg === "retire" || arg === "retirar") {
         if (!o.hacia) throw new Aviso("retire needs --to <your wallet on BNB Chain>");
         const out = await k.vaciarAnteriores(o.hacia);
-        if (!out.length) decir("The replaced keepers hold no BNB worth moving.");
+        if (!k.anteriores().length) decir(k.siguiente() ? "No keeper has been replaced yet: the next one takes over once it has gas («keeper»)." : "No keeper has been replaced yet.");
+        else if (!out.length) decir("The replaced keepers hold no BNB worth moving.");
         for (const x of out) decir(`${bnbTexto(x.valor)} from ${x.desde} to ${o.hacia} · https://bscscan.com/tx/${x.hash}`);
       } else if (!k.existe()) {
         decir("There is no keeper yet: run «keeper create».");
@@ -296,6 +304,30 @@ export async function main(argv, { io, api, keeper, copiloto, recarga } = {}) {
       await defensa(k).rescatar({ mercado: o.mercado, prestatario: o.prestatario, cantidad: o.cantidad });
       break;
     }
+    case "panel": {
+      const ruta = join(rutas().datos, "panel.key");
+      if (arg && !["new", "nuevo"].includes(arg)) throw new Aviso("panel, or panel new for a new key");
+      const antes = leerClavePanel(ruta);
+      const clave = arg || !antes ? nuevaClavePanel(ruta) : antes;
+      decir(
+        antes && arg ? "New panel key: the old link no longer opens anything." : antes ? "Your private panel:" : "Panel key created. Your private panel:",
+        `  ${enlacePanel(clave)}`,
+        "Open it on the iPhone and add it to the Home Screen (Share › Add to Home Screen): it opens like an app and refreshes every minute.",
+        "The server publishes the panel only encrypted; the key travels after the #, which a browser never sends to any server. Whoever has this link sees your loans, reserve and keeper: keep it like a password. «panel new» replaces it.",
+        "The automatic defense service writes the panel on every pass, within a minute.",
+      );
+      break;
+    }
+    case "adelanto": {
+      if (!o.mercado || !o.prestatario) throw new Aviso("prefund needs --market and --borrower");
+      if (arg && !["on", "off", "si", "no"].includes(arg)) throw new Aviso("prefund on or prefund off");
+      const activo = !(arg === "off" || arg === "no");
+      const x = defensa(null).ponerAdelanto({ mercado: o.mercado, prestatario: o.prestatario, activo, cantidad: o.cantidad ?? null });
+      decir(activo
+        ? `Prefund on for ${x.simbolo}: the service sets ${x.adelanto.cantidad ? `${x.adelanto.cantidad} ` : "an amount sized from the rules (what a defense at the trigger repays, plus 20-50 %) "}aside in the invisible vault at a random moment within the next day, and again in each new vault after a rescue. In simulation mode it only logs it.`
+        : `Prefund off for ${x.simbolo}. Money already set aside stays in the vault and is used by the next rescue.`);
+      break;
+    }
     case "copiloto": {
       if (!o.mercado || !o.prestatario) throw new Aviso("copilot needs --market and --borrower");
       const k = o.aplicar ? keeper() : null;
@@ -357,7 +389,11 @@ export async function main(argv, { io, api, keeper, copiloto, recarga } = {}) {
         const reserva = (x.reserva ?? []).filter((v) => v.estado === "armado").length;
         decir(`  ${x.simbolo} · ${x.estado === "armado" ? "armed" : x.estado === "pendiente" ? "awaiting the owner's signature" : x.estado ?? "-"} · ${x.revelado ? "vault deployed" : "invisible vault"} ${x.vault} · drop ${x.caida} % · ${reserva} in reserve · ${(x.gastados ?? []).length} spent`);
         if (e.plan) decir(`    ${e.revisado}: LTV ${e.plan.ltv ?? "-"} % · forecast ${e.plan.ltv_previsto ?? "-"} % · trigger ${e.plan.disparo} % · ${e.plan.decision}`);
-        if (e.ultima) decir(`    last rescue ${e.ultima.cuando}: ${e.ultima.repagado} ${e.ultima.moneda ?? ""} repaid · https://bscscan.com/tx/${e.ultima.tx_rescate ?? e.ultima.tx_defend}`);
+        if (x.adelanto?.activo) {
+          const a = e.adelanto?.vault === x.vault ? e.adelanto : null;
+          decir(`    prefund: ${a?.pagado ? `${a.pagado.cantidad} ${a.pagado.moneda} set aside on ${a.pagado.cuando}` : a ? `due ${a.cuando}${a.simulado ? " (simulation: not paid)" : ""}${a.nota ? ` · ${a.nota}` : ""}${a.error ? ` · last error: ${a.error}` : ""}` : "on, scheduled at the next pass"}`);
+        }
+        if (e.ultima) decir(`    last rescue ${e.ultima.cuando}: ${e.ultima.repagado} ${e.ultima.moneda ?? ""} repaid${e.ultima.adelanto ? ` (set aside ahead on ${e.ultima.adelanto.cuando})` : ""} · https://bscscan.com/tx/${e.ultima.tx_rescate ?? e.ultima.tx_defend}`);
         if (e.error) decir(`    last error: ${e.error}`);
       }
       break;

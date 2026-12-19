@@ -20,8 +20,9 @@ Once:
   create --destination 0x.. [--destination 0x..] --budget 50 --max 100 [--per-hour 6] [--asset usdt --asset usdc]
                               creates the agent; the owner signs its rules with the passkey (USDT and USDC by default)
 Money:
-  deposit [--amount 20] [--from usdc]
-                              address to move BSC USDT (or USDC) into the confidential balance
+  deposit [--amount 20] [--from usdc] [--chain base] [--to usdc]
+                              address to move USDT (or USDC) into the confidential balance; with --chain, from
+                              another network: it lands as BSC USDT/USDC (--to), with no link to the loan on BNB Chain
   balance                     the agent's confidential balance
   plan --market 0x.. --borrower 0x.. [--drop 15]
                               what the watcher computes should be repaid
@@ -80,7 +81,7 @@ const COMANDOS = {
 };
 const OPCIONES_EN = {
   destination: "destino", budget: "presupuesto", max: "maximo", "per-hour": "por-hora", name: "nombre", amount: "cantidad",
-  from: "origen", asset: "moneda", market: "mercado", borrower: "prestatario", drop: "caida", reason: "motivo",
+  from: "origen", chain: "red", to: "hacia", asset: "moneda", market: "mercado", borrower: "prestatario", drop: "caida", reason: "motivo",
   "dry-run": "simular", owner: "dueno", trigger: "disparo", target: "objetivo", question: "pregunta", apply: "aplicar",
   model: "modelo", lang: "idioma", help: "ayuda",
 };
@@ -94,6 +95,8 @@ const base = {
   nombre: { type: "string" },
   cantidad: { type: "string" },
   origen: { type: "string" },
+  red: { type: "string" },
+  hacia: { type: "string" },
   moneda: { type: "string", multiple: true },
   mercado: { type: "string" },
   prestatario: { type: "string" },
@@ -159,7 +162,7 @@ export async function main(argv, { io, api, keeper, copiloto } = {}) {
       if (!o.destino?.length || !o.presupuesto || !o.maximo) throw new Aviso("change needs --destination, --budget and --max (the whole policy)");
       await ag.cambiar({ destinos: o.destino, presupuesto: o.presupuesto, maximo: o.maximo, porHora: o["por-hora"] ? Number(o["por-hora"]) : undefined, monedas: o.moneda });
       break;
-    case "deposito": await ag.deposito({ cantidad: o.cantidad, origen: o.origen }); break;
+    case "deposito": await ag.deposito({ cantidad: o.cantidad, origen: o.origen, red: o.red, destino: o.hacia }); break;
     case "saldo": await ag.saldo(); break;
     case "plan":
       if (!o.mercado || !o.prestatario) throw new Aviso("plan needs --market and --borrower");

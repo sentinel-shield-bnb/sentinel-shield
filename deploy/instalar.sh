@@ -2,7 +2,7 @@
 # Installs or updates Shield on the server, isolated from every other project on it.
 #
 # Usage, as root, with the package extracted into a folder of root's:
-#   bash /root/shield-v0.10.2/deploy/instalar.sh
+#   bash /root/shield-v0.10.3/deploy/instalar.sh
 #
 # What it does:
 #   1. Creates the system user `shield`, with no password, no login shell and no extra groups.
@@ -43,7 +43,7 @@ como() { sudo -u "$USR" -H "$@"; }
 
 [ "$(id -u)" -eq 0 ] || fallo "run it as root"
 [ -f "$AQUI/Cargo.toml" ] && [ -f "$AQUI/deploy/$UNIT" ] || fallo "cannot find the package in $AQUI"
-case "$AQUI/" in "$RAIZ"/*) fallo "run it from root's copy (for example /root/shield-v0.10.2), not from $RAIZ" ;; esac
+case "$AQUI/" in "$RAIZ"/*) fallo "run it from root's copy (for example /root/shield-v0.10.3), not from $RAIZ" ;; esac
 [ "$(uname -m)" = x86_64 ] || fallo "this installer is for x86_64"
 NODE=$RAIZ/node
 AENV=$RAIZ/config/agente.env

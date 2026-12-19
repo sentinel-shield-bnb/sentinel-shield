@@ -5,6 +5,8 @@ import { createHash, generateKeyPairSync, randomBytes, sign as firmarEc } from "
 import { agentCreateCommitment, offchainMessageChallenge, walletRequestChallenge } from "@near-intents-agent-api/sdk";
 import { verifyAuthenticationResponse } from "@simplewebauthn/server";
 import { ORIGEN, RP_ID, USDC_BSC, USDT_BSC } from "../src/config.mjs";
+
+export const USDC_BASE = "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near";
 import * as web from "../../web/webauthn.js";
 
 const sha = (b) => createHash("sha256").update(b).digest();
@@ -119,7 +121,10 @@ export class ApiFalsa {
     const p = u.pathname;
     const ag = /^\/v1\/agents\/([^/]+)(\/.*)?$/.exec(p);
     if (m === "GET" && p === "/v1/network") return { cuerpo: { network: "mainnet", contract_id: "x.near", supported_owner_types: ["near", "passkey"], status: { overall: "operational", checked_at: null, components: [] } } };
-    if (m === "GET" && p === "/v1/tokens") return { cuerpo: { data: [USDT_BSC, USDC_BSC].map((asset_id, i) => ({ asset_id, symbol: i ? "USDC" : "USDT", decimals: 18, blockchain: "bsc", price: 1, price_updated_at: null, price_expires_at: null })) } };
+    if (m === "GET" && p === "/v1/tokens") return { cuerpo: { data: [
+      ...[USDT_BSC, USDC_BSC].map((asset_id, i) => ({ asset_id, symbol: i ? "USDC" : "USDT", decimals: 18, blockchain: "bsc", price: 1, price_updated_at: null, price_expires_at: null })),
+      { asset_id: USDC_BASE, symbol: "USDC", decimals: 6, blockchain: "base", price: 1, price_updated_at: null, price_expires_at: null },
+    ] } };
     if (m === "GET" && p === "/v1/whoami") return { cuerpo: { api_key_id: "a".repeat(64), tenant_id: this.tenant } };
     if (m === "POST" && p === "/v1/generate-intent") return this.generar(c);
     if (m === "POST" && p === "/v1/submit-intent") return this.enviar(c);
@@ -136,7 +141,8 @@ export class ApiFalsa {
       if (m === "GET" && sub === "/balances") return { cuerpo: { balances: [{ asset_id: USDT_BSC, balance_raw: this.saldo.toString(), balance: null, available_raw: this.saldo.toString(), available: null }, { asset_id: USDC_BSC, balance_raw: (this.saldoUsdc ?? 0n).toString(), balance: null, available_raw: (this.saldoUsdc ?? 0n).toString(), available: null }] } };
       if (m === "POST" && sub === "/deposit") {
         if (!h["idempotency-key"]) return err(400, "validation_failed", "request", "idempotency");
-        const op = { id: this.id("op"), tipo: "deposit", status: "PENDING_DEPOSIT", agente: a.id, t: new Date().toISOString(), detalles: { action: "deposit", deposit_address: "0x" + "d".repeat(40), min_amount: "1000000000000000000", expires_at: "2026-12-21T00:00:00Z", refund_to: "x" } };
+        const base = c.origin_asset === USDC_BASE;
+        const op = { id: this.id("op"), tipo: "deposit", status: "PENDING_DEPOSIT", agente: a.id, t: new Date().toISOString(), detalles: { action: "deposit", deposit_address: "0x" + "d".repeat(40), min_amount: base ? "1000000" : "1000000000000000000", expires_at: "2026-12-21T00:00:00Z", refund_to: "x" } };
         this.ops.set(op.id, op);
         return { status: 202, cuerpo: this.estado(op) };
       }

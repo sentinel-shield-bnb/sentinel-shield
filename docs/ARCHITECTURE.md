@@ -161,7 +161,7 @@ A withdrawal anywhere else is refused by the API with `policy_destination_denied
 | `network` | Agent API status, USDT on BNB Chain, API key check |
 | `owner` | Creates the owner's passkey |
 | `create --destination <addr> --budget 50 --max 100` | Creates the agent; the owner signs the policy with Face ID |
-| `deposit [--from usdc] [--amount N]`, `balance` | Deposit address for the confidential balance, and the balances |
+| `deposit [--from usdc] [--amount N] [--chain base] [--to usdc]`, `balance` | Deposit address for the confidential balance, and the balances. With `--chain`, from another network: NEAR Intents converts it and it lands as BSC USDC or USDT, with no link to the loan on BNB Chain |
 | `pay --destination <addr> (--amount N \| --market <id> --borrower <addr> --drop 15) [--dry-run]` | Pays from the confidential balance: exact amount, idempotent, with the reason in the execution's note |
 | `test-destination --destination <addr>` | Tries to pay outside the policy; must be refused |
 | `change --destination <addr> --budget 50 --max 100` | New rules; the owner signs the whole policy again |

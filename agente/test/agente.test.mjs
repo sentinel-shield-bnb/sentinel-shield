@@ -12,7 +12,7 @@ import { aAtomico, construirPolitica, deAtomico } from "../src/politica.mjs";
 import { sellar } from "../src/sello.mjs";
 import { getAddress, keccak256 } from "ethers";
 import * as web from "../../web/webauthn.js";
-import { ApiFalsa, Autenticador, firmarEnlace, registrar } from "./falso.mjs";
+import { ApiFalsa, Autenticador, USDC_BASE, firmarEnlace, registrar } from "./falso.mjs";
 
 const VAULT = "0x1111111111111111111111111111111111111111";
 const OTRA = "0x2222222222222222222222222222222222222222";
@@ -251,6 +251,21 @@ test("USDC deposit: arrives as USDC, and other tokens are not accepted", async (
   assert.ok(salida.some((l) => l.startsWith("Send USDC on BNB Smart Chain")));
   assert.ok(salida.some((l) => l.includes("as USDC")));
   await assert.rejects(ag.deposito({ origen: "btc" }), /unsupported currency/);
+});
+
+test("deposit from another network: it lands as BSC USDC or USDT, with amounts in the origin token's decimals", async () => {
+  const { falsa, ag, salida } = await creado();
+  await ag.deposito({ cantidad: "3.5", origen: "usdc", red: "Base" });
+  const dep = () => falsa.peticiones.filter((p) => p.ruta.endsWith("/deposit")).at(-1).cuerpo;
+  assert.deepEqual(dep(), { origin_asset: USDC_BASE, destination_asset: USDC_BSC, amount: "3500000" });
+  assert.ok(salida.some((l) => l === "Send USDC on base to this address, from a wallet or exchange account that has nothing to do with the loan:"));
+  assert.ok(salida.some((l) => l.includes("Minimum: 1 USDC")), "the minimum in the origin token's decimals");
+  assert.ok(salida.some((l) => l.includes("as USDC on BNB Chain, and nothing on BNB Chain ties it to the borrower")));
+  await ag.deposito({ origen: "usdc", red: "base", destino: "usdt" });
+  assert.deepEqual(dep(), { origin_asset: USDC_BASE, destination_asset: USDT_BSC });
+  await assert.rejects(ag.deposito({ origen: "dai", red: "base" }), /takes no dai on base; it takes: USDC/);
+  await assert.rejects(ag.deposito({ origen: "usdc", red: "marte" }), /knows no network called marte/);
+  await assert.rejects(ag.deposito({ origen: "usdt", destino: "usdc" }), /stays in its own currency/);
 });
 
 test("pay with --defend: after the payment, the keeper calls defend on the vault", async () => {
@@ -591,5 +606,21 @@ test("a loan protected before reserve vaults (one vault, already rescued) can be
   await d.ciclo();
   const pub = JSON.parse(readFileSync(join(webDir, "defensa.json"), "utf8"));
   assert.deepEqual(pub.loans.map((l) => [l.vault, l.spent, l.lastRescue.repaid]), [[viejo.vault, true, "2"]]);
+  assert.equal(pub.sealedLoans, 1);
+});
+
+test("protecting a rescued loan again keeps its rescues on the website, verifiable", async () => {
+  const { d, falsa, webDir } = await conDefensa();
+  falsa.saldo = 100_000n * E18;
+  const p = await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vaults: 2 });
+  d.ponerModo("real");
+  await d.rescatar({ mercado: MERCADO, prestatario: PRESTATARIO, cantidad: "2" });
+  await d.rescatar({ mercado: MERCADO, prestatario: PRESTATARIO, cantidad: "3" });
+  // new rules: a new protection replaces the record; its two deployed vaults stay published
+  await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, disparo: 30, objetivo: 33, vaults: 2 });
+  await d.ciclo();
+  const pub = JSON.parse(readFileSync(join(webDir, "defensa.json"), "utf8"));
+  assert.deepEqual(pub.loans.map((l) => [l.vault, l.spent, l.lastRescue?.repaid]), [[p.vault, true, "2"], [p.reserva[0].vault, true, "3"]]);
+  for (const l of pub.loans) assert.equal(sellar(l.nonce, l.strategy), l.seal);
   assert.equal(pub.sealedLoans, 1);
 });

@@ -24,7 +24,7 @@ import { aAtomico, deAtomico, direccion } from "./politica.mjs";
 import { nuevoSello, reglasDeReserva } from "./sello.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
-const VERSION = "0.10.2";
+const VERSION = "0.10.3";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -69,7 +69,9 @@ export class Defensa {
 
   retirar(x) {
     const viejos = leer(this.ruta("prestamos-anteriores.json"), []);
-    viejos.push({ ...x, retirado: new Date(this.ahora()).toISOString() });
+    // a deployed vault keeps its last rescue, so the website can keep showing and verifying it
+    const ultima = x.revelado ? leer(this.ruta("defensa-estado.json"), {})[claveDe(x)]?.ultima ?? null : null;
+    viejos.push({ ...x, retirado: new Date(this.ahora()).toISOString(), ultima_retirada: ultima });
     guardar(this.ruta("prestamos-anteriores.json"), viejos);
   }
 
@@ -365,12 +367,21 @@ export class Defensa {
       lastRescue: ultimaDe(ultima),
       error: actual && e.error ? "check failed" : null,
     });
-    const rescatados = lista.flatMap((x) => {
+    const actuales = lista.flatMap((x) => {
       const e = estado[claveDe(x)] ?? {};
       const out = (x.gastados ?? []).map((v) => entrada(x, v, e, v.ultima, false));
       if (x.revelado) out.push(entrada(x, x, e, e.ultima, true));
       return out;
     });
+    // loans protected again keep their rescues on the website: their vaults stay deployed and verifiable
+    const retirados = leer(this.ruta("prestamos-anteriores.json"), []).flatMap((x) => {
+      const out = (x.gastados ?? []).map((v) => entrada(x, v, {}, v.ultima, false));
+      if (x.revelado) out.push(entrada(x, x, {}, x.ultima_retirada ?? null, false));
+      return out;
+    });
+    const vistos = new Set(actuales.map((y) => y.vault.toLowerCase()));
+    const rescatados = [...retirados.filter((y) => !vistos.has(y.vault.toLowerCase()) && vistos.add(y.vault.toLowerCase())), ...actuales]
+      .sort((a, b) => String(a.revealedAt).localeCompare(String(b.revealedAt)));
     const sellados = lista.filter((x) => x.estado === "armado" && !x.revelado).length;
     const fabrica = this.keeper?.contratos?.().fabrica ?? lista.find((x) => x.fabrica)?.fabrica ?? null;
     try {

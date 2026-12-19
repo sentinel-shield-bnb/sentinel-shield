@@ -43,6 +43,8 @@ function escribirJson(ruta, valor) {
 }
 
 const leerJson = (ruta) => JSON.parse(readFileSync(ruta, "utf8"));
+/** How people name networks, as NEAR Intents names them in /v1/tokens. */
+const REDES = { bnb: "bsc", "bnb chain": "bsc", bep20: "bsc", arbitrum: "arb", solana: "sol", ethereum: "eth", polygon: "pol", optimism: "op", avalanche: "avax", tron: "tron" };
 /** JSON with sorted keys, to compare policies. */
 const canonico = (v) =>
   Array.isArray(v) ? `[${v.map(canonico).join(",")}]`
@@ -239,19 +241,43 @@ export class Agente {
     return p;
   }
 
-  async deposito({ cantidad, origen = "usdt" } = {}) {
+  /**
+   * A deposit address for the confidential balance. From BNB Chain by default; with `red` (base,
+   * arbitrum, solana...), from another network: NEAR Intents converts it on the way and it lands as
+   * BSC USDT or USDC (`destino`), so on BNB Chain nothing ties the reserve to the borrower's wallet.
+   */
+  async deposito({ cantidad, origen = "usdt", red = "bsc", destino } = {}) {
     const { agent_id } = this.agente();
-    const m = moneda(origen);
-    const pet = { origin_asset: m.asset };
-    if (cantidad) pet.amount = aAtomico(cantidad, m.decimales).toString();
+    const cadena = REDES[String(red).toLowerCase()] ?? String(red).toLowerCase();
+    // what lands in the confidential balance: BSC USDT or USDC (USDC unless said otherwise)
+    const m = moneda(destino ?? (["usdt", "usdc"].includes(String(origen).toLowerCase()) ? origen : "usdc"));
+    let desde;
+    if (cadena === "bsc") {
+      if (moneda(origen).clave !== m.clave) throw new Aviso("from BNB Chain the deposit stays in its own currency: leave out --to");
+      desde = { asset: m.asset, decimales: m.decimales, simbolo: m.simbolo, nombre: `${m.simbolo} on BNB Smart Chain (BEP-20)` };
+    } else {
+      const tokens = await this.api.getTokens();
+      const t = tokens.find((x) => x.blockchain === cadena && String(x.symbol).toUpperCase() === String(origen).toUpperCase());
+      if (!t) {
+        const hay = tokens.filter((x) => x.blockchain === cadena).map((x) => x.symbol);
+        throw new Aviso(hay.length ? `NEAR Intents takes no ${origen} on ${cadena}; it takes: ${[...new Set(hay)].slice(0, 20).join(", ")}` : `NEAR Intents knows no network called ${red}`);
+      }
+      desde = { asset: t.asset_id, decimales: t.decimals, simbolo: t.symbol, nombre: `${t.symbol} on ${cadena}` };
+    }
+    const pet = { origin_asset: desde.asset };
+    if (cadena !== "bsc") pet.destination_asset = m.asset;
+    if (cantidad) pet.amount = aAtomico(cantidad, desde.decimales).toString();
     const r = await this.api.deposit(agent_id, pet, { idempotencyKey: createIdempotencyKey() });
     const d = r.details ?? {};
     if (!d.deposit_address) throw new Aviso("the API gave no deposit address: do not send anything");
+    const origenM = { decimales: desde.decimales, simbolo: desde.simbolo };
     this.decir(
-      `Send ${m.simbolo} on BNB Smart Chain (BEP-20) to this address, from your wallet:`,
+      `Send ${desde.nombre} to this address${cadena === "bsc" ? ", from your wallet" : ", from a wallet or exchange account that has nothing to do with the loan"}:`,
       `  ${d.deposit_address}`,
-      `  Minimum: ${d.min_amount ? importeDe(d.min_amount, m) : "-"}${d.memo ? ` · memo: ${d.memo}` : ""} · before ${d.expires_at ?? "-"}`,
-      `It reaches the agent's confidential balance as ${m.simbolo}. Track it with: status ${r.correlation_id}`,
+      `  Minimum: ${d.min_amount ? importeDe(d.min_amount, origenM) : "-"}${d.memo ? ` · memo: ${d.memo}` : ""} · before ${d.expires_at ?? "-"}`,
+      cadena === "bsc"
+        ? `It reaches the agent's confidential balance as ${m.simbolo}. Track it with: status ${r.correlation_id}`
+        : `NEAR Intents converts it on the way: it reaches the agent's confidential balance as ${m.simbolo} on BNB Chain, and nothing on BNB Chain ties it to the borrower. Track it with: status ${r.correlation_id}`,
       "If you send less than the minimum, or after that time, the money goes back to the agent's balance, not to your wallet.",
     );
     return r;

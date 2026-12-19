@@ -100,9 +100,10 @@ All of this ran on mainnet with real funds. Each claim, with links, is in [docs/
 | Agent created by the owner with Face ID; payment outside the policy refused; confidential payment with its proof verified (7 events, tree of 17,056) | Agent `9ae293f5…575e` |
 | Invisible-vault factory deployed, source verified | BscScan (Pass), Sourcify (exact match) |
 | **First rescue**: sealed vault signed with Face ID; 2 USDC paid from the confidential balance; vault deployed and debt repaid in one transaction (19.00 → 17.00 USDC) | [Payment](https://bscscan.com/tx/0x0786281e0436695c6df2fa4f58abc7c22834ea33619fe283b303063325de1262) · [rescue](https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae) |
+| The owner's phone checks every signature, and loans hold reserve vaults: the first real signature recomputed the challenge, the policy (`target_id`) and two new vault addresses on the phone, and moved the demo loan off its public vault | Policy revision 5, 19 Dec 2026 |
 | Off-hours mode: NYSE's trading calendar (2026–2028, holidays and early closes) decides when the forecast drop applies; the watcher measures every off-hours window, from the close to the next open | `shield report` and the website's "Off-hours moves" |
 | Risk copilot answers verified against a fresh TEE attestation | Intel TDX UpToDate + 8 NVIDIA GH100 via NRAS, with Shield's nonce |
-| Tests | 45 Rust, 46 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
+| Tests | 45 Rust, 48 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
 
 ## Quick start
 
@@ -143,6 +144,7 @@ Configuration lives outside the code, in `/srv/shield/config/` (root:shield 640)
 | `shield position --market <id> --borrower <addr> [--drop 15]` | Loan health and the repayment back to target |
 | `shield-agente protect --market <id> --borrower <addr> [--vaults 3]` | Seals an invisible vault and reserve vaults; the owner signs them with one Face ID |
 | `shield-agente reseal --market <id> --borrower <addr> [--vaults 2]` | Seals more reserve vaults for a protected loan |
+| `shield-agente deposit --from usdc --chain base --amount 5` | Funds the reserve from another network: it lands as BSC USDC, with no link to the loan on BNB Chain |
 | `shield-agente rescue --market <id> --borrower <addr> [--amount N]` | Pays the sealed address and deploys + repays in one transaction |
 | `shield-agente copilot --market <id> --borrower <addr> [--apply]` | Verified risk analysis and proposed rules |
 | `shield-agente balance`, `policy`, `proof <op>`, `freeze` | Reserve, signed rules, execution proofs, emergency stop |

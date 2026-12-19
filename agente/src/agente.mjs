@@ -18,7 +18,7 @@ import {
 } from "@near-intents-agent-api/sdk";
 import { API_URL, CADENA, LOG_ORIGEN, MONEDAS, TESTIGO_CLAVE, moneda, monedaDeAsset, monedaDeToken, rutas } from "./config.mjs";
 import { enlaceFirma, enlaceRegistro, leerFirma, leerRegistro } from "./dueno.mjs";
-import { aAtomico, activosDe, compromisoPolitica, construirPolitica, deAtomico, destinosDe, direccion, hashesQueSeFirman, leerMensaje, resumir } from "./politica.mjs";
+import { aAtomico, activosDe, construirPolitica, deAtomico, destinosDe, direccion, leerMensaje, resumir, revisarCambio } from "./politica.mjs";
 
 const EN_CURSO = new Set(["PROCESSING", "QUEUED"]);
 
@@ -174,11 +174,11 @@ export class Agente {
     const reto = g.intent?.standard === "webauthn" && verifyPasskeyChallenge(g);
     this.decir(`  Challenge recomputed from it: ${reto ? "matches" : "DOES NOT MATCH"}`);
     const revision = pv.revision ?? actual.revision + 1;
-    const esperado = compromisoPolitica({ tenantId: ten, agentId: a.agent_id, revision, policy: pv.policy ?? null });
-    const firmados = hashesQueSeFirman(g);
-    const hash = firmados.includes(esperado);
-    const campo = mensaje ? Object.keys(mensaje).find((k) => String(mensaje[k]).toLowerCase().replace(/^0x/, "") === esperado) : hash ? "agent_policy_hash" : null;
-    this.decir(`  Policy hash recomputed here for revision ${revision}: ${esperado.slice(0, 12)}… ${hash ? `matches the message's «${campo}»` : "DOES NOT MATCH anything at the top of the message"}`);
+    const rv = revisarCambio(g, { tenantId: ten, agentId: a.agent_id, revision, policy: pv.policy ?? null });
+    const hash = rv.ok;
+    this.decir(hash
+      ? `  Policy hash recomputed here for revision ${revision}: ${rv.esperado.slice(0, 12)}… matches the message's «${rv.campo}», and every other field checks out`
+      : `  DOES NOT MATCH: ${rv.motivo}`);
     this.decir(reto && hash
       ? "The owner's page will accept Shield's signing requests: it recomputes the same on the phone."
       : "The owner's page would refuse this kind of request: send this output to the developer before signing anything.");
@@ -451,12 +451,8 @@ export class Agente {
     // and the hash the passkey stores must commit to it (the owner's page checks the same)
     const revision = g.preview?.revision ?? actual.revision + 1;
     const ten = await this.tenant();
-    const firmados = hashesQueSeFirman(g);
-    if (!firmados.includes(compromisoPolitica({ tenantId: ten, agentId: a.agent_id, revision, policy: g.preview.policy }))) {
-      throw new Aviso(firmados.length
-        ? "the policy hash the passkey would store does not commit to this policy: nothing is signed"
-        : "the passkey request carries no policy hash Shield can check: nothing is signed (run «check-signing» and send its output to the developer)");
-    }
+    const rv = revisarCambio(g, { tenantId: ten, agentId: a.agent_id, revision, policy: g.preview.policy });
+    if (!rv.ok) throw new Aviso(`what the passkey would sign does not match: ${rv.motivo}. Nothing is signed`);
     const lineas = [...extra, `Revision ${actual.revision} -> ${revision}`, ...resumir(politica)];
     this.decir("New rules you are about to sign:", ...lineas.map((l) => `  ${l}`));
     const s = await this.firmarComoDueno(g, lineas, { p: g.preview.policy, rev: revision, ten, vs: vaults });
@@ -475,25 +471,30 @@ export class Agente {
   /** Adds a destination, and its currency if missing, to the signed policy without touching the rest
    * (budget, per-payment limit, actions per hour). The owner signs. */
   async agregarDestino({ destino, moneda: clave, lineas = [], vault = null }) {
+    return this.agregarDestinos({ destinos: [destino], moneda: clave, lineas, vaults: vault ? [vault] : [] });
+  }
+
+  /** Adds several destinations at once (the vaults of a loan), with one owner signature. */
+  async agregarDestinos({ destinos: nuevos, moneda: clave, lineas = [], vaults = [] }) {
     const a = this.agente();
     const actual = (await this.api.getPolicy(a.agent_id)).policy;
     if (!actual) throw new Aviso("the current policy is not ready yet (policy_not_ready)");
-    const d = direccion(destino);
+    const ds = nuevos.map(direccion);
     const m = moneda(clave);
     const destinos = destinosDe(actual);
     const claves = activosDe(actual).map((x) => monedaDeAsset(x)?.clave).filter(Boolean);
-    if (destinos.includes(d) && claves.includes(m.clave)) return { status: "SUCCESS", sinCambios: true };
+    if (ds.every((d) => destinos.includes(d)) && claves.includes(m.clave)) return { status: "SUCCESS", sinCambios: true };
     const maximos = Object.values(actual.limits?.per_transaction ?? {}).map((x) => BigInt(x));
     if (!maximos.length) throw new Aviso("the current policy has no per-payment limit: use «change»");
     const maximo = maximos.reduce((x, y) => (y > x ? y : x));
     const politica = construirPolitica({
-      destinos: [...destinos, d],
+      destinos: [...destinos, ...ds],
       presupuestoDiarioUsd: actual.budget?.daily_usd,
       maximoPorPago: deAtomico(maximo, m.decimales),
       accionesPorHora: actual.max_actions_per_hour ?? undefined,
       monedas: [...new Set([...claves, m.clave])],
     });
-    return this.firmarPolitica(politica, lineas, vault ? [vault] : []);
+    return this.firmarPolitica(politica, lineas, vaults);
   }
 
   async congelar() {

@@ -32,6 +32,7 @@ Each claim Shield makes, its status, and where to check it. **Live** means it ra
 | The browser verifier computes exactly what the agent and the factory compute | `agente/test/verificar-web.test.mjs` against ethers |
 | Copilot verification rejects another key, a changed answer or a stale nonce | `agente/test/copiloto.test.mjs` with fake NEAR AI and NRAS servers |
 | The agent never shows a signing link whose challenge does not match the policy on screen | `agente/test/agente.test.mjs` |
+| After each rescue the loan moves to a new sealed vault, signed beforehand with the first; the spent vault is published, the reserve never | `agente/test/agente.test.mjs`: four rescues through a three-vault reserve, the public data checked after each; `reseal` |
 | The owner's phone recomputes the challenge, the policy hash and each new vault address before signing, and refuses tampered requests | `agente/test/dueno-web.test.mjs` against NEAR's SDK; `shield-agente check-signing` against the live API |
 | Deployed bytecode equals a fresh compile of this repository | `npm test` in `contracts/` recompiles the standard JSON input |
 | Watcher maths: repayment to target, Moolah's rounding, liquidation incentive, New York time, NYSE sessions, holidays and early closes, off-hours moves | 45 Rust tests (`cargo test`) |

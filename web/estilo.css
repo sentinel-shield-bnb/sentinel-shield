@@ -198,3 +198,5 @@ td.mal { color: var(--down); }
   .vista td.q { font-weight: 620; color: var(--text); padding-bottom: 6px; }
   .vista td[data-l]::before { content: attr(data-l) ": "; color: var(--text-3); }
 }
+
+.gastado { display: block; color: var(--text-3); font-size: 12px; }

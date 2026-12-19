@@ -98,7 +98,8 @@
     return sha256Hex({ domain: 'near-intents-agent-api.agent-create.v1', policy_commitment, grant });
   }
   const limpio = (h) => String(h ?? '').toLowerCase().replace(/^0x/, '');
-  const HEX64 = /^[0-9a-f]{64}$/;
+  /** The domain of NEAR's owner messages (seen on mainnet, December 2026). */
+  const DOMINIO_DUENO = 'near-intents-agent-api.owner-admin.v2';
 
   /** NEAR's owner message (the JSON text of an off-chain message), or null. */
   function leerMensaje(texto) {
@@ -109,9 +110,6 @@
       return null;
     }
   }
-  /** The 64-hex values at the top level of the owner message: only there can a policy hash count, so
-   * a hash tucked inside some nested free-text field (a memo, say) never passes for the real one. */
-  const hashesArriba = (o) => Object.entries(o).filter(([, v]) => typeof v === 'string' && HEX64.test(limpio(v))).map(([clave, v]) => ({ clave, valor: limpio(v) }));
   const breve = (v) => {
     const t = typeof v === 'string' ? v : canonico(v);
     return t.length > 80 ? `${t.slice(0, 77)}…` : t;
@@ -263,20 +261,6 @@
 
     // 3. the policy hash must commit to the policy worded here
     if (conPolitica) {
-      // what the signature commits to: the stored hash, or a top-level hash of the owner message
-      if (datos.m) {
-        if (datos.t === 'policy_update' && mensaje.action !== 'update_policy') {
-          fallos.push(`This request says "policy_update" but the signed message asks to ${mensaje.action ?? 'do something else'}.`);
-          return r;
-        }
-        if (datos.t === 'policy_update' && mensaje.expected_revision != null && mensaje.expected_revision !== datos.rev - 1) {
-          fallos.push(`The signed message changes revision ${mensaje.expected_revision}, not ${datos.rev - 1}.`);
-          return r;
-        }
-      }
-      const firmados = datos.w
-        ? [{ clave: 'agent_policy_hash', valor: limpio(guardar[0].args?.agent_policy_hash) }].filter((h) => h.valor)
-        : hashesArriba(mensaje);
       if (!datos.p || !datos.ten || !datos.ag) {
         fallos.push('The request does not include the policy, so its hash cannot be checked here.');
         return r;
@@ -290,12 +274,35 @@
         fallos.push(`The policy hash cannot be computed: ${e.message}.`);
         return r;
       }
-      const campo = firmados.find((h) => h.valor === esperado);
-      if (!campo) {
-        fallos.push('The policy hash you would sign does not match the policy shown: this is not what you would be signing.');
-        return r;
+      if (datos.w) {
+        // a step the wallet contract runs: its one store_wallet_policy call stores the hash
+        if (limpio(guardar[0].args?.agent_policy_hash) !== esperado) {
+          fallos.push('The policy hash you would sign does not match the policy shown: this is not what you would be signing.');
+          return r;
+        }
+        hechos.push(`The policy hash the wallet would store (${esperado.slice(0, 10)}…) is the hash of the rules below, revision ${datos.t === 'agent_create' ? 1 : datos.rev}, agent ${corta(datos.ag)}: recomputed here.`);
+      } else {
+        // NEAR's owner message: every field that matters is checked by name
+        const f = [];
+        if (mensaje.domain !== DOMINIO_DUENO) f.push(`NEAR's message has a format this page does not know (${mensaje.domain ?? 'no domain'}): update Shield before signing.`);
+        else {
+          if (mensaje.action !== 'update_policy') f.push(`This request says "policy_update" but the signed message asks to ${mensaje.action ?? 'do something else'}.`);
+          if (mensaje.tenant_id !== datos.ten) f.push('The signed message is for another API account (tenant).');
+          if (mensaje.expected_revision !== datos.rev - 1) f.push(`The signed message changes revision ${mensaje.expected_revision}, not ${datos.rev - 1}.`);
+          if (mensaje.network !== 'mainnet') f.push(`The signed message is for ${mensaje.network}, not mainnet.`);
+          let igual = false;
+          try {
+            igual = canonico(mensaje.policy) === canonico(datos.p);
+          } catch { /* no policy in the message */ }
+          if (!igual) f.push('The policy inside the signed message is not the one shown: this is not what you would be signing.');
+          if (limpio(mensaje.target_id) !== esperado) f.push('The policy hash you would sign does not match the policy shown: this is not what you would be signing.');
+        }
+        if (f.length) {
+          fallos.push(...f);
+          return r;
+        }
+        hechos.push(`The signed message carries exactly the rules below, and its target_id (${esperado.slice(0, 10)}…) is their hash for revision ${datos.rev}, agent ${corta(datos.ag)}: recomputed here.`);
       }
-      hechos.push(`The policy hash in the message (${campo.clave}: ${esperado.slice(0, 10)}…) is the hash of the rules below, revision ${datos.t === 'agent_create' ? 1 : datos.rev}, agent ${corta(datos.ag)}: recomputed here.`);
       r.politica = enClaro(datos.p);
 
       // 4. each destination: a new vault re-derived here, or one you must recognise

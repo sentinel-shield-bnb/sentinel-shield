@@ -79,7 +79,7 @@ flowchart LR
   E -- "no" --> E
   E -- "yes" --> F["Rescue: pay the sealed address,<br/>deploy + repay in one tx"]
   F --> G["Seal, nonce and rules published:<br/>anyone verifies in the browser"]
-  G --> H["protect again:<br/>new seal, new address"]
+  G --> H["The loan moves to its next<br/>sealed vault (reserve)"]
   H --> E
 ```
 
@@ -171,9 +171,10 @@ A withdrawal anywhere else is refused by the API with `policy_destination_denied
 ## Invisible vaults
 
 1. **Seal.** `protect` draws a random 32-byte nonce and seals the loan's rules with it: `seal = keccak256(abi.encode(nonce, keccak256(rules)))`. The factory puts the seal in the CREATE2 salt, so the vault's address depends on market, borrower, owner and seal. Without the seal nobody can derive it from the loan.
-2. **Sign.** The owner signs the agent's policy with that address as a destination, with Face ID. Nothing exists on BNB Chain yet.
+2. **Sign.** `protect` also seals reserve vaults (two by default), each with its own nonce and rules moved toward an earlier defense: the trigger up to 1 point further below the LLTV, the forecast drop up to 2 points larger. The owner signs all the addresses as destinations with one Face ID, and the phone recomputes each address from its seal before the button works. Nothing exists on BNB Chain yet.
 3. **Rescue.** When a defense is due, the agent pays the sealed address from its confidential balance, and the keeper calls `createAndDefend`, which deploys the vault and repays the loan in one transaction. With no money there, the whole transaction reverts and leaves nothing behind.
 4. **Prove.** That transaction emits the seal. Shield then publishes the nonce and the rules, so anyone can recompute the seal and the address, and check that the vault and its rules were fixed before the owner signed.
+5. **Move on.** The loan switches to its next reserve vault. The published vault is marked spent, and the next defense comes from an address nobody knows, with rules that are not exactly the published ones. When the reserve runs out, `reseal` signs new ones; until then the last vault keeps working, in the open.
 
 [`verificar.html`](../web/verificar.html) checks a rescue in the visitor's browser, with no library and no help from Shield's server:
 - it recomputes the seal from the nonce and the rules ([`web/keccak.js`](../web/keccak.js) is a plain Keccak-256);
@@ -186,7 +187,8 @@ The keeper is a BNB Chain wallet on the server that only pays gas. Stolen, it ca
 | --- | --- |
 | `keeper [create]` | Keeper address and BNB balance; `create` makes it the first time |
 | `factory` | Deploys `ShieldVaultFactory` with the bytecode in [`agente/contratos/`](../agente/contratos/), checked against a fresh compile by `npm test` in `contracts/` |
-| `protect --market <id> --borrower <addr> [--owner <addr>] [--drop 10] [--trigger 5] [--target 10]` | Seals a vault address for the loan and has the owner sign it into the policy |
+| `protect --market <id> --borrower <addr> [--owner <addr>] [--drop 10] [--trigger 5] [--target 10] [--vaults 3]` | Seals the loan's vault and reserve vaults and has the owner sign them into the policy with one signature |
+| `reseal --market <id> --borrower <addr> [--vaults 2]` | Seals more reserve vaults; a loan whose vault is spent moves to the first new one at once |
 | `rescue --market <id> --borrower <addr> [--amount N]` | Rescue now: pays the sealed address and runs `createAndDefend`; checks Lista's minimum loan first |
 | `seal --market <id> --borrower <addr>` | The loan's recovery code (seal, nonce, rules) |
 | `vault --market <id> --borrower <addr>` | Deploys a protected loan's vault now, revealing its seal, e.g. so the owner can withdraw |

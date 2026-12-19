@@ -26,18 +26,18 @@ Data and sources: [docs/PROBLEM.md](docs/PROBLEM.md).
 
 1. **Hidden reserve.** The owner funds the agent's NEAR Intents confidential balance (Confidential Intents) with USDT or USDC.
 2. **Owner-signed agent.** The owner signs the agent's policy with a passkey (Face ID). It allows withdrawing USDT or USDC only, within a daily budget and a per-payment maximum, and only to the sealed addresses of the owner's vaults. The server can act inside those rules, never change them.
-3. **Invisible vaults.** `protect` seals the loan's rules with a random nonce and derives the vault's CREATE2 address from that seal. The owner signs it as a destination, and nothing is written to BNB Chain.
+3. **Invisible vaults.** `protect` seals the loan's rules with a random nonce and derives the vault's CREATE2 address from that seal. It does the same for reserve vaults, one for after each rescue, with rules moved toward an earlier defense. The owner signs them all as destinations with one Face ID, and nothing is written to BNB Chain.
 4. **Rescue.** Every minute the watcher plans the loan. When a defense is due, the agent pays the sealed address from the confidential balance. A keeper then calls `createAndDefend`, which deploys the vault and repays the debt in one transaction: R = D − T × V, no collateral sold, no liquidation incentive.
-5. **Prove.** The rescue emits the seal. Shield publishes the nonce and rules, and [`verificar.html`](web/verificar.html) recomputes everything in the visitor's browser from a public RPC.
+5. **Prove, then move on.** The rescue emits the seal. Shield publishes the nonce and rules, and [`verificar.html`](web/verificar.html) recomputes everything in the visitor's browser from a public RPC. The loan then moves to its next sealed vault, so the published vault and rules are spent: nobody can tell whether the loan is still defended, from where, or exactly when.
 6. **Risk copilot.** A model on NEAR AI private inference rates the loan's risk and proposes rules. Every answer is checked against a fresh TEE attestation (Intel TDX and NVIDIA GPU) before the owner can apply it.
 
 ## What stays private, and from whom
 
 | Information | Chain observer, liquidator | After a rescue | NEAR Intents operators |
 | --- | --- | --- | --- |
-| Which loans are protected | **Hidden** | That loan: public | Visible (policy destinations) |
+| Which loans are protected | **Hidden** | That it was defended: public. Whether it still is: **hidden** (it moved to a new sealed vault) | Visible (policy destinations) |
 | Reserve size | **Hidden** | **Still hidden** | Visible |
-| Rules (drop, trigger, target) | **Hidden** | That vault's rules: public | Not stored there |
+| Rules (drop, trigger, target) | **Hidden** | The spent vault's rules: public; the next vault's differ | Not stored there |
 | Copilot inputs | **Hidden** | **Hidden** | Not sent there; NEAR AI's host sees only ciphertext |
 
 The owner's passkey signs only a 32-byte challenge, so Shield's signing page does not trust the server's summary: on the phone, before the button works, it recomputes the challenge, the policy hash and every new vault's address, and words the policy itself ([`web/reto.js`](web/reto.js)).
@@ -86,7 +86,7 @@ flowchart LR
   E -- "no" --> E
   E -- "yes" --> F["Rescue: pay, deploy<br/>and repay in one tx"]
   F --> G["Anyone verifies<br/>in the browser"]
-  G --> H["protect again:<br/>new seal"]
+  G --> H["Next sealed vault<br/>takes over"]
   H --> E
 ```
 
@@ -102,7 +102,7 @@ All of this ran on mainnet with real funds. Each claim, with links, is in [docs/
 | **First rescue**: sealed vault signed with Face ID; 2 USDC paid from the confidential balance; vault deployed and debt repaid in one transaction (19.00 → 17.00 USDC) | [Payment](https://bscscan.com/tx/0x0786281e0436695c6df2fa4f58abc7c22834ea33619fe283b303063325de1262) · [rescue](https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae) |
 | Off-hours mode: NYSE's trading calendar (2026–2028, holidays and early closes) decides when the forecast drop applies; the watcher measures every off-hours window, from the close to the next open | `shield report` and the website's "Off-hours moves" |
 | Risk copilot answers verified against a fresh TEE attestation | Intel TDX UpToDate + 8 NVIDIA GH100 via NRAS, with Shield's nonce |
-| Tests | 45 Rust, 44 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
+| Tests | 45 Rust, 46 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
 
 ## Quick start
 
@@ -141,7 +141,8 @@ Configuration lives outside the code, in `/srv/shield/config/` (root:shield 640)
 | --- | --- |
 | `shield status` | Checks Lista's contracts on-chain and shows the switch and prices |
 | `shield position --market <id> --borrower <addr> [--drop 15]` | Loan health and the repayment back to target |
-| `shield-agente protect --market <id> --borrower <addr>` | Seals an invisible vault; the owner signs it with Face ID |
+| `shield-agente protect --market <id> --borrower <addr> [--vaults 3]` | Seals an invisible vault and reserve vaults; the owner signs them with one Face ID |
+| `shield-agente reseal --market <id> --borrower <addr> [--vaults 2]` | Seals more reserve vaults for a protected loan |
 | `shield-agente rescue --market <id> --borrower <addr> [--amount N]` | Pays the sealed address and deploys + repays in one transaction |
 | `shield-agente copilot --market <id> --borrower <addr> [--apply]` | Verified risk analysis and proposed rules |
 | `shield-agente balance`, `policy`, `proof <op>`, `freeze` | Reserve, signed rules, execution proofs, emergency stop |
@@ -191,8 +192,7 @@ docs/              problem, threat model, architecture, evidence, business and r
 - **Shield never takes custody:** the reserve stays in the owner's own agent, under the owner's signed policy.
 
 Next:
-- **Off-hours mode**, tied to the New York trading calendar.
-- **Privacy hardening:** private rescue submission, a key-bound agent credential and seal rotation.
+- **Privacy hardening:** private rescue submission and a key-bound agent credential.
 - **Hosted mode** for Lista borrowers.
 
 Details: [docs/BUSINESS.md](docs/BUSINESS.md).

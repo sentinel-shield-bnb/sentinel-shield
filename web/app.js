@@ -268,7 +268,7 @@
     m.textContent = d.mode === 'live' ? 'Automatic defense: live' : 'Automatic defense: simulation (computes and logs, does not pay yet)';
     const n = d.sealedLoans || 0;
     $('sellados').textContent = n === 0 ? 'No loans protected by sealed vaults right now.'
-      : `${n} loan${n === 1 ? '' : 's'} protected by sealed vaults. Which ones is not published until a rescue.`;
+      : `${n} loan${n === 1 ? '' : 's'} protected by sealed vaults. Which ones is never published: after a rescue, a loan moves to a new sealed vault.`;
     if (!d.loans || !d.loans.length) {
       tb.replaceChildren(el('tr', {}, el('td', { class: 'vacio', colspan: 6 }, 'No rescues yet.')));
       return;
@@ -276,7 +276,7 @@
     tb.replaceChildren(...d.loans.map((x) => {
       const r = x.lastRescue;
       return el('tr', {},
-        el('td', {}, el('span', { class: 'simbolo' }, x.pair), ' ', enlace(x.vault, 'vault ' + corta(x.vault))),
+        el('td', {}, el('span', { class: 'simbolo' }, x.pair), ' ', enlace(x.vault, 'vault ' + corta(x.vault)), x.spent ? el('span', { class: 'gastado' }, 'spent: the loan moved on') : ''),
         el('td', {}, r ? hace(Date.parse(r.at)) : hace(Date.parse(x.revealedAt))),
         el('td', { class: 'num' }, r ? cuatro(r.repaid) + ' ' + (r.asset || '') : '-'),
         el('td', { class: 'num', title: r ? r.debtBefore + ' → ' + r.debtAfter : '' }, r ? cuatro(r.debtBefore) + ' → ' + cuatro(r.debtAfter) : '-'),

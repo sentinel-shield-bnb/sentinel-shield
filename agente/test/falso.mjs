@@ -176,14 +176,16 @@ export class ApiFalsa {
       const mostrada = this.trampa === "cambio" ? { ...c.policy, destinations: { mode: "any", list: [] } } : c.policy;
       // as on mainnet: the passkey signs NEAR's owner message (NEP-641), sorted-key JSON whose
       // top-level fields hold the commitment of the new revision
-      const compromiso = shaHex({ domain: "near-intents-agent-api.policy.v1", tenantId: this.tenant, agentId: c.agent_id, revision: c.expected_revision + 1, policy: this.trampa === "cambio" ? mostrada : c.policy });
+      const firmada = this.trampa === "cambio" ? mostrada : this.trampa === "otra-politica" ? { ...c.policy, budget: { ...c.policy.budget, daily_usd: "99999" } } : c.policy;
+      const compromiso = shaHex({ domain: "near-intents-agent-api.policy.v1", tenantId: this.tenant, agentId: c.agent_id, revision: c.expected_revision + 1, policy: firmada });
       const ahora = Math.floor(Date.now() / 1000) * 1000;
       const offchain_message = {
         chain_id: "mainnet", signer_id: "dueno.near", timestamp: new Date(ahora).toISOString(),
         payload: canonical({
           action: "update_policy", agent_id: c.agent_id, domain: "near-intents-agent-api.owner-admin.v2", expected_revision: c.expected_revision,
           expires_at_ms: ahora + 300_000, issued_at_ms: ahora, network: "mainnet", nonce: shaHex({ n: this.n }),
-          policy_commitment: this.trampa === "hash" || this.trampa === "escondido" ? shaHex({ otra: 1 }) : compromiso, policy_ciphertext_hash: shaHex({ cifrado: this.n }),
+          owner: a.dueno, owner_epoch: 1, policy: firmada, recipient: "api.agentsonintents.com",
+          target_id: this.trampa === "hash" || this.trampa === "escondido" ? shaHex({ otra: 1 }) : compromiso, tenant_id: this.tenant,
           ...(this.trampa === "escondido" ? { note: { memo: compromiso } } : {}),
         }),
       };

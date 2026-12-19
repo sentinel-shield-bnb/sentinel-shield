@@ -166,9 +166,9 @@ Each one is stated plainly, with what reduces it today and what is planned.
 - *Today:* fund the reserve ahead of time, from a source unrelated to the loan (an exchange withdrawal, another chain), and fund the keeper the same way.
 - *Planned:* guide this in the CLI, and document a confidential cross-chain path for funding.
 
-**R2. Rules become public after a rescue.** The published rules are what make the rescue provable, but they also tell an attacker when that vault will act next.
-- *Today:* `protect` can be run again after a rescue. It draws a new seal and a new address, and the owner signs the new rules.
-- *Planned:* rotate the seal automatically after every rescue.
+**R2. Rules become public after a rescue.** The published rules are what make the rescue provable. Used again, they would tell an attacker when that vault acts next, and its known address would show every new payment into it.
+- *Today (v0.10.2):* `protect` seals reserve vaults along with the first, and the owner signs them all at once. After each rescue the loan moves to the next one: the published vault is spent, the next defense comes from an address nobody knows, and its rules are moved by a random step (trigger up to 1 point earlier, forecast drop up to 2 points larger), so the published rules are not exactly the next ones. The public data still counts the loan among the sealed ones without saying which, so a rescued loan does not show whether it is still defended.
+- *What remains:* the step is small and its range is public in this code, so an attacker who saw one vault's rules can bound the next ones. When the reserve runs out the last vault keeps working in the open until `reseal`.
 
 **R3. Insiders at NEAR Intents can see confidential state.** FAR operators and Defuse can read balances and the policy, sealed destinations included, and solvers see the withdrawal intent at rescue time.
 - *Today:* Shield relies on NEAR Intents not colluding with liquidators. It says so here and does not claim more.

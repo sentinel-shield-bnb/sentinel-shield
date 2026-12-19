@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -393,9 +393,9 @@ test("in simulation it computes and logs without paying, and the public data doe
   assert.equal(statSync(join(webDir, "defensa.json")).mode & 0o777, 0o640);
 });
 
-test("in live mode it pays the sealed address what is missing and the keeper deploys and repays in one transaction; then the seal is published", async () => {
+test("in live mode it pays the sealed address what is missing and the keeper deploys and repays in one transaction; then the seal is published and the loan moves to a reserve vault", async () => {
   const keeper = keeperFalso();
-  const { d, falsa, avanzar, webDir } = await conDefensa({ keeper });
+  const { d, falsa, avanzar, webDir, salida } = await conDefensa({ keeper });
   falsa.saldo = 30_000n * E18;
   const p = await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO });
   keeper.saldos.set(p.vault.toLowerCase(), 2_000n * E18); // the sealed address already held something
@@ -413,15 +413,25 @@ test("in live mode it pays the sealed address what is missing and the keeper dep
   assert.equal(e.ultima.tx_rescate, "0x" + "ef".repeat(32));
   assert.equal(e.ultima.tx_pago, "0x" + "ab".repeat(32));
   // after the rescue the vault exists: everything needed to check it is published
-  const pub = JSON.parse(readFileSync(join(webDir, "defensa.json"), "utf8"));
-  assert.equal(pub.sealedLoans, 0);
+  let pub = JSON.parse(readFileSync(join(webDir, "defensa.json"), "utf8"));
   assert.equal(pub.loans.length, 1);
   const l = pub.loans[0];
   assert.deepEqual([l.vault, l.seal, l.nonce, l.strategy, l.market, l.borrower], [p.vault, p.sello, p.nonce, p.estrategia, MERCADO, p.prestatario]);
   assert.equal(sellar(l.nonce, l.strategy), l.seal);
   assert.equal(l.lastRescue.rescueTx, "0x" + "ef".repeat(32));
   assert.equal(l.lastRescue.nearOperation, e.ultima.op);
-  assert.ok(d.prestamos()[0].revelado);
+  // and the loan has moved to its first reserve vault: still sealed, so the public data counts one
+  // sealed loan again without saying which, and the spent vault says nothing about the next one
+  assert.equal(l.spent, true);
+  assert.equal(l.ltvPct, null);
+  assert.equal(pub.sealedLoans, 1);
+  const [x1] = d.prestamos();
+  assert.equal(x1.revelado, null);
+  assert.equal(x1.vault, p.reserva[0].vault);
+  assert.equal(x1.gastados[0].vault, p.vault);
+  assert.equal(x1.reserva.length, 1);
+  const texto = readFileSync(join(webDir, "defensa.json"), "utf8");
+  for (const v of p.reserva) assert.ok(!texto.includes(v.vault) && !texto.includes(v.sello) && !texto.includes(v.nonce), "reserve vaults stay private");
   // in the next 10 minutes it does not repeat even if the plan still says defend
   e = Object.values(await d.ciclo())[0];
   assert.equal(falsa.retiradas.length, 1);
@@ -435,7 +445,62 @@ test("in live mode it pays the sealed address what is missing and the keeper dep
   e = Object.values(await d.ciclo())[0];
   assert.equal(falsa.retiradas.length, 2);
   assert.equal(e.error, null);
-  assert.equal(e.ultima.vault_creada, false, "the second time the vault already existed");
+  assert.equal(falsa.retiradas[1].recipient, p.reserva[0].vault.toLowerCase(), "the second rescue pays the reserve vault");
+  assert.equal(e.ultima.vault_creada, true, "a new vault, deployed by its own rescue");
+  pub = JSON.parse(readFileSync(join(webDir, "defensa.json"), "utf8"));
+  assert.deepEqual(pub.loans.map((y) => [y.vault, y.spent]), [[p.vault, true], [p.reserva[0].vault, true]]);
+  // a third rescue takes the last reserve vault; a fourth reuses it, already public, and says so
+  avanzar(11 * 60_000);
+  await d.ciclo();
+  assert.equal(falsa.retiradas[2].recipient, p.reserva[1].vault.toLowerCase());
+  assert.ok(d.prestamos()[0].revelado, "the last reserve vault is spent and there is no other");
+  assert.ok(salida.some((l) => l.includes("no sealed vault left in reserve") && l.includes("«reseal»")));
+  avanzar(11 * 60_000);
+  e = Object.values(await d.ciclo())[0];
+  assert.equal(falsa.retiradas[3].recipient, p.reserva[1].vault.toLowerCase());
+  assert.equal(e.ultima.vault_creada, false, "the same vault: no reserve left");
+  assert.ok(d.prestamos()[0].revelado);
+  pub = JSON.parse(readFileSync(join(webDir, "defensa.json"), "utf8"));
+  assert.equal(pub.sealedLoans, 0);
+  assert.deepEqual(pub.loans.map((y) => y.spent), [true, true, false]);
+});
+
+test("protect seals reserve vaults with rules moved toward an earlier defense; reseal adds more and moves a spent loan on", async () => {
+  const keeper = keeperFalso();
+  const { d, falsa, salida } = await conDefensa({ keeper });
+  falsa.saldo = 100_000n * E18;
+  const p = await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, caida: 10, disparo: 5, objetivo: 10, vaults: 4 });
+  assert.equal(p.estrategia, '{"v":1,"caida":10,"disparo":5,"objetivo":10}', "the first vault keeps the owner's rules");
+  assert.equal(p.reserva.length, 3);
+  for (const v of p.reserva) {
+    assert.ok(v.disparo >= 5 && v.disparo <= 6 && v.objetivo - v.disparo === 5, "trigger up to 1 point earlier, same gap to target");
+    assert.ok(v.caida >= 10 && v.caida <= 12, "forecast drop up to 2 points larger");
+    assert.equal(sellar(v.nonce, v.estrategia), v.sello);
+    assert.equal(v.estado, "armado");
+  }
+  // one signature for all four: all are destinations, and the phone got the four seals
+  const lista = politicaDe(falsa).destinations.list.map((x) => x.address);
+  for (const v of [p, ...p.reserva]) assert.ok(lista.includes(v.vault.toLowerCase()));
+  const enlace = web.desempaquetar(new URL([...salida].reverse().find((l) => l.includes("#f="))).hash.slice(3));
+  assert.deepEqual(enlace.vs.map((v) => v.v), [p.vault, ...p.reserva.map((v) => v.vault)]);
+  assert.equal(new Set([p.vault, ...p.reserva.map((v) => v.vault)]).size, 4);
+  // spend them all with manual rescues, then reseal: the loan moves to a new vault at once
+  d.ponerModo("real");
+  for (let i = 0; i < 4; i++) {
+    await d.rescatar({ mercado: MERCADO, prestatario: PRESTATARIO, cantidad: "1" });
+  }
+  let [x] = d.prestamos();
+  assert.ok(x.revelado, "no reserve left: the current vault is spent");
+  assert.equal(x.gastados.length, 3);
+  const r = await d.resellar({ mercado: MERCADO, prestatario: PRESTATARIO, vaults: 2 });
+  [x] = d.prestamos();
+  assert.equal(x.revelado, null);
+  assert.equal(x.vault, r.vault);
+  assert.equal(x.gastados.length, 4);
+  assert.equal(x.gastados.at(-1).ultima.repagado, "1", "the spent vault keeps its last rescue");
+  assert.equal(x.reserva.filter((v) => v.estado === "armado").length, 1);
+  assert.ok(politicaDe(falsa).destinations.list.some((y) => y.address === x.vault.toLowerCase()));
+  await assert.rejects(d.resellar({ mercado: MERCADO, prestatario: "0x" + "12".repeat(20) }), /not protected/);
 });
 
 test("if the sealed address already holds enough, it only deploys and repays; if the plan fails, it records it and goes on", async () => {
@@ -503,4 +568,28 @@ test("manual rescue: pays the requested amount to the invisible vault and respec
   assert.equal(r.vault_creada, true);
   const pub = JSON.parse(readFileSync(join(webDir, "defensa.json"), "utf8"));
   assert.equal(pub.loans[0].seal, p.sello);
+});
+
+test("a loan protected before reserve vaults (one vault, already rescued) can be resealed and moves on", async () => {
+  const { d, falsa, webDir } = await conDefensa();
+  falsa.saldo = 100_000n * E18;
+  await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vaults: 1 });
+  d.ponerModo("real");
+  await d.rescatar({ mercado: MERCADO, prestatario: PRESTATARIO, cantidad: "2" });
+  // as saved by v0.10.1 and earlier: no base rules, no reserve, no spent list
+  const [viejo] = d.prestamos();
+  delete viejo.base; delete viejo.reserva; delete viejo.gastados;
+  writeFileSync(join(d.datos, "prestamos.json"), JSON.stringify([viejo]));
+  assert.ok(viejo.revelado);
+  await d.resellar({ mercado: MERCADO, prestatario: PRESTATARIO, vaults: 2 });
+  const [x] = d.prestamos();
+  assert.equal(x.revelado, null);
+  assert.notEqual(x.vault, viejo.vault);
+  assert.deepEqual(x.gastados.map((v) => [v.vault, v.ultima.repagado]), [[viejo.vault, "2"]]);
+  assert.equal(x.reserva.length, 1);
+  assert.match(x.estrategia, /"disparo":(5|5\.5|6),/);
+  await d.ciclo();
+  const pub = JSON.parse(readFileSync(join(webDir, "defensa.json"), "utf8"));
+  assert.deepEqual(pub.loans.map((l) => [l.vault, l.spent, l.lastRescue.repaid]), [[viejo.vault, true, "2"]]);
+  assert.equal(pub.sealedLoans, 1);
 });

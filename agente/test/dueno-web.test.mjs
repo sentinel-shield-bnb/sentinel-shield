@@ -144,7 +144,11 @@ test("protecting a loan: the page recomputes the new vault from its seal and the
     ["another action", (o) => { o.action = "issue_grant"; }, /asks to issue_grant/],
     ["another agent", (o) => { o.agent_id = "9".repeat(64); }, /for another agent/],
     ["another revision", (o) => { o.expected_revision = 7; }, /changes revision 7/],
-    ["the hash tucked into a nested field", (o) => { o.note = { memo: o.policy_commitment }; o.policy_commitment = "0".repeat(64); }, /does not match the policy shown/],
+    ["the hash tucked into a nested field", (o) => { o.note = { memo: o.target_id }; o.target_id = "0".repeat(64); }, /does not match the policy shown/],
+    ["another tenant", (o) => { o.tenant_id = "f".repeat(64); }, /another API account/],
+    ["another policy inside the message", (o) => { o.policy.budget.daily_usd = "99999"; }, /policy inside the signed message is not the one shown/],
+    ["testnet", (o) => { o.network = "testnet"; }, /for testnet/],
+    ["an unknown message format", (o) => { o.domain = "near-intents-agent-api.owner-admin.v3"; }, /format this page does not know/],
   ];
   for (const [nombre, cambio, motivo] of otros) {
     const m = await R.comprobar(firmado(cambio), contrato);
@@ -154,10 +158,10 @@ test("protecting a loan: the page recomputes the new vault from its seal and the
   assert.equal((await R.comprobar(firmado(() => {}), contrato)).ok, true, "the same message, re-encoded, still passes");
 
   // and the server itself refuses a request whose hash does not commit to the policy
-  for (const trampa of ["hash", "escondido"]) {
+  for (const [trampa, motivo] of [["hash", /target_id/], ["escondido", /target_id/], ["otra-politica", /the policy inside it is not this one/]]) {
     falsa.trampa = trampa;
     const antes = salida.length;
-    await assert.rejects(ag.agregarDestino({ destino: "0x3333333333333333333333333333333333333333", moneda: "usdc" }), /policy hash/, trampa);
+    await assert.rejects(ag.agregarDestino({ destino: "0x3333333333333333333333333333333333333333", moneda: "usdc" }), motivo, trampa);
     assert.ok(!salida.slice(antes).some((l) => l.includes("#f=")), "no signing link");
   }
 });
@@ -198,7 +202,7 @@ test("check-signing: an unchanged policy request is checked like the owner's pag
   const r = await ag.comprobarFirma();
   assert.deepEqual(r, { reto: true, hash: true });
   assert.ok(salida.some((l) => l === "    action: update_policy"));
-  assert.ok(salida.some((l) => l.includes("matches the message's «policy_commitment»")));
+  assert.ok(salida.some((l) => l.includes("matches the message's «target_id», and every other field checks out")));
   assert.ok(salida.some((l) => l.startsWith("The owner's page will accept")));
   assert.equal(falsa.firmasValidas, firmas, "nothing signed");
   falsa.trampa = "hash";

@@ -119,26 +119,43 @@ export function leerMensaje(texto) {
   }
 }
 
+/** The domain of NEAR's owner messages (seen on mainnet, December 2026). */
+export const DOMINIO_DUENO = "near-intents-agent-api.owner-admin.v2";
+
+const limpio = (h) => String(h ?? "").toLowerCase().replace(/^0x/, "");
+
 /**
- * The policy hashes a passkey request commits to: the `agent_policy_hash` of its one
- * store_wallet_policy call (NEAR wallet request), or the 64-hex values at the top level of an
- * owner message about this agent (a hash nested in some free-text field never counts).
+ * Whether a passkey policy_update commits to exactly this policy, as the owner's page checks it:
+ * a wallet request's one store_wallet_policy call, or NEAR's owner message field by field (action,
+ * agent, tenant, revision, network, the policy itself, and `target_id`, the policy's hash).
+ * Returns {ok, motivo, esperado}.
  */
-export function hashesQueSeFirman(generado) {
+export function revisarCambio(generado, { tenantId, agentId, revision, policy }) {
+  const esperado = compromisoPolitica({ tenantId, agentId, revision, policy });
   const pv = generado?.preview ?? {};
   if (pv.wallet_request) {
     const llamadas = (pv.wallet_request.request?.external ?? []).flatMap((x) => x.actions ?? []);
     const c = llamadas.filter((a) => a.action === "function_call" && a.payload?.function_name === "store_wallet_policy");
-    if (c.length !== 1 || !c[0].payload.args) return [];
+    let h = null;
     try {
-      const h = JSON.parse(Buffer.from(c[0].payload.args, "base64").toString("utf8")).agent_policy_hash;
-      return typeof h === "string" ? [h.toLowerCase().replace(/^0x/, "")] : [];
-    } catch {
-      return [];
-    }
+      h = c.length === 1 ? limpio(JSON.parse(Buffer.from(c[0].payload.args, "base64").toString("utf8")).agent_policy_hash) : null;
+    } catch { /* below */ }
+    return h === esperado ? { ok: true, esperado, campo: "agent_policy_hash" } : { ok: false, esperado, motivo: "the policy hash the passkey would store does not commit to this policy" };
   }
   const m = typeof pv.offchain_message?.payload === "string" ? leerMensaje(pv.offchain_message.payload) : null;
-  if (!m || m.agent_id !== generado.agent_id) return [];
-  if (generado.type === "policy_update" && m.action !== "update_policy") return [];
-  return Object.values(m).filter((v) => typeof v === "string" && /^(0x)?[0-9a-fA-F]{64}$/.test(v)).map((v) => v.toLowerCase().replace(/^0x/, ""));
+  if (!m) return { ok: false, esperado, motivo: "the passkey request carries no message Shield can read" };
+  if (m.domain !== DOMINIO_DUENO) return { ok: false, esperado, motivo: `NEAR's owner message has a format Shield does not know (${m.domain ?? "no domain"})` };
+  const f = [];
+  if (m.action !== "update_policy") f.push(`it asks to ${m.action ?? "do something else"}`);
+  if (m.agent_id !== agentId) f.push("it is for another agent");
+  if (m.tenant_id !== tenantId) f.push("it is for another API account");
+  if (m.expected_revision !== revision - 1) f.push(`it changes revision ${m.expected_revision}, not ${revision - 1}`);
+  if (m.network !== "mainnet") f.push(`it is for ${m.network}`);
+  let igual = false;
+  try {
+    igual = canonicoApi(m.policy) === canonicoApi(policy);
+  } catch { /* no policy in the message */ }
+  if (!igual) f.push("the policy inside it is not this one");
+  if (limpio(m.target_id) !== esperado) f.push("the policy hash the passkey would sign (target_id) does not commit to this policy");
+  return f.length ? { ok: false, esperado, motivo: f.join("; ") } : { ok: true, esperado, campo: "target_id" };
 }

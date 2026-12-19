@@ -75,7 +75,7 @@
           <tr><td class="q">How much can be repaid</td><td data-l="No defense">Nothing</td><td data-l="Public backstop" class="mal">Yes: the backstop's balance</td><td data-l="Shield" class="priv">No: the reserve sits in a NEAR Intents confidential balance</td></tr>
           <tr><td class="q">When the defense fires</td><td data-l="No defense">Never</td><td data-l="Public backstop" class="mal">Yes: its trigger is in the contract, or in the bot's past moves</td><td data-l="Shield" class="priv">No: the rules are sealed into the vault's address</td></tr>
           <tr><td class="q">What that lets them do</td><td data-l="No defense">Wait for the price to cross the limit</td><td data-l="Public backstop" class="mal">Skip the loan, or push the price past the reserve or just beyond the trigger</td><td data-l="Shield" class="priv">Nothing to plan against: any loan might be defended</td></tr>
-          <tr><td class="q">What happens next</td><td data-l="No defense">Liquidated: the owner pays an 8.11% incentive on the NVDAB market</td><td data-l="Public backstop">Defended once, and the defense stays on show for the next attack</td><td data-l="Shield">Defended, then provable: the seal, nonce and rules are published and checked in your browser</td></tr>
+          <tr><td class="q">What happens next</td><td data-l="No defense">Liquidated: the owner pays an 8.11% incentive on the NVDAB market</td><td data-l="Public backstop">Defended once, and the defense stays on show for the next attack</td><td data-l="Shield">Defended, then provable: the seal, nonce and rules are published and checked in your browser, and the loan moves to a new sealed vault</td></tr>
         </tbody>
       </table>
     </div>
@@ -116,7 +116,7 @@
 
   <section id="defense">
     <h2>Invisible vaults</h2>
-    <p class="intro">A protected loan leaves no trace on BNB Chain. Its vault's address is sealed with a secret, so nothing links it to the loan, and the owner signs it into the agent's policy with a passkey. The vault appears on-chain only in the transaction that rescues the loan, which deploys it and repays the debt at once. Then Shield publishes the seal, the nonce and the rules, so anyone can recompute the address. Private before, provable after: <a href="verificar.html">verify a rescue in your browser</a>.</p>
+    <p class="intro">A protected loan leaves no trace on BNB Chain. Its vault's address is sealed with a secret, so nothing links it to the loan, and the owner signs it into the agent's policy with a passkey. The vault appears on-chain only in the transaction that rescues the loan, which deploys it and repays the debt at once. Then Shield publishes the seal, the nonce and the rules, so anyone can recompute the address. Private before, provable after: <a href="verificar.html">verify a rescue in your browser</a>. Then the loan moves to its next sealed vault, signed beforehand, so a rescued loan does not show whether it is still defended.</p>
     <p class="pill tenue" id="modo-defensa" hidden></p>
     <p class="nota" id="sellados"></p>
     <div class="tabla">
@@ -205,7 +205,8 @@
       <li class="hecho"><span class="ver">v0.9.1 · Dec 19</span><span>Off-hours mode: stricter rules whenever New York is closed, from NYSE's calendar, and every off-hours move measured on Lista's price</span><span class="est">Live</span></li>
       <li class="hecho"><span class="ver">v0.9.2 · Dec 19</span><span>What a liquidator sees: an undefended loan, a public backstop and Shield side by side, with the first rescue step by step</span><span class="est">Live</span></li>
       <li class="hecho"><span class="ver">v0.10 · Dec 19</span><span>The owner's phone checks every signature: it recomputes the challenge, the policy hash and each new vault's address before the button works</span><span class="est">Live</span></li>
-      <li class="curso"><span class="ver">v0.10.x · Jan</span><span>More privacy hardening: seal rotation after each rescue, key-bound agent credential, private rescue submission</span><span class="est">Next</span></li>
+      <li class="hecho"><span class="ver">v0.10.2 · Dec 19</span><span>A new sealed vault after every rescue: reserve vaults signed with the first, so the published vault and rules are spent</span><span class="est">Live</span></li>
+      <li class="curso"><span class="ver">v0.10.x · Jan</span><span>More privacy hardening: key-bound agent credential, private rescue submission</span><span class="est">Next</span></li>
       <li><span class="ver">v1.0 · Jan</span><span>Hackathon submission: demo and pitch</span><span class="est">Planned</span></li>
     </ol>
   </section>

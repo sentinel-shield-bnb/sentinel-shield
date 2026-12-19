@@ -8,6 +8,9 @@
 //   - The public data (datos/defensa.json) does not say which loans are protected, only how many.
 //   - After a rescue the vault exists and its transaction reveals the seal. Then everything needed to
 //     check it is published: seal, nonce, rules, transactions and the NEAR Intents operation.
+//   - Each loan can hold reserve vaults, sealed and signed together with the first. After a rescue the
+//     loan moves to the next one, so the published vault and rules are spent: the next defense comes
+//     from an address nobody knows, with rules that are not exactly the published ones.
 //
 // It starts in simulation mode: it computes and logs without paying. Going live is an explicit step
 // («mode live»). In both modes the owner's signed policy rules: the Agent API, not this code, enforces
@@ -18,10 +21,10 @@ import { getAddress } from "ethers";
 import { monedaDeToken } from "./config.mjs";
 import { Aviso, describirError } from "./agente.mjs";
 import { aAtomico, deAtomico, direccion } from "./politica.mjs";
-import { nuevoSello } from "./sello.mjs";
+import { nuevoSello, reglasDeReserva } from "./sello.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
-const VERSION = "0.10.1";
+const VERSION = "0.10.2";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -57,10 +60,10 @@ export class Defensa {
   /** Saves a loan in place of any existing one. The old one, with its seal, moves to
    * prestamos-anteriores.json: if money reached its address, the seal is needed to deploy the vault
    * and return the money to the owner. */
-  guardarPrestamo(nuevo) {
+  guardarPrestamo(nuevo, { mismo: mismoPrestamo = false } = {}) {
     const lista = this.prestamos();
     const anterior = lista.find((x) => mismo(x, nuevo.mercado, nuevo.prestatario));
-    if (anterior && anterior.sello !== nuevo.sello) this.retirar(anterior);
+    if (anterior && anterior.sello !== nuevo.sello && !mismoPrestamo) this.retirar(anterior);
     guardar(this.ruta("prestamos.json"), [...lista.filter((x) => !mismo(x, nuevo.mercado, nuevo.prestatario)), nuevo]);
   }
 
@@ -85,10 +88,32 @@ export class Defensa {
     return m;
   }
 
-  /** Protects a loan with an invisible vault: seals its address, saves it, and the owner signs the
-   * policy with that address as a destination. Nothing appears on BNB Chain until a rescue. */
-  async proteger({ mercado, prestatario, dueno, caida = 10, disparo = 5, objetivo = 10 }) {
+  /** Seals `n` vault addresses for a loan: the first with the owner's rules, the rest (reserve) with
+   * rules moved toward an earlier defense. Nothing is written to BNB Chain. */
+  async sellarVaults({ mercado, pr, du, base, n }) {
+    const fabrica = this.keeper.contratos().fabrica;
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const reglas = i === 0 && base.exactas ? base : reglasDeReserva(base);
+      const s = nuevoSello(reglas);
+      const vault = await this.keeper.direccionSellada({ mercado, prestatario: pr, dueno: du, sello: s.sello });
+      if (await this.keeper.tieneCodigo(vault)) throw new Error("a sealed address already has code: not protecting");
+      out.push({ vault, fabrica, sello: s.sello, nonce: s.nonce, estrategia: s.texto, caida: reglas.caida, disparo: reglas.disparo, objetivo: reglas.objetivo });
+    }
+    return out;
+  }
+
+  /** What travels to the owner's page so the phone recomputes each new vault. */
+  static paraFirmar(x, v) {
+    return { v: v.vault, mercado: x.mercado, prestatario: x.prestatario, dueno: x.dueno, nonce: v.nonce, reglas: v.estrategia, fabrica: v.fabrica };
+  }
+
+  /** Protects a loan with invisible vaults: seals the addresses of its vault and of `vaults - 1` reserve
+   * vaults, saves them, and the owner signs them all as destinations at once. Nothing appears on BNB
+   * Chain until a rescue; after each rescue the loan moves to the next vault. */
+  async proteger({ mercado, prestatario, dueno, caida = 10, disparo = 5, objetivo = 10, vaults = 3 }) {
     if (!(caida >= 0 && caida < 90) || !(disparo > 0) || !(objetivo > disparo)) throw new Aviso("invalid rules: drop 0-90, target > trigger > 0 (points below the LLTV)");
+    if (!Number.isInteger(vaults) || vaults < 1 || vaults > 10) throw new Aviso("vaults: from 1 to 10 per loan");
     if (!/^0x[0-9a-fA-F]{64}$/.test(String(mercado))) throw new Aviso(`invalid market: ${mercado}`);
     const pr = getAddress(direccion(prestatario));
     const du = getAddress(direccion(dueno ?? prestatario));
@@ -97,44 +122,87 @@ export class Defensa {
     if (!m) throw new Aviso(`the loan is in ${p.prestado.simbolo}; the agent pays USDT or USDC`);
     if (p.broker) throw new Aviso("the market has a broker: only the broker can repay, so a vault cannot help");
     if (p.decision === "sin_deuda") throw new Aviso("that borrower has no debt in that market");
-    const s = nuevoSello({ caida, disparo, objetivo });
-    const vault = await this.keeper.direccionSellada({ mercado, prestatario: pr, dueno: du, sello: s.sello });
-    if (await this.keeper.tieneCodigo(vault)) throw new Error("the sealed address already has code: not protecting");
+    const base = { caida: Number(caida), disparo: Number(disparo), objetivo: Number(objetivo) };
+    const [primera, ...reserva] = await this.sellarVaults({ mercado, pr, du, base: { ...base, exactas: true }, n: vaults });
     const simbolo = `${p.colateral.simbolo}/${p.prestado.simbolo}`;
     const nuevo = {
-      mercado, prestatario: pr, dueno: du, vault, fabrica: this.keeper.contratos().fabrica,
-      sello: s.sello, nonce: s.nonce, estrategia: s.texto,
-      moneda: m.clave, caida: Number(caida), disparo: Number(disparo), objetivo: Number(objetivo), simbolo,
+      mercado, prestatario: pr, dueno: du, ...primera, base,
+      reserva: reserva.map((v) => ({ ...v, estado: "pendiente" })), gastados: [],
+      moneda: m.clave, simbolo,
       estado: "pendiente", desde: new Date(this.ahora()).toISOString(),
     };
-    // saved before asking for the signature, so the seal is not lost if something breaks
+    // saved before asking for the signature, so the seals are not lost if something breaks
     this.guardarPrestamo(nuevo);
     this.agente.decir(
-      `Invisible vault for ${simbolo} of ${corta(pr)}: ${vault}`,
-      "  It does not exist on BNB Chain and, without its seal, nothing links it to the loan. Now the owner signs it as a destination.",
+      `Invisible vault for ${simbolo} of ${corta(pr)}: ${primera.vault}`,
+      ...reserva.map((v, i) => `  reserve ${i + 1}: ${v.vault} (trigger ${v.disparo}, target ${v.objetivo}, drop ${v.caida} %)`),
+      "  None exists on BNB Chain and, without their seals, nothing links them to the loan. Now the owner signs them as destinations.",
     );
-    const r = await this.agente.agregarDestino({
-      destino: vault,
+    const r = await this.agente.agregarDestinos({
+      destinos: [primera.vault, ...reserva.map((v) => v.vault)],
       moneda: m.clave,
-      vault: { v: vault, mercado, prestatario: pr, dueno: du, nonce: s.nonce, reglas: s.texto, fabrica: nuevo.fabrica },
+      vaults: [primera, ...reserva].map((v) => Defensa.paraFirmar(nuevo, v)),
       lineas: [
-        `Protect the ${simbolo} loan of ${pr} with an invisible vault:`,
-        `  ${vault}`,
-        "It will not exist on BNB Chain until a rescue, and without its secret seal nothing links it to the loan.",
+        `Protect the ${simbolo} loan of ${pr} with ${vaults === 1 ? "an invisible vault" : `${vaults} invisible vaults: one now and ${vaults - 1} in reserve, one for after each rescue`}:`,
+        ...[primera, ...reserva].map((v) => `  ${v.vault}`),
+        "None will exist on BNB Chain until a rescue, and without its secret seal nothing links it to the loan.",
       ],
     });
     nuevo.estado = "armado";
     nuevo.armado = new Date(this.ahora()).toISOString();
     nuevo.firma = r?.correlation_id ?? null;
+    for (const v of nuevo.reserva) v.estado = "armado";
     this.guardarPrestamo(nuevo);
     this.agente.decir(
-      `Protected: ${simbolo} of ${corta(pr)} · owner ${corta(du)}`,
-      `  Trigger ${p.lltv_pct - nuevo.disparo} % · target ${p.lltv_pct - nuevo.objetivo} % · forecast drop ${nuevo.caida} % while the stock is closed · LTV now ${p.ltv_pct ?? "-"} %`,
-      `  Recovery code (keep it: with it the vault can be deployed and withdrawn from if the server is lost):`,
-      `    seal ${s.sello} · nonce ${s.nonce} · rules ${s.texto}`,
+      `Protected: ${simbolo} of ${corta(pr)} · owner ${corta(du)} · ${vaults} sealed vault${vaults === 1 ? "" : "s"}`,
+      `  Trigger ${p.lltv_pct - nuevo.disparo} % · target ${p.lltv_pct - nuevo.objetivo} % · forecast drop ${nuevo.caida} % off-hours · LTV now ${p.ltv_pct ?? "-"} %`,
+      `  Recovery codes (keep them: with them a vault can be deployed and withdrawn from if the server is lost): «seal»`,
       `  Mode: ${this.modoEn()}${this.modo() === "simulacion" ? " (computes and logs, does not pay: «mode live» to pay)" : ""}`,
     );
     return nuevo;
+  }
+
+  /** Seals `vaults` more reserve vaults for a protected loan (one owner signature). If its current
+   * vault is already spent, the loan moves to the first new one right away. */
+  async resellar({ mercado, prestatario, vaults = 2 }) {
+    const x = this.buscar(mercado, prestatario);
+    if (!x?.sello) throw new Aviso("that loan is not protected: «protect»");
+    if (x.estado !== "armado") throw new Aviso("the owner has not signed it yet: run «protect» again");
+    if (!Number.isInteger(vaults) || vaults < 1 || vaults > 10) throw new Aviso("vaults: from 1 to 10");
+    const base = x.base ?? { caida: x.caida, disparo: x.disparo, objetivo: x.objetivo };
+    const nuevas = await this.sellarVaults({ mercado: x.mercado, pr: x.prestatario, du: x.dueno, base, n: vaults });
+    x.reserva = [...(x.reserva ?? []), ...nuevas.map((v) => ({ ...v, estado: "pendiente" }))];
+    this.guardarPrestamo(x, { mismo: true });
+    await this.agente.agregarDestinos({
+      destinos: nuevas.map((v) => v.vault),
+      moneda: x.moneda,
+      vaults: nuevas.map((v) => Defensa.paraFirmar(x, v)),
+      lineas: [`${vaults} more invisible vault${vaults === 1 ? "" : "s"} in reserve for the ${x.simbolo} loan of ${x.prestatario}, one for after each rescue:`, ...nuevas.map((v) => `  ${v.vault}`)],
+    });
+    for (const v of x.reserva) if (v.estado === "pendiente") v.estado = "armado";
+    this.guardarPrestamo(x, { mismo: true });
+    this.agente.decir(`Sealed and signed: ${vaults} reserve vault${vaults === 1 ? "" : "s"} for ${x.simbolo} (now ${x.reserva.length} in reserve).`);
+    // a spent vault keeps its last rescue, so the website still shows it in full
+    if (x.revelado) this.rotar(x, leer(this.ruta("defensa-estado.json"), {})[claveDe(x)]?.ultima ?? null);
+    return x;
+  }
+
+  /** After a rescue: the spent vault (public now) moves to the loan's history and the next sealed
+   * vault takes over, so the next defense comes from an address nobody knows. */
+  rotar(x, ultima) {
+    if (!x.revelado) return false;
+    const i = (x.reserva ?? []).findIndex((v) => v.estado === "armado");
+    if (i < 0) {
+      this.agente.decir(`[${x.simbolo}] no sealed vault left in reserve: the next rescue uses the same, already public vault. «reseal» signs new ones.`);
+      return false;
+    }
+    const [sig] = x.reserva.splice(i, 1);
+    const gastado = { vault: x.vault, fabrica: x.fabrica, sello: x.sello, nonce: x.nonce, estrategia: x.estrategia, caida: x.caida, disparo: x.disparo, objetivo: x.objetivo, revelado: x.revelado, ultima };
+    x.gastados = [...(x.gastados ?? []), gastado];
+    Object.assign(x, { vault: sig.vault, fabrica: sig.fabrica, sello: sig.sello, nonce: sig.nonce, estrategia: sig.estrategia, caida: sig.caida, disparo: sig.disparo, objetivo: sig.objetivo, revelado: null });
+    this.guardarPrestamo(x, { mismo: true });
+    this.agente.decir(`[${x.simbolo}] the spent vault is public now; the loan moves to a new sealed vault (${x.reserva.filter((v) => v.estado === "armado").length} left in reserve).`);
+    return true;
   }
 
   desproteger({ mercado, prestatario }) {
@@ -211,6 +279,7 @@ export class Defensa {
     const e = (estado[claveDe(x)] ??= {});
     e.ultima = await this.rescate(x, { repago, token: p.prestado.token, m, motivo });
     e.enfriamiento = new Date(this.ahora() + ENFRIAMIENTO_MS).toISOString();
+    this.rotar(x, e.ultima);
     guardar(this.ruta("defensa-estado.json"), estado);
     // from the terminal the website folder is out of reach by design; the service publishes it
     this.publicar(estado, this.modo(), { desdeCli: true });
@@ -252,6 +321,7 @@ export class Defensa {
         this.agente.decir(`[${x.simbolo}] RESCUE: ${motivo}`);
         e.ultima = await this.rescate(x, { repago, token: p.prestado.token, m, motivo });
         e.enfriamiento = new Date(this.ahora() + ENFRIAMIENTO_MS).toISOString();
+        this.rotar(x, e.ultima);
       } catch (err) {
         e.error = describirError(err);
         // after a failure with money at stake, do not retry straight away
@@ -269,31 +339,37 @@ export class Defensa {
   publicar(estado, modo, { desdeCli = false } = {}) {
     if (!this.web) return;
     const lista = this.prestamos();
-    const rescatados = lista.filter((x) => x.revelado).map((x) => {
+    const ultimaDe = (u) => (u ? { at: u.cuando, asset: u.moneda ?? null, paid: u.pagado ?? null, repaid: u.repagado, debtBefore: u.deuda_antes, debtAfter: u.deuda_despues, rescueTx: u.tx_rescate ?? u.tx_defend ?? null, paymentTx: u.tx_pago, nearOperation: u.op ?? null } : null);
+    const entrada = (x, v, e, ultima, actual) => ({
+      pair: x.simbolo,
+      market: x.mercado,
+      borrower: x.prestatario,
+      owner: x.dueno,
+      vault: v.vault,
+      factory: v.fabrica,
+      seal: v.sello,
+      nonce: v.nonce,
+      strategy: v.estrategia,
+      protectedSince: x.armado ?? x.desde,
+      revealedAt: v.revelado.cuando,
+      revealTx: v.revelado.tx,
+      // a spent vault: the loan has moved on to another sealed vault, and nothing says whether it has one
+      spent: !actual,
+      checkedAt: actual ? e.revisado ?? null : null,
+      stockOpen: actual ? e.plan?.abierta ?? null : null,
+      ltvPct: actual ? e.plan?.ltv ?? null : null,
+      forecastLtvPct: actual ? e.plan?.ltv_previsto ?? null : null,
+      triggerPct: actual ? e.plan?.disparo ?? null : null,
+      targetPct: actual ? e.plan?.objetivo ?? null : null,
+      decision: actual ? e.plan?.decision ?? null : null,
+      lastRescue: ultimaDe(ultima),
+      error: actual && e.error ? "check failed" : null,
+    });
+    const rescatados = lista.flatMap((x) => {
       const e = estado[claveDe(x)] ?? {};
-      return {
-        pair: x.simbolo,
-        market: x.mercado,
-        borrower: x.prestatario,
-        owner: x.dueno,
-        vault: x.vault,
-        factory: x.fabrica,
-        seal: x.sello,
-        nonce: x.nonce,
-        strategy: x.estrategia,
-        protectedSince: x.armado ?? x.desde,
-        revealedAt: x.revelado.cuando,
-        revealTx: x.revelado.tx,
-        checkedAt: e.revisado ?? null,
-        stockOpen: e.plan?.abierta ?? null,
-        ltvPct: e.plan?.ltv ?? null,
-        forecastLtvPct: e.plan?.ltv_previsto ?? null,
-        triggerPct: e.plan?.disparo ?? null,
-        targetPct: e.plan?.objetivo ?? null,
-        decision: e.plan?.decision ?? null,
-        lastRescue: e.ultima ? { at: e.ultima.cuando, asset: e.ultima.moneda ?? null, paid: e.ultima.pagado ?? null, repaid: e.ultima.repagado, debtBefore: e.ultima.deuda_antes, debtAfter: e.ultima.deuda_despues, rescueTx: e.ultima.tx_rescate ?? e.ultima.tx_defend ?? null, paymentTx: e.ultima.tx_pago, nearOperation: e.ultima.op ?? null } : null,
-        error: e.error ? "check failed" : null,
-      };
+      const out = (x.gastados ?? []).map((v) => entrada(x, v, e, v.ultima, false));
+      if (x.revelado) out.push(entrada(x, x, e, e.ultima, true));
+      return out;
     });
     const sellados = lista.filter((x) => x.estado === "armado" && !x.revelado).length;
     const fabrica = this.keeper?.contratos?.().fabrica ?? lista.find((x) => x.fabrica)?.fabrica ?? null;

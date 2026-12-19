@@ -52,12 +52,15 @@ Risk copilot (NEAR AI private inference, inside a TEE):
                               (NEAR AI signature, Intel TDX, NVIDIA GPU). With --apply, the owner signs the proposal
   copilot-tee                 checks the model's TEE now, without asking anything
 Automatic defense (invisible vaults):
-  protect --market 0x.. --borrower 0x.. [--owner 0x..] [--drop 10] [--trigger 5] [--target 10]
-                              seals the address of its vault and the owner signs it as a destination: nothing appears on BSC
+  protect --market 0x.. --borrower 0x.. [--owner 0x..] [--drop 10] [--trigger 5] [--target 10] [--vaults 3]
+                              seals the addresses of its vault and of reserve vaults (one for after each rescue);
+                              the owner signs them all at once: nothing appears on BSC
+  reseal --market 0x.. --borrower 0x.. [--vaults 2]
+                              seals more reserve vaults for a protected loan (one owner signature)
   rescue --market 0x.. --borrower 0x.. [--amount 2]
                               rescue now: pays the invisible vault and the keeper deploys it and repays in one transaction
   seal --market 0x.. --borrower 0x..
-                              recovery code of a loan's vault (private: do not share it)
+                              recovery codes of a loan's vaults (private: do not share them)
   unprotect --market 0x.. --borrower 0x..
   loans                       protected loans and their latest state
   mode [live|simulation]      simulation computes and logs without paying (the default after install)
@@ -72,7 +75,7 @@ const COMANDOS = {
   network: "red", owner: "dueno", create: "crear", deposit: "deposito", balance: "saldo", pay: "defender",
   "test-destination": "probar-destino", policy: "politica", change: "cambiar", status: "estado", proof: "prueba",
   freeze: "congelar", unfreeze: "descongelar", factory: "fabrica", copilot: "copiloto", "copilot-tee": "copiloto-tee",
-  protect: "proteger", rescue: "rescatar", seal: "sello", unprotect: "desproteger", loans: "prestamos", mode: "modo",
+  protect: "proteger", reseal: "resellar", rescue: "rescatar", seal: "sello", unprotect: "desproteger", loans: "prestamos", mode: "modo",
   check: "revisar", watch: "vigilar", help: "ayuda", "check-signing": "comprobar-firma",
 };
 const OPCIONES_EN = {
@@ -81,6 +84,7 @@ const OPCIONES_EN = {
   "dry-run": "simular", owner: "dueno", trigger: "disparo", target: "objetivo", question: "pregunta", apply: "aplicar",
   model: "modelo", lang: "idioma", help: "ayuda",
 };
+// --vaults keeps its English name (there was no Spanish one)
 
 const base = {
   destino: { type: "string", multiple: true },
@@ -94,6 +98,7 @@ const base = {
   mercado: { type: "string" },
   prestatario: { type: "string" },
   caida: { type: "string" },
+  vaults: { type: "string" },
   motivo: { type: "string" },
   simular: { type: "boolean" },
   defend: { type: "boolean" },
@@ -212,7 +217,12 @@ export async function main(argv, { io, api, keeper, copiloto } = {}) {
       if (!o.mercado || !o.prestatario) throw new Aviso("protect needs --market and --borrower");
       if (o.vault) throw new Aviso("protect no longer takes --vault: the invisible vault is sealed automatically");
       const k = keeper();
-      await defensa(k).proteger({ mercado: o.mercado, prestatario: o.prestatario, dueno: o.dueno, caida: numero(o.caida, 10), disparo: numero(o.disparo, 5), objetivo: numero(o.objetivo, 10) });
+      await defensa(k).proteger({ mercado: o.mercado, prestatario: o.prestatario, dueno: o.dueno, caida: numero(o.caida, 10), disparo: numero(o.disparo, 5), objetivo: numero(o.objetivo, 10), vaults: numero(o.vaults, 3) });
+      break;
+    }
+    case "resellar": {
+      if (!o.mercado || !o.prestatario) throw new Aviso("reseal needs --market and --borrower");
+      await defensa(keeper()).resellar({ mercado: o.mercado, prestatario: o.prestatario, vaults: numero(o.vaults, 2) });
       break;
     }
     case "rescatar": {
@@ -258,7 +268,11 @@ export async function main(argv, { io, api, keeper, copiloto } = {}) {
       if (!o.mercado || !o.prestatario) throw new Aviso("seal needs --market and --borrower");
       const x = defensa(null).buscar(o.mercado, o.prestatario);
       if (!x?.sello) throw new Aviso("that loan is not protected by an invisible vault");
-      decir(`Vault ${x.vault} (${x.revelado ? "already deployed: its seal is public" : "invisible: do not share this"})`, `  factory ${x.fabrica}`, `  market ${x.mercado}`, `  borrower ${x.prestatario} · owner ${x.dueno}`, `  seal ${x.sello}`, `  nonce ${x.nonce}`, `  rules ${x.estrategia}`);
+      const codigo = (titulo, v, publico) => decir(`${titulo} ${v.vault} (${publico ? "already deployed: its seal is public" : "invisible: do not share this"})`, `  factory ${v.fabrica}`, `  seal ${v.sello}`, `  nonce ${v.nonce}`, `  rules ${v.estrategia}`);
+      decir(`Market ${x.mercado} · borrower ${x.prestatario} · owner ${x.dueno}`);
+      codigo("Current vault", x, Boolean(x.revelado));
+      for (const [i, v] of (x.reserva ?? []).entries()) codigo(`Reserve vault ${i + 1}${v.estado === "armado" ? "" : " (not signed yet)"}`, v, false);
+      for (const v of x.gastados ?? []) codigo("Spent vault", v, true);
       break;
     }
     case "desproteger": {
@@ -275,7 +289,8 @@ export async function main(argv, { io, api, keeper, copiloto } = {}) {
       const est = existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : {};
       for (const x of lista) {
         const e = est[`${x.mercado}:${x.prestatario.toLowerCase()}`] ?? {};
-        decir(`  ${x.simbolo} · ${x.estado === "armado" ? "armed" : x.estado === "pendiente" ? "awaiting the owner's signature" : x.estado ?? "-"} · ${x.revelado ? "vault deployed" : "invisible vault"} ${x.vault} · drop ${x.caida} %`);
+        const reserva = (x.reserva ?? []).filter((v) => v.estado === "armado").length;
+        decir(`  ${x.simbolo} · ${x.estado === "armado" ? "armed" : x.estado === "pendiente" ? "awaiting the owner's signature" : x.estado ?? "-"} · ${x.revelado ? "vault deployed" : "invisible vault"} ${x.vault} · drop ${x.caida} % · ${reserva} in reserve · ${(x.gastados ?? []).length} spent`);
         if (e.plan) decir(`    ${e.revisado}: LTV ${e.plan.ltv ?? "-"} % · forecast ${e.plan.ltv_previsto ?? "-"} % · trigger ${e.plan.disparo} % · ${e.plan.decision}`);
         if (e.ultima) decir(`    last rescue ${e.ultima.cuando}: ${e.ultima.repagado} ${e.ultima.moneda ?? ""} repaid · https://bscscan.com/tx/${e.ultima.tx_rescate ?? e.ultima.tx_defend}`);
         if (e.error) decir(`    last error: ${e.error}`);

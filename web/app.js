@@ -9,6 +9,13 @@
 
   const $ = (id) => document.getElementById(id);
 
+  // decimal text cut to 4 decimals for display (the exact value stays in the title)
+  function cuatro(texto) {
+    const [entero, frac = ''] = String(texto).split('.');
+    const f = frac.slice(0, 4).replace(/0+$/, '');
+    return entero + (f ? '.' + f : '');
+  }
+
   function el(tag, attrs, ...hijos) {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs || {})) {
@@ -238,8 +245,8 @@
       return el('tr', {},
         el('td', {}, el('span', { class: 'simbolo' }, x.pair), ' ', enlace(x.vault, 'vault ' + corta(x.vault))),
         el('td', {}, r ? hace(Date.parse(r.at)) : hace(Date.parse(x.revealedAt))),
-        el('td', { class: 'num' }, r ? r.repaid + ' ' + (r.asset || '') : '-'),
-        el('td', { class: 'num' }, r ? r.debtBefore + ' → ' + r.debtAfter : '-'),
+        el('td', { class: 'num' }, r ? cuatro(r.repaid) + ' ' + (r.asset || '') : '-'),
+        el('td', { class: 'num', title: r ? r.debtBefore + ' → ' + r.debtAfter : '' }, r ? cuatro(r.debtBefore) + ' → ' + cuatro(r.debtAfter) : '-'),
         el('td', {}, el('code', { title: 'nonce ' + x.nonce }, 'seal ' + corta(x.seal)), el('br', {}), el('span', { class: 'reglas', title: x.strategy }, reglas(x.strategy))),
         el('td', {}, el('a', { href: 'verificar.html#vault=' + x.vault }, 'verify'), ' · ', r && r.rescueTx ? enlaceTx(r.rescueTx, 'rescue') : enlaceTx(x.revealTx, 'rescue'), r && r.paymentTx ? [' · ', enlaceTx(r.paymentTx, 'payment')] : ''),
       );

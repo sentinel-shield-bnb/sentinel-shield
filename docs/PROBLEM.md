@@ -1,0 +1,62 @@
+# The problem: stock loans that never sleep, on a market that does
+
+## 1. Wall Street is closed most of the week, but bStocks are not
+
+Binance's bStocks are tokenized US shares on BNB Chain, backed one to one. They trade and get repriced around the clock. The stock exchange they track does not:
+
+- Regular US trading hours add up to about **32.5 hours a week, 19.3 % of it**. By Binance's count, those hours carry about 87 % of US equity volume. **The underlying market is closed 80.7 % of the week.** [1]
+- bStocks activity happens mostly in the other 80 %. **62 % of bStocks activity in July 2026 took place while US markets were closed** [1], and in the seven days to 28 July, **92 % of on-chain bStocks volume** did [2].
+- **Collateral is repriced off-hours too.** Since 24 October 2026, Binance prices bStocks collateral 24/7, passing off-hours prices through EWMA smoothing and a movement cap [3].
+
+## 2. Lista lends against them 24/7
+
+Lista Lending added bStocks as collateral on 18 June 2026, pitching borrowing "around the clock". Borrowing utilization grew from **5.5 % to 46.2 % in under three months**, and the bStocks collateral base reached **$9.64 million**, with five more bStocks added by 10 November [4].
+
+Lista's oracle has a market switch per stock. When a stock is switched off, borrowing, withdrawing collateral and liquidating revert, and repaying still works. **In practice Lista keeps bStocks open all the time.** Shield's watcher has recorded the switch every minute since 18 December 2026 (01:06 New York time), and it had not closed once by Saturday 19 December, not even after Friday's close. The oracle kept repricing:
+- NVDAB was at **136.87** at 11:42 on Friday 18 December, New York time;
+- with Wall Street shut, it was at **141.17** at 01:22 on Saturday, **3.1 % higher**.
+
+So **a bStocks loan on Lista can be liquidated at any minute of the week**, including the 80 % when the reference market is closed, liquidity is thin, and the borrower is asleep.
+
+## 3. Off-hours prices gap
+
+- A study published on 18 November 2026 found that NVDAB tracked Nvidia closely, but **tokenized Nvidia markets still had weekend price gaps, and some lending price feeds lagged** [5].
+- The textbook case: Nvidia closed at **$142.62** on Friday, 24 January 2025. DeepSeek's R1 model took over the weekend's news, and on Monday Nvidia **fell about 17 %** [6].
+
+What that does to a loan, with the parameters of the NVDAB/USDC market Shield uses (read on-chain with `shield position`: LLTV 75 %, liquidation incentive 8.11 %):
+
+| Loan before the move | After a 13.3 % drop | After a 17 % drop |
+| --- | --- | --- |
+| LTV 65 %, 10 points of margin | LTV 75 %: liquidatable | LTV 78.3 %: liquidated, and the borrower pays an 8.11 % incentive on the liquidated amount |
+
+## 4. Why the defense has to be private
+
+The obvious fix is a backstop: money set aside to repay the loan before it crosses its limit. **A visible backstop helps the attacker:**
+
+- **It shows who is defended.** A liquidator scanning loans near their limit skips the defended ones and spends its capital on the others.
+- **It shows how much ammunition there is.** With the reserve's size public, anyone can work out how far the price has to move to overwhelm it. Off-hours markets are thin, so moving them is cheaper.
+- **It shows when the defense fires.** Public rules let an attacker time a push to land just beyond them.
+
+That is why Shield hides all three until the moment it acts:
+- the **reserve** sits in a NEAR Intents confidential balance;
+- the **vault** that receives the money is invisible until the rescue;
+- the **rules** are sealed inside its address.
+
+After the rescue, everything becomes provable. See [THREAT_MODEL.md](THREAT_MODEL.md) for exactly what stays private, from whom, and what does not.
+
+## 5. Who has this problem
+
+- **Long-term holders who borrow against their stock** instead of selling it. Lista itself promotes supplying NVDAB and borrowing a stablecoin against it [5].
+- **Funds and treasuries holding tokenized equities.** They need to borrow without broadcasting their defense capacity.
+- **Lending protocols and curators listing bStocks.** Protected borrowers mean fewer forced liquidations on thin off-hours markets and less bad-debt risk.
+
+## Sources
+
+1. Finance Magnates, "The Weekend Is the Biggest Unpriced Gap in Traditional Markets" (citing Binance's figures): https://financemagnates.com/thought-leadership/the-weekend-is-the-biggest-unpriced-gap-in-traditional-markets
+2. Finance Magnates, "The Convergence Trade Nobody Planned: On-Chain Fridays to NYSE Mondays": https://www.financemagnates.com/thought-leadership/the-convergence-trade-nobody-planned-on-chain-fridays-to-nyse-mondays/
+3. CryptoSlate, "Binance will reprice stock-token collateral even when Wall Street is closed": https://cryptoslate.com/binance-will-reprice-stock-token-collateral-even-when-wall-street-is-closed/
+4. Crypto Briefing, "Lista sees growth in borrowing against tokenized equities as market stalls": https://cryptobriefing.com/lista-borrowing-tokenized-equities-bstocks-growth/
+5. CoinMarketCap AI, "Latest NVIDIA Tokenized bStocks (NVDAB) News Update", 19 November 2026: https://coinmarketcap.com/cmc-ai/nvidia-tokenized-bstocks/latest-updates/
+6. TechFlow, "US Stock Markets Are Closed, On-Chain Lending Never Stops: How to Hedge Against the Weekend Liquidation Risk of Stock Tokens?", 2 December 2026: https://www.techflowpost.com/en-US/article/35881/good-tailpricer (Friday close). Nvidia's 17 % drop on Monday 27 January 2025 was widely reported.
+
+Shield's own observations come from its watcher on BNB Smart Chain mainnet: the live data is at https://shield.h10xindex.xyz, and `shield report` prints the recorded history.

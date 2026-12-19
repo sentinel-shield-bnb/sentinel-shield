@@ -59,13 +59,13 @@
       const creada = x.ok && c && c.vault === L.vault.toLowerCase() && c.sello === L.seal.toLowerCase() && c.mercado === L.market.toLowerCase() && c.prestatario === L.borrower.toLowerCase() && c.dueno === L.owner.toLowerCase();
       fila(lista, creada, 'The vault was created in the rescue transaction', [enlaceTx(L.revealTx, corta(L.revealTx)), ` · block ${x.bloque} · VaultCreated with this seal, market, borrower and owner · read from ${new URL(url).host}`]);
       const asset = (L.lastRescue && L.lastRescue.asset) || '';
-      fila(lista, x.ok && Boolean(x.defendida), 'The same transaction repaid the loan', x.defendida ? `${C.unidades(x.defendida.repagado)} ${asset} repaid · debt ${C.unidades(x.defendida.deudaAntes)} → ${C.unidades(x.defendida.deudaDespues)}` : 'no Defended event from the vault');
+      fila(lista, x.ok && Boolean(x.defendida), 'The same transaction repaid the loan', x.defendida ? `${C.resumida(C.unidades(x.defendida.repagado))} ${asset} repaid · debt ${C.resumida(C.unidades(x.defendida.deudaAntes))} → ${C.resumida(C.unidades(x.defendida.deudaDespues))}` : 'no Defended event from the vault');
     } catch (e) {
       espera.remove();
       fila(lista, false, 'Read the rescue from BNB Chain', [`no public RPC answered (${e.message}); open it on BscScan: `, enlaceTx(L.revealTx, corta(L.revealTx))]);
     }
     if (L.lastRescue && L.lastRescue.nearOperation) {
-      fila(lista, null, 'Paid from the NEAR Intents confidential balance', ['operation ', el('code', {}, L.lastRescue.nearOperation), L.lastRescue.paymentTx ? [' · ', enlaceTx(L.lastRescue.paymentTx, 'payment on BNB Chain')] : '', ' · its inclusion proof in the Agent API transparency log is checked with ', el('code', {}, 'shield-agente prueba')]);
+      fila(lista, null, 'Paid from the NEAR Intents confidential balance', ['operation ', el('code', {}, L.lastRescue.nearOperation), L.lastRescue.paymentTx ? [' · ', enlaceTx(L.lastRescue.paymentTx, 'payment on BNB Chain')] : '', ' · its inclusion proof in the Agent API transparency log is checked with ', el('code', {}, 'shield-agente proof')]);
     }
   }
 

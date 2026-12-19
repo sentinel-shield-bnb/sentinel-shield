@@ -1,0 +1,218 @@
+# Shield threat model
+
+This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.9.
+
+Short version: **Shield hides who is defended, with how much and by which rules, until the moment it defends. It never puts the owner's money in a place where anyone but the owner's own loan can use it.** What it does not hide, and what still has to be trusted, is listed in [Residual risks](#7-residual-risks) without softening.
+
+---
+
+## 1. What Shield protects
+
+### Privacy assets
+
+| ID | Asset | Why an attacker wants it |
+| --- | --- | --- |
+| P1 | **Which loans are defended** | A liquidator hunting positions near their limit skips the defended ones and pushes the price on the undefended ones. |
+| P2 | **The reserve's size** | Knowing exactly how much can be repaid tells an attacker how far the price must move to overwhelm the defense. |
+| P3 | **The rules** (forecast drop, trigger, target) | They say exactly when Shield will act and how much it will repay, so an attacker can time a move just before or beyond them. |
+| P4 | **The link between the owner and the agent** | It turns a private reserve back into a labeled wallet. |
+| P5 | **The loan facts sent to the risk copilot** | Debt, collateral and reserve are the same information as P1 to P3. |
+
+### Security assets
+
+| ID | Asset | Failure we must prevent |
+| --- | --- | --- |
+| S1 | The reserve (NEAR Intents confidential balance) | Paid anywhere except the owner's own loans |
+| S2 | Money in a vault | Spent on anything except repaying that loan or returning to the owner |
+| S3 | The owner's authority (passkey) | Policy changed, agent unfrozen or grant issued without the owner |
+| S4 | The loan's health | Liquidation that a funded, armed Shield should have prevented |
+
+---
+
+## 2. Parties and trust boundaries
+
+```mermaid
+flowchart LR
+  subgraph Owner["Owner's phone"]
+    PK["Passkey (Face ID)"]
+  end
+  subgraph Server["Shield server (isolated user, hardened systemd)"]
+    W["Watcher (read-only)"]
+    A["Agent + keeper key + seals"]
+    C["Copilot client"]
+  end
+  subgraph NEAR["NEAR Intents"]
+    API["Agent API (Intel TDX VM)"]
+    FAR["Confidential balance on intents.far"]
+  end
+  subgraph AI["NEAR AI Cloud"]
+    TEE["Model in TEE (TDX + NVIDIA CC)"]
+  end
+  subgraph BSC["BNB Smart Chain (public)"]
+    L["Lista Moolah"]
+    F["ShieldVaultFactory"]
+    V["Vault (exists only after a rescue)"]
+  end
+  PK -- "signs policy" --> API
+  A -- "grant token: act within policy" --> API
+  API --> FAR
+  FAR -- "withdraw to sealed address" --> V
+  A -- "keeper: createAndDefend" --> F
+  F --> V
+  V -- "repay only" --> L
+  W -- "reads" --> L
+  C -- "numbers only" --> TEE
+```
+
+| Party | Trusted for | Not trusted for |
+| --- | --- | --- |
+| Owner | Everything about their own money | (they are the principal) |
+| Shield server | Availability, keeping seals and the reserve size private | Moving money anywhere but the owner's loans: the policy and the contracts prevent it |
+| NEAR Intents (Defuse, FAR validators, Agent API) | Enforcing the owner-signed policy; confidentiality of balances and intents | Nothing beyond that; see R3 |
+| 1Click solvers | Settling withdrawals | They see intents in plaintext; see R3 |
+| NEAR AI Cloud | Running the attested model | The host is not trusted: every answer is checked against a fresh attestation |
+| BNB Chain | Executing contracts as written | Privacy: everything on it is public |
+| Website visitors | Nothing | They only get public data |
+
+---
+
+## 3. Adversaries
+
+| ID | Adversary | Capability |
+| --- | --- | --- |
+| A1 | **Chain observer** (analytics, curious public) | Reads every BNB Chain transaction, the website and the GitHub repository |
+| A2 | **Liquidator or price pusher** | A1, plus capital to move a thin off-hours market and bots to liquidate the moment a loan crosses its LLTV |
+| A3 | **Mempool searcher** | Sees pending BNB Chain transactions and can order its own around them |
+| A4 | **Server attacker** | Full control of the `shield` user, or of the whole host |
+| A5 | **Keeper key thief** | Only the keeper's private key |
+| A6 | **Infrastructure insider** | Operator access at NEAR Intents (FAR, Defuse, a solver) or at NEAR AI's host |
+| A7 | **Phisher** | Sends the owner a fake signing link or page |
+
+---
+
+## 4. Who sees what, and when
+
+**Before protection.** The loan is an ordinary Lista position. The reserve sits in the agent's confidential balance on `intents.far`, a permissioned chain with no public RPC. A1 sees the funding deposit on BNB Chain; see R1.
+
+**After protection, before any rescue.** `protect` draws a random 32-byte nonce, seals the rules with it and computes the vault address with CREATE2. The owner signs that address into the policy. **Nothing is written to BNB Chain.** The address exists only:
+- in the policy inside the Agent API;
+- in the agent's state on the server (`data/agente/prestamos.json`, mode 600);
+- on the owner's screen when signing.
+
+The website shows only *how many* loans are sealed.
+
+**At a rescue.** Two public events on BNB Chain, seconds to minutes apart:
+1. A NEAR Intents withdrawal pays the sealed address.
+2. The keeper calls `createAndDefend`, which deploys the vault, emits `VaultCreated` (with the seal) and `Defended` (with the repayment), and repays.
+
+**After a rescue.** Shield publishes that loan's seal, nonce and rules in `datos/defensa.json`, so anyone can check that the vault and its rules were fixed before the owner signed. The **reserve's remaining size is never published**.
+
+| Information | A1 / A2 before protection | After protection, before a rescue | After a rescue | Shield server | NEAR Intents insider (A6) |
+| --- | --- | --- | --- | --- | --- |
+| Loan exists (debt, collateral) | Yes (Lista is public) | Yes | Yes | Yes | No, unless linked |
+| Loan is defended (P1) | No | **No** | Yes | Yes | Yes (destination in the policy) |
+| Reserve size (P2) | Only the funding deposit (R1) | **No** | **No** | Yes | Yes |
+| Rules (P3) | No | **No** | Yes, for that seal (R2) | Yes | No (only the address) |
+| Vault address | No | **No** | Yes | Yes | Yes |
+| Copilot inputs (P5) | No | No | No | Yes | No; NEAR AI's host sees ciphertext only |
+
+---
+
+## 5. Threats and how Shield answers them
+
+| Threat | Adversary | Answer in Shield | Where it lives or is tested |
+| --- | --- | --- | --- |
+| Spot defended loans on-chain before they are defended | A1, A2 | Invisible vaults: the address depends on a secret seal; nothing is deployed until a rescue; a rescue without funds reverts and leaves nothing behind | `contracts/src/ShieldVaultFactory.sol`; contract test "invisible vault"; integration test |
+| Size up the reserve | A1, A2 | The reserve is a NEAR Intents confidential balance; the website and logs never print it | `agente/src/defensa.mjs` `publicar()`; agent test "does not publish the reserve" |
+| Learn the rules before a rescue | A1, A2 | Rules are inside the seal; only a hash is ever on-chain, and only after the rescue | `agente/src/sello.mjs` |
+| Steal the reserve from the server | A4 | The grant only allows `withdraw` of USDT or USDC to the sealed vault addresses the owner signed, within a daily budget, a per-payment maximum and an hourly rate. Anything else is refused by the Agent API (`policy_destination_denied`, refused on mainnet) | Policy signed with the passkey; mainnet test-destination |
+| Steal money from a vault | A4, A5, anyone | `defend` can only repay that borrower's debt in that market; `withdraw` can only pay the owner; no admin, no upgrade, no Moolah authorization | `contracts/src/ShieldVault.sol`; 14 contract tests against Lista's real Moolah |
+| Abuse the keeper key | A5 | It only pays gas. `createAndDefend` and `defend` can only repay debt; at worst the thief wastes the keeper's BNB | Contract design; key file mode 600 |
+| Drain the reserve by forcing rescues | A2 | A rescue moves the owner's money into the owner's own loan, reducing their debt. No value leaves the owner | By construction |
+| Deploy someone's vault with a leaked seal | A1 | Harmless: it is the same vault, and its money can still only repay that loan or go back to the owner | `createVault` is permissionless by design |
+| Change the policy, unfreeze or issue grants | A4 | Only the owner's passkey can: P-256 key bound to `shield.h10xindex.xyz`; the API checks every owner signature | Agent API; `agente/src/dueno.mjs` |
+| Trick the owner into signing something else | A4, A7 | The passkey is bound to Shield's origin, so a look-alike site cannot use it. Before showing anything, the agent checks with the official SDK that the challenge commits to exactly the policy on screen. The signing page is static, root-owned and makes no network calls | `verifyAgentCreateIntent`, `verifyPasskeyChallenge`; `web/dueno.html`; residual R5 |
+| Steal or leak the API key, grant token or AI key | A4 | Files are root:shield 640 or shield 600. Each service sees only what it needs: the watcher cannot see the agent's key, neither service can see the copilot's key. Secrets never reach the repository: `publicar_github.sh` scans for their actual values before every push | `deploy/*.service`, `deploy/publicar_github.sh` |
+| Read the copilot's prompt or forge its answer | A6, A4 | Only numbers are sent, never addresses. Every answer must carry a NEAR AI signature over the exact request and response, from a key attested right now (Intel TDX quote with our nonce, NVIDIA NRAS with our nonce). Unverified answers cannot be applied | `agente/src/copiloto.mjs`; copilot tests with fake TEE servers |
+| Make the copilot act | A4, prompt injection | It cannot: it returns strict JSON, Shield recomputes its numbers, and only the owner's signature applies a proposal | `aplicarPropuesta()` |
+| Get around the server's isolation | A4 (`shield` user) | Dedicated user with no shell or groups. systemd sandbox: `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `InaccessiblePaths`, no local or private networks, `NoNewPrivileges`, kernel protections. Checked by the installer on every install | `deploy/instalar.sh`, `deploy/*.service` |
+| Serve malicious code to the owner page | A4, supply chain | Static files owned by root (the `shield` user cannot change them). Strict CSP, no inline scripts, no third-party scripts (only font CSS from jsDelivr) | `deploy/shield.caddy`, `deploy/instalar_web.sh` |
+| Fake a rescue in the public record | A4 | Visitors verify rescues in their own browser against a public RPC: seal, CREATE2 address, `VaultCreated` and `Defended` events | `web/verificar.html`; agent test against ethers |
+
+---
+
+## 6. Assumptions
+
+1. **NEAR Intents enforces the policy** the owner signed, and runs the Agent API as documented: in an attested Intel TDX VM, with TLS ending inside it.
+2. **NEAR Intents keeps the confidential balance confidential.** Per its own documentation this is **access control, not cryptography**: FAR's operators and Defuse can read confidential state, and the 1Click solver layer sees each intent in plaintext.
+3. **Intel and NVIDIA attestation roots are sound**, for the copilot's TEE checks.
+4. **The owner reads what they sign** on the signing page.
+5. **Lista keeps repayments open** when a stock's market switch is off. If Moolah itself is paused, `repay` reverts and the rescue fails without losing anything (a contract test covers it); Shield retries after its cooldown.
+
+---
+
+## 7. Residual risks
+
+Each one is stated plainly, with what reduces it today and what is planned.
+
+**R1. Funding and payouts on public chains can be matched.** NEAR Intents' documentation states that cross-chain deposits and withdrawals are public on their own chains and can be matched by amount and timing.
+- A reserve funded from the borrower's own wallet links the borrower to a NEAR Intents deposit address. **This is what happened in our mainnet demo**: the 4 USDC came from the borrower's wallet, and the keeper's gas was also funded from it. The rescue itself then made the link public, as every rescue does by design.
+- *Today:* fund the reserve ahead of time, from a source unrelated to the loan (an exchange withdrawal, another chain), and fund the keeper the same way.
+- *Planned:* guide this in the CLI, and document a confidential cross-chain path for funding.
+
+**R2. Rules become public after a rescue.** The published rules are what make the rescue provable, but they also tell an attacker when that vault will act next.
+- *Today:* `protect` can be run again after a rescue. It draws a new seal and a new address, and the owner signs the new rules.
+- *Planned:* rotate the seal automatically after every rescue.
+
+**R3. Insiders at NEAR Intents can see confidential state.** FAR operators and Defuse can read balances and the policy, sealed destinations included, and solvers see the withdrawal intent at rescue time.
+- *Today:* Shield relies on NEAR Intents not colluding with liquidators. It says so here and does not claim more.
+- *Not planned:* removing this trust needs cryptographic confidentiality at NEAR's layer, not in Shield.
+
+**R4. A compromised server loses privacy, not money.** An attacker who owns the host can:
+- read the seals, the reserve size and the evidence files;
+- pay sealed vaults up to the daily budget, which still only repays the owner's loans;
+- stop defending.
+
+They cannot redirect funds or change the policy.
+- *Today:* the hardening listed above; the owner can freeze the agent with the passkey; the recovery code lets the owner deploy a vault and withdraw.
+- *Planned:* replace the bearer grant token with a key-bound credential (Agent API workload identity with a public key), so no long-lived bearer secret sits on the server.
+
+**R5. The signing page trusts the summary the server writes.** The agent verifies the challenge before generating the link, but `dueno.html` does not re-derive the challenge in the browser. A fully compromised server could therefore show a misleading summary next to a malicious request. Mitigations:
+- the owner's passkey only works on Shield's origin;
+- the page shows NEAR Intents' own description of the action;
+- the owner should check that every destination listed is a vault or their own wallet.
+
+*Planned:* decode the signing request and recompute its challenge in the browser before enabling the button.
+
+**R6. The rescue transaction goes through the public mempool.** A3 can see `createAndDefend` a few seconds before it lands. A searcher cannot redirect the money: the vault can only repay. But if the loan is already above its LLTV, a liquidator could try to front-run the repayment. Shield's triggers sit well below the LLTV for this reason.
+- *Planned:* submit rescues through a private BNB Chain RPC.
+
+**R7. Prices can outrun a one-minute watcher.** A move from below the trigger to above the LLTV within one block interval, or a gap larger than the reserve, cannot be stopped.
+- *Today:* a forecast drop applied off-hours, triggers several points under the LLTV, and the copilot's sizing advice.
+- *Planned:* off-hours rules tied to the New York trading calendar, measured from the watcher's own data.
+
+**R8. Single server.** If the host is down, no rescue happens. Funds stay safe: in the confidential balance or in the vault, which only the owner can withdraw from.
+- *Planned:* a second keeper on a separate host.
+
+**R9. Lista-side limits.** Shield cannot help in markets with a broker, where only the broker may repay; the contract refuses them. It also cannot leave a loan below Lista's minimum: it repays the whole debt instead, or refuses.
+
+---
+
+## 8. What is verified, and how
+
+| Property | Evidence |
+| --- | --- |
+| Deployed factory bytecode equals this repository's | Source verified on BscScan and Sourcify (exact match); `npm test` in `contracts/` recompiles the standard JSON input and compares byte for byte |
+| A vault can only repay or refund | 14 contract tests against Lista's real Moolah code, including 200 random repayment amounts |
+| Payments outside the policy are refused | Refused on mainnet by the Agent API; agent tests against an in-memory API |
+| Every agent payment is provable | Proof checked against NEAR Intents' transparency log (mainnet: 7 events, tree of 17,056) |
+| Copilot answers come from an attested TEE | Signature + TDX quote + NRAS, each with our nonce, checked on every answer; tested with fake TEE servers that sign wrong keys and replay nonces |
+| A rescue is what it claims | `web/verificar.html` recomputes it in the visitor's browser from public data |
+
+See [EVIDENCE.md](EVIDENCE.md) for the links.
+
+---
+
+## 9. Reporting a problem
+
+Open an issue on the repository, or write to info@h10xindex.xyz for anything sensitive.

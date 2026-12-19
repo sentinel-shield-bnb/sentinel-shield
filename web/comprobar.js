@@ -64,5 +64,12 @@
     return (v / base).toString() + (frac ? '.' + frac : '');
   }
 
-  global.shieldComprobar = { sello, direccionVault, leerRecibo, unidades, TOPICO_CREADA, TOPICO_DEFENDIDA };
+  /** Decimal text cut (not rounded) to a few decimals, for display: "19.000163…" -> "19.0001". */
+  function resumida(texto, cifras = 4) {
+    const [entero, frac = ''] = String(texto).split('.');
+    const f = frac.slice(0, cifras).replace(/0+$/, '');
+    return entero + (f ? '.' + f : '');
+  }
+
+  global.shieldComprobar = { sello, direccionVault, leerRecibo, unidades, resumida, TOPICO_CREADA, TOPICO_DEFENDIDA };
 })(typeof window !== 'undefined' ? window : globalThis);

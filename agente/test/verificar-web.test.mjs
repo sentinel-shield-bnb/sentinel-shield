@@ -54,6 +54,9 @@ test("reads the deployed vault with its seal and the defense from a receipt", ()
   assert.deepEqual({ ...x.creada }, { mercado, prestatario: prestatario.toLowerCase(), dueno: dueno.toLowerCase(), vault: vault.toLowerCase(), sello });
   assert.equal(C.unidades(x.defendida.repagado), "2");
   assert.equal(C.unidades(x.defendida.deudaDespues), "17");
+  assert.equal(C.resumida("19.000163304769969273"), "19.0001");
+  assert.equal(C.resumida("2"), "2");
+  assert.equal(C.resumida("17.5000"), "17.5");
   assert.equal(C.leerRecibo({ ...r, status: "0x0" }, { fabrica, vault }).ok, false);
   assert.equal(C.leerRecibo(r, { fabrica: vault, vault: fabrica }).creada, null, "another factory does not count");
 });

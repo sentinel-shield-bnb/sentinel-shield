@@ -156,3 +156,8 @@ footer p { margin: 4px 0; }
 .comprobaciones li.info::before { content: "i"; color: var(--text-3); }
 .comprobaciones li span { color: var(--text-2); font-size: 14px; overflow-wrap: anywhere; }
 #resultado h3 { margin-top: 22px; }
+
+a.pill { text-decoration: none; }
+a.pill:hover { filter: brightness(1.15); }
+.cifras li::before { display: none; }
+.cifras h3 { color: var(--mint); font-size: 24px; margin: 0 0 8px; }

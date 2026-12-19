@@ -21,7 +21,7 @@ import { aAtomico, deAtomico, direccion } from "./politica.mjs";
 import { nuevoSello } from "./sello.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
-const VERSION = "0.8.1";
+const VERSION = "0.9.0";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -211,7 +211,8 @@ export class Defensa {
     e.ultima = await this.rescate(x, { repago, token: p.prestado.token, m, motivo });
     e.enfriamiento = new Date(this.ahora() + ENFRIAMIENTO_MS).toISOString();
     guardar(this.ruta("defensa-estado.json"), estado);
-    this.publicar(estado, this.modo());
+    // from the terminal the website folder is out of reach by design; the service publishes it
+    this.publicar(estado, this.modo(), { desdeCli: true });
     return e.ultima;
   }
 
@@ -264,7 +265,7 @@ export class Defensa {
 
   /** The public data. Before a rescue, only how many loans are protected: not which, nor their vaults.
    * After it, everything needed to check the rescue. Never the reserve's balance, never keys. */
-  publicar(estado, modo) {
+  publicar(estado, modo, { desdeCli = false } = {}) {
     if (!this.web) return;
     const lista = this.prestamos();
     const rescatados = lista.filter((x) => x.revelado).map((x) => {
@@ -298,7 +299,8 @@ export class Defensa {
     try {
       guardar(join(this.web, "defensa.json"), { version: VERSION, generatedAt: new Date(this.ahora()).toISOString(), mode: modo === "real" ? "live" : "simulation", factory: fabrica, sealedLoans: sellados, loans: rescatados }, 0o640);
     } catch (e) {
-      this.agente.decir(`WARNING: cannot write ${this.web}/defensa.json (${e.code ?? e.message}); the defense keeps running`);
+      if (desdeCli && e.code === "EACCES") this.agente.decir("The website shows this within a minute: the shield-defensa service publishes it on its next pass.");
+      else this.agente.decir(`WARNING: cannot write ${this.web}/defensa.json (${e.code ?? e.message}); the defense keeps running`);
     }
   }
 

@@ -1,0 +1,38 @@
+# What works today, with evidence
+
+Each claim Shield makes, its status, and where to check it. **Live** means it ran on BNB Smart Chain or NEAR Intents mainnet with real funds. **Built** means it is in this repository with automated tests, but has not run on mainnet yet. **Planned** means it is not built.
+
+## On mainnet
+
+| Claim | Status | Evidence |
+| --- | --- | --- |
+| The watcher reads Lista on-chain every minute (market switch, oracle prices, six bStocks) | Live since Dec 2026 | https://shield.h10xindex.xyz and its public data at https://shield.h10xindex.xyz/datos/shield.json |
+| Lista's contract addresses are checked on-chain before use (code, oracle wiring, minimum loan, pause state) | Live | `shield status`, run by the installer on every install |
+| An agent on the NEAR Intents Agent API, created by the owner with a passkey (Face ID) | Live | Agent `9ae293f58272de110c82a8da095f355cf41631e6a9724aa301bd5707792a575e`, status ACTIVE |
+| Its policy allows only `withdraw` of BNB Chain USDT/USDC from the confidential balance, to owner-signed destinations, within a budget | Live | `shield-agente policy`: revision 3, APPLIED, synced |
+| A payment to an address outside the policy is refused without moving anything | Live | `shield-agente test-destination`: refused by the API |
+| A confidential payment from the agent to BNB Chain | Live | Operation `op_k79R_qyyZgG56z0_U85froP4V5bvJVxWoyNkbiP201g`, BNB Chain transaction [`0x9156…7672`](https://bscscan.com/tx/0x91564821a1b337dad43517fcacd8941bec0931d2cd8c79f849a2705ff99a7672) |
+| Every payment is provable against NEAR Intents' transparency log | Live | `shield-agente proof op_k79R…P201g`: 7 events verified, tree of 17,056 |
+| The owner can freeze and unfreeze the agent | Live | Both signed with the passkey: SUCCESS |
+| Deposits from BNB Chain into the confidential balance | Live | `shield-agente deposit` and `balance`: latest, 4 USDC credited |
+| The invisible-vault factory is deployed and its source verified | Live | [`0x93C4…DefED`](https://bscscan.com/address/0x93c4565ebb6996bc030525e4a87787a46addefed#code) on BscScan (Pass) and [Sourcify](https://repo.sourcify.dev/56/0x93c4565ebb6996bc030525e4a87787a46addefed) (exact match); deployment [`0x1738…acef`](https://bscscan.com/tx/0x17385ed68e26f77821b70cd999cf83404c7ab137022c8cbe7e3cdc33175facef) |
+| The keeper is a gas-only wallet | Live | [`0xd6d8…4Cdb`](https://bscscan.com/address/0xd6d840028978936B2117c699f03ffa1B7f494Cdb) |
+| The risk copilot answers from a TEE attested right now | Live | NEAR AI key `0x3b753b4406613c5e70ae640508632b600424fa0c`: Intel TDX quote UpToDate and 8 NVIDIA GH100 accepted by NRAS, both with Shield's nonce. Evidence JSON kept on the server for each answer |
+| A demo loan on Lista (NVDAB/USDC, LLTV 75 %) | Live | Market `0x0f0b5f3b…c17a`: 0.2878 NVDAB collateral, 19 USDC borrowed (LTV 47.4 %), 17 after the rescue (LTV 41.8 %) |
+| **First rescue on mainnet** (19 Dec 2026): the owner sealed an invisible vault and signed it into the policy with Face ID; the agent paid 2 USDC from its confidential balance to the sealed address; one keeper transaction deployed the vault and repaid 2 USDC on Lista (debt 19.00 → 17.00) | Live | Sealed vault [`0x3A2B…1a70`](https://bscscan.com/address/0x3A2BdDFDdc03D4340D93D636412B90d53B611a70) (no code until the rescue). Confidential payment `op_zdn8RXlClCon3y1-aj5X65FqKw8SkiQ-Y_hCW4dp9BU`, BNB Chain [`0x0786…1262`](https://bscscan.com/tx/0x0786281e0436695c6df2fa4f58abc7c22834ea33619fe283b303063325de1262) (fee 0.03 USD, 1.48 %). Rescue [`0x7bfa…66ae`](https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae). Seal, nonce and rules published in [`datos/defensa.json`](https://shield.h10xindex.xyz/datos/defensa.json); verify it at https://shield.h10xindex.xyz/verificar.html |
+
+## Built and tested
+
+| Claim | Evidence |
+| --- | --- |
+| A vault can only repay that loan or refund its owner, and never leaves the debt below Lista's minimum | 14 contract tests against Lista's real Moolah code (`cd contracts && npm test`), including 200 random repayment amounts |
+| Rescue without funds deploys nothing; with funds, one transaction deploys and repays | Contract test "invisible vault" and the local-chain integration test (`npm run integracion`) |
+| The browser verifier computes exactly what the agent and the factory compute | `agente/test/verificar-web.test.mjs` against ethers |
+| Copilot verification rejects another key, a changed answer or a stale nonce | `agente/test/copiloto.test.mjs` with fake NEAR AI and NRAS servers |
+| The agent never shows a signing link whose challenge does not match the policy on screen | `agente/test/agente.test.mjs` |
+| Deployed bytecode equals a fresh compile of this repository | `npm test` in `contracts/` recompiles the standard JSON input |
+| Watcher maths: repayment to target, Moolah's rounding, liquidation incentive, New York time | 42 Rust tests (`cargo test`) |
+
+## Planned
+
+See [THREAT_MODEL.md, section 7](THREAT_MODEL.md#7-residual-risks) and the [roadmap](BUSINESS.md#roadmap).

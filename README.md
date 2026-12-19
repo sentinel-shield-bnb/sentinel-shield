@@ -40,6 +40,8 @@ Data and sources: [docs/PROBLEM.md](docs/PROBLEM.md).
 | Rules (drop, trigger, target) | **Hidden** | That vault's rules: public | Not stored there |
 | Copilot inputs | **Hidden** | **Hidden** | Not sent there; NEAR AI's host sees only ciphertext |
 
+The owner's passkey signs only a 32-byte challenge, so Shield's signing page does not trust the server's summary: on the phone, before the button works, it recomputes the challenge, the policy hash and every new vault's address, and words the policy itself ([`web/reto.js`](web/reto.js)).
+
 Seen from the attacker's side, next to an undefended loan and a public backstop, with our first rescue step by step: **[What a liquidator sees](https://shield.h10xindex.xyz/#liquidator)**.
 
 Shield is honest about its limits:
@@ -100,7 +102,7 @@ All of this ran on mainnet with real funds. Each claim, with links, is in [docs/
 | **First rescue**: sealed vault signed with Face ID; 2 USDC paid from the confidential balance; vault deployed and debt repaid in one transaction (19.00 → 17.00 USDC) | [Payment](https://bscscan.com/tx/0x0786281e0436695c6df2fa4f58abc7c22834ea33619fe283b303063325de1262) · [rescue](https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae) |
 | Off-hours mode: NYSE's trading calendar (2026–2028, holidays and early closes) decides when the forecast drop applies; the watcher measures every off-hours window, from the close to the next open | `shield report` and the website's "Off-hours moves" |
 | Risk copilot answers verified against a fresh TEE attestation | Intel TDX UpToDate + 8 NVIDIA GH100 via NRAS, with Shield's nonce |
-| Tests | 45 Rust, 36 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
+| Tests | 45 Rust, 44 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
 
 ## Quick start
 

@@ -18,7 +18,7 @@ import {
 } from "@near-intents-agent-api/sdk";
 import { API_URL, CADENA, LOG_ORIGEN, MONEDAS, TESTIGO_CLAVE, moneda, monedaDeAsset, monedaDeToken, rutas } from "./config.mjs";
 import { enlaceFirma, enlaceRegistro, leerFirma, leerRegistro } from "./dueno.mjs";
-import { aAtomico, activosDe, construirPolitica, deAtomico, destinosDe, direccion, resumir } from "./politica.mjs";
+import { aAtomico, activosDe, compromisoPolitica, construirPolitica, deAtomico, destinosDe, direccion, hashesQueSeFirman, leerMensaje, resumir } from "./politica.mjs";
 
 const EN_CURSO = new Set(["PROCESSING", "QUEUED"]);
 
@@ -93,15 +93,22 @@ export class Agente {
     return s;
   }
 
-  /** Shows the signing link, collects the passkey signature and submits it. */
-  async firmarComoDueno(generado, lineas) {
+  /** The API key's tenant (part of every policy hash). */
+  async tenant() {
+    this._tenant ??= (await this.api.whoami()).tenant_id;
+    return this._tenant;
+  }
+
+  /** Shows the signing link, collects the passkey signature and submits it. `extra` goes in the link,
+   * so the owner's page can recompute on the phone what the passkey signs. */
+  async firmarComoDueno(generado, lineas, extra = {}) {
     if (!verifyPasskeyChallenge(generado)) {
       throw new Aviso("the passkey challenge does not match what the API says is being signed: nothing is signed");
     }
     const aviso = generado.preview?.summary;
     if (aviso) this.decir("", "What NEAR Intents says about this signature (the page shows it before the button):", ...String(aviso).split("\n").map((l) => `  ${l}`));
     const mostrado = new Date().toISOString();
-    this.decir("", `Open this link on the iPhone and sign with Face ID (${generado.type}, valid until ${generado.expires_at}):`, "", enlaceFirma(generado, lineas), "");
+    this.decir("", `Open this link on the iPhone and sign with Face ID (${generado.type}, valid until ${generado.expires_at}):`, "", enlaceFirma(generado, lineas, extra), "");
     const pegado = await this.io.preguntar("Paste the block the page gives you: ");
     const firmado = leerFirma(pegado, generado);
     await this.api.submitIntent({ type: generado.type, correlation_id: generado.correlation_id, signed_data: firmado });
@@ -132,9 +139,50 @@ export class Agente {
       const a = this.agente();
       const v = await this.api.getAgent(a.agent_id);
       this.decir(`Agent ${a.agent_id}: ${v.status ?? "?"}`);
+      const p = await this.api.getPolicy(a.agent_id);
+      this.decir(`Policy: revision ${p.revision ?? "-"} · ${p.status ?? "-"} (signing requests are checked by «check-signing» and on the owner's phone)`);
     } else {
       this.decir("Agent: not created yet");
     }
+  }
+
+  /**
+   * Asks NEAR to prepare a policy change identical to the current one and checks what the passkey
+   * would sign, as the owner's page does. Nothing is signed: the request just expires.
+   */
+  async comprobarFirma() {
+    const a = this.agente();
+    const ten = await this.tenant();
+    const actual = await this.api.getPolicy(a.agent_id);
+    if (!actual.policy || actual.revision == null) throw new Aviso("the current policy is not ready yet (policy_not_ready)");
+    const pedir = (policy) => this.api.generateIntent({ type: "policy_update", agent_id: a.agent_id, expected_revision: actual.revision, policy });
+    let g;
+    try {
+      g = await pedir(actual.policy);
+    } catch (e) {
+      const n = actual.policy.max_actions_per_hour ?? 6;
+      this.decir(`NEAR would not prepare an unchanged policy (${e.code ?? unaLinea(e.message, 120)}): trying with ${n === 60 ? 59 : n + 1} actions per hour instead, which is never signed either.`);
+      g = await pedir({ ...actual.policy, max_actions_per_hour: n === 60 ? 59 : n + 1 });
+    }
+    const pv = g.preview ?? {};
+    this.decir(`Signing request ${g.correlation_id} (${g.type}, ${g.intent?.standard}): NOT signed; it expires at ${g.expires_at}.`);
+    this.decir(`  The passkey would sign ${pv.wallet_request ? "a NEAR wallet request" : pv.offchain_message ? "a NEAR off-chain message" : "nothing Shield can read"}:`);
+    for (const x of pv.wallet_request?.request?.external ?? []) for (const ac of x.actions ?? []) this.decir(`    ${ac.action === "transfer" ? "transfer" : ac.payload?.function_name} on ${x.receiver_id}`);
+    const mensaje = pv.offchain_message ? leerMensaje(pv.offchain_message.payload) : null;
+    if (mensaje) for (const [k, v] of Object.entries(mensaje)) this.decir(`    ${k}: ${unaLinea(typeof v === "string" ? v : JSON.stringify(v), 120)}`);
+    else if (pv.offchain_message) this.decir(`    ${unaLinea(pv.offchain_message.payload, 600)}`);
+    const reto = g.intent?.standard === "webauthn" && verifyPasskeyChallenge(g);
+    this.decir(`  Challenge recomputed from it: ${reto ? "matches" : "DOES NOT MATCH"}`);
+    const revision = pv.revision ?? actual.revision + 1;
+    const esperado = compromisoPolitica({ tenantId: ten, agentId: a.agent_id, revision, policy: pv.policy ?? null });
+    const firmados = hashesQueSeFirman(g);
+    const hash = firmados.includes(esperado);
+    const campo = mensaje ? Object.keys(mensaje).find((k) => String(mensaje[k]).toLowerCase().replace(/^0x/, "") === esperado) : hash ? "agent_policy_hash" : null;
+    this.decir(`  Policy hash recomputed here for revision ${revision}: ${esperado.slice(0, 12)}… ${hash ? `matches the message's «${campo}»` : "DOES NOT MATCH anything at the top of the message"}`);
+    this.decir(reto && hash
+      ? "The owner's page will accept Shield's signing requests: it recomputes the same on the phone."
+      : "The owner's page would refuse this kind of request: send this output to the developer before signing anything.");
+    return { reto, hash };
   }
 
   async registrarDueno() {
@@ -169,7 +217,8 @@ export class Agente {
     verifyAgentCreateIntent(generado, { grant });
     const lineas = [...resumir(generado.preview.policy ?? politica), `Key for the Shield server ("${grant.label}") valid until ${grant.expires_at.slice(0, 10)}`];
     this.decir("Rules you are about to sign:", ...lineas.map((l) => `  ${l}`));
-    const s = await this.firmarComoDueno(generado, lineas);
+    const om = generado.preview.grant?.owner_message;
+    const s = await this.firmarComoDueno(generado, lineas, { p: generado.preview.policy, ten: om?.tenant_id, g: om });
     if (s.status !== "SUCCESS") throw new Aviso(`creation ended in ${s.status}${s.failure_code ? ` (${s.failure_code})` : ""}`);
     const instalado = s.details?.grant_install;
     if (instalado !== "installed") throw new Aviso(`agent created, but not its grant: ${instalado ?? "no data"}`);
@@ -390,17 +439,27 @@ export class Agente {
     return v;
   }
 
-  /** The owner signs a whole new policy (seeing it line by line before signing). */
-  async firmarPolitica(politica, extra = []) {
+  /** The owner signs a whole new policy (seeing it line by line before signing). `vaults` are the
+   * seals of new vaults in it, so the owner's page can recompute their addresses. */
+  async firmarPolitica(politica, extra = [], vaults = []) {
     const a = this.agente();
     const actual = await this.api.getPolicy(a.agent_id);
     if (actual.policy === null || actual.revision === null) throw new Aviso("the current policy is not ready yet (policy_not_ready)");
     const g = await this.api.generateIntent({ type: "policy_update", agent_id: a.agent_id, expected_revision: actual.revision, policy: politica });
     // what the owner is shown must be exactly what was requested
     if (canonico(g.preview?.policy) !== canonico(politica)) throw new Aviso("the API proposes a different policy from the one requested: nothing is signed");
-    const lineas = [...extra, `Revision ${actual.revision} -> ${g.preview?.revision ?? actual.revision + 1}`, ...resumir(politica)];
+    // and the hash the passkey stores must commit to it (the owner's page checks the same)
+    const revision = g.preview?.revision ?? actual.revision + 1;
+    const ten = await this.tenant();
+    const firmados = hashesQueSeFirman(g);
+    if (!firmados.includes(compromisoPolitica({ tenantId: ten, agentId: a.agent_id, revision, policy: g.preview.policy }))) {
+      throw new Aviso(firmados.length
+        ? "the policy hash the passkey would store does not commit to this policy: nothing is signed"
+        : "the passkey request carries no policy hash Shield can check: nothing is signed (run «check-signing» and send its output to the developer)");
+    }
+    const lineas = [...extra, `Revision ${actual.revision} -> ${revision}`, ...resumir(politica)];
     this.decir("New rules you are about to sign:", ...lineas.map((l) => `  ${l}`));
-    const s = await this.firmarComoDueno(g, lineas);
+    const s = await this.firmarComoDueno(g, lineas, { p: g.preview.policy, rev: revision, ten, vs: vaults });
     if (s.status !== "SUCCESS") throw new Aviso(`the change ended in ${s.status}${s.failure_code ? ` (${s.failure_code})` : ""}`);
     escribirJson(this.ruta("agente.json"), { ...a, destinos: destinosDe(politica), cambiado: new Date().toISOString() });
     return s;
@@ -415,7 +474,7 @@ export class Agente {
 
   /** Adds a destination, and its currency if missing, to the signed policy without touching the rest
    * (budget, per-payment limit, actions per hour). The owner signs. */
-  async agregarDestino({ destino, moneda: clave, lineas = [] }) {
+  async agregarDestino({ destino, moneda: clave, lineas = [], vault = null }) {
     const a = this.agente();
     const actual = (await this.api.getPolicy(a.agent_id)).policy;
     if (!actual) throw new Aviso("the current policy is not ready yet (policy_not_ready)");
@@ -434,7 +493,7 @@ export class Agente {
       accionesPorHora: actual.max_actions_per_hour ?? undefined,
       monedas: [...new Set([...claves, m.clave])],
     });
-    return this.firmarPolitica(politica, lineas);
+    return this.firmarPolitica(politica, lineas, vault ? [vault] : []);
   }
 
   async congelar() {

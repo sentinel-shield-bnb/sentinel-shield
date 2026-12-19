@@ -1,5 +1,6 @@
 // The policy the owner signs: the agent can only withdraw BSC USDT or USDC to the addresses of its
 // vaults, within a daily USD budget and a per-payment limit.
+import { createHash } from "node:crypto";
 import { CADENA, USDT_DECIMALES, moneda, monedaDeAsset } from "./config.mjs";
 
 const DIRECCION = /^0x[0-9a-fA-F]{40}$/;
@@ -89,3 +90,55 @@ export function resumir(politica) {
 
 /** The currencies the policy allows paying. */
 export const activosDe = (politica) => (Array.isArray(politica?.assets) ? politica.assets : []);
+
+/** Sorted-key JSON, the Agent API's canonical form (a value that is not JSON is an error). */
+function canonicoApi(v) {
+  if (Array.isArray(v)) return `[${v.map(canonicoApi).join(",")}]`;
+  if (v !== null && typeof v === "object") return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonicoApi(v[k])}`).join(",")}}`;
+  const r = JSON.stringify(v);
+  if (r === undefined) throw new Error("the policy holds a value that is not JSON");
+  return r;
+}
+
+/**
+ * The `agent_policy_hash` the owner's wallet stores for a policy revision:
+ * sha256(canonical({domain, tenantId, agentId, revision, policy})), the same commitment the SDK
+ * computes for revision 1 (`agentCreateCommitment` without a grant). The owner's page recomputes it.
+ */
+export function compromisoPolitica({ tenantId, agentId, revision, policy }) {
+  return createHash("sha256").update(canonicoApi({ domain: "near-intents-agent-api.policy.v1", tenantId, agentId, revision, policy }), "utf8").digest("hex");
+}
+
+/** NEAR's owner message (the JSON text of an off-chain message), or null. */
+export function leerMensaje(texto) {
+  try {
+    const o = JSON.parse(texto);
+    return o && typeof o === "object" && !Array.isArray(o) ? o : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The policy hashes a passkey request commits to: the `agent_policy_hash` of its one
+ * store_wallet_policy call (NEAR wallet request), or the 64-hex values at the top level of an
+ * owner message about this agent (a hash nested in some free-text field never counts).
+ */
+export function hashesQueSeFirman(generado) {
+  const pv = generado?.preview ?? {};
+  if (pv.wallet_request) {
+    const llamadas = (pv.wallet_request.request?.external ?? []).flatMap((x) => x.actions ?? []);
+    const c = llamadas.filter((a) => a.action === "function_call" && a.payload?.function_name === "store_wallet_policy");
+    if (c.length !== 1 || !c[0].payload.args) return [];
+    try {
+      const h = JSON.parse(Buffer.from(c[0].payload.args, "base64").toString("utf8")).agent_policy_hash;
+      return typeof h === "string" ? [h.toLowerCase().replace(/^0x/, "")] : [];
+    } catch {
+      return [];
+    }
+  }
+  const m = typeof pv.offchain_message?.payload === "string" ? leerMensaje(pv.offchain_message.payload) : null;
+  if (!m || m.agent_id !== generado.agent_id) return [];
+  if (generado.type === "policy_update" && m.action !== "update_policy") return [];
+  return Object.values(m).filter((v) => typeof v === "string" && /^(0x)?[0-9a-fA-F]{64}$/.test(v)).map((v) => v.toLowerCase().replace(/^0x/, ""));
+}

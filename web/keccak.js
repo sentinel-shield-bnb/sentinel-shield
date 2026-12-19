@@ -1,4 +1,4 @@
-// Keccak-256 (Ethereum's hash) in plain JavaScript, to check things in the browser with no libraries.
+// Keccak-256 (Ethereum's hash) and SHA3-256 in plain JavaScript, to check things in the browser with no libraries.
 // 64-bit lanes with BigInt: slow for large inputs, plenty for a few kilobytes.
 (function (global) {
   'use strict';
@@ -30,13 +30,13 @@
     }
   }
 
-  /** keccak256(bytes) -> Uint8Array(32) */
-  function keccak256(bytes) {
+  /** The sponge with a 256-bit output; `relleno` is 0x01 for Keccak-256 and 0x06 for SHA3-256. */
+  function esponja(bytes, relleno) {
     const tasa = 136;
     const s = new Array(25).fill(0n);
     const p = new Uint8Array(Math.ceil((bytes.length + 1) / tasa) * tasa);
     p.set(bytes);
-    p[bytes.length] ^= 0x01;
+    p[bytes.length] ^= relleno;
     p[p.length - 1] ^= 0x80;
     for (let o = 0; o < p.length; o += tasa) {
       for (let i = 0; i < tasa / 8; i++) {
@@ -57,5 +57,10 @@
     return out;
   }
 
-  global.shieldKeccak = { keccak256 };
+  /** keccak256(bytes) -> Uint8Array(32), Ethereum's hash */
+  const keccak256 = (bytes) => esponja(bytes, 0x01);
+  /** sha3_256(bytes) -> Uint8Array(32), FIPS 202 (what NEAR's passkey challenges use) */
+  const sha3_256 = (bytes) => esponja(bytes, 0x06);
+
+  global.shieldKeccak = { keccak256, sha3_256 };
 })(typeof window !== 'undefined' ? window : globalThis);

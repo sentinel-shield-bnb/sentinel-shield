@@ -137,7 +137,7 @@ The website's [liquidator's view](https://shield.h10xindex.xyz/#liquidator) sets
 | Drain the reserve by forcing rescues | A2 | A rescue moves the owner's money into the owner's own loan, reducing their debt. No value leaves the owner | By construction |
 | Deploy someone's vault with a leaked seal | A1 | Harmless: it is the same vault, and its money can still only repay that loan or go back to the owner | `createVault` is permissionless by design |
 | Change the policy, unfreeze or issue grants | A4 | Only the owner's passkey can: P-256 key bound to `shield.h10xindex.xyz`; the API checks every owner signature | Agent API; `agente/src/dueno.mjs` |
-| Trick the owner into signing something else | A4, A7 | The passkey is bound to Shield's origin, so a look-alike site cannot use it. Before showing anything, the agent checks with the official SDK that the challenge commits to exactly the policy on screen. The signing page is static, root-owned and makes no network calls | `verifyAgentCreateIntent`, `verifyPasskeyChallenge`; `web/dueno.html`; residual R5 |
+| Trick the owner into signing something else | A4, A7 | The passkey is bound to Shield's origin, so a look-alike site cannot use it. The agent checks with the official SDK that the challenge commits to exactly the policy on screen, and refuses a policy hash that does not commit to it. The signing page then recomputes the challenge, the policy hash and every new vault address on the phone, and words the policy itself; on any mismatch it removes the button | `verifyAgentCreateIntent`, `verifyPasskeyChallenge`; `web/reto.js` (tested against NEAR's SDK and tampered requests); residual R5 |
 | Steal or leak the API key, grant token or AI key | A4 | Files are root:shield 640 or shield 600. Each service sees only what it needs: the watcher cannot see the agent's key, neither service can see the copilot's key. Secrets never reach the repository: `publicar_github.sh` scans for their actual values before every push | `deploy/*.service`, `deploy/publicar_github.sh` |
 | Read the copilot's prompt or forge its answer | A6, A4 | Only numbers are sent, never addresses. Every answer must carry a NEAR AI signature over the exact request and response, from a key attested right now (Intel TDX quote with our nonce, NVIDIA NRAS with our nonce). Unverified answers cannot be applied | `agente/src/copiloto.mjs`; copilot tests with fake TEE servers |
 | Make the copilot act | A4, prompt injection | It cannot: it returns strict JSON, Shield recomputes its numbers, and only the owner's signature applies a proposal | `aplicarPropuesta()` |
@@ -183,12 +183,16 @@ They cannot redirect funds or change the policy.
 - *Today:* the hardening listed above; the owner can freeze the agent with the passkey; the recovery code lets the owner deploy a vault and withdraw.
 - *Planned:* replace the bearer grant token with a key-bound credential (Agent API workload identity with a public key), so no long-lived bearer secret sits on the server.
 
-**R5. The signing page trusts the summary the server writes.** The agent verifies the challenge before generating the link, but `dueno.html` does not re-derive the challenge in the browser. A fully compromised server could therefore show a misleading summary next to a malicious request. Mitigations:
-- the owner's passkey only works on Shield's origin;
-- the page shows NEAR Intents' own description of the action;
-- the owner should check that every destination listed is a vault or their own wallet.
+**R5. The owner must still read what the phone shows.** A passkey signs only a 32-byte challenge, so a compromised server could try to show one thing and ask for a signature over another. Since v0.10 the signing page does not trust the server's summary. Before it enables the button, it recomputes on the phone, with no libraries ([`web/reto.js`](../web/reto.js)):
+- the challenge, from the NEAR wallet request or off-chain message it hashes;
+- the policy hash inside that message, from the policy itself, for this agent and revision. In NEAR's owner message it must sit in a top-level field, next to the right action, agent and revision, so a hash tucked into a nested free-text field never counts;
+- the address of every new vault, from its seal and rules.
 
-*Planned:* decode the signing request and recompute its challenge in the browser before enabling the button.
+Then it words the policy from the policy itself. If anything does not match, the button disappears. What remains:
+- the page cannot tell whether an older destination is the owner's own wallet: it labels it so the owner checks it;
+- the page's own code is served by the same server, root-owned and outside the agent's sandbox. A compromise that rewrites the page itself is covered only by the passkey being bound to Shield's origin and by the owner's attention.
+
+`shield-agente check-signing` runs the same checks against NEAR's live API without signing anything.
 
 **R6. The rescue transaction goes through the public mempool.** A3 can see `createAndDefend` a few seconds before it lands. A searcher cannot redirect the money: the vault can only repay. But if the loan is already above its LLTV, a liquidator could try to front-run the repayment. Shield's triggers sit well below the LLTV for this reason.
 - *Planned:* submit rescues through a private BNB Chain RPC.
@@ -212,6 +216,7 @@ They cannot redirect funds or change the policy.
 | A vault can only repay or refund | 14 contract tests against Lista's real Moolah code, including 200 random repayment amounts |
 | Payments outside the policy are refused | Refused on mainnet by the Agent API; agent tests against an in-memory API |
 | Every agent payment is provable | Proof checked against NEAR Intents' transparency log (mainnet: 7 events, tree of 17,056) |
+| The owner's phone recomputes what the passkey signs | `agente/test/dueno-web.test.mjs`: the page's challenges and policy hashes equal NEAR's SDK; links the agent really prints pass; seventeen kinds of tampering (rules, nonce, policy, revision, agent, action, challenge, message, type, a hash tucked into a nested field, a missing vault…) turn signing off |
 | Copilot answers come from an attested TEE | Signature + TDX quote + NRAS, each with our nonce, checked on every answer; tested with fake TEE servers that sign wrong keys and replay nonces |
 | A rescue is what it claims | `web/verificar.html` recomputes it in the visitor's browser from public data |
 

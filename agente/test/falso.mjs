@@ -2,7 +2,7 @@
 // The fake API builds signing requests like the real one (the policy's commitment inside the
 // wallet_request and a WebAuthn challenge over it), and checks signatures with @simplewebauthn/server.
 import { createHash, generateKeyPairSync, randomBytes, sign as firmarEc } from "node:crypto";
-import { agentCreateCommitment, walletRequestChallenge } from "@near-intents-agent-api/sdk";
+import { agentCreateCommitment, offchainMessageChallenge, walletRequestChallenge } from "@near-intents-agent-api/sdk";
 import { verifyAuthenticationResponse } from "@simplewebauthn/server";
 import { ORIGEN, RP_ID, USDC_BSC, USDT_BSC } from "../src/config.mjs";
 import * as web from "../../web/webauthn.js";
@@ -132,7 +132,7 @@ export class ApiFalsa {
       if (!a) return err(404, "agent_not_found", "request", "no agent");
       const sub = ag[2] ?? "";
       if (m === "GET" && sub === "") return { cuerpo: { id: a.id, name: a.nombre, status: a.status, archived: false, deleted: false, owner: a.dueno } };
-      if (m === "GET" && sub === "/policy") return { cuerpo: { wallet_id: "w", revision: 1, policy_hash: "h", status: "APPLIED", applied_at: null, transaction_hash: null, provider_policy_synced: true, cooldowns: { policy_change_available_at: null, unfreeze_available_at: null }, policy: a.politica, usage: { budget: { daily: { limit_usd: a.politica.budget.daily_usd, spent_usd: String(a.gastado), remaining_usd: null, resets_at: null } } } } };
+      if (m === "GET" && sub === "/policy") return { cuerpo: { wallet_id: "w", revision: a.revision ?? 1, policy_hash: shaHex({ domain: "near-intents-agent-api.policy.v1", tenantId: this.tenant, agentId: a.id, revision: a.revision ?? 1, policy: a.politica }), status: "APPLIED", applied_at: null, transaction_hash: null, provider_policy_synced: true, cooldowns: { policy_change_available_at: null, unfreeze_available_at: null }, policy: a.politica, usage: { budget: { daily: { limit_usd: a.politica.budget.daily_usd, spent_usd: String(a.gastado), remaining_usd: null, resets_at: null } } } } };
       if (m === "GET" && sub === "/balances") return { cuerpo: { balances: [{ asset_id: USDT_BSC, balance_raw: this.saldo.toString(), balance: null, available_raw: this.saldo.toString(), available: null }, { asset_id: USDC_BSC, balance_raw: (this.saldoUsdc ?? 0n).toString(), balance: null, available_raw: (this.saldoUsdc ?? 0n).toString(), available: null }] } };
       if (m === "POST" && sub === "/deposit") {
         if (!h["idempotency-key"]) return err(400, "validation_failed", "request", "idempotency");
@@ -174,17 +174,26 @@ export class ApiFalsa {
     if (c.type === "policy_update") {
       const a = this.agentes.get(c.agent_id);
       const mostrada = this.trampa === "cambio" ? { ...c.policy, destinations: { mode: "any", list: [] } } : c.policy;
-      const wallet_request = {
-        chain_id: "mainnet", signer_id: "dueno.near", nonce: this.n, created_at: new Date().toISOString(), timeout_secs: 600,
-        request: { external: [{ receiver_id: "custodia.near", actions: [{ action: "function_call", payload: { function_name: "store_wallet_policy", args: Buffer.from(JSON.stringify({ agent_policy_hash: shaHex(c.policy) })).toString("base64") } }] }] },
+      // as on mainnet: the passkey signs NEAR's owner message (NEP-641), sorted-key JSON whose
+      // top-level fields hold the commitment of the new revision
+      const compromiso = shaHex({ domain: "near-intents-agent-api.policy.v1", tenantId: this.tenant, agentId: c.agent_id, revision: c.expected_revision + 1, policy: this.trampa === "cambio" ? mostrada : c.policy });
+      const ahora = Math.floor(Date.now() / 1000) * 1000;
+      const offchain_message = {
+        chain_id: "mainnet", signer_id: "dueno.near", timestamp: new Date(ahora).toISOString(),
+        payload: canonical({
+          action: "update_policy", agent_id: c.agent_id, domain: "near-intents-agent-api.owner-admin.v2", expected_revision: c.expected_revision,
+          expires_at_ms: ahora + 300_000, issued_at_ms: ahora, network: "mainnet", nonce: shaHex({ n: this.n }),
+          policy_commitment: this.trampa === "hash" || this.trampa === "escondido" ? shaHex({ otra: 1 }) : compromiso, policy_ciphertext_hash: shaHex({ cifrado: this.n }),
+          ...(this.trampa === "escondido" ? { note: { memo: compromiso } } : {}),
+        }),
       };
       const op = { id: this.id("op"), tipo: "policy_update", status: "PENDING_SIGNATURE", agente: c.agent_id, t: new Date().toISOString(), politica: c.policy };
       this.ops.set(op.id, op);
       return {
         cuerpo: {
           correlation_id: op.id, type: c.type, agent_id: c.agent_id, status: "PENDING_SIGNATURE", expires_at: "2026-12-18T12:00:00Z", signer: a.dueno,
-          intent: { standard: "webauthn", payload: { challenge: walletRequestChallenge(wallet_request), rpId: a.dueno.rp_id, allowCredentials: [{ id: a.dueno.credential_id, type: "public-key" }], userVerification: "required", timeout: 120000 } },
-          preview: { summary: "Update policy", revision: c.expected_revision + 1, previous_revision: c.expected_revision, policy: mostrada, wallet_request },
+          intent: { standard: "webauthn", payload: { challenge: offchainMessageChallenge(offchain_message), rpId: a.dueno.rp_id, allowCredentials: [{ id: a.dueno.credential_id, type: "public-key" }], userVerification: "required", timeout: 120000 } },
+          preview: { summary: "Update policy", revision: c.expected_revision + 1, previous_revision: c.expected_revision, policy: mostrada, offchain_message },
         },
       };
     }
@@ -228,7 +237,9 @@ export class ApiFalsa {
       op.status = "SUCCESS";
       op.detalles = { revision: 1, policy_hash: "h", transaction_hash: "tx", agent_id: op.agente, grant_install: "installed" };
     } else if (op.tipo === "policy_update") {
-      this.agentes.get(op.agente).politica = op.politica;
+      const ag = this.agentes.get(op.agente);
+      ag.politica = op.politica;
+      ag.revision = (ag.revision ?? 1) + 1;
       op.status = "SUCCESS";
     } else {
       this.agentes.get(op.agente).congelado = op.tipo === "agent_freeze";

@@ -10,6 +10,9 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/archivo@5.3.0/wdth.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter-tight@5.3.0/wght.css">
 <link rel="stylesheet" href="estilo.css">
+<script src="keccak.js"></script>
+<script src="comprobar.js"></script>
+<script src="reto.js"></script>
 <script type="module" src="dueno.js"></script>
 </head>
 <body>
@@ -26,7 +29,7 @@
     <p class="eyebrow">Owner</p>
     <h1>The owner signs with a passkey.</h1>
     <p class="lead">Shield's agent can only act inside the rules its owner signs. This page creates the owner's passkey and signs owner actions with Face ID or Touch ID. Open it from a link printed by the Shield server.</p>
-    <p class="nota">Everything this page needs travels in the part of the link after <span class="mono">#</span>, which the browser never sends to any server. Nothing here can move funds.</p>
+    <p class="nota">Everything this page needs travels in the part of the link after <span class="mono">#</span>, which the browser never sends to any server; the page only loads its own files from this site. Nothing here can move funds.</p>
   </section>
 
   <section class="paso" id="registro" hidden>
@@ -39,17 +42,29 @@
   <section class="paso" id="firma" hidden>
     <p class="eyebrow">Owner · signature</p>
     <h1>Review and sign</h1>
-    <div class="caja">
+    <div class="caja" id="comprobacion">
+      <div class="tipo">Checked on this phone</div>
+      <p class="nota" id="comprobando">Checking what the passkey would sign…</p>
+      <ul class="hechos" id="hechos"></ul>
+      <ul class="fallos" id="fallos"></ul>
+    </div>
+    <div class="caja" id="enclaro" hidden>
       <div class="tipo" id="tipo"></div>
-      <ul id="resumen"></ul>
+      <ul id="politica"></ul>
+      <ul class="destinos" id="destinos"></ul>
       <p class="nota" id="caduca"></p>
     </div>
+    <details class="caja">
+      <summary>What the signed message does, and what Shield's server says</summary>
+      <ul class="mono-lista" id="llamadas"></ul>
+      <ul id="resumen"></ul>
+    </details>
     <div class="caja aviso" id="aviso" hidden>
       <div class="tipo">From NEAR Intents</div>
       <p id="avisotexto"></p>
     </div>
-    <p class="nota">Sign only if you started this from the Shield server, the rules above are what you want, and you accept the notice from NEAR Intents.</p>
-    <button class="boton" id="firmar" type="button">Sign with passkey</button>
+    <p class="nota">Sign only if you started this from the Shield server, the rules above are what you want, every destination is yours, and you accept the notice from NEAR Intents.</p>
+    <button class="boton" id="firmar" type="button" disabled>Sign with passkey</button>
   </section>
 
   <section class="paso" id="resultado" hidden>

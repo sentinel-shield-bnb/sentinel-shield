@@ -18,11 +18,21 @@ export function desempaquetar(texto) {
 
 export const enlaceRegistro = () => `${PAGINA_DUENO}#registro`;
 
-/** Link that opens the owner's page with the signing request and its summary. */
-export function enlaceFirma(generado, lineas) {
+/**
+ * Link that opens the owner's page with the signing request. Besides the challenge, it carries the
+ * message the challenge hashes (`w` NEAR wallet request or `m` off-chain message) and, in `extra`,
+ * what the page needs to recompute the rest on the phone: the policy (`p`), its revision (`rev`),
+ * the tenant (`ten`), the first grant (`g`) and the seals of new vaults (`vs`).
+ */
+export function enlaceFirma(generado, lineas, extra = {}) {
   if (generado?.intent?.standard !== "webauthn") throw new Error(`a passkey signature was expected, not ${generado?.intent?.standard}`);
-  const aviso = typeof generado.preview?.summary === "string" ? generado.preview.summary : null;
-  return `${PAGINA_DUENO}#f=${empaquetar({ v: 1, t: generado.type, c: generado.correlation_id, r: lineas, s: aviso, o: generado.intent.payload, e: generado.expires_at })}`;
+  const pv = generado.preview ?? {};
+  const aviso = typeof pv.summary === "string" ? pv.summary : null;
+  const datos = {
+    v: 2, t: generado.type, c: generado.correlation_id, r: lineas, s: aviso, o: generado.intent.payload, e: generado.expires_at,
+    w: pv.wallet_request, m: pv.offchain_message, ag: generado.agent_id, ...extra,
+  };
+  return `${PAGINA_DUENO}#f=${empaquetar(datos)}`;
 }
 
 /** Validates the block the page returns after creating the passkey. */

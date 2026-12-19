@@ -143,6 +143,20 @@ footer p { margin: 4px 0; }
   border: 1px solid var(--line-2); border-radius: 8px; padding: 10px; overflow-wrap: anywhere;
 }
 .dueno .error { color: var(--down); }
+.dueno .hechos { list-style: none; padding-left: 0; }
+.dueno .hechos li { padding-left: 22px; position: relative; color: var(--text); }
+.dueno .hechos li::before { content: "✓"; position: absolute; left: 0; color: var(--mint); font-weight: 700; }
+.boton[hidden] { display: none; }
+.dueno .fallos { list-style: none; padding-left: 0; }
+.dueno .fallos li { padding-left: 22px; position: relative; color: var(--down); }
+.dueno .fallos li::before { content: "✗"; position: absolute; left: 0; font-weight: 700; }
+.dueno .caja.mal { border-color: rgba(242, 147, 127, 0.55); }
+.dueno .destinos { list-style: none; padding-left: 0; }
+.dueno .destinos li { margin: 10px 0 0; }
+.dueno .destinos .dir { display: block; font-family: var(--mono); font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+.dueno .destinos .nuevo .dir { color: var(--mint); }
+.dueno details summary { cursor: pointer; color: var(--text-2); font-size: 14px; }
+.dueno .mono-lista { font-family: var(--mono); font-size: 12px; }
 .dueno .aviso p { white-space: pre-line; color: var(--text-2); font-size: 14px; margin: 8px 0 0; overflow-wrap: anywhere; }
 
 .reglas { font-family: var(--mono); font-size: 11px; color: var(--text-3); white-space: nowrap; }

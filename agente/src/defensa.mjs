@@ -21,7 +21,7 @@ import { aAtomico, deAtomico, direccion } from "./politica.mjs";
 import { nuevoSello } from "./sello.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
-const VERSION = "0.9.2";
+const VERSION = "0.10.1";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -116,6 +116,7 @@ export class Defensa {
     const r = await this.agente.agregarDestino({
       destino: vault,
       moneda: m.clave,
+      vault: { v: vault, mercado, prestatario: pr, dueno: du, nonce: s.nonce, reglas: s.texto, fabrica: nuevo.fabrica },
       lineas: [
         `Protect the ${simbolo} loan of ${pr} with an invisible vault:`,
         `  ${vault}`,

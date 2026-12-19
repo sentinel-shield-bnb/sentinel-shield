@@ -38,6 +38,8 @@ Control:
   status <op_...>             status of an operation
   proof <op_...>              verifies an operation's cryptographic proof
   freeze | unfreeze           the owner stops or resumes the agent (passkey signature)
+  check-signing               asks NEAR for an unchanged policy and checks what the passkey would sign,
+                              as the owner's page does (signs nothing)
 BNB Chain (keeper: a gas-only wallet that cannot take anything):
   keeper [create]             keeper address and BNB balance (create: the first time)
   factory                     deploys the invisible-vault factory (once; replaces an older one)
@@ -71,7 +73,7 @@ const COMANDOS = {
   "test-destination": "probar-destino", policy: "politica", change: "cambiar", status: "estado", proof: "prueba",
   freeze: "congelar", unfreeze: "descongelar", factory: "fabrica", copilot: "copiloto", "copilot-tee": "copiloto-tee",
   protect: "proteger", rescue: "rescatar", seal: "sello", unprotect: "desproteger", loans: "prestamos", mode: "modo",
-  check: "revisar", watch: "vigilar", help: "ayuda",
+  check: "revisar", watch: "vigilar", help: "ayuda", "check-signing": "comprobar-firma",
 };
 const OPCIONES_EN = {
   destination: "destino", budget: "presupuesto", max: "maximo", "per-hour": "por-hora", name: "nombre", amount: "cantidad",
@@ -147,6 +149,7 @@ export async function main(argv, { io, api, keeper, copiloto } = {}) {
       await ag.crear({ destinos: o.destino, presupuesto: o.presupuesto, maximo: o.maximo, porHora: o["por-hora"] ? Number(o["por-hora"]) : undefined, nombre: o.nombre, monedas: o.moneda });
       break;
     case "politica": await ag.politica(); break;
+    case "comprobar-firma": await ag.comprobarFirma(); break;
     case "cambiar":
       if (!o.destino?.length || !o.presupuesto || !o.maximo) throw new Aviso("change needs --destination, --budget and --max (the whole policy)");
       await ag.cambiar({ destinos: o.destino, presupuesto: o.presupuesto, maximo: o.maximo, porHora: o["por-hora"] ? Number(o["por-hora"]) : undefined, monedas: o.moneda });

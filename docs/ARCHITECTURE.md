@@ -154,7 +154,7 @@ The repayment that brings LTV back to target T, with debt D and collateral value
 
 A withdrawal anywhere else is refused by the API with `policy_destination_denied`, even if the server is compromised.
 
-**Signing.** Before showing the owner anything to sign, the agent checks with the SDK that the passkey challenge commits to exactly the policy and grant on screen (`verifyAgentCreateIntent`, `verifyPasskeyChallenge`). The owner signs on [`web/dueno.html`](../web/dueno.html), a static page with no network calls: the request travels in the URL fragment and the signature comes back by copy and paste.
+**Signing.** Before showing the owner anything to sign, the agent checks with the SDK that the passkey challenge commits to exactly the policy and grant on screen (`verifyAgentCreateIntent`, `verifyPasskeyChallenge`). The owner signs on [`web/dueno.html`](../web/dueno.html), a static page: the request travels in the URL fragment and the signature comes back by copy and paste. The link also carries the message the challenge hashes, the policy and the seals of new vaults, and the page recomputes the challenge, the policy hash and each vault address on the phone ([`web/reto.js`](../web/reto.js)) before it enables the button.
 
 | Command (`shield-agente`) | What it does |
 | --- | --- |

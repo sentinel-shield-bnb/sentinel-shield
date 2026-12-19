@@ -13,7 +13,8 @@
     for (const [k, v] of Object.entries(attrs || {})) {
       if (v == null || v === false) continue;
       if (k === 'class') e.className = v;
-      else if (k === 'style') e.setAttribute('style', v);
+      // through CSSOM: the site's Content-Security-Policy blocks style attributes, not this
+      else if (k === 'style') for (const [p, x] of Object.entries(v)) e.style.setProperty(p, x);
       else e.setAttribute(k, v);
     }
     for (const h of hijos.flat(Infinity)) {
@@ -27,6 +28,7 @@
   const enlaceDir = (a, t) => el('a', { href: 'https://bscscan.com/address/' + a, target: '_blank', rel: 'noopener' }, t || corta(a));
   const pct = (x) => (x == null || Number.isNaN(Number(x)) ? '-' : Number(x).toFixed(1) + ' %');
   const cifra = (x, d = 2) => (x == null ? '-' : Number(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
+  const importe = (x) => (x == null ? '-' : Number(x).toLocaleString('en-US', { maximumFractionDigits: 4 }));
   const fecha = (t) => (t ? String(t).slice(0, 16).replace('T', ' ') + ' UTC' : '-');
   function hace(t) {
     const s = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 1000));
@@ -73,11 +75,11 @@
     const x = (v) => Math.min(100, (Number(v) / max) * 100).toFixed(2) + '%';
     const previsto = Number(p.ltv_previsto);
     const ahora = Number(p.ltv);
-    const marca = (v, clase, txt) => (v == null ? null : el('i', { class: 'marca-ltv ' + clase, style: 'left:' + x(v) }, el('b', {}, txt)));
+    const marca = (v, clase, txt) => (v == null ? null : el('i', { class: 'marca-ltv ' + clase, style: { left: x(v) } }, el('b', {}, txt)));
     return el('div', { class: 'ltv', role: 'img', 'aria-label': `LTV ${pct(ahora)}, forecast ${pct(previsto)}, trigger ${pct(p.disparo)}, target ${pct(p.objetivo)}, liquidation at ${pct(lltv)}` },
       el('div', { class: 'pista' },
-        previsto > ahora ? el('span', { class: 'previsto', style: `left:${x(ahora)};width:calc(${x(previsto)} - ${x(ahora)})` }) : null,
-        el('span', { class: 'actual' + (ahora >= Number(p.disparo) ? ' alta' : ''), style: 'width:' + x(ahora) })),
+        previsto > ahora ? el('span', { class: 'previsto', style: { left: x(ahora), width: `calc(${x(previsto)} - ${x(ahora)})` } }) : null,
+        el('span', { class: 'actual' + (ahora >= Number(p.disparo) ? ' alta' : ''), style: { width: x(ahora) } })),
       el('div', { class: 'marcas' }, marca(p.objetivo, 'objetivo', 'target'), marca(p.disparo, 'disparo', 'trigger'), marca(lltv, 'lltv', 'liquidation')));
   }
 
@@ -106,10 +108,10 @@
     filas.push(['Reserve vaults', `${x.reserva} sealed · ${x.gastados.length} spent`]);
     if (x.adelanto) {
       const a = x.adelanto;
-      filas.push(['Prefund', a.pagado ? `${a.pagado.cantidad} ${a.pagado.moneda} set aside ${hace(a.pagado.cuando)}` : a.nota ? `skipped: ${a.nota}` : a.cuando ? `due ${dentro(a.cuando)}${a.simulado ? ' (simulation: not paid)' : ''}` : 'scheduled at the next pass']);
+      filas.push(['Prefund', a.pagado ? `${importe(a.pagado.cantidad)} ${a.pagado.moneda} set aside ${hace(a.pagado.cuando)}` : a.nota ? `skipped: ${a.nota}` : a.cuando ? `due ${dentro(a.cuando)}${a.simulado ? ' (simulation: not paid)' : ''}` : 'scheduled at the next pass']);
     }
     if (x.ultima) {
-      filas.push(['Last rescue', [`${fecha(x.ultima.cuando)} · ${x.ultima.repagado} ${x.ultima.moneda || ''} repaid${x.ultima.adelantado ? ' (set aside ahead)' : ''}`, x.ultima.tx ? [' · ', enlaceTx(x.ultima.tx, 'transaction')] : '', x.ultima.vault ? [' · ', el('a', { href: 'verificar.html#vault=' + x.ultima.vault }, 'verify')] : '']]);
+      filas.push(['Last rescue', [`${fecha(x.ultima.cuando)} · ${importe(x.ultima.repagado)} ${x.ultima.moneda || ''} repaid${x.ultima.adelantado ? ' (set aside ahead)' : ''}`, x.ultima.tx ? [' · ', enlaceTx(x.ultima.tx, 'transaction')] : '', x.ultima.vault ? [' · ', el('a', { href: 'verificar.html#vault=' + x.ultima.vault }, 'verify')] : '']]);
     }
     if (x.error) filas.push(['Last error', el('span', { class: 'mal' }, x.error)]);
     cuerpo.push(el('dl', { class: 'filas' }, filas.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])));

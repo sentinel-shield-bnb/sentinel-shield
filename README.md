@@ -103,7 +103,7 @@ All of this ran on mainnet with real funds. Each claim, with links, is in [docs/
 | The owner's phone checks every signature, and loans hold reserve vaults: the first real signature recomputed the challenge, the policy (`target_id`) and two new vault addresses on the phone, and moved the demo loan off its public vault | Policy revision 5, 19 Dec 2026 |
 | Off-hours mode: NYSE's trading calendar (2026–2028, holidays and early closes) decides when the forecast drop applies; the watcher measures every off-hours window, from the close to the next open | `shield report` and the website's "Off-hours moves" |
 | Risk copilot answers verified against a fresh TEE attestation | Intel TDX UpToDate + 8 NVIDIA GH100 via NRAS, with Shield's nonce |
-| Tests | 45 Rust, 48 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
+| Tests | 45 Rust, 50 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
 
 ## Quick start
 
@@ -144,6 +144,7 @@ Configuration lives outside the code, in `/srv/shield/config/` (root:shield 640)
 | `shield position --market <id> --borrower <addr> [--drop 15]` | Loan health and the repayment back to target |
 | `shield-agente protect --market <id> --borrower <addr> [--vaults 3]` | Seals an invisible vault and reserve vaults; the owner signs them with one Face ID |
 | `shield-agente reseal --market <id> --borrower <addr> [--vaults 2]` | Seals more reserve vaults for a protected loan |
+| `shield-agente check-signing [grant]` | Asks NEAR for a signing request and shows, field by field, what the passkey would sign; signs nothing |
 | `shield-agente deposit --from usdc --chain base --amount 5` | Funds the reserve from another network: it lands as BSC USDC, with no link to the loan on BNB Chain |
 | `shield-agente rescue --market <id> --borrower <addr> [--amount N]` | Pays the sealed address and deploys + repays in one transaction |
 | `shield-agente copilot --market <id> --borrower <addr> [--apply]` | Verified risk analysis and proposed rules |
@@ -194,7 +195,7 @@ docs/              problem, threat model, architecture, evidence, business and r
 - **Shield never takes custody:** the reserve stays in the owner's own agent, under the owner's signed policy.
 
 Next:
-- **Privacy hardening:** private rescue submission and a key-bound agent credential.
+- **Privacy hardening:** a key-bound agent credential.
 - **Hosted mode** for Lista borrowers.
 
 Details: [docs/BUSINESS.md](docs/BUSINESS.md).

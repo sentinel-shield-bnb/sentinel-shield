@@ -6,7 +6,7 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { createAgentApi } from "@near-intents-agent-api/sdk";
 import { Agente, Aviso, describirError } from "./agente.mjs";
-import { claveApi, claveCopiloto, monedaDeToken, rpcBsc, rutas } from "./config.mjs";
+import { claveApi, claveCopiloto, monedaDeToken, rpcBsc, rpcEnvio, rutas } from "./config.mjs";
 import { Copiloto, analizar, aplicarPropuesta, mostrar } from "./copiloto.mjs";
 import { Defensa } from "./defensa.mjs";
 import { FABRICA_VERSION, Keeper, bnbTexto, importeTexto } from "./keeper.mjs";
@@ -39,8 +39,8 @@ Control:
   status <op_...>             status of an operation
   proof <op_...>              verifies an operation's cryptographic proof
   freeze | unfreeze           the owner stops or resumes the agent (passkey signature)
-  check-signing               asks NEAR for an unchanged policy and checks what the passkey would sign,
-                              as the owner's page does (signs nothing)
+  check-signing [grant]       asks NEAR for an unchanged policy (or, with grant, a grant bound to a throwaway
+                              key) and shows what the passkey would sign, as the owner's page checks it (signs nothing)
 BNB Chain (keeper: a gas-only wallet that cannot take anything):
   keeper [create]             keeper address and BNB balance (create: the first time)
   factory                     deploys the invisible-vault factory (once; replaces an older one)
@@ -145,7 +145,7 @@ export async function main(argv, { io, api, keeper, copiloto } = {}) {
   const ag = new Agente({ api, io });
   const uno = (x) => x?.[0];
   // SHIELD_CADENA and SHIELD_MOOLAH only exist to test against a local chain
-  keeper ??= () => new Keeper({ rpc: rpcBsc(), datos: rutas().datos, cadena: process.env.SHIELD_CADENA ? BigInt(process.env.SHIELD_CADENA) : undefined, moolah: process.env.SHIELD_MOOLAH });
+  keeper ??= () => new Keeper({ rpc: rpcBsc(), envio: rpcEnvio(), datos: rutas().datos, cadena: process.env.SHIELD_CADENA ? BigInt(process.env.SHIELD_CADENA) : undefined, moolah: process.env.SHIELD_MOOLAH });
   const defensa = (k) => new Defensa({ agente: ag, keeper: k, datos: rutas().datos, web: rutas().web });
   const numero = (x, def) => (x == null ? def : Number(x));
   copiloto ??= () => new Copiloto({ clave: claveCopiloto(), modelo: o.modelo });
@@ -157,7 +157,7 @@ export async function main(argv, { io, api, keeper, copiloto } = {}) {
       await ag.crear({ destinos: o.destino, presupuesto: o.presupuesto, maximo: o.maximo, porHora: o["por-hora"] ? Number(o["por-hora"]) : undefined, nombre: o.nombre, monedas: o.moneda });
       break;
     case "politica": await ag.politica(); break;
-    case "comprobar-firma": await ag.comprobarFirma(); break;
+    case "comprobar-firma": await ag.comprobarFirma({ que: arg === "grant" ? "grant" : "policy" }); break;
     case "cambiar":
       if (!o.destino?.length || !o.presupuesto || !o.maximo) throw new Aviso("change needs --destination, --budget and --max (the whole policy)");
       await ag.cambiar({ destinos: o.destino, presupuesto: o.presupuesto, maximo: o.maximo, porHora: o["por-hora"] ? Number(o["por-hora"]) : undefined, monedas: o.moneda });
@@ -202,7 +202,7 @@ export async function main(argv, { io, api, keeper, copiloto } = {}) {
       const x = d.buscar(o.mercado, o.prestatario);
       if (!x?.sello) throw new Aviso("that loan is not protected by an invisible vault: «protect»");
       const v = await k.vault({ mercado: x.mercado, prestatario: x.prestatario, dueno: x.dueno, sello: x.sello });
-      decir(v.nueva ? `Vault deployed: ${v.vault} (${v.gas} gas) · https://bscscan.com/tx/${v.tx}` : `The vault already existed: ${v.vault}`);
+      decir(v.nueva ? `Vault deployed: ${v.vault} (${v.gas} gas) · https://bscscan.com/tx/${v.tx} · ${v.ruta === "private" ? "sent privately" : "public mempool"}` : `The vault already existed: ${v.vault}`);
       if (v.nueva && !x.revelado) d.guardarPrestamo({ ...x, revelado: { cuando: new Date().toISOString(), tx: v.tx, bloque: null } });
       const e = await k.estadoVault(v.vault);
       const sim = monedaDeToken(e.token)?.simbolo ?? "";

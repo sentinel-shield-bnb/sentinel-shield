@@ -208,3 +208,14 @@ test("check-signing: an unchanged policy request is checked like the owner's pag
   falsa.trampa = "hash";
   assert.deepEqual(await ag.comprobarFirma(), { reto: true, hash: false });
 });
+
+test("check-signing grant: shows NEAR's grant message for a throwaway key, and signs nothing", async () => {
+  const { ag, salida, falsa } = await creado();
+  const firmas = falsa.firmasValidas;
+  const r = await ag.comprobarFirma({ que: "grant" });
+  assert.equal(r.reto, true);
+  assert.equal(r.mensaje.action, "issue_grant");
+  assert.ok(salida.some((l) => l === "    action: issue_grant"));
+  assert.ok(salida.some((l) => /The key's public part \(x .{10}…\) appears in what the passkey signs/.test(l)));
+  assert.equal(falsa.firmasValidas, firmas, "nothing signed");
+});

@@ -4,7 +4,7 @@
 // `withdraw` only pays the vault's owner.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { AbiCoder, Contract, ContractFactory, Interface, JsonRpcProvider, MaxUint256, NonceManager, Wallet, concat, formatEther, getAddress, getCreate2Address, isAddress, keccak256 } from "ethers";
+import { AbiCoder, Contract, ContractFactory, Interface, JsonRpcProvider, MaxUint256, Network, NonceManager, Wallet, concat, formatEther, getAddress, getCreate2Address, isAddress, keccak256 } from "ethers";
 import { CADENA_ID, MOOLAH, USDT_BSC_CONTRATO } from "./config.mjs";
 import { deAtomico } from "./politica.mjs";
 
@@ -48,6 +48,73 @@ export class Keeper {
     this.moolah = getAddress(o.moolah ?? MOOLAH);
     this.usdt = getAddress(o.usdt ?? USDT_BSC_CONTRATO);
     this.confirmaciones = o.confirmaciones ?? 1;
+    // rescues go first through a private RPC (straight to block builders, no public mempool)
+    this.envioUrl = o.envio ?? null;
+    // the chain is given, not asked: a private RPC is only used to send
+    this.envio = o.envio ? new JsonRpcProvider(o.envio, Network.from(this.cadena), { staticNetwork: true, batchMaxCount: 1, cacheTimeout: -1 }) : null;
+    this.esperaPrivadaMs = o.esperaPrivadaMs ?? 90_000;
+  }
+
+  /** Where a sent transaction went: "private" or "public". */
+  static rutaTexto(ruta) {
+    return ruta === "private" ? "sent privately, straight to block builders (no public mempool)" : "sent through the public mempool";
+  }
+
+  async recibo(hash, ms) {
+    try {
+      return await this.proveedor.waitForTransaction(hash, this.confirmaciones, ms);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Sends a contract call. With a private RPC, the signed transaction goes there first, so nobody
+   * sees it before a block includes it. If that RPC cannot be reached, or does not get it included in
+   * time and the call would still succeed, the same signed transaction goes to the public network
+   * (it cannot run twice: same nonce, same hash).
+   */
+  async enviar(contrato, metodo, args) {
+    if (!this.envio) {
+      const tx = await contrato[metodo](...args);
+      return { hash: tx.hash, r: await tx.wait(this.confirmaciones), ruta: "public" };
+    }
+    const w = this.cartera().signer;
+    const pet = await contrato[metodo].populateTransaction(...args);
+    const nonce = await this.proveedor.getTransactionCount(w.address, "pending");
+    const firmado = await w.signTransaction(await w.populateTransaction({ ...pet, nonce, chainId: this.cadena }));
+    const hash = keccak256(firmado);
+    let ruta = "private";
+    try {
+      await this.envio.send("eth_sendRawTransaction", [firmado]);
+    } catch {
+      ruta = "public"; // the private RPC is unreachable or refused it: public at once
+    }
+    let r = ruta === "private" ? await this.recibo(hash, this.esperaPrivadaMs) : null;
+    if (!r) {
+      r = await this.proveedor.getTransactionReceipt(hash);
+      if (!r) {
+        try {
+          await contrato[metodo].staticCall(...args);
+        } catch (e) {
+          r = await this.proveedor.getTransactionReceipt(hash);
+          if (!r) throw new Error(`not included through the private RPC, and it would fail now: ${motivo(e)}`);
+        }
+      }
+      if (!r) {
+        ruta = "public";
+        try {
+          await this.proveedor.broadcastTransaction(firmado);
+        } catch (e) {
+          if (!/already known|nonce too low|known transaction|nonce has already been used/i.test(String(e?.message ?? e))) throw e;
+        }
+        r = await this.recibo(hash, 180_000);
+        if (!r) throw new Error(`transaction ${hash} was not included`);
+      }
+    }
+    this.cartera().reset();
+    if (r.status !== 1) throw new Error(`transaction ${hash} reverted`);
+    return { hash, r, ruta };
   }
 
   ruta(n) {
@@ -79,6 +146,7 @@ export class Keeper {
 
   cerrar() {
     this.proveedor.destroy();
+    this.envio?.destroy();
   }
 
   contratos() {
@@ -149,9 +217,8 @@ export class Keeper {
     } catch (e) {
       throw new Error(`the factory cannot deploy that vault: ${motivo(e)}`);
     }
-    const tx = await f.createVault(mercado, getAddress(prestatario), getAddress(dueno), sello);
-    const r = await tx.wait(this.confirmaciones);
-    return { vault, nueva: true, tx: tx.hash, gas: r.gasUsed };
+    const { hash, r, ruta } = await this.enviar(f, "createVault", [mercado, getAddress(prestatario), getAddress(dueno), sello]);
+    return { vault, nueva: true, tx: hash, gas: r.gasUsed, ruta };
   }
 
   /** Token balance of any address, with or without code (an invisible vault has none yet). */
@@ -180,8 +247,7 @@ export class Keeper {
     } catch (e) {
       throw new Error(`the rescue cannot be done now: ${motivo(e)}`);
     }
-    const tx = await f.createAndDefend(...args);
-    const r = await tx.wait(this.confirmaciones);
+    const { hash, r, ruta } = await this.enviar(f, "createAndDefend", args);
     let creada = false;
     let ev = null;
     for (const l of r.logs) {
@@ -192,7 +258,8 @@ export class Keeper {
       }
     }
     return {
-      tx: tx.hash,
+      tx: hash,
+      ruta,
       gas: r.gasUsed,
       bloque: r.blockNumber,
       vault,
@@ -239,11 +306,11 @@ export class Keeper {
     } catch (e) {
       throw new Error(`defend cannot be done now: ${motivo(e)}`);
     }
-    const tx = await v.defend(maximo);
-    const r = await tx.wait(this.confirmaciones);
+    const { hash, r, ruta } = await this.enviar(v, "defend", [maximo]);
     const ev = r.logs.map((l) => { try { return iVault.parseLog(l); } catch { return null; } }).find((x) => x?.name === "Defended");
     return {
-      tx: tx.hash,
+      tx: hash,
+      ruta,
       gas: r.gasUsed,
       repagado: ev?.args.assets ?? 0n,
       deudaAntes: ev?.args.debtBefore ?? 0n,

@@ -222,6 +222,21 @@ export class ApiFalsa {
         },
       };
     }
+    if (c.type === "grant_issue") {
+      const a = this.agentes.get(c.agent_id);
+      const ahora = Math.floor(Date.now() / 1000) * 1000;
+      const offchain_message = {
+        chain_id: "mainnet", signer_id: "dueno.near", timestamp: new Date(ahora).toISOString(),
+        payload: canonical({ action: "issue_grant", agent_id: c.agent_id, credential: c.credential, domain: "near-intents-agent-api.owner-admin.v2", label: c.label, network: "mainnet", tenant_id: this.tenant }),
+      };
+      const op = { id: this.id("op"), tipo: "grant_issue", status: "PENDING_SIGNATURE", agente: c.agent_id, t: new Date().toISOString() };
+      this.ops.set(op.id, op);
+      return { cuerpo: {
+        correlation_id: op.id, type: "grant_issue", agent_id: c.agent_id, status: "PENDING_SIGNATURE", expires_at: "2026-12-18T12:00:00Z", signer: a.dueno,
+        intent: { standard: "webauthn", payload: { challenge: offchainMessageChallenge(offchain_message), rpId: a.dueno.rp_id, allowCredentials: [{ id: a.dueno.credential_id, type: "public-key" }], userVerification: "required", timeout: 120000 } },
+        preview: { summary: "Issue grant", offchain_message },
+      } };
+    }
     return err(400, "validation_failed", "request", `type ${c.type}`);
   }
 

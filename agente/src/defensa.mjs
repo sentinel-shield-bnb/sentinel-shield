@@ -24,7 +24,7 @@ import { aAtomico, deAtomico, direccion } from "./politica.mjs";
 import { nuevoSello, reglasDeReserva } from "./sello.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
-const VERSION = "0.10.3";
+const VERSION = "0.10.4";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -229,7 +229,7 @@ export class Defensa {
     const d = await this.keeper.crearYDefender({ mercado: x.mercado, prestatario: x.prestatario, dueno: x.dueno, sello: x.sello, maximo: repago });
     this.agente.decir(
       `Rescue: ${d.creada ? "vault deployed and " : ""}${deAtomico(d.repagado, m.decimales)} ${m.simbolo} repaid on Lista in one transaction · debt ${deAtomico(d.deudaAntes, m.decimales)} -> ${deAtomico(d.deudaDespues, m.decimales)}`,
-      `  BSC transaction: https://bscscan.com/tx/${d.tx}`,
+      `  BSC transaction: https://bscscan.com/tx/${d.tx} · ${d.ruta === "private" ? "sent privately, straight to block builders" : "sent through the public mempool"}`,
     );
     // the vault now exists and its seal is public
     if (!x.revelado) {
@@ -244,6 +244,7 @@ export class Defensa {
       deuda_antes: deAtomico(d.deudaAntes, m.decimales),
       deuda_despues: deAtomico(d.deudaDespues, m.decimales),
       tx_rescate: d.tx,
+      envio: d.ruta ?? null,
       vault_creada: d.creada,
       tx_pago: pago?.details?.destination_tx_hash ?? null,
       op: pago?.correlation_id ?? null,
@@ -341,7 +342,7 @@ export class Defensa {
   publicar(estado, modo, { desdeCli = false } = {}) {
     if (!this.web) return;
     const lista = this.prestamos();
-    const ultimaDe = (u) => (u ? { at: u.cuando, asset: u.moneda ?? null, paid: u.pagado ?? null, repaid: u.repagado, debtBefore: u.deuda_antes, debtAfter: u.deuda_despues, rescueTx: u.tx_rescate ?? u.tx_defend ?? null, paymentTx: u.tx_pago, nearOperation: u.op ?? null } : null);
+    const ultimaDe = (u) => (u ? { at: u.cuando, asset: u.moneda ?? null, paid: u.pagado ?? null, repaid: u.repagado, debtBefore: u.deuda_antes, debtAfter: u.deuda_despues, rescueTx: u.tx_rescate ?? u.tx_defend ?? null, submission: u.envio ?? null, paymentTx: u.tx_pago, nearOperation: u.op ?? null } : null);
     const entrada = (x, v, e, ultima, actual) => ({
       pair: x.simbolo,
       market: x.mercado,

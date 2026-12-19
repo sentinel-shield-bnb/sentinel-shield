@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { AgentCreateVerificationError, createAgentApi } from "@near-intents-agent-api/sdk";
 import { Agente, Aviso } from "../src/agente.mjs";
 import { Defensa } from "../src/defensa.mjs";
-import { ORIGEN, USDC_BSC, USDT_BSC } from "../src/config.mjs";
+import { ENVIO_PRIVADO, ORIGEN, USDC_BSC, USDT_BSC, rpcEnvio } from "../src/config.mjs";
 import { leerFirma, leerRegistro } from "../src/dueno.mjs";
 import { aAtomico, construirPolitica, deAtomico } from "../src/politica.mjs";
 import { sellar } from "../src/sello.mjs";
@@ -319,7 +319,7 @@ function keeperFalso(o = {}) {
       const saldo = k.saldos.get(v) ?? 0n;
       const repagado = saldo < x.maximo ? saldo : x.maximo;
       k.saldos.set(v, saldo - repagado);
-      return { tx: "0x" + "ef".repeat(32), bloque: 7, vault: getAddress(v), creada, repagado, deudaAntes: 85_000n * E18, deudaDespues: 85_000n * E18 - repagado };
+      return { tx: "0x" + "ef".repeat(32), ruta: "private", bloque: 7, vault: getAddress(v), creada, repagado, deudaAntes: 85_000n * E18, deudaDespues: 85_000n * E18 - repagado };
     },
   };
   if (o.saldo) k.precargar = o.saldo;
@@ -435,6 +435,7 @@ test("in live mode it pays the sealed address what is missing and the keeper dep
   assert.equal(sellar(l.nonce, l.strategy), l.seal);
   assert.equal(l.lastRescue.rescueTx, "0x" + "ef".repeat(32));
   assert.equal(l.lastRescue.nearOperation, e.ultima.op);
+  assert.equal(l.lastRescue.submission, "private", "the website says the rescue was sent privately");
   // and the loan has moved to its first reserve vault: still sealed, so the public data counts one
   // sealed loan again without saying which, and the spent vault says nothing about the next one
   assert.equal(l.spent, true);
@@ -623,4 +624,13 @@ test("protecting a rescued loan again keeps its rescues on the website, verifiab
   assert.deepEqual(pub.loans.map((l) => [l.vault, l.spent, l.lastRescue?.repaid]), [[p.vault, true, "2"], [p.reserva[0].vault, true, "3"]]);
   for (const l of pub.loans) assert.equal(sellar(l.nonce, l.strategy), l.seal);
   assert.equal(pub.sealedLoans, 1);
+});
+
+test("rescues go through a private RPC by default; shield.env can change it or turn it off", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shield-env-"));
+  const env = (t) => (writeFileSync(join(dir, "shield.env"), t), rpcEnvio(join(dir, "shield.env")));
+  assert.equal(env("BSC_RPC_URL=https://x\n"), ENVIO_PRIVADO);
+  assert.equal(ENVIO_PRIVADO, "https://bsc.blockrazor.xyz/fullprivacy");
+  assert.equal(env("BSC_RPC_URL=https://x\nBSC_SEND_RPC_URL=public\n"), null);
+  assert.equal(env("BSC_SEND_RPC_URL=https://otro.example/rpc\n"), "https://otro.example/rpc");
 });

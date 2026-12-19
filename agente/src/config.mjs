@@ -68,6 +68,20 @@ export function deEnv(ruta, nombre) {
 /** Shield's BSC RPC URL (the watcher's). */
 export const rpcBsc = (ruta = rutas().envBsc) => deEnv(ruta, "BSC_RPC_URL");
 
+/** Where rescue transactions go first: a private BSC RPC that forwards them straight to block
+ * builders, so they never sit in the public mempool. BlockRazor's free endpoint by default;
+ * BSC_SEND_RPC_URL in shield.env changes it, and `public` turns it off. */
+export const ENVIO_PRIVADO = "https://bsc.blockrazor.xyz/fullprivacy";
+export function rpcEnvio(ruta = rutas().envBsc) {
+  let v;
+  try {
+    v = deEnv(ruta, "BSC_SEND_RPC_URL");
+  } catch {
+    return ENVIO_PRIVADO;
+  }
+  return ["public", "none", "off"].includes(v.toLowerCase()) ? null : v;
+}
+
 /** Reads the Agent API key from the config file, without passing it through the environment or showing it. */
 export function claveApi(ruta = rutas().env) {
   let texto;

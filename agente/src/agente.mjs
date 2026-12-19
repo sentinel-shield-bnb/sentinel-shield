@@ -11,6 +11,7 @@ import {
   AgentApiError,
   createGrantCredential,
   createIdempotencyKey,
+  createWorkloadKey,
   fetchWitnessCheckpoint,
   verifyAgentCreateIntent,
   verifyOperationProof,
@@ -152,7 +153,8 @@ export class Agente {
    * Asks NEAR to prepare a policy change identical to the current one and checks what the passkey
    * would sign, as the owner's page does. Nothing is signed: the request just expires.
    */
-  async comprobarFirma() {
+  async comprobarFirma({ que = "policy" } = {}) {
+    if (que === "grant") return this.comprobarFirmaGrant();
     const a = this.agente();
     const ten = await this.tenant();
     const actual = await this.api.getPolicy(a.agent_id);
@@ -185,6 +187,33 @@ export class Agente {
       ? "The owner's page will accept Shield's signing requests: it recomputes the same on the phone."
       : "The owner's page would refuse this kind of request: send this output to the developer before signing anything.");
     return { reto, hash };
+  }
+
+  /**
+   * Asks NEAR to prepare the owner's signature for a grant bound to a key (a throwaway key, never
+   * saved) and shows what the passkey would sign, field by field. Nothing is signed or kept.
+   */
+  async comprobarFirmaGrant() {
+    const { agent_id } = this.agente();
+    const { publicJwk } = createWorkloadKey("Ed25519");
+    const g = await this.api.generateIntent({
+      type: "grant_issue", agent_id, label: "shield-check (never signed)",
+      credential: { type: "public_key", jwk: publicJwk }, expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+    const pv = g.preview ?? {};
+    this.decir(`Signing request ${g.correlation_id} (${g.type}, ${g.intent?.standard}): NOT signed; it expires at ${g.expires_at}. The key in it is a throwaway one, not saved.`);
+    this.decir(`  The passkey would sign ${pv.wallet_request ? "a NEAR wallet request" : pv.offchain_message ? "a NEAR off-chain message" : "nothing Shield can read"}:`);
+    for (const x of pv.wallet_request?.request?.external ?? []) for (const ac of x.actions ?? []) this.decir(`    ${ac.action === "transfer" ? "transfer" : ac.payload?.function_name} on ${x.receiver_id}`);
+    const mensaje = pv.offchain_message ? leerMensaje(pv.offchain_message.payload) : null;
+    if (mensaje) for (const [k, v] of Object.entries(mensaje)) this.decir(`    ${k}: ${unaLinea(typeof v === "string" ? v : JSON.stringify(v), 160)}`);
+    else if (pv.offchain_message) this.decir(`    ${unaLinea(pv.offchain_message.payload, 800)}`);
+    const otros = Object.keys(pv).filter((k) => !["summary", "wallet_request", "offchain_message"].includes(k));
+    if (otros.length) this.decir(`  Preview also carries: ${otros.map((k) => `${k} ${unaLinea(JSON.stringify(pv[k]), 160)}`).join(" · ")}`);
+    const reto = g.intent?.standard === "webauthn" && verifyPasskeyChallenge(g);
+    this.decir(`  Challenge recomputed from it: ${reto ? "matches" : "DOES NOT MATCH"}`);
+    const texto = JSON.stringify(mensaje ?? pv.wallet_request ?? {});
+    this.decir(`  The key's public part (x ${publicJwk.x.slice(0, 10)}…) ${texto.includes(publicJwk.x) ? "appears" : "does NOT appear"} in what the passkey signs`);
+    return { reto, mensaje };
   }
 
   async registrarDueno() {
@@ -413,7 +442,7 @@ export class Agente {
     const d = await keeper.defend(vault);
     this.decir(
       `Defend: ${importeDe(d.repagado, m)} repaid on Lista · debt ${importeDe(d.deudaAntes, m)} -> ${importeDe(d.deudaDespues, m)}`,
-      `  BSC transaction: https://bscscan.com/tx/${d.tx}`,
+      `  BSC transaction: https://bscscan.com/tx/${d.tx}${d.ruta ? ` · ${d.ruta === "private" ? "sent privately" : "public mempool"}` : ""}`,
     );
     return d;
   }

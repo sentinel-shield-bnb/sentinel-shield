@@ -132,11 +132,48 @@ try {
   const d3 = await k.defend(vault);
   assert.equal(d3.repagado, 60n * E18);
   console.log(`  second rescue (${d2.gas} gas) and direct defend (${d3.gas} gas)`);
+  assert.equal(d.ruta, 'public', 'without a private RPC it goes through the public mempool');
+
+  // private submission: the signed transaction goes to the private RPC first
+  const { createServer } = await import('node:http');
+  const kPriv = new Keeper({ rpc: RPC, envio: RPC, datos, cadena: 31337n, moolah: moolah.target, usdt: usdt.target });
+  await (await usdt.mint(vault, 5n * E18)).wait();
+  const p1 = await kPriv.defend(vault);
+  assert.deepEqual([p1.ruta, p1.repagado], ['private', 5n * E18]);
+  // an unreachable private RPC: the same transaction goes public at once
+  const kCaida = new Keeper({ rpc: RPC, envio: 'http://127.0.0.1:9', datos, cadena: 31337n, moolah: moolah.target, usdt: usdt.target });
+  await (await usdt.mint(vault, 6n * E18)).wait();
+  const p2 = await kCaida.defend(vault);
+  assert.deepEqual([p2.ruta, p2.repagado], ['public', 6n * E18]);
+  // a private RPC that accepts it but never gets it into a block: after the wait, the same signed
+  // transaction goes public (one hash, so it cannot run twice)
+  const tragados = [];
+  const sumidero = createServer((req, res) => {
+    let cuerpo = '';
+    req.on('data', (c) => (cuerpo += c));
+    req.on('end', () => {
+      const j = JSON.parse(cuerpo);
+      if (j.method === 'eth_sendRawTransaction') tragados.push(j.params[0]);
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: j.id, result: j.method === 'eth_chainId' ? '0x7a69' : ethers.keccak256(j.params?.[0] ?? '0x') }));
+    });
+  });
+  await new Promise((r) => sumidero.listen(0, '127.0.0.1', r));
+  const kLenta = new Keeper({ rpc: RPC, envio: `http://127.0.0.1:${sumidero.address().port}`, esperaPrivadaMs: 1500, datos, cadena: 31337n, moolah: moolah.target, usdt: usdt.target });
+  await (await usdt.mint(vault, 7n * E18)).wait();
+  const p3 = await kLenta.defend(vault);
+  assert.deepEqual([p3.ruta, p3.repagado, tragados.length], ['public', 7n * E18, 1]);
+  assert.equal(ethers.keccak256(tragados[0]), p3.tx, 'the public one is the very transaction the private RPC got');
+  // nothing to repay any more: it fails before sending anything
+  await assert.rejects(kLenta.defend(vault), /defend cannot be done now/);
+  sumidero.close();
+  for (const x of [kPriv, kCaida, kLenta]) x.cerrar();
+  console.log('  private submission: private route, unreachable private RPC (public at once) and a private RPC that never includes it (the same transaction goes public)');
 
   // the shield-agente command, as on the server: each one ends on its own with exit code 0
   const { execFile } = await import('node:child_process');
   const conf = mkdtempSync(join(tmpdir(), 'shield-cli-'));
-  writeFileSync(join(conf, 'shield.env'), `BSC_RPC_URL=${RPC}\n`);
+  writeFileSync(join(conf, 'shield.env'), `BSC_RPC_URL=${RPC}\nBSC_SEND_RPC_URL=public\n`);
   writeFileSync(join(conf, 'agente.env'), 'NEAR_INTENTS_AGENT_API_KEY=clave-de-prueba\n');
   const datosCli = mkdtempSync(join(tmpdir(), 'shield-cli-datos-'));
   const cli = (args) => new Promise((ok) => execFile(process.execPath, [join(raiz, '..', 'agente', 'src', 'cli.mjs'), ...args], {

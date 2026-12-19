@@ -1,6 +1,6 @@
 {
   "name": "shield-agente",
-  "version": "0.10.3",
+  "version": "0.10.4",
   "private": true,
   "description": "Shield's NEAR Intents agent: pays a Lista Lending loan's defense from a confidential balance, under an owner-signed policy",
   "license": "MIT",

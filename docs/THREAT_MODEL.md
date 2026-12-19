@@ -194,8 +194,9 @@ Then it words the policy from the policy itself. If anything does not match, the
 
 `shield-agente check-signing` runs the same checks against NEAR's live API without signing anything.
 
-**R6. The rescue transaction goes through the public mempool.** A3 can see `createAndDefend` a few seconds before it lands. A searcher cannot redirect the money: the vault can only repay. But if the loan is already above its LLTV, a liquidator could try to front-run the repayment. Shield's triggers sit well below the LLTV for this reason.
-- *Planned:* submit rescues through a private BNB Chain RPC.
+**R6. A rescue transaction in the public mempool would show itself before it lands.** A3 could see `createAndDefend`, with its seal, a few seconds early. A searcher cannot redirect the money (the vault can only repay), but if the loan were already above its LLTV a liquidator could try to front-run the repayment. Shield's triggers sit well below the LLTV for this reason.
+- *Today (v0.10.4):* the keeper signs each rescue and sends it first to a private BNB Chain RPC (BlockRazor's free *fullprivacy* endpoint by default, which forwards it straight to block builders and discloses nothing to searchers). If that RPC cannot be reached, or does not get it into a block within 90 seconds and the call would still succeed, the same signed transaction goes to the public network: one nonce and one hash, so it cannot run twice. `BSC_SEND_RPC_URL` in `shield.env` picks another private RPC or turns this off.
+- *What remains:* the private RPC operator and the builders see the transaction before it lands; the NEAR Intents payment to the sealed address is still public, seconds to minutes earlier.
 
 **R7. Prices can outrun a one-minute watcher.** A move from below the trigger to above the LLTV within one block interval, or a gap larger than the reserve, cannot be stopped.
 - *Today:* off-hours rules tied to NYSE's trading calendar (2026–2028, with holidays and early closes): the forecast drop applies whenever New York is closed or Lista switches the stock off. Triggers sit several points under the LLTV. The watcher measures every off-hours window (deepest drop below the close, and the move to the next open), and the copilot sizes the rules from those measurements.

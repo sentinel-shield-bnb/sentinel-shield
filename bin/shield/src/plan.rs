@@ -6,11 +6,17 @@
 //! With `caida_pct` (the drop), LTV and repayment are computed at a forecast reopening price
 //! (today's price minus that drop). That way Shield defends while the stock is closed, before the
 //! price reaches the oracle and the position can be liquidated.
+//!
+//! With `senal_usd` (a 24/7 market's price for the stock, such as Hyperliquid's perpetual), the
+//! forecast starts from that price off-hours if it is lower than Lista's: the 24/7 market moves
+//! first, Lista's oracle follows. A higher 24/7 price changes nothing, so the signal can only make
+//! Shield defend earlier.
 
 use alloy::primitives::{Address, B256, U256};
 use serde_json::{json, Value};
 use shield_lista::defensa::{self, a_f64, Defensa, WAD};
 use shield_lista::lectura::Posicion;
+use shield_lista::senales::{self, Precio24};
 
 /// Points (in %) below the LLTV for the trigger and the target, and the forecast price drop.
 #[derive(Debug, Clone, Copy)]
@@ -23,12 +29,23 @@ pub struct Parametros {
     pub solo_cerrada: bool,
     /// The New York market is closed now (nights, weekends, holidays).
     pub fuera_de_horario: bool,
+    /// The stock's price on a 24/7 market (USD), if one was read.
+    pub senal_usd: Option<f64>,
 }
 
 impl Parametros {
     /// The drop that applies to this position.
     pub fn caida_para(&self, x: &Posicion) -> f64 {
         if self.solo_cerrada && x.abierta != Some(false) && !self.fuera_de_horario { 0.0 } else { self.caida_pct }
+    }
+
+    /// What the forecast price is multiplied by because of the 24/7 market: only off-hours (New
+    /// York closed or the stock switched off) and only if that market trades lower than Lista.
+    pub fn factor_senal(&self, x: &Posicion) -> Option<f64> {
+        if !(self.fuera_de_horario || x.abierta == Some(false)) {
+            return None;
+        }
+        senales::factor(a_f64(x.precio_usd?, shield_lista::cadena::DECIMALES_PRECIO), self.senal_usd?)
     }
 }
 
@@ -79,6 +96,8 @@ pub struct Plan {
     pub ltv_previsto: Option<U256>,
     pub defensa: Option<Defensa>,
     pub decision: Decision,
+    /// The 24/7 market's factor applied to the forecast, if it was applied.
+    pub factor_senal: Option<f64>,
 }
 
 /// Percentage points in WAD: 5.0 -> 0.05e18.
@@ -92,17 +111,25 @@ pub fn con_caida(precio: U256, caida_pct: f64) -> U256 {
     precio * U256::from(10_000 - bps) / U256::from(10_000u64)
 }
 
+/// Price times a factor between 0 and 1, with 6 decimals of precision.
+pub fn escalar(precio: U256, factor: f64) -> U256 {
+    let ppm = (factor.clamp(0.0, 1.0) * 1e6).round() as u64;
+    precio * U256::from(ppm) / U256::from(1_000_000u64)
+}
+
 pub fn calcular(x: &Posicion, k: Parametros) -> Plan {
     let disparo = x.lltv.saturating_sub(puntos(k.disparo_puntos));
     let objetivo = x.lltv.saturating_sub(puntos(k.objetivo_puntos));
-    let mut plan = Plan { disparo, objetivo, ltv: None, precio_previsto: None, ltv_previsto: None, defensa: None, decision: Decision::SinPrecio };
+    let mut plan = Plan { disparo, objetivo, ltv: None, precio_previsto: None, ltv_previsto: None, defensa: None, decision: Decision::SinPrecio, factor_senal: None };
     if x.deuda.is_zero() {
         plan.decision = Decision::SinDeuda;
         return plan;
     }
     let Some(precio) = x.precio else { return plan };
     plan.ltv = defensa::ltv(x.deuda, defensa::valor_colateral(x.colateral, precio));
-    let previsto = con_caida(precio, k.caida_para(x));
+    plan.factor_senal = k.factor_senal(x);
+    let base = plan.factor_senal.map_or(precio, |f| escalar(precio, f));
+    let previsto = con_caida(base, k.caida_para(x));
     let valor = defensa::valor_colateral(x.colateral, previsto);
     plan.precio_previsto = Some(previsto);
     let Some(ltv_previsto) = defensa::ltv(x.deuda, valor) else { return plan };
@@ -141,7 +168,8 @@ fn precio_legible(p: U256, dec_colateral: u8, dec_prestado: u8) -> f64 {
     a_f64(p, 36 + dec_prestado as u32 - dec_colateral as u32)
 }
 
-pub fn json(x: &Posicion, mercado: B256, prestatario: Address, k: Parametros, p: &Plan, bloque: u64) -> Value {
+pub fn json(x: &Posicion, mercado: B256, prestatario: Address, k: Parametros, p: &Plan, bloque: u64, senal: Option<&Precio24>) -> Value {
+    let lista_usd = x.precio_usd.map(|u| a_f64(u, shield_lista::cadena::DECIMALES_PRECIO));
     let def = p.defensa.unwrap_or(Defensa { repago: U256::ZERO, total: false, resto: x.deuda });
     json!({
         "formato": 1,
@@ -174,6 +202,15 @@ pub fn json(x: &Posicion, mercado: B256, prestatario: Address, k: Parametros, p:
         "broker": x.broker.map(|b| b.to_checksum(None)),
         "liquidadores_en_lista_blanca": x.liquidadores,
         "decision": p.decision.clave(),
+        "senal": senal.map(|s| json!({
+            "mercado": s.mercado,
+            "precio_usd": s.marca,
+            "lista_usd": lista_usd,
+            "diferencia_pct": lista_usd.map(|l| (senales::diferencia_pct(l, s.marca) * 100.0).round() / 100.0),
+            "volumen_24h_usd": s.volumen_usd.round(),
+            "usada": p.factor_senal.is_some(),
+            "factor": p.factor_senal,
+        })),
     })
 }
 
@@ -198,6 +235,7 @@ mod tests {
             // 1e36 scale with the same decimals: price * 1e36
             precio: Some(U256::from(precio_usd) * U256::from(10u64).pow(U256::from(36u64))),
             precio_de: "Moolah",
+            precio_usd: Some(U256::from(precio_usd) * U256::from(100_000_000u64)),
             abierta: Some(false),
             oraculo: Address::ZERO,
             es_mercado_de_acciones: true,
@@ -207,7 +245,7 @@ mod tests {
         }
     }
 
-    const K: Parametros = Parametros { disparo_puntos: 5.0, objetivo_puntos: 10.0, caida_pct: 0.0, solo_cerrada: false, fuera_de_horario: false };
+    const K: Parametros = Parametros { disparo_puntos: 5.0, objetivo_puntos: 10.0, caida_pct: 0.0, solo_cerrada: false, fuera_de_horario: false, senal_usd: None };
 
     #[test]
     fn spec_example_at_todays_price() {
@@ -215,7 +253,7 @@ mod tests {
         let p = calcular(&pos(85_000, 145), K);
         assert_eq!(p.decision, Decision::Defender);
         assert_eq!(p.defensa.unwrap().repago, U256::from(8_875 * E18));
-        let j = json(&pos(85_000, 145), B256::ZERO, Address::ZERO, K, &p, 1);
+        let j = json(&pos(85_000, 145), B256::ZERO, Address::ZERO, K, &p, 1, None);
         assert_eq!(j["repago"], "8875");
         assert_eq!(j["decision"], "defender");
         assert_eq!(j["ltv_previsto_pct"], 58.6207);
@@ -245,15 +283,43 @@ mod tests {
         assert_eq!(p.decision, Decision::Vigilar);
         x.abierta = Some(false);
         assert_eq!(calcular(&x, k).decision, Decision::Defender);
-        let j = json(&x, B256::ZERO, Address::ZERO, k, &calcular(&x, k), 1);
+        let j = json(&x, B256::ZERO, Address::ZERO, k, &calcular(&x, k), 1, None);
         assert_eq!(j["caida_pct"], 20.0);
         x.abierta = Some(true);
-        assert_eq!(json(&x, B256::ZERO, Address::ZERO, k, &calcular(&x, k), 1)["caida_pct"], 0.0);
+        assert_eq!(json(&x, B256::ZERO, Address::ZERO, k, &calcular(&x, k), 1, None)["caida_pct"], 0.0);
         // with the stock open on Lista but Wall Street closed, the drop applies too
         let k = Parametros { fuera_de_horario: true, ..k };
         assert_eq!(calcular(&x, k).decision, Decision::Defender);
-        let j = json(&x, B256::ZERO, Address::ZERO, k, &calcular(&x, k), 1);
+        let j = json(&x, B256::ZERO, Address::ZERO, k, &calcular(&x, k), 1, None);
         assert_eq!((j["caida_pct"].as_f64(), j["fuera_de_horario"].as_bool()), (Some(20.0), Some(true)));
+    }
+
+    #[test]
+    fn a_lower_24_7_price_defends_earlier_off_hours_only() {
+        // 75,000 at 145 (51.7 %) is below the 57.5 % trigger. Off-hours, the perpetual trades at
+        // 129.05 (11 % lower): the forecast starts there (58.1 %) and a defense is due.
+        let x = pos(75_000, 145);
+        let senal = Precio24 { mercado: "xyz:NVDA".into(), marca: 129.05, oraculo: None, volumen_usd: 5e6 };
+        let k = Parametros { fuera_de_horario: true, senal_usd: Some(129.05), ..K };
+        let p = calcular(&x, k);
+        assert!((p.factor_senal.unwrap() - 0.89).abs() < 1e-9);
+        assert_eq!(p.decision, Decision::Defender);
+        let j = json(&x, B256::ZERO, Address::ZERO, k, &p, 1, Some(&senal));
+        assert_eq!((j["senal"]["usada"].as_bool(), j["senal"]["diferencia_pct"].as_f64()), (Some(true), Some(-11.0)));
+        assert!((j["precio_previsto"].as_f64().unwrap() - 129.05).abs() < 1e-6);
+        // during the New York session (and with the stock open on Lista) it is ignored
+        let mut abierta = pos(75_000, 145);
+        abierta.abierta = Some(true);
+        let k_sesion = Parametros { fuera_de_horario: false, ..k };
+        assert_eq!(calcular(&abierta, k_sesion).factor_senal, None);
+        assert_eq!(calcular(&abierta, k_sesion).decision, Decision::Vigilar);
+        // a higher 24/7 price changes nothing
+        let alto = Parametros { senal_usd: Some(160.0), ..k };
+        assert_eq!(calcular(&x, alto).factor_senal, None);
+        assert_eq!(calcular(&x, alto).precio_previsto, x.precio);
+        // with the drop, both apply: 130.5 minus 10 %
+        let ambos = calcular(&x, Parametros { caida_pct: 10.0, ..k });
+        assert_eq!(ambos.precio_previsto, Some(con_caida(escalar(x.precio.unwrap(), 0.89), 10.0)));
     }
 
     #[test]

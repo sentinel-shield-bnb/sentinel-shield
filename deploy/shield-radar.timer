@@ -1,0 +1,10 @@
+[Unit]
+Description=Shield - runs the Lista radar again 5 minutes after each run ends
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

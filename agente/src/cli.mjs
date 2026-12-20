@@ -11,7 +11,7 @@ import { Copiloto, analizar, aplicarPropuesta, mostrar } from "./copiloto.mjs";
 import { Defensa } from "./defensa.mjs";
 import { FABRICA_VERSION, Keeper, bnbTexto, importeTexto } from "./keeper.mjs";
 import { ErrorRecarga, Recarga, lineaRecarga } from "./recarga.mjs";
-import { enlacePanel, leerClavePanel, nuevaClavePanel } from "./panel.mjs";
+import { enlaceAuditor, enlacePanel, leerAuditor, leerClavePanel, nuevaClavePanel, nuevoAuditor, quitarAuditor } from "./panel.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -83,6 +83,10 @@ Automatic defense (invisible vaults):
   loans                       protected loans and their latest state
   panel [new]                 the link to your private panel on the phone: loans, reserve, keeper, warnings.
                               Encrypted on the server with a key only that link carries; «panel new» replaces the key
+  auditor [new|off] [--days 30] [--label "..."]
+                              a read-only link for an auditor (selective disclosure): which loans are protected, every
+                              rescue, the signed policy's limits and the reserve as a range. Never the rules, the exact
+                              reserve or unspent vaults. It expires; «auditor new» replaces it, «auditor off» removes it
   mode [live|simulation]      simulation computes and logs without paying (the default after install)
   check                       one pass now (the service runs one every minute)
   watch                       the loop of the shield-defensa service
@@ -102,7 +106,7 @@ const OPCIONES_EN = {
   destination: "destino", budget: "presupuesto", max: "maximo", "per-hour": "por-hora", name: "nombre", amount: "cantidad",
   from: "origen", chain: "red", to: "hacia", asset: "moneda", market: "mercado", borrower: "prestatario", drop: "caida", reason: "motivo",
   "dry-run": "simular", owner: "dueno", trigger: "disparo", target: "objetivo", question: "pregunta", apply: "aplicar",
-  model: "modelo", lang: "idioma", refund: "reembolso", help: "ayuda",
+  model: "modelo", lang: "idioma", refund: "reembolso", help: "ayuda", days: "dias", label: "etiqueta",
 };
 // --vaults keeps its English name (there was no Spanish one)
 
@@ -133,6 +137,8 @@ const base = {
   modelo: { type: "string" },
   idioma: { type: "string" },
   reembolso: { type: "string" },
+  dias: { type: "string" },
+  etiqueta: { type: "string" },
   ayuda: { type: "boolean", short: "h" },
 };
 const opciones = { ...base };
@@ -315,6 +321,26 @@ export async function main(argv, { io, api, keeper, copiloto, recarga } = {}) {
         "Open it on the iPhone and add it to the Home Screen (Share › Add to Home Screen): it opens like an app and refreshes every minute.",
         "The server publishes the panel only encrypted; the key travels after the #, which a browser never sends to any server. Whoever has this link sees your loans, reserve and keeper: keep it like a password. «panel new» replaces it.",
         "The automatic defense service writes the panel on every pass, within a minute.",
+      );
+      break;
+    }
+    case "auditor": {
+      const ruta = join(rutas().datos, "auditor.json");
+      if (arg && !["new", "nuevo", "off", "no"].includes(arg)) throw new Aviso("auditor, auditor new or auditor off");
+      if (arg === "off" || arg === "no") {
+        decir(quitarAuditor(ruta) ? "Auditor access removed: within a minute the service takes its view off the website and the link opens nothing." : "There was no auditor access.");
+        break;
+      }
+      const antes = leerAuditor(ruta);
+      const vigente = antes && (!antes.caduca || Date.parse(antes.caduca) > Date.now());
+      const a = arg || !vigente || o.dias || o.etiqueta ? nuevoAuditor(ruta, { dias: o.dias ?? 30, etiqueta: o.etiqueta ?? antes?.etiqueta ?? null }) : antes;
+      decir(
+        a === antes ? "The auditor's link:" : antes ? "New auditor key: the old link no longer opens anything." : "Auditor access created. The auditor's link:",
+        `  ${enlaceAuditor(a.clave)}`,
+        `Valid until ${String(a.caduca).slice(0, 10)}${a.etiqueta ? ` · label: ${a.etiqueta}` : ""}. After that the service stops publishing it.`,
+        "It shows which loans are protected and that they are armed, every rescue with its amounts and transactions, the signed policy's limits and the agent's key, and the reserve only as a range.",
+        "It never shows the rules (drop, trigger, target), the forecast, the exact reserve or the addresses of unspent vaults: what a liquidator would need.",
+        "Encrypted like the panel, under its own key: give this link only to the auditor. «auditor off» removes it; «auditor new» replaces it.",
       );
       break;
     }

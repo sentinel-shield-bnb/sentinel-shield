@@ -212,6 +212,12 @@ Then it words the policy from the policy itself. If anything does not match, the
 
 **R10. The owner's panel is one link away.** `datos/panel.enc` is public, but it is ciphertext; only the link carries its key. Whoever gets the link (a shared screenshot, a synced browser history, an unlocked phone) sees the loans, the invisible vault, the reserve and the keeper, until the owner runs `panel new`. The phone keeps the key in the browser's storage for the Home Screen app; the page offers to forget it. A compromised server learns nothing new from the panel (it writes it), but could serve a page that sends the key elsewhere: the same limit as R5, covered by the strict Content-Security-Policy (`connect-src` allows only the site itself and two public BNB Chain RPCs).
 
+**R11. The 24/7 market can be wrong.** Hyperliquid's stock perpetuals are run by a third party (trade[XYZ]) and have printed bad prices before. Shield only lets them move the forecast one way: off-hours, a lower 24/7 price makes the forecast lower; a higher one is ignored. A wrong print can therefore only make Shield repay part of the owner's own debt early (no value leaves the owner), never hold a defense back. Gaps under 0.5 % are ignored, gaps over 25 % are capped, a market needs 100,000 USD of daily volume to count, and during the New York session the signal is not used. If Hyperliquid does not answer, the plan goes on without it.
+
+**R12. The auditor's link is selective, not secret-proof.** Whoever holds it sees which loans are protected, every rescue and the policy's limits, and the reserve as a range (e.g. 100–1,000 USD) and how many rescues like the last one it covers. It is encrypted under its own key and label (a panel key cannot open it and the other way round), it expires (30 days by default, at most 366), and `auditor off` or `auditor new` makes the old link useless within a minute. It never contains the rules, the forecast, the exact balance or unspent vault addresses, so a leaked auditor link tells a liquidator which loan is defended but not when or with how much.
+
+**R13. The radar and «Check a loan».** The radar publishes only totals (counts, debt, exposure, liquidations with their public transactions), never borrower addresses. «Check a loan» runs in the visitor's browser against a public BNB Chain node: Shield's server never sees the address, but that node does, as it would for any wallet. The vault it seals there is a demonstration: its nonce stays in the page and is lost on reload.
+
 ---
 
 ## 8. What is verified, and how
@@ -225,6 +231,9 @@ Then it words the policy from the policy itself. If anything does not match, the
 | The owner's phone recomputes what the passkey signs | `agente/test/dueno-web.test.mjs`: the page's challenges and policy hashes equal NEAR's SDK; links the agent really prints pass; seventeen kinds of tampering (rules, nonce, policy, revision, agent, action, challenge, message, type, a hash tucked into a nested field, a missing vault…) turn signing off |
 | Copilot answers come from an attested TEE | Signature + TDX quote + NRAS, each with our nonce, checked on every answer; tested with fake TEE servers that sign wrong keys and replay nonces |
 | A rescue is what it claims | `web/verificar.html` recomputes it in the visitor's browser from public data |
+| «Check a loan» computes what the watcher computes | `agente/test/radar-web.test.mjs`: the page's Multicall3 encoding and decoding equal ethers', and its plan gives `plan.rs`'s numbers (spec example, 24/7 signal, minimum loan) |
+| The 24/7 signal can only defend earlier | `plan.rs` test `a_lower_24_7_price_defends_earlier_off_hours_only`; `senales.rs` tests for the cap and the volume floor |
+| The auditor's view withholds the rules and the reserve | `agente/test/panel.test.mjs` and `agente.test.mjs`: no rule, forecast, exact balance or unspent vault in it; it expires and is taken off the website |
 
 See [EVIDENCE.md](EVIDENCE.md) for the links.
 

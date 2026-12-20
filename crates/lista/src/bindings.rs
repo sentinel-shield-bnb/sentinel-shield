@@ -1,6 +1,8 @@
 //! Lista Lending's on-chain interfaces (only the functions and events that are read).
 //! Copied from `lista-dao/moolah`: `StockOracleSwitch.sol`, `StockOracle.sol` and `IMoolah.sol`.
 
+#![allow(clippy::too_many_arguments)]
+
 use alloy::sol;
 
 sol! {
@@ -56,6 +58,27 @@ sol! {
         function paused() external view returns (bool);
         function isIrmEnabled(address irm) external view returns (bool);
         function isLltvEnabled(uint256 lltv) external view returns (bool);
+    }
+
+    /// Moolah's events the radar reads (EventsLib.sol): the markets created and every account that
+    /// borrows, repays or moves collateral, plus the liquidations.
+    interface IMoolahEventos {
+        struct MarketParams {
+            address loanToken;
+            address collateralToken;
+            address oracle;
+            address irm;
+            uint256 lltv;
+        }
+        event CreateMarket(bytes32 indexed id, MarketParams marketParams);
+        event Borrow(bytes32 indexed id, address caller, address indexed onBehalf, address indexed receiver, uint256 assets, uint256 shares);
+        event Repay(bytes32 indexed id, address indexed caller, address indexed onBehalf, uint256 assets, uint256 shares);
+        event SupplyCollateral(bytes32 indexed id, address indexed caller, address indexed onBehalf, uint256 assets);
+        event WithdrawCollateral(bytes32 indexed id, address caller, address indexed onBehalf, address indexed receiver, uint256 assets);
+        event Liquidate(
+            bytes32 indexed id, address indexed caller, address indexed borrower,
+            uint256 repaidAssets, uint256 repaidShares, uint256 seizedAssets, uint256 badDebtAssets, uint256 badDebtShares
+        );
     }
 
     #[sol(rpc)]

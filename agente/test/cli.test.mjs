@@ -109,3 +109,27 @@ test("panel: the link to the owner's panel, and a new key on request", async () 
   assert.notEqual(salida.find((l) => l.includes("#k=")).trim(), primero);
   await assert.rejects(main(["panel", "x"], { io, api }), /panel new/);
 });
+
+test("auditor: a separate, expiring link for an auditor; replaced with «auditor new», removed with «auditor off»", async () => {
+  process.env.SHIELD_AGENTE_DATOS = mkdtempSync(join(tmpdir(), "shield-cli-"));
+  const falsa = new ApiFalsa();
+  const api = createAgentApi({ apiKey: "clave-de-prueba", baseUrl: "http://localhost:9", fetch: falsa.fetch });
+  const salida = [];
+  const io = { decir: (t) => salida.push(t), preguntar: async () => "" };
+  await main(["auditor", "--days", "10", "--label", "Fund X compliance"], { io, api });
+  const primero = salida.find((l) => l.includes("panel.html#a=")).trim();
+  assert.match(primero, /^https:\/\/shield\.h10xindex\.xyz\/panel\.html#a=[A-Za-z0-9_-]{43}$/);
+  assert.equal(salida[0], "Auditor access created. The auditor's link:");
+  assert.ok(salida.some((l) => l.includes("label: Fund X compliance")));
+  assert.ok(salida.some((l) => l.includes("never shows the rules")));
+  salida.length = 0;
+  await main(["auditor"], { io, api });
+  assert.equal(salida.find((l) => l.includes("#a=")).trim(), primero, "the same link until «auditor new»");
+  salida.length = 0;
+  await main(["auditor", "new"], { io, api });
+  assert.notEqual(salida.find((l) => l.includes("#a=")).trim(), primero);
+  salida.length = 0;
+  await main(["auditor", "off"], { io, api });
+  assert.match(salida[0], /Auditor access removed/);
+  await assert.rejects(main(["auditor", "x"], { io, api }), /auditor new/);
+});

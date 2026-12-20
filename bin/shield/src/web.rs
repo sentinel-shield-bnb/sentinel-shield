@@ -82,6 +82,7 @@ pub fn generar(reg: &Registro, ahora_ms: i64, dias: f64, version: &str) -> Resul
             "price": ultima_m.and_then(|m| m.precio).map(r4),
             "price24h": precio_en(&ms, ahora_ms - 86_400_000).map(r4),
             "series": serie,
+            "signal": senal_json(reg.ultima_senal(&token), ultima_m.and_then(|m| m.precio), ahora_ms),
         }));
         // reopening gaps and off-hours moves come from everything recorded, not just the window
         let todas = reg.muestras(&token, 0)?;
@@ -149,6 +150,23 @@ pub fn generar(reg: &Registro, ahora_ms: i64, dias: f64, version: &str) -> Resul
     }))
 }
 
+/// The stock's 24/7 price (Hyperliquid's perpetual) next to Lista's, if it is fresh.
+pub fn senal_json(senal: Option<(i64, String, f64, Option<f64>)>, lista: Option<f64>, ahora_ms: i64) -> Value {
+    let Some((t_ms, mercado, precio, volumen)) = senal else { return Value::Null };
+    if ahora_ms - t_ms > shield_lista::senales::FRESCA_MS {
+        return Value::Null;
+    }
+    json!({
+        "market": mercado,
+        "venue": "Hyperliquid",
+        "price": r4(precio),
+        "t": t_ms,
+        "volume24hUsd": volumen.map(f64::round),
+        "vsListaPct": lista.filter(|l| *l > 0.0).map(|l| r2(shield_lista::senales::diferencia_pct(l, precio))),
+        "forecastFactor": lista.and_then(|l| shield_lista::senales::factor(l, precio)).map(r4),
+    })
+}
+
 /// Writes the JSON atomically: first to a temporary file in the same folder, then renamed, so the
 /// website never reads a half-written one.
 pub fn escribir(salida: &Path, v: &Value) -> Result<()> {
@@ -167,6 +185,15 @@ pub fn escribir(salida: &Path, v: &Value) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_24_7_price_is_published_only_if_fresh() {
+        let s = Some((1_000_000, "xyz:NVDA".to_string(), 171.0, Some(2.5e6)));
+        let j = senal_json(s.clone(), Some(180.0), 1_000_000 + 60_000);
+        assert_eq!((j["market"].as_str(), j["vsListaPct"].as_f64(), j["forecastFactor"].as_f64()), (Some("xyz:NVDA"), Some(-5.0), Some(0.95)));
+        assert!(senal_json(s, Some(180.0), 1_000_000 + 10 * 60_000).is_null());
+        assert!(senal_json(None, Some(180.0), 0).is_null());
+    }
     use alloy::primitives::{address, U256};
     use shield_lista::lectura::{EstadoToken, Foto};
 

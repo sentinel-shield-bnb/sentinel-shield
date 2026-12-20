@@ -16,14 +16,14 @@
 // («mode live»). In both modes the owner's signed policy rules: the Agent API, not this code, enforces
 // the destinations, the per-payment limit and the daily budget.
 import { randomInt } from "node:crypto";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { formatEther, getAddress } from "ethers";
 import { monedaDeToken } from "./config.mjs";
 import { Aviso, describirError } from "./agente.mjs";
 import { aAtomico, deAtomico, direccion } from "./politica.mjs";
 import { nuevoSello, reglasDeReserva } from "./sello.mjs";
-import { cifrarPanel, datosPanel, leerClavePanel } from "./panel.mjs";
+import { AAD_AUDITOR, cifrarPanel, datosAuditor, datosPanel, leerAuditor, leerClavePanel } from "./panel.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
 /** How often the keeper's gas is checked, and below how many rescues' worth it warns. */
@@ -58,7 +58,7 @@ export function cantidadAdelanto(p, { cantidad = null } = {}, azar = 0.5, decima
   if (x > tope) x = tope;
   return (x / centimo) * centimo;
 }
-const VERSION = "0.12.2";
+const VERSION = "0.13.0";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -78,6 +78,8 @@ export class Defensa {
     this.web = o.web ?? null;
     this.ahora = o.ahora ?? Date.now;
     this.azar = o.azar ?? (() => randomInt(0, 1_000_000) / 1_000_000);
+    // the 24/7 market the forecast looks at off-hours (Hyperliquid's xyz perpetuals); "off" turns it off
+    this.senal = o.senal ?? process.env.SHIELD_SENAL ?? "xyz";
   }
 
   ruta(n) {
@@ -359,7 +361,7 @@ export class Defensa {
     const x = this.buscar(mercado, prestatario);
     if (!x) throw new Aviso("that loan is not protected: «protect»");
     if (x.estado !== "armado") throw new Aviso("the owner has not signed yet: run «protect» again");
-    const p = await this.agente.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, callado: true });
+    const p = await this.agente.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, senal: this.senal, callado: true });
     const m = monedaDeToken(p.prestado.token);
     if (!m) throw new Aviso(`the loan is in ${p.prestado.simbolo}; the agent pays USDT or USDC`);
     let repago;
@@ -429,8 +431,8 @@ export class Defensa {
         continue; // awaiting the owner's signature: nothing is paid
       }
       try {
-        const p = await this.agente.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, callado: true });
-        e.plan = { abierta: p.accion_abierta, fuera_de_horario: p.fuera_de_horario ?? null, ltv: p.ltv_pct, ltv_previsto: p.ltv_previsto_pct, caida: p.caida_pct, disparo: p.disparo_pct, objetivo: p.objetivo_pct, decision: p.decision, repago: p.repago, bloque: p.bloque, lltv: p.lltv_pct ?? null, deuda: p.deuda ?? null, moneda: p.prestado?.simbolo ?? null };
+        const p = await this.agente.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, senal: this.senal, callado: true });
+        e.plan = { abierta: p.accion_abierta, fuera_de_horario: p.fuera_de_horario ?? null, ltv: p.ltv_pct, ltv_previsto: p.ltv_previsto_pct, caida: p.caida_pct, disparo: p.disparo_pct, objetivo: p.objetivo_pct, decision: p.decision, repago: p.repago, bloque: p.bloque, lltv: p.lltv_pct ?? null, deuda: p.deuda ?? null, moneda: p.prestado?.simbolo ?? null, senal: p.senal ? { mercado: p.senal.mercado, precio: p.senal.precio_usd, diferencia: p.senal.diferencia_pct, usada: Boolean(p.senal.usada) } : null };
         e.error = null;
         if (p.decision !== "defender") {
           await this.adelantar(x, e, p, modo);
@@ -443,7 +445,8 @@ export class Defensa {
         const m = monedaDeToken(p.prestado.token);
         if (!m) throw new Error(`the loan is in ${p.prestado.simbolo}; the agent pays USDT or USDC`);
         const repago = BigInt(p.repago_raw);
-        const motivo = `Forecast LTV ${p.ltv_previsto_pct}% (drop ${p.caida_pct}%, ${p.accion_abierta === false ? "stock switched off on Lista" : p.fuera_de_horario ? "New York closed" : "New York open"}) above the ${p.disparo_pct}% trigger: repay ${p.repago} to get back to ${p.objetivo_pct}%`;
+        const desde24 = p.senal?.usada ? `, from the 24/7 price of ${p.senal.mercado}, ${Math.abs(p.senal.diferencia_pct)}% below Lista` : "";
+        const motivo = `Forecast LTV ${p.ltv_previsto_pct}% (drop ${p.caida_pct}%${desde24}, ${p.accion_abierta === false ? "stock switched off on Lista" : p.fuera_de_horario ? "New York closed" : "New York open"}) above the ${p.disparo_pct}% trigger: repay ${p.repago} to get back to ${p.objetivo_pct}%`;
         if (modo !== "real") {
           // a simulation only logs, once every few minutes: it must not hold back a real rescue
           // when the mode changes to live, so it keeps its own pause
@@ -482,20 +485,33 @@ export class Defensa {
     if (!this.web) return null;
     try {
       const clave = leerClavePanel(this.ruta("panel.key"));
-      if (!clave) return null;
+      const auditor = this.accesoAuditor();
+      if (!clave && !auditor) return null;
       if (!this._saldos || this.ahora() - this._saldos.t >= SALDOS_CADA_MS) {
         try {
           this._saldos = { t: this.ahora(), disponible: await this.agente.saldo({ callado: true }), error: null };
         } catch (err) {
           this._saldos = { t: this.ahora(), disponible: this._saldos?.disponible ?? null, error: describirError(err) };
         }
+        if (auditor && this.agente.politicaActual) {
+          try {
+            this._politica = await this.agente.politicaActual();
+          } catch {
+            // the auditor's view keeps the last policy it read
+          }
+        }
       }
       const c = this.agente.credencial?.() ?? { tipo: "none" };
       // never the key itself: only what it is and until when it is valid
       const credencial = { tipo: c.tipo, huella: c.huella ?? null, emitida: c.emitida ?? null, caduca: c.caduca ?? (c.emitida ? new Date(Date.parse(c.emitida) + 90 * 24 * 3600_000).toISOString() : null) };
+      const saldos = { consultado: new Date(this._saldos.t).toISOString(), disponible: this._saldos.disponible, error: this._saldos.error };
+      if (auditor) {
+        const vista = datosAuditor({ version: VERSION, modo, ahora: this.ahora(), prestamos: this.prestamos(), estado, saldos, politica: this._politica ?? null, credencial, acceso: auditor });
+        guardar(join(this.web, "auditor.enc"), cifrarPanel(vista, auditor.clave, AAD_AUDITOR), 0o640);
+      }
+      if (!clave) return null;
       const datos = datosPanel({
-        version: VERSION, modo, ahora: this.ahora(), prestamos: this.prestamos(), estado,
-        saldos: { consultado: new Date(this._saldos.t).toISOString(), disponible: this._saldos.disponible, error: this._saldos.error },
+        version: VERSION, modo, ahora: this.ahora(), prestamos: this.prestamos(), estado, saldos,
         gas: leer(this.ruta("keeper-gas.json"), null), credencial,
       });
       guardar(join(this.web, "panel.enc"), cifrarPanel(datos, clave), 0o640);
@@ -504,6 +520,29 @@ export class Defensa {
       this.agente.decir(`WARNING: the owner's panel was not written (${describirError(err)}); the defense keeps running`);
       return null;
     }
+  }
+
+  /**
+   * The auditor's access if it exists and has not expired. An expired or removed access also takes
+   * its encrypted view off the website.
+   */
+  accesoAuditor() {
+    let a = null;
+    try {
+      a = leerAuditor(this.ruta("auditor.json"));
+    } catch (err) {
+      this.agente.decir(`WARNING: auditor.json is not readable (${describirError(err)}); the auditor's view is off`);
+    }
+    if (a && a.caduca && Date.parse(a.caduca) <= this.ahora()) a = null;
+    if (!a && this.web) {
+      try {
+        unlinkSync(join(this.web, "auditor.enc"));
+        this.agente.decir("The auditor's view is off (no access, or it expired): its file was removed from the website.");
+      } catch {
+        // there was none
+      }
+    }
+    return a;
   }
 
   /** The public data. Before a rescue, only how many loans are protected: not which, nor their vaults.

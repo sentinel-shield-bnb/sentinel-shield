@@ -7,6 +7,7 @@
 
 mod comandos;
 mod plan;
+mod radar;
 mod config;
 mod rpc;
 mod secretos;

@@ -14,6 +14,7 @@ use crate::cadena::Dir;
 use crate::horario::hora_ny;
 use crate::lectura::{foto, Foto};
 use crate::registro::Registro;
+use crate::senales;
 
 /// State changes between the last known state and a snapshot: (scope, symbol, open, first time).
 /// Updates `conocido`. The scope is "global" or the stock's address.
@@ -41,12 +42,26 @@ fn palabra(abierta: bool) -> &'static str {
     }
 }
 
+/// Each stock's 24/7 price from a Hyperliquid perp dex, stored with the snapshot's time.
+async fn guardar_senales(reg: &Registro, f: &Foto, dex: &str) -> Result<usize> {
+    let precios = senales::pedir(dex).await?;
+    let mut n = 0;
+    for t in &f.tokens {
+        if let Some(x) = senales::buscar(&precios, &t.simbolo, dex) {
+            reg.guardar_senal(f.t_s * 1000, &t.token.to_string(), &x.mercado, x.marca, x.volumen_usd)?;
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
 /// The watcher's loop. It only ends on Ctrl+C; a failed read is logged and the loop goes on.
-pub async fn vigilar<P: Provider>(p: &P, d: &Dir, tokens: &[(String, Address)], reg: &Registro, cada: Duration) -> Result<()> {
+/// With `dex`, it also records each stock's 24/7 price there (Hyperliquid's perpetuals).
+pub async fn vigilar<P: Provider>(p: &P, d: &Dir, tokens: &[(String, Address)], reg: &Registro, cada: Duration, dex: Option<&str>) -> Result<()> {
     let mut conocido = reg.ultimo_estado()?;
     let mut reloj = tokio::time::interval(cada);
     reloj.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let (mut muestras, mut fallos) = (0u64, 0u64);
+    let (mut muestras, mut fallos, mut fallos_senal) = (0u64, 0u64, 0u64);
     info!("Lista watcher: {} stocks, one snapshot every {} s", tokens.len(), cada.as_secs());
     loop {
         tokio::select! {
@@ -69,6 +84,22 @@ pub async fn vigilar<P: Provider>(p: &P, d: &Dir, tokens: &[(String, Address)], 
             continue;
         }
         muestras += 1;
+        if let Some(dex) = dex {
+            match guardar_senales(reg, &f, dex).await {
+                Ok(n) => {
+                    if fallos_senal > 0 || muestras == 1 {
+                        info!("24/7 prices ({dex}): {n} stocks found on Hyperliquid");
+                    }
+                    fallos_senal = 0;
+                }
+                Err(e) => {
+                    fallos_senal += 1;
+                    if fallos_senal == 1 || fallos_senal % 60 == 0 {
+                        warn!("24/7 prices ({dex}): not read ({e:#}); the watcher goes on without them");
+                    }
+                }
+            }
+        }
         for (ambito, simbolo, abierta, primera) in cambios_de(&mut conocido, &f) {
             let origen = if primera { "inicio" } else { "muestra" };
             if let Err(e) = reg.guardar_cambio(f.t_s * 1000, f.bloque, &ambito, &simbolo, abierta, origen) {

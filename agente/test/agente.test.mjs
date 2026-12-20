@@ -10,7 +10,7 @@ import { ENVIO_PRIVADO, ORIGEN, USDC_BSC, USDT_BSC, rpcEnvio } from "../src/conf
 import { leerFirma, leerRegistro } from "../src/dueno.mjs";
 import { aAtomico, construirPolitica, deAtomico } from "../src/politica.mjs";
 import { sellar } from "../src/sello.mjs";
-import { descifrarPanel, nuevaClavePanel } from "../src/panel.mjs";
+import { AAD_AUDITOR, descifrarPanel, nuevaClavePanel, nuevoAuditor, quitarAuditor } from "../src/panel.mjs";
 import { getAddress, keccak256 } from "ethers";
 import * as web from "../../web/webauthn.js";
 import { ApiFalsa, Autenticador, USDC_BASE, datosDeEnlace, firmarEnlace, registrar } from "./falso.mjs";
@@ -303,6 +303,7 @@ function planDe(o = {}) {
     ltv_pct: 58.62, ltv_previsto_pct: 70.3, caida_pct: Number(args[args.indexOf("--caida") + 1]),
     disparo_pct: 57.5, objetivo_pct: 52.5, lltv_pct: 62.5, decision: o.decision ?? "defender", repago: "22000", repago_raw: (22_000n * E18).toString(),
     broker: o.broker ?? null, args,
+    senal: args.includes("--signal") && o.senal ? { mercado: "xyz:NVDA", precio_usd: 171.2, lista_usd: 180, diferencia_pct: -4.89, volumen_24h_usd: 9e6, usada: true, factor: 0.9511 } : null,
   });
 }
 
@@ -420,6 +421,27 @@ test("in simulation it computes and logs without paying, and the public data doe
   const r = Object.values(await d.ciclo())[0];
   assert.ok(r.ultima?.tx_rescate, "rescued at once after the switch to live");
   assert.ok(!salida.some((l) => l.includes("there was one recently")));
+});
+
+test("off-hours the plan asks for the 24/7 market (Hyperliquid's xyz) and the rescue says when it moved first", async () => {
+  const pedidos = [];
+  const plan = planDe({ senal: true });
+  const { d, falsa, salida } = await conDefensa({ plan: (args) => (pedidos.push(args), plan(args)) });
+  falsa.saldo = 30_000n * E18;
+  await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO });
+  d.ponerModo("real");
+  const e = Object.values(await d.ciclo())[0];
+  const ultimo = pedidos.at(-1);
+  assert.equal(ultimo[ultimo.indexOf("--signal") + 1], "xyz", "the cycle asks for the xyz dex by default");
+  assert.deepEqual(e.plan.senal, { mercado: "xyz:NVDA", precio: 171.2, diferencia: -4.89, usada: true });
+  assert.match(falsa.retiradas[0].note, /from the 24\/7 price of xyz:NVDA, 4.89% below Lista/);
+  assert.ok(salida.some((l) => l.includes("RESCUE") && l.includes("xyz:NVDA")));
+  // turned off, the plan is asked for without it
+  const otra = await conDefensa({ plan: (args) => (pedidos.push(args), plan(args)) });
+  otra.d.senal = "off";
+  await otra.d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO });
+  await otra.d.ciclo();
+  assert.ok(!pedidos.at(-1).includes("--signal"));
 });
 
 test("in live mode it pays the sealed address what is missing and the keeper deploys and repays in one transaction; then the seal is published and the loan moves to a reserve vault", async () => {
@@ -789,6 +811,36 @@ test("prefund: too close to Lista's minimum loan it is skipped, and a failure ne
   assert.equal(p2.falsa.retiradas.length, 0);
   assert.match(e2.adelanto.nota, /minimum loan/);
   assert.ok(p2.salida.some((l) => l.includes("prefund skipped") && l.includes("at most 0.38")));
+});
+
+test("the auditor's view: written encrypted under its own key while the access lasts, then taken off the website", async () => {
+  const { d, datos, webDir, ag, avanzar, salida } = await conDefensa();
+  const x = await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO });
+  ag.politicaActual = async () => ({ revision: 3, status: "active", policy: { actions: ["withdraw"], confidential: true, assets: [], budget: { daily_usd: "50" }, timelock_ms: 0, destinations: { mode: "allowlist", list: [{ action: "withdraw", chain: "bsc", address: x.vault }] } } });
+  await d.ciclo();
+  assert.ok(!existsSync(join(webDir, "auditor.enc")), "no access, no view");
+  const a = nuevoAuditor(join(datos, "auditor.json"), { dias: 2, ahora: Date.parse("2026-12-19T15:00:00Z") });
+  await d.ciclo();
+  const ruta = join(webDir, "auditor.enc");
+  assert.equal(statSync(ruta).mode & 0o777, 0o640);
+  assert.ok(!existsSync(join(webDir, "panel.enc")), "the auditor's access does not create the owner's panel");
+  const v = descifrarPanel(JSON.parse(readFileSync(ruta, "utf8")), a.clave, AAD_AUDITOR);
+  assert.equal(v.prestamos[0].simbolo, "NVDAB/USDT");
+  assert.equal(v.politica.revision, 3);
+  assert.ok(!JSON.stringify(v).includes(x.vault), "the armed vault's address stays hidden");
+  assert.ok(!JSON.stringify(v).includes('"plan"'), "no forecast or rules");
+  // once it expires, the service removes it
+  avanzar(3 * 24 * 3600_000);
+  await d.ciclo();
+  assert.ok(!existsSync(ruta), "expired: off the website");
+  assert.ok(salida.some((l) => l.includes("The auditor's view is off")));
+  // a new access, then removed with «auditor off»
+  nuevoAuditor(join(datos, "auditor.json"), { dias: 1, ahora: Date.parse("2026-12-22T16:00:00Z") });
+  await d.ciclo();
+  assert.ok(existsSync(ruta));
+  quitarAuditor(join(datos, "auditor.json"));
+  await d.ciclo();
+  assert.ok(!existsSync(ruta));
 });
 
 test("the owner's panel: written encrypted next to the public data on every pass, only once there is a key, never with secrets", async () => {

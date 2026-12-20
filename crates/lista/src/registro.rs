@@ -29,6 +29,14 @@ CREATE TABLE IF NOT EXISTS lista_cambios (
   origen TEXT NOT NULL,  -- inicio (primer estado visto) | muestra (cambio entre dos muestras)
   UNIQUE(bloque, ambito, abierta, origen));
 CREATE INDEX IF NOT EXISTS lista_cambios_t ON lista_cambios(t_ms);
+
+-- Precio de cada accion en un mercado 24/7 (perpetuos de Hyperliquid): solo para defender antes.
+CREATE TABLE IF NOT EXISTS senales (
+  t_ms INTEGER NOT NULL, token TEXT NOT NULL,
+  mercado TEXT NOT NULL,  -- p. ej. xyz:NVDA
+  precio REAL NOT NULL,   -- USD, precio de marca
+  volumen REAL);          -- USD negociados en 24 h
+CREATE INDEX IF NOT EXISTS senales_token ON senales(token, t_ms);
 "#;
 
 pub struct Registro {
@@ -272,6 +280,27 @@ impl Registro {
         let mut st = self.conn.prepare_cached("SELECT t_ms, bloque, global FROM lista_muestras ORDER BY rowid DESC LIMIT 1")?;
         let mut filas = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
         Ok(filas.next().transpose()?)
+    }
+
+    /// Stores a stock's 24/7 price.
+    pub fn guardar_senal(&self, t_ms: i64, token: &str, mercado: &str, precio: f64, volumen: f64) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO senales (t_ms, token, mercado, precio, volumen) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![t_ms, token, mercado, precio, volumen],
+        )?;
+        Ok(())
+    }
+
+    /// A stock's latest 24/7 price: (time in ms, market, price, volume). `None` if there is none,
+    /// or if the database predates the table.
+    pub fn ultima_senal(&self, token: &str) -> Option<(i64, String, f64, Option<f64>)> {
+        self.conn
+            .query_row(
+                "SELECT t_ms, mercado, precio, volumen FROM senales WHERE token = ?1 ORDER BY t_ms DESC LIMIT 1",
+                [token],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .ok()
     }
 
     /// Number of samples and first and last time (ms).

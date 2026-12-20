@@ -226,6 +226,8 @@ body.panel .pills { margin: 12px 0 0; }
 .marca-ltv.objetivo { background: var(--mint); }
 .marca-ltv.disparo { background: var(--amber); }
 .marca-ltv.disparo b { top: 34px; color: var(--amber); }
+.marca-ltv.lltv b { top: 46px; }
+.tarjeta .ltv { margin-bottom: 60px; }
 .marca-ltv.lltv { background: var(--down); }
 .marca-ltv.lltv b { color: var(--down); transform: translateX(-100%); }
 .cifras-p { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
@@ -243,3 +245,27 @@ body.panel .pills { margin: 12px 0 0; }
   .filas dd { margin-bottom: 8px; }
 }
 body.panel #pie { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 22px; }
+
+/* Lista radar and «Check a loan» */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.buscar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 18px 0 6px; }
+.buscar .direccion {
+  flex: 1 1 320px; min-width: 0; font-family: var(--mono); font-size: 15px; color: var(--text); background: var(--bg-2);
+  border: 1px solid var(--line-2); border-radius: 999px; padding: 12px 18px; margin: 6px 8px 6px 0;
+}
+.buscar .direccion:focus { outline: none; border-color: var(--mint-line); }
+.error { color: var(--down); }
+.shield-dice { margin: 14px 0 0; padding: 12px 14px; border-radius: var(--radius); border: 1px solid var(--mint-line); background: var(--mint-soft); color: var(--text); font-size: 15px; }
+.shield-dice.alta { border-color: var(--amber-line); background: var(--amber-soft); }
+.sellado { margin-top: 12px; padding: 12px 14px; border-radius: var(--radius); border: 1px dashed var(--mint-line); overflow-wrap: anywhere; }
+.sellado p { margin: 0 0 6px; }
+.sellado ul { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 14px; }
+.barras { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.barras li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 12px; font-size: 14px; }
+.barras .et { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.barras .pista { height: 10px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--line); overflow: hidden; }
+.barras .lleno { display: block; height: 100%; background: var(--amber); border-radius: 999px; }
+.barras .val { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 560px) { .barras li { grid-template-columns: 48px minmax(0, 1fr); } .barras .val { grid-column: 2; } }
+.rescates, .lineas { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 14px; }
+.rescates li, .lineas li { margin: 3px 0; overflow-wrap: anywhere; }

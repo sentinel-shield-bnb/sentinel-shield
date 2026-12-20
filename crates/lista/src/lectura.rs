@@ -320,7 +320,7 @@ pub struct Recorrido {
 
 /// Finds, with the latest blocks, how many blocks per request the node accepts, going down from
 /// `tramo`: halving until 20, then 10, 5 and 1 (free plans limit the range).
-async fn tramo_aceptado<P: Provider>(p: &P, f: &Filter, hasta: u64, tramo: u64, peticiones: &AtomicU64) -> Result<u64> {
+pub async fn tramo_aceptado<P: Provider>(p: &P, f: &Filter, hasta: u64, tramo: u64, peticiones: &AtomicU64) -> Result<u64> {
     let mut t = tramo.max(1);
     loop {
         let x = hasta.saturating_sub(t - 1);
@@ -342,7 +342,7 @@ async fn tramo_aceptado<P: Provider>(p: &P, f: &Filter, hasta: u64, tramo: u64, 
     }
 }
 
-async fn logs_del_tramo<P: Provider>(p: &P, f: &Filter, a: u64, b: u64, peticiones: &AtomicU64) -> Result<Vec<Log>> {
+pub async fn logs_del_tramo<P: Provider>(p: &P, f: &Filter, a: u64, b: u64, peticiones: &AtomicU64) -> Result<Vec<Log>> {
     let mut pendientes = vec![(a, b)];
     let mut out = Vec::new();
     let mut intentos = 0u32;
@@ -457,6 +457,9 @@ pub struct Posicion {
     /// The collateral's price in the loan token (1e36 scale), and where it comes from.
     pub precio: Option<U256>,
     pub precio_de: &'static str,
+    /// The collateral's USD price from Lista's price oracle (8 decimals), to compare it with a
+    /// 24/7 market.
+    pub precio_usd: Option<U256>,
     /// Whether the stock is open on the switch (`None` if it could not be read).
     pub abierta: Option<bool>,
     pub oraculo: Address,
@@ -534,6 +537,7 @@ pub async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: A
         lltv: mp.lltv,
         precio,
         precio_de,
+        precio_usd: dec::<IStockOracle::peekCall>(&r2[2]).filter(|x| !x.is_zero()),
         abierta: dec::<IStockSwitch::isEnabledCall>(&r2[8]),
         oraculo: mp.oracle,
         es_mercado_de_acciones: dec::<IStockOracle::stockSwitchCall>(&r2[9]).is_some(),

@@ -2,7 +2,7 @@
 # Pushes Shield's code to its GitHub repository from the server, with that repository's deploy key
 # (/root/.ssh/sentinel_shield). Nobody else signs or pushes anything.
 #
-#   bash /root/shield-v0.12.2/deploy/publicar_github.sh
+#   bash /root/shield-v0.13.0/deploy/publicar_github.sh
 #
 # What it does:
 #   1. Checks the key, and github.com's host key against the fingerprint GitHub publishes.

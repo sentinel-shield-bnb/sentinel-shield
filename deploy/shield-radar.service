@@ -1,0 +1,55 @@
+[Unit]
+Description=Shield - Lista radar: every bStock loan on Lista and its weekend-gap exposure (read-only)
+After=network-online.target shield-vigia.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=shield
+Group=shield
+# Up to 6 minutes walking back through old blocks per run; the timer starts it again 5 minutes after it ends.
+ExecStart=/srv/shield/bin/shield --env /srv/shield/config/shield.env radar --db /srv/shield/data/radar.db --out /srv/shield-web/datos/radar.json --minutes 6
+WorkingDirectory=/srv/shield/data
+Environment=RUST_LOG=info
+# the JSON ends up shield:caddy 0640 (the datos/ folder is setgid to the caddy group)
+UMask=0027
+TimeoutStartSec=20min
+
+# Files: bin and config read-only; its database and the website's datos/ writable. Not the agent's
+# key, the copilot's key, the agent's data or other projects.
+TemporaryFileSystem=/srv:ro
+BindReadOnlyPaths=/srv/shield/bin /srv/shield/config
+BindPaths=/srv/shield/data /srv/shield-web/datos
+ProtectHome=true
+InaccessiblePaths=-/etc/sentinel -/etc/caddy -/var/www -/opt -/srv/shield/config/agente.env -/srv/shield/data/agente -/srv/shield/config/copiloto.env
+ProtectSystem=strict
+PrivateTmp=true
+PrivateDevices=true
+PrivateIPC=true
+ProtectProc=invisible
+ProcSubset=pid
+
+# Network: outbound Internet and the local DNS only.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressAllow=127.0.0.53 127.0.0.54
+IPAddressDeny=localhost link-local multicast 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10
+
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+MemoryMax=384M
+CPUQuota=25%
+TasksMax=64

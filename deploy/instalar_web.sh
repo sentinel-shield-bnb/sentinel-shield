@@ -5,13 +5,14 @@
 # `shield` pointing to the same IP as sentinel.h10xindex.xyz.
 #
 # Usage, as root, from the package copy:
-#   bash /root/shield-v0.12.2/deploy/instalar_web.sh
+#   bash /root/shield-v0.13.0/deploy/instalar_web.sh
 #
 # What it does:
 #   1. Checks the DNS (if it does not resolve yet, it goes on: Caddy gets the certificate once it does).
 #   2. /srv/shield-web (root:caddy 750) with the page, owned by root: Caddy reads it and nobody else.
 #   3. /srv/shield-web/datos (shield:caddy 2750): the only place on the website Shield writes to.
 #   4. shield-web.service and its timer: every minute it writes datos/shield.json, with no network.
+#      shield-radar.service and its timer: the Lista radar (datos/radar.json), read-only on BSC.
 #   5. Adds the shield.h10xindex.xyz block to the Caddyfile between two markers, with a backup,
 #      validation and a rollback if Caddy refuses the reload. Other sites' blocks are untouched.
 #   6. Checks the website over HTTPS, and that it serves nothing outside the page and its data.
@@ -41,13 +42,14 @@ carpeta() { # owner group mode path
 }
 
 [ "$(id -u)" -eq 0 ] || fallo "run it as root"
-for f in web/index.html web/estilo.css web/app.js web/dueno.html web/dueno.js web/webauthn.js web/verificar.html web/verificar.js web/comprobar.js web/keccak.js web/reto.js web/panel.html web/panel.js web/shieldvault.json deploy/shield-web.service deploy/shield-web.timer deploy/shield.caddy; do
+for f in web/index.html web/estilo.css web/app.js web/dueno.html web/dueno.js web/webauthn.js web/verificar.html web/verificar.js web/comprobar.js web/keccak.js web/reto.js web/panel.html web/panel.js web/radar.html web/radar.js web/abi.js web/shieldvault.json deploy/shield-web.service deploy/shield-web.timer deploy/shield-radar.service deploy/shield-radar.timer deploy/shield.caddy; do
   [ -f "$AQUI/$f" ] || fallo "$AQUI/$f is missing"
 done
-case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.12.2)" ;; esac
+case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.13.0)" ;; esac
 id "$USR" >/dev/null 2>&1 || fallo "user $USR does not exist: install Shield first with deploy/instalar.sh"
 [ -x "$BIN" ] || fallo "$BIN is missing: install Shield first with deploy/instalar.sh"
 "$BIN" web --help >/dev/null 2>&1 || fallo "$BIN has no web command: install this version first with deploy/instalar.sh"
+"$BIN" radar --help >/dev/null 2>&1 || fallo "$BIN has no radar command: install this version first with deploy/instalar.sh"
 for c in caddy systemctl curl getent python3 sudo; do command -v "$c" >/dev/null || fallo "$c is missing"; done
 getent group caddy >/dev/null || fallo "the caddy group does not exist"
 [ -f "$CADDYFILE" ] || fallo "cannot find $CADDYFILE"
@@ -72,9 +74,9 @@ fi
 
 paso "2/6 website folders"
 carpeta root caddy 750 "$WEB"
-install -o root -g caddy -m 640 "$AQUI/web/index.html" "$AQUI/web/estilo.css" "$AQUI/web/app.js" "$AQUI/web/dueno.html" "$AQUI/web/dueno.js" "$AQUI/web/webauthn.js" "$AQUI/web/verificar.html" "$AQUI/web/verificar.js" "$AQUI/web/comprobar.js" "$AQUI/web/keccak.js" "$AQUI/web/reto.js" "$AQUI/web/panel.html" "$AQUI/web/panel.js" "$AQUI/web/shieldvault.json" "$WEB/"
+install -o root -g caddy -m 640 "$AQUI/web/index.html" "$AQUI/web/estilo.css" "$AQUI/web/app.js" "$AQUI/web/dueno.html" "$AQUI/web/dueno.js" "$AQUI/web/webauthn.js" "$AQUI/web/verificar.html" "$AQUI/web/verificar.js" "$AQUI/web/comprobar.js" "$AQUI/web/keccak.js" "$AQUI/web/reto.js" "$AQUI/web/panel.html" "$AQUI/web/panel.js" "$AQUI/web/radar.html" "$AQUI/web/radar.js" "$AQUI/web/abi.js" "$AQUI/web/shieldvault.json" "$WEB/"
 carpeta "$USR" caddy 2750 "$WEB/datos"
-stat -c '  %U:%G %a %n' "$WEB" "$WEB"/index.html "$WEB"/estilo.css "$WEB"/app.js "$WEB"/dueno.html "$WEB"/dueno.js "$WEB"/webauthn.js "$WEB"/verificar.html "$WEB"/verificar.js "$WEB"/comprobar.js "$WEB"/keccak.js "$WEB"/reto.js "$WEB"/panel.html "$WEB"/panel.js "$WEB"/shieldvault.json "$WEB"/datos
+stat -c '  %U:%G %a %n' "$WEB" "$WEB"/index.html "$WEB"/estilo.css "$WEB"/app.js "$WEB"/dueno.html "$WEB"/dueno.js "$WEB"/webauthn.js "$WEB"/verificar.html "$WEB"/verificar.js "$WEB"/comprobar.js "$WEB"/keccak.js "$WEB"/reto.js "$WEB"/panel.html "$WEB"/panel.js "$WEB"/radar.html "$WEB"/radar.js "$WEB"/abi.js "$WEB"/shieldvault.json "$WEB"/datos
 
 paso "3/6 website data every minute (no network)"
 install -o root -g root -m 644 "$AQUI/deploy/shield-web.service" /etc/systemd/system/shield-web.service
@@ -91,6 +93,13 @@ d = json.load(open(sys.argv[1]))
 w = d["watcher"]
 print("  %d stocks, %d data points, last block %s" % (len(d["stocks"]), w["samples"], w["lastBlock"]))
 ' "$JSON" || fallo "$JSON is not valid JSON"
+install -o root -g root -m 644 "$AQUI/deploy/shield-radar.service" /etc/systemd/system/shield-radar.service
+install -o root -g root -m 644 "$AQUI/deploy/shield-radar.timer" /etc/systemd/system/shield-radar.timer
+systemctl daemon-reload
+# the first run starts in the background: it can take several minutes walking back through old blocks
+systemctl start --no-block shield-radar.service
+systemctl enable --now shield-radar.timer >/dev/null 2>&1
+echo "  Lista radar started in the background (follow it: journalctl -u shield-radar.service -f)"
 
 paso "4/6 Caddy"
 CONTENIDO=$(awk -v ini="$INICIO" -v fin="$FIN" '$0 == ini {s = 1; next} $0 == fin {s = 0; next} !s' "$CADDYFILE")
@@ -134,6 +143,7 @@ else
   echo "  page:              $CODIGO (must be 200)"
   echo "  verifier page:     $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/verificar.html") (must be 200)"
   echo "  owner's panel:     $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/panel.html") (must be 200; with no key it shows demo data)"
+  echo "  Lista radar page:  $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/radar.html") (must be 200)"
   echo "  data:              $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/datos/shield.json") (must be 200)"
   echo "  .env:              $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/.env") (must be 404)"
   echo "  datos/ listing:    $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/datos/") (must be 404)"
@@ -150,4 +160,4 @@ if sudo -u caddy test -x /srv/shield 2>/dev/null; then echo "  WARNING: Caddy ca
 if sudo -u "$USR" test -r "$WEB/index.html" 2>/dev/null; then echo "  WARNING: $USR can read the page"; else echo "  ok: $USR cannot touch the page; it only writes datos/ from its service"; fi
 
 paso "Done: https://$SITIO"
-systemctl list-timers shield-web.timer --no-pager 2>/dev/null | sed -n '1,2s/^/  /p' || true
+systemctl list-timers shield-web.timer shield-radar.timer --no-pager 2>/dev/null | sed -n '1,3s/^/  /p' || true

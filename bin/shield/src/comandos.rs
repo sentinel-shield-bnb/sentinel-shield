@@ -71,6 +71,9 @@ pub enum Cmd {
         /// More stocks to watch besides the first six (comma-separated addresses)
         #[arg(long, value_delimiter = ',', value_name = "ADDRESSES")]
         tokens: Vec<Address>,
+        /// Also record each stock's 24/7 price on this Hyperliquid perp dex (`off` to skip)
+        #[arg(long = "signals", alias = "senales", value_name = "DEX", default_value = "xyz")]
+        senales: String,
     },
     /// Summary of what `watch` stored: switch changes, off-hours moves and reopening gaps
     #[command(name = "report", alias = "informe")]
@@ -116,9 +119,31 @@ pub enum Cmd {
         /// Apply the drop only off-hours: New York market closed, or the stock switched off
         #[arg(long = "off-hours-only", aliases = ["closed-only", "solo-cerrada"])]
         solo_cerrada: bool,
+        /// A 24/7 market for the stock: a Hyperliquid perp dex (`xyz`), or `off`. Off-hours, if it
+        /// trades lower than Lista, the forecast starts from its price
+        #[arg(long = "signal", alias = "senal", value_name = "DEX", default_value = "off")]
+        senal: String,
         /// JSON output, for the agent
         #[arg(long)]
         json: bool,
+    },
+    /// Lista radar: every bStock loan on Lista, and how many a weekend gap would liquidate
+    Radar {
+        /// The radar's database (what was scanned, markets and accounts)
+        #[arg(long, value_name = "FILE", default_value = "/srv/shield/data/radar.db")]
+        db: PathBuf,
+        /// Output JSON file for the website (written atomically)
+        #[arg(long = "out", value_name = "FILE", default_value = "/srv/shield-web/datos/radar.json")]
+        salida: PathBuf,
+        /// Minutes to spend walking back through old blocks in this run
+        #[arg(long, value_name = "MINUTES", default_value_t = 6.0)]
+        minutes: f64,
+        /// Blocks per eth_getLogs request (it goes down by itself if the node refuses)
+        #[arg(long = "chunk", value_name = "BLOCKS", default_value_t = 5000)]
+        tramo: u64,
+        /// Requests in parallel
+        #[arg(long = "parallel", value_name = "N", default_value_t = 4)]
+        paralelo: usize,
     },
     /// Finds Moolah's markets with bStocks as collateral (no third-party API)
     #[command(name = "markets", alias = "mercados")]
@@ -129,7 +154,7 @@ pub enum Cmd {
 }
 
 /// BSC RPC URLs: the one for reads and the one for event scans (the same if there is no other).
-fn rpc_bsc(env: &Path) -> Result<(String, String)> {
+pub(crate) fn rpc_bsc(env: &Path) -> Result<(String, String)> {
     let fichero = load_dotenv(env);
     let leer = |k: &str| std::env::var(k).ok().or_else(|| fichero.get(k).cloned()).filter(|v| !v.is_empty());
     let rpc = leer("BSC_RPC_URL")
@@ -279,7 +304,7 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
             Ok(())
         }
         Cmd::Interruptor { dias, tramo, paralelo, csv } => interruptor(env, &d, dias, tramo, paralelo, csv).await,
-        Cmd::Vigilar { db, cada, tokens } => {
+        Cmd::Vigilar { db, cada, tokens, senales } => {
             let (rpc, _) = rpc_bsc(env)?;
             let p = http_provider(&rpc, CUPS)?;
             let lineas = lectura::comprobar(&p, &d).await?;
@@ -288,7 +313,8 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
             }
             let lista = acciones(&p, &d, &tokens).await?;
             let reg = Registro::abrir(&db)?;
-            vigia::vigilar(&p, &d, &lista, &reg, Duration::from_secs(cada.max(10))).await
+            let dex = (senales != "off").then_some(senales.as_str());
+            vigia::vigilar(&p, &d, &lista, &reg, Duration::from_secs(cada.max(10)), dex).await
         }
         Cmd::Informe { db, horas, json } => if json { informe_json(&db, horas) } else { informe(&db, horas) },
         Cmd::Web { db, salida, dias } => {
@@ -299,19 +325,40 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
             tracing::info!("web: {} ({} stocks, {} samples)", salida.display(), v["stocks"].as_array().map_or(0, Vec::len), v["watcher"]["samples"]);
             Ok(())
         }
-        Cmd::Posicion { mercado, prestatario, disparo_puntos, objetivo_puntos, caida, solo_cerrada, json } => {
+        Cmd::Posicion { mercado, prestatario, disparo_puntos, objetivo_puntos, caida, solo_cerrada, senal, json } => {
             let (rpc, _) = rpc_bsc(env)?;
             let p = http_provider(&rpc, CUPS)?;
-            let k = plan::Parametros { disparo_puntos, objetivo_puntos, caida_pct: caida, solo_cerrada, fuera_de_horario: !bolsa_abierta(ahora_s()) };
+            let mut k = plan::Parametros {
+                disparo_puntos,
+                objetivo_puntos,
+                caida_pct: caida,
+                solo_cerrada,
+                fuera_de_horario: !bolsa_abierta(ahora_s()),
+                senal_usd: None,
+            };
+            let x = lectura::posicion(&p, &d, mercado, prestatario).await?;
+            // the 24/7 market: if it does not answer, the plan goes on without it
+            let precio24 = if senal == "off" {
+                None
+            } else {
+                match shield_lista::senales::pedir(&senal).await {
+                    Ok(v) => shield_lista::senales::buscar(&v, &x.colateral_simbolo, &senal).cloned(),
+                    Err(e) => {
+                        tracing::warn!("24/7 signal not read ({e:#}); the plan goes on without it");
+                        None
+                    }
+                }
+            };
+            k.senal_usd = precio24.as_ref().map(|s| s.marca);
             if json {
                 let bloque = p.get_block_number().await?;
-                let x = lectura::posicion(&p, &d, mercado, prestatario).await?;
                 let pl = plan::calcular(&x, k);
-                println!("{}", plan::json(&x, mercado, prestatario, k, &pl, bloque));
+                println!("{}", plan::json(&x, mercado, prestatario, k, &pl, bloque, precio24.as_ref()));
                 return Ok(());
             }
-            posicion(&p, &d, mercado, prestatario, k).await
+            posicion(&x, mercado, k, precio24.as_ref())
         }
+        Cmd::Radar { db, salida, minutes, tramo, paralelo } => crate::radar::ejecutar(env, &d, &db, &salida, minutes, tramo, paralelo).await,
         Cmd::Mercados { json } => {
             let (rpc, _) = rpc_bsc(env)?;
             let p = http_provider(&rpc, CUPS)?;
@@ -523,7 +570,7 @@ fn fuera_de_horario(reg: &Registro, desde_ms: i64, hasta_ms: i64) -> Result<Vec<
     let mut v = Vec::new();
     for (token, simbolo) in reg.tokens()? {
         for x in movimientos_fuera(&reg.muestras(&token, desde_ms)?, &ventanas) {
-            v.push((format!("{token}"), simbolo.clone(), x));
+            v.push((token.to_string(), simbolo.clone(), x));
         }
     }
     Ok(v)
@@ -665,9 +712,9 @@ fn informe(db: &Path, horas: f64) -> Result<()> {
     Ok(())
 }
 
-async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: Address, k: plan::Parametros) -> Result<()> {
+fn posicion(x: &lectura::Posicion, mercado: B256, k: plan::Parametros, senal: Option<&shield_lista::senales::Precio24>) -> Result<()> {
     let (disparo_puntos, objetivo_puntos) = (k.disparo_puntos, k.objetivo_puntos);
-    let x = lectura::posicion(p, d, mercado, prestatario).await?;
+    let x = x.clone();
     let pl = plan::calcular(&x, k);
     let lltv = a_f64(x.lltv, 18) * 100.0;
     let incentivo = (a_f64(defensa::factor_incentivo(x.lltv), 18) - 1.0) * 100.0;
@@ -725,10 +772,22 @@ async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: Addre
             "below the trigger"
         }
     );
-    if k.caida_para(&x) > 0.0 {
+    if let (Some(s), Some(u)) = (senal, x.precio_usd) {
+        let lista = a_f64(u, shield_lista::cadena::DECIMALES_PRECIO);
+        println!(
+            "24/7 market {}: {:.2} USD against Lista's {:.2} ({:+.2} %) · {}",
+            s.mercado,
+            s.marca,
+            lista,
+            shield_lista::senales::diferencia_pct(lista, s.marca),
+            if pl.factor_senal.is_some() { "lower off-hours: the forecast starts from it" } else { "not used (not lower, or New York is open)" }
+        );
+    }
+    if k.caida_para(&x) > 0.0 || pl.factor_senal.is_some() {
         if let (Some(pp), Some(lp)) = (pl.precio_previsto, pl.ltv_previsto) {
             println!(
-                "With a {:.2} % off-hours drop: collateral worth {:.4} {} · forecast LTV {:.2} %",
+                "Forecast{}, minus a {:.2} % off-hours drop: collateral worth {:.4} {} · forecast LTV {:.2} %",
+                if pl.factor_senal.is_some() { " from the 24/7 price" } else { "" },
                 k.caida_para(&x),
                 a_f64(defensa::valor_colateral(x.colateral, pp), x.dec_prestado as u32),
                 x.prestado_simbolo,

@@ -53,6 +53,8 @@ No token. Three simple sources of revenue, all cheaper for the user than the liq
 | v0.11: keeper gas from another network | 19 Dec 2026 | `keeper fund --chain base`: BNB arrives from NEAR Intents' shared wallets; `keeper new` replaces a keeper that touched the owner's wallet | Done |
 | v0.11.1: payment separated from the rescue | 19 Dec 2026 | `prefund on`: the vault is paid hours ahead, at a random moment, so a rescue needs no NEAR Intents payment right before it | Done |
 | v0.12: the owner's private panel | 19 Dec 2026 | `panel`: loans, reserve, keeper and warnings on the phone, published only encrypted with a key carried by the owner's link; a demo for anyone else | Done |
+| v0.13: radar, 24/7 forecast, auditor's link | 20 Dec 2026 | The Lista radar (every bStock loan and its exposure to a gap) and «Check a loan» in any browser; off-hours forecast from Hyperliquid's 24/7 stock perpetuals; `auditor`: selective disclosure for an auditor | Done |
+| Agent in an attested TEE | Jan 2027 | The agent's key and the rules live only inside a TEE whose attestation the owner's phone checks before signing | In progress |
 | v1.0: hackathon submission | Jan 2027 | Demo and pitch videos, final evidence | Planned |
 | Owner dashboard and hosted mode | Q1 2027 | Loan health, forecasts and proofs per owner; multi-owner service; second keeper on a separate host; external contract review | Planned |
 | Lending-partner pilot | Q2 2027 | "Protect this loan" inside a lender's interface; alerts | Planned |

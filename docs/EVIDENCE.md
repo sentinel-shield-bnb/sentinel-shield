@@ -40,7 +40,7 @@ Each claim Shield makes, its status, and where to check it. **Live** means it ra
 | After each rescue the loan moves to a new sealed vault, signed beforehand with the first; the spent vault is published, the reserve never | `agente/test/agente.test.mjs`: four rescues through a three-vault reserve, the public data checked after each; `reseal` |
 | The owner's phone recomputes the challenge, the policy hash and each new vault address before signing, and refuses tampered requests | `agente/test/dueno-web.test.mjs` against NEAR's SDK; `shield-agente check-signing` against the live API |
 | Deployed bytecode equals a fresh compile of this repository | `npm test` in `contracts/` recompiles the standard JSON input |
-| Watcher maths: repayment to target, Moolah's rounding, liquidation incentive, New York time, NYSE sessions, holidays and early closes, off-hours moves | 45 Rust tests (`cargo test`) |
+| Watcher maths: repayment to target, Moolah's rounding, liquidation incentive, New York time, NYSE sessions, holidays and early closes, off-hours moves | 56 Rust tests (`cargo test`) |
 
 ## Planned
 

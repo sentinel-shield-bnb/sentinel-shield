@@ -30,6 +30,9 @@ Data and sources: [docs/PROBLEM.md](docs/PROBLEM.md).
 4. **Rescue.** Every minute the watcher plans the loan. When a defense is due, the agent pays the sealed address from the confidential balance. A keeper then calls `createAndDefend`, which deploys the vault and repays the debt in one transaction: R = D − T × V, no collateral sold, no liquidation incentive.
 5. **Prove, then move on.** The rescue emits the seal. Shield publishes the nonce and rules, and [`verificar.html`](web/verificar.html) recomputes everything in the visitor's browser from a public RPC. The loan then moves to its next sealed vault, so the published vault and rules are spent: nobody can tell whether the loan is still defended, from where, or exactly when.
 6. **Risk copilot.** A model on NEAR AI private inference rates the loan's risk and proposes rules. Every answer is checked against a fresh TEE attestation (Intel TDX and NVIDIA GPU) before the owner can apply it.
+7. **A 24/7 forecast.** While Wall Street is closed, Hyperliquid's stock perpetuals (trade[XYZ]'s `xyz` dex) keep trading on a deep order book. Off-hours, if one trades below Lista's oracle, Shield's forecast starts from that price, so it defends before the move reaches Lista. A higher price changes nothing: a bad print can only make Shield repay the owner's own debt early, never hold a defense back.
+8. **Lista radar and «Check a loan».** [`radar.html`](https://shield.h10xindex.xyz/radar.html) shows every bStock loan on Lista, read on-chain, and how many a Monday gap would make liquidatable (totals only, no addresses). Anyone can paste a borrower address: their browser reads its loans from a public node, shows what Shield would do, and seals an invisible vault for it on the spot. Shield's server never sees the address.
+9. **An auditor's link.** Selective disclosure: the owner can give an auditor, a fund's risk team or a judge a separate, expiring link that shows which loans are protected, every rescue and the signed limits, with the reserve only as a range. It never shows the rules, the forecast, the exact reserve or unspent vaults.
 
 ## What stays private, and from whom
 
@@ -105,7 +108,10 @@ All of this ran on mainnet with real funds. Each claim, with links, is in [docs/
 | The keeper replaced by one funded from Base through 1Click: BNB from NEAR Intents' shared wallets, so nothing on BNB Chain ties the rescuer to the owner | [Funding transaction](https://bscscan.com/tx/0x94e6c69229d675dba84ef01d67ac8de08b34beab12960be5d236ab9d59c026de) |
 | Off-hours mode: NYSE's trading calendar (2026–2028, holidays and early closes) decides when the forecast drop applies; the watcher measures every off-hours window, from the close to the next open | `shield report` and the website's "Off-hours moves" |
 | Risk copilot answers verified against a fresh TEE attestation | Intel TDX UpToDate + 8 NVIDIA GH100 via NRAS, with Shield's nonce |
-| Tests | 45 Rust, 66 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
+| Lista radar: every bStock market and borrower found from Moolah's own events, positions read on-chain, exposure to a gap published as totals | [radar.html](https://shield.h10xindex.xyz/radar.html) (v0.13.0) |
+| «Check a loan» in any browser: loans read from a public BNB Chain node, Shield's plan and a freshly sealed invisible vault computed on the page | [radar.html#check](https://shield.h10xindex.xyz/radar.html#check) · same math as the watcher, tested against it |
+| Off-hours forecast from Hyperliquid's 24/7 stock perpetuals, recorded every minute next to Lista's price | `shield position --signal xyz`, the website's stock table |
+| Tests | 56 Rust, 75 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
 
 ## Quick start
 
@@ -143,7 +149,8 @@ Configuration lives outside the code, in `/srv/shield/config/` (root:shield 640)
 | Command | What it does |
 | --- | --- |
 | `shield status` | Checks Lista's contracts on-chain and shows the switch and prices |
-| `shield position --market <id> --borrower <addr> [--drop 15]` | Loan health and the repayment back to target |
+| `shield position --market <id> --borrower <addr> [--drop 15] [--signal xyz]` | Loan health and the repayment back to target; with `--signal`, off-hours the forecast starts from Hyperliquid's 24/7 price when it is lower |
+| `shield radar` | The Lista radar: scans Moolah's events for every bStock market and borrower, reads their positions and writes `datos/radar.json` (a timer runs it) |
 | `shield-agente protect --market <id> --borrower <addr> [--vaults 3]` | Seals an invisible vault and reserve vaults; the owner signs them with one Face ID |
 | `shield-agente reseal --market <id> --borrower <addr> [--vaults 2]` | Seals more reserve vaults for a protected loan |
 | `shield-agente key-grant`, `revoke-token` | The agent gets its own key (the owner signs it on the phone); then the old bearer token is revoked and deleted |
@@ -151,6 +158,7 @@ Configuration lives outside the code, in `/srv/shield/config/` (root:shield 640)
 | `shield-agente deposit --from usdc --chain base --amount 5` | Funds the reserve from another network: it lands as BSC USDC, with no link to the loan on BNB Chain |
 | `shield-agente keeper fund --chain base --amount 2 --refund <addr>` | Gas from another network: 1Click turns USDC on Base into BNB at the keeper, paid from NEAR Intents' shared wallets |
 | `shield-agente panel` | The link to the owner's private panel on the phone (loans, reserve, keeper, warnings): the server publishes it only encrypted, with a key only that link carries. [Demo](https://shield.h10xindex.xyz/panel.html) |
+| `shield-agente auditor [new\|off] [--days 30] [--label "..."]` | A separate, expiring read-only link for an auditor: protected loans, rescues, signed limits, the reserve as a range; never the rules, the exact reserve or unspent vaults |
 | `shield-agente prefund on --market <id> --borrower <addr>` | Sets money aside in the invisible vault at a random moment within a day, so a rescue needs no NEAR Intents payment right before it |
 | `shield-agente keeper new`, `keeper retire --to <addr>` | A new keeper that has never touched the owner's wallets; it takes over once it has gas, and the old one's BNB goes back to the owner |
 | `shield-agente rescue --market <id> --borrower <addr> [--amount N]` | Pays the sealed address and deploys + repays in one transaction |
@@ -202,6 +210,7 @@ docs/              problem, threat model, architecture, evidence, business and r
 - **Shield never takes custody:** the reserve stays in the owner's own agent, under the owner's signed policy.
 
 Next:
+- **The agent inside an attested TEE**, so even the server's operator cannot read the rules or use the agent's key.
 - **Hosted mode** for Lista borrowers, and more markets as Lista lists them.
 - **An external contract review** before larger amounts.
 

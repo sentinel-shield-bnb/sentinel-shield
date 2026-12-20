@@ -61,10 +61,10 @@
   }
   const bytes = (b64u) => Uint8Array.from(atob(b64u.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (b64u.length % 4)) % 4)), (c) => c.charCodeAt(0));
 
-  async function descifrar(caja, k) {
+  async function descifrar(caja, k, aad = AAD) {
     if (!caja || caja.v !== 1 || caja.alg !== 'A256GCM') throw new Error('unknown panel format');
     const clave = await crypto.subtle.importKey('raw', bytes(k), 'AES-GCM', false, ['decrypt']);
-    const claro = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(caja.iv), additionalData: new TextEncoder().encode(AAD) }, clave, bytes(caja.ct));
+    const claro = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(caja.iv), additionalData: new TextEncoder().encode(aad) }, clave, bytes(caja.ct));
     return JSON.parse(new TextDecoder().decode(claro));
   }
 
@@ -99,6 +99,10 @@
         el('li', {}, el('span', {}, p.fuera_de_horario || p.abierta === false ? 'Forecast, New York closed' : 'Forecast'), el('b', { class: Number(p.ltv_previsto) >= Number(p.disparo) ? 'alta' : '' }, pct(p.ltv_previsto))),
         el('li', {}, el('span', {}, 'Trigger → target'), el('b', {}, Number(p.disparo).toFixed(1) + ' → ' + pct(p.objetivo))),
         el('li', {}, el('span', {}, 'Debt'), el('b', {}, p.deuda != null ? cifra(p.deuda) + ' ' + (p.moneda || '') : '-'))));
+      if (p.senal) {
+        const d = Number(p.senal.diferencia);
+        cuerpo.push(el('p', { class: 'det' }, `24/7 market ${p.senal.mercado}: ${cifra(p.senal.precio)} USD, ${d > 0 ? '+' : ''}${d.toFixed(2)} % against Lista · ${p.senal.usada ? 'lower off-hours: the forecast starts from it' : 'not used now'}`));
+      }
       cuerpo.push(el('p', { class: 'det' }, `Assumed drop ${x.caida ?? p.caida} % · checked ${x.revisado ? hace(x.revisado) : '-'}${p.bloque ? ' · block ' + p.bloque : ''}`));
     } else {
       cuerpo.push(el('p', { class: 'det' }, 'Not checked yet: the service checks it on its next pass.'));
@@ -162,24 +166,27 @@
     caja.replaceChildren(el('p', { class: 'nota' }, "Demo data: a made-up loan priced with Lista's live TSLAB price. The real panel opens only from the owner's private link (", el('code', {}, 'shield-agente panel'), "), which carries the key to decrypt it. The server publishes it only encrypted."));
     let precio = 394;
     let abierta = false;
+    let senal = null;
     try {
       const d = await fetch('datos/shield.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json());
       const t = (d.stocks || []).find((s) => s.symbol === 'TSLAB');
       if (t && t.price) precio = Number(t.price);
       abierta = Boolean(d.wallStreet && d.wallStreet.open);
+      if (t && t.signal) senal = { mercado: t.signal.market, precio: t.signal.price, diferencia: t.signal.vsListaPct, usada: !abierta && t.signal.forecastFactor != null, factor: t.signal.forecastFactor };
     } catch (e) { /* the made-up price stays */ }
     const colateral = 0.25;
     const deuda = 38;
     const ltv = (deuda / (colateral * precio)) * 100;
     const caida = 10;
-    const previsto = abierta ? ltv : (deuda / (colateral * precio * (1 - caida / 100))) * 100;
+    const base = senal && senal.usada ? precio * senal.factor : precio;
+    const previsto = abierta ? ltv : (deuda / (colateral * base * (1 - caida / 100))) * 100;
     const ahora = Date.now();
     pintar({
       v: 1, generado: new Date(ahora - 20_000).toISOString(), version: '0.12.0', modo: 'live',
       prestamos: [{
         simbolo: 'TSLAB/USDT', estado: 'armado', revelado: false, vault: null, caida, reserva: 2, gastados: [{}],
         revisado: new Date(ahora - 20_000).toISOString(),
-        plan: { abierta, fuera_de_horario: !abierta, ltv, ltv_previsto: previsto, disparo: 45, objetivo: 42, lltv: 75, decision: previsto >= 45 ? 'defender' : 'vigilar', deuda, moneda: 'USDT', caida },
+        plan: { abierta, fuera_de_horario: !abierta, ltv, ltv_previsto: previsto, disparo: 45, objetivo: 42, lltv: 75, decision: previsto >= 45 ? 'defender' : 'vigilar', deuda, moneda: 'USDT', caida, senal },
         adelanto: { cuando: null, pagado: { cantidad: '1.84', moneda: 'USDT', cuando: new Date(ahora - 9 * 3600_000).toISOString() } },
         ultima: { cuando: new Date(ahora - 6 * 86400_000).toISOString(), repagado: '2.10', moneda: 'USDT', tx: null, vault: null, adelantado: true },
         error: null,
@@ -226,7 +233,89 @@
     $('olvidar').addEventListener('click', olvidar);
   }
 
+  // ----- the auditor's view: selective disclosure, under its own key (#a=...), never kept on the device
+  function claveAuditor() {
+    const m = location.hash.match(/[#&]a=([A-Za-z0-9_-]{43})(?:&|$)/);
+    return m ? m[1] : null;
+  }
+
+  function pintarAuditor(d) {
+    const caduca = d.acceso && d.acceso.caduca;
+    const viejo = Date.now() - Date.parse(d.generado) > 5 * 60_000;
+    $('estado').replaceChildren(
+      el('span', { class: 'pill ' + (viejo ? 'mal' : 'ok') }, viejo ? `Service silent since ${hace(d.generado)}` : `Updated ${hace(d.generado)}`),
+      el('span', { class: 'pill ' + (d.modo === 'live' ? 'ok' : 'aviso') }, d.modo === 'live' ? 'Live mode' : 'Simulation mode'),
+      caduca ? el('span', { class: 'pill tenue' }, `Access valid until ${String(caduca).slice(0, 10)}`) : null,
+      d.acceso && d.acceso.etiqueta ? el('span', { class: 'pill tenue' }, d.acceso.etiqueta) : null);
+    $('avisos').replaceChildren(el('li', { class: 'info' }, 'Shown to you: which loans are protected, every rescue, the signed limits and the reserve as a range. Withheld by design: ', (d.oculto || []).join('; '), '.'));
+    $('prestamos').replaceChildren(...(d.prestamos.length ? d.prestamos.map((x) => {
+      const filas = [
+        ['Loan', [`market `, el('code', {}, corta(x.mercado)), ' · borrower ', enlaceDir(x.prestatario)]],
+        ['Protection', x.estado === 'armado' ? `armed · ${x.vaults_sellados} sealed vault${x.vaults_sellados === 1 ? '' : 's'} ready (addresses withheld)` : 'awaiting the owner\'s signature'],
+        ['Watched', x.revisado ? `${hace(x.revisado)}${x.al_dia ? ' · up to date' : ' · not up to date'}` : 'not yet'],
+      ];
+      const rescates = x.rescates.length
+        ? el('ul', { class: 'rescates' }, x.rescates.map((r) => el('li', {},
+          `${fecha(r.cuando)} · ${importe(r.repagado)} ${r.moneda || ''} repaid${r.deuda_antes ? ` (debt ${importe(r.deuda_antes)} → ${importe(r.deuda_despues)})` : ''}${r.adelantado ? ' · set aside ahead' : ''}`,
+          r.tx ? [' · ', enlaceTx(r.tx, 'transaction')] : '', r.vault ? [' · ', el('a', { href: 'verificar.html#vault=' + r.vault }, 'verify')] : '')))
+        : el('p', { class: 'det' }, 'No rescue yet.');
+      return el('article', { class: 'tarjeta' },
+        el('div', { class: 'cab' }, el('h2', {}, x.simbolo), el('span', { class: 'pill ' + (x.estado === 'armado' ? 'ok' : 'aviso') }, x.estado === 'armado' ? 'Protected' : 'Pending')),
+        el('dl', { class: 'filas' }, filas.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])),
+        el('h3', {}, 'Rescues'), rescates);
+    }) : [el('p', { class: 'vacio' }, 'No protected loans.')]));
+    const out = [];
+    const r = d.reserva;
+    out.push(el('article', { class: 'tarjeta' }, el('h3', {}, 'Confidential reserve'),
+      r && r.rango_usd ? el('ul', { class: 'cifras-p' },
+        el('li', {}, el('span', {}, 'Range'), el('b', {}, r.rango_usd.hasta == null ? `over $${r.rango_usd.desde.toLocaleString('en-US')}` : `$${r.rango_usd.desde.toLocaleString('en-US')} – $${r.rango_usd.hasta.toLocaleString('en-US')}`)),
+        el('li', {}, el('span', {}, 'Rescues like the last one it covers'), el('b', {}, r.cubre_rescates == null ? '-' : r.cubre_rescates >= 10 ? '10 or more' : String(r.cubre_rescates)))) : el('p', { class: 'det' }, 'Not read yet.'),
+      el('p', { class: 'det' }, 'A range, not the balance: enough to judge whether the defense can pay, too coarse to plan an attack around.')));
+    const p = d.politica;
+    out.push(el('article', { class: 'tarjeta' }, el('h3', {}, 'Signed policy'),
+      p ? [el('ul', { class: 'lineas' }, p.lineas.map((l) => el('li', {}, l))),
+        el('p', { class: 'det' }, `Revision ${p.revision ?? '-'} · ${p.estado ?? '-'}${p.limite_diario_usd ? ` · today ${p.gastado_hoy_usd ?? 0} of ${p.limite_diario_usd} USD used` : ''} · only the owner's passkey can change it`)]
+        : el('p', { class: 'det' }, 'Not read yet.')));
+    const c = d.credencial;
+    if (c) out.push(el('article', { class: 'tarjeta' }, el('h3', {}, 'Agent credential'), el('p', {}, c.tipo === 'key' ? 'Its own Ed25519 key: every request signed.' : c.tipo === 'token' ? 'A bearer grant token.' : 'None.'), el('p', { class: 'det' }, [c.huella ? `Fingerprint ${c.huella.slice(0, 16)}…` : '', c.caduca ? ` · valid until ${String(c.caduca).slice(0, 10)}` : ''])));
+    $('resto').replaceChildren(...out);
+  }
+
+  async function auditor(k) {
+    $('tipo').textContent = 'Auditor';
+    const ceja = document.querySelector('.eyebrow');
+    if (ceja) ceja.textContent = 'Shared with an auditor by the owner · read-only';
+    $('titulo').textContent = 'Auditor\'s view';
+    document.title = 'Shield · auditor\'s view';
+    const leer = async () => {
+      let r;
+      try {
+        r = await fetch('datos/auditor.enc?t=' + Date.now(), { cache: 'no-store' });
+      } catch (e) {
+        $('estado').replaceChildren(el('span', { class: 'pill mal' }, 'Offline: showing the last data'));
+        return;
+      }
+      if (r.status === 404) {
+        $('estado').replaceChildren(el('span', { class: 'pill aviso' }, 'Nothing published for auditors: the access was removed or expired, or the service has not written it yet'));
+        $('prestamos').replaceChildren();
+        $('resto').replaceChildren();
+        return;
+      }
+      try {
+        pintarAuditor(await descifrar(await r.json(), k, 'shield-auditor-v1'));
+      } catch (e) {
+        $('estado').replaceChildren(el('span', { class: 'pill mal' }, "This link's key does not open the auditor's view"));
+        $('avisos').replaceChildren(el('li', { class: 'aviso' }, 'The owner may have replaced it («auditor new») or removed it.'));
+      }
+    };
+    await leer();
+    setInterval(leer, CADA_MS);
+    $('pie').textContent = "This device does not keep the auditor's key: it opens only from the link.";
+  }
+
   function main() {
+    const aud = claveAuditor();
+    if (aud && window.crypto && crypto.subtle) return auditor(aud);
     const delEnlace = claveDelEnlace();
     if (delEnlace) guardarClave(delEnlace);
     const k = delEnlace || claveGuardada();

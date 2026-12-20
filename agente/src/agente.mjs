@@ -359,6 +359,12 @@ export class Agente {
     return a;
   }
 
+  /** The current policy, without printing it (for the owner's panel and the auditor's view). */
+  async politicaActual() {
+    const { agent_id } = this.agente();
+    return this.api.getPolicy(agent_id);
+  }
+
   async politica() {
     const { agent_id } = this.agente();
     const p = await this.api.getPolicy(agent_id);
@@ -445,10 +451,15 @@ export class Agente {
     }
   }
 
-  /** Reads the defense plan the watcher computes (`shield posicion --json`). */
-  async plan({ mercado, prestatario, caida = 0, soloCerrada = false, disparo, objetivo, callado = false }) {
+  /**
+   * Reads the defense plan the watcher computes (`shield posicion --json`). With `senal` (a
+   * Hyperliquid perp dex, `xyz`), off-hours the forecast starts from that 24/7 market's price when it
+   * is lower than Lista's.
+   */
+  async plan({ mercado, prestatario, caida = 0, soloCerrada = false, disparo, objetivo, senal = null, callado = false }) {
     const args = ["posicion", "--mercado", mercado, "--prestatario", prestatario, "--caida", String(caida), "--json"];
     if (soloCerrada) args.push("--off-hours-only");
+    if (senal && senal !== "off") args.push("--signal", senal);
     if (disparo != null) args.push("--disparo-puntos", String(disparo));
     if (objetivo != null) args.push("--objetivo-puntos", String(objetivo));
     const { stdout } = await this.ejecutar(this.shield, args, { timeout: 60_000, maxBuffer: 1 << 20 });
@@ -457,6 +468,7 @@ export class Agente {
     this.decir(
       `Loan ${p.colateral.simbolo}/${p.prestado.simbolo} · stock ${p.accion_abierta === false ? "CLOSED" : p.accion_abierta ? "open" : "?"} on Lista · New York ${p.fuera_de_horario ? "closed (off-hours)" : "open"} · debt ${p.deuda} ${p.prestado.simbolo}`,
       `LTV ${p.ltv_pct ?? "-"} % · forecast ${p.ltv_previsto_pct ?? "-"} % (drop ${p.caida_pct} %) · trigger ${p.disparo_pct} % · target ${p.objetivo_pct} % · LLTV ${p.lltv_pct} %`,
+      ...(p.senal ? [`24/7 market ${p.senal.mercado}: ${p.senal.precio_usd} USD (${p.senal.diferencia_pct > 0 ? "+" : ""}${p.senal.diferencia_pct} % against Lista) · ${p.senal.usada ? "the forecast starts from it" : "not used"}`] : []),
       `Decision: ${p.decision}${p.decision === "defender" ? ` · repay ${p.repago} ${p.prestado.simbolo}` : ""}`,
     );
     return p;

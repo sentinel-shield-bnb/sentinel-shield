@@ -23,6 +23,10 @@ use crate::secretos;
 
 /// A node that keeps no old logs is asked again after this long.
 const REINTENTO_ARCHIVO_S: i64 = 86_400;
+/// Positions and radar.json are refreshed at most this often (new blocks are read on every run).
+const ESCRIBIR_CADA_S: i64 = 240;
+/// Markets are also searched on-chain, without logs, this often (and whenever none is known).
+const BUSCAR_MERCADOS_CADA_S: i64 = 86_400;
 
 fn ahora_s() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
@@ -62,6 +66,9 @@ async fn escanear<P: Provider, PL: Provider>(
     let eventos: Vec<_> = r.logs.iter().filter_map(radar::decodificar).collect();
     let horas = horas(pl, &r.logs).await;
     let (m, c, l) = db.guardar_eventos(p, d, &eventos, &horas).await?;
+    if r.logs.is_empty() && r.cortado.is_none() {
+        return Ok((r.desde, r.cortado));
+    }
     info!(
         "radar: blocks {}-{} · {} logs, {} requests · new: {m} bStock markets, {c} accounts, {l} liquidations{}",
         r.desde,
@@ -91,14 +98,48 @@ pub async fn ejecutar(env: &Path, d: &Dir, ruta_db: &Path, salida: &Path, minuto
     };
     // the node's chunk size, measured on recent blocks
     let filtro = radar::filtro(d.moolah);
-    let tramo = lectura::tramo_aceptado(&pl, &filtro, cabeza, tramo.max(1), &Default::default()).await?;
+    let medido = db.leer("tramo")?.and_then(|v| v.split_once(':').and_then(|(n, t)| Some((n.parse::<u64>().ok()?, t.parse::<i64>().ok()?))));
+    let tramo = match medido {
+        Some((n, t)) if ahora_s() - t < 86_400 && n <= tramo.max(1) => n,
+        _ => {
+            let n = lectura::tramo_aceptado(&pl, &filtro, cabeza, tramo.max(1), &Default::default()).await?;
+            db.poner("tramo", &format!("{n}:{}", ahora_s()))?;
+            n
+        }
+    };
 
-    // 1. new blocks since the last run (the first run starts at the head)
+    // 0. markets without logs: an on-chain search over the known stocks (plausible loan token,
+    //    oracle, IRM and LLTV), so «Check a loan» works even where the node keeps no logs
+    let buscado = db.leer("mercados_t")?.and_then(|t| t.parse::<i64>().ok());
+    if db.mercados()?.iter().all(|m| !m.accion) || buscado.is_none_or(|t| ahora_s() - t > BUSCAR_MERCADOS_CADA_S) {
+        match shield_lista::mercados::buscar(&p, d, &shield_lista::cadena::BSTOCKS).await {
+            Ok(b) => {
+                let ids: Vec<_> = b
+                    .mercados
+                    .iter()
+                    .map(|m| (m.id, Some(radar::Params { prestado: m.prestado.1, colateral: m.colateral.1, oraculo: m.oraculo, irm: m.irm, lltv: m.lltv })))
+                    .collect();
+                for m in radar::clasificar(&p, d, &ids).await? {
+                    db.guardar_mercado(&radar::Mercado { accion: true, ..m })?;
+                }
+                db.poner("mercados_t", &ahora_s().to_string())?;
+                info!("radar: {} bStock markets found on-chain without logs ({} candidates)", b.mercados.len(), b.candidatos);
+            }
+            Err(e) => warn!("radar: the on-chain market search failed ({}); it tries again next run", secretos::limpiar(&format!("{e:#}"))),
+        }
+    }
+
+    // 1. new blocks since the last run (the first run starts at the head). A node that keeps only the
+    //    newest blocks (Chainstack treats anything 127 blocks behind the head as archive) may have
+    //    dropped some by now: the gap is counted and published, and the radar moves on.
     let ultimo = db.numero("ultimo")?;
     if let Some(u) = ultimo.filter(|u| *u < cabeza) {
         let (desde, cortado) = escanear(&p, &pl, d, &db, (u + 1, cabeza), tramo, paralelo, Instant::now() + Duration::from_secs(600)).await?;
         if desde > u + 1 {
-            anyhow::bail!("the new blocks could not be read ({}); nothing is lost, the next run tries again", cortado.unwrap_or_default());
+            let perdidos = desde - (u + 1);
+            let total = db.numero("huecos")?.unwrap_or(0) + perdidos;
+            db.poner("huecos", &total.to_string())?;
+            warn!("radar: {perdidos} blocks before {desde} could not be read ({}); {total} missed so far. Running more often, or an RPC that keeps logs (BSC_LOGS_RPC_URL), closes the gap", secretos::limpiar(&cortado.unwrap_or_default()));
         }
     }
     if ultimo.is_none() {
@@ -123,7 +164,11 @@ pub async fn ejecutar(env: &Path, d: &Dir, ruta_db: &Path, salida: &Path, minuto
         }
     }
 
-    // 3. positions, prices and totals, read now
+    // 3. positions, prices and totals, read now (every few minutes: new blocks are read more often)
+    let escrito = db.leer("escrito_t")?.and_then(|t| t.parse::<i64>().ok());
+    if escrito.is_some_and(|t| ahora_s() - t < ESCRIBIR_CADA_S) && salida.exists() {
+        return Ok(());
+    }
     let mercados: Vec<_> = db.mercados()?.into_iter().filter(|m| m.accion).collect();
     let cuentas = db.cuentas()?;
     let (estados, prestamos) = radar::leer_prestamos(&p, d, &mercados, &cuentas).await?;
@@ -143,7 +188,9 @@ pub async fn ejecutar(env: &Path, d: &Dir, ruta_db: &Path, salida: &Path, minuto
     v["version"] = json!(env!("CARGO_PKG_VERSION"));
     v["generated_ms"] = json!(ahora_s() * 1000);
     v["coverage"] = cobertura(primero, cabeza, objetivo, t_primero, t_cabeza, db.leer("sin_archivo_t")?.is_some());
+    v["coverage"]["missedBlocks"] = json!(db.numero("huecos")?.unwrap_or(0));
     crate::web::escribir(salida, &v)?;
+    db.poner("escrito_t", &ahora_s().to_string())?;
     info!(
         "radar: {} bStock markets, {} accounts, {} loans with debt ({:.0} USD) · blocks {primero}-{cabeza}{} · {:.0} s · {}",
         mercados.len(),

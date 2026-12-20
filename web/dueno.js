@@ -76,10 +76,55 @@ async function contratoVault(datos) {
 }
 
 /** Checks on this phone what the passkey would sign; the button only works if everything matches. */
+/** Loads a script of this site (the CSP allows only those), once. */
+function cargarScript(src) {
+  return new Promise((ok, mal) => {
+    if (document.querySelector(`script[src="${src}"]`)) return ok();
+    const e = document.createElement("script");
+    e.src = src;
+    e.onload = ok;
+    e.onerror = () => mal(new Error(`${src} did not load`));
+    document.head.append(e);
+  });
+}
+
+/**
+ * A key that claims to live in Shield's TEE: before the button works, this phone asks the enclave for
+ * an attestation with a nonce of its own and checks it: Intel's signature, the key, the keeper, the
+ * nonce, the boot log and the app (compose hash) published in Shield's repository.
+ */
+async function revisarTee(datos, r) {
+  try {
+    await Promise.all([cargarScript("tee.js"), cargarScript("dcap.js")]);
+    const app = await (await fetch("tee-app.json", { cache: "no-store" })).json();
+    const nonce = window.shieldTee.nonceNuevo();
+    const url = String(datos.tee.url).replace(/\/+$/, "");
+    if (!/^https:\/\/[a-z0-9.-]+\.phala\.network$/.test(url)) throw new Error(`the enclave's address is not a Phala Cloud one: ${url}`);
+    const atestacion = await (await fetch(`${url}/attestation?nonce=${nonce}`, { cache: "no-store" })).json();
+    const t = await window.shieldTee.comprobarAtestacion({
+      atestacion, jwk: datos.jwk, keeper: datos.tee.keeper, nonce, composeEsperado: app.compose_hash,
+      verificarCita: async (q, c) => window.shieldDcap.verificarCita(q, c),
+    });
+    r.hechos.push(...t.hechos);
+    if (t.compose) r.hechos.push(`Compare the compose hash with Shield's repository (deploy/enclave/tee-app.json): ${t.compose}`);
+    if (!t.ok) {
+      r.fallos.push(...t.fallos);
+      r.ok = false;
+    } else if (r.politica) {
+      r.politica.unshift("This key was created inside Shield's TEE (Intel TDX, Phala Cloud) and never leaves it: checked on this phone just now.");
+    }
+  } catch (e) {
+    r.fallos.push(`The enclave's attestation cannot be checked: ${e.message}`);
+    r.ok = false;
+  }
+  return r;
+}
+
 async function revisar(datos) {
   let r;
   try {
     r = await window.shieldReto.comprobar(datos, await contratoVault(datos));
+    if (r.ok && datos.t === "grant_issue" && datos.tee) r = await revisarTee(datos, r);
   } catch (e) {
     r = { ok: false, fallos: [`The request cannot be checked: ${e.message}`], hechos: [], llamadas: [], politica: null, destinos: [] };
   }

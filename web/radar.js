@@ -96,6 +96,7 @@
       el('span', { class: 'pill ' + (c.complete ? 'ok' : 'tenue') }, c.complete ? 'Complete: every block since Lista added bStocks (18 June 2026)' : `Covers ${c.fromText ? 'from ' + c.fromText : 'recent blocks'} to now · still walking back to 18 June`),
       el('span', { class: 'pill tenue' }, `blocks ${Number(c.fromBlock).toLocaleString('en-US')}–${Number(c.toBlock).toLocaleString('en-US')} · updated ${hace(radar.generated_ms)}`),
       ...(c.nodeKeepsOldLogs === false ? [el('span', { class: 'pill aviso' }, 'this node keeps no older logs: with an archive node the radar reaches June')] : []),
+      ...(c.missedBlocks > 0 ? [el('span', { class: 'pill tenue' }, `${Number(c.missedBlocks).toLocaleString('en-US')} blocks missed while the node kept only its newest logs`)] : []),
     );
     const L = radar.loans || {};
     const diez = (radar.exposure || []).find((x) => x.dropPct === 10) || {};

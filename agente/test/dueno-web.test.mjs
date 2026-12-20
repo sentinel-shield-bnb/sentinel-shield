@@ -220,6 +220,17 @@ test("check-signing grant: shows NEAR's grant message for a throwaway key, and s
   assert.equal(falsa.firmasValidas, firmas, "nothing signed");
 });
 
+test("key-grant inside a TEE: the link tells the phone where the enclave is and which keeper it attests", async () => {
+  const { ag, salida } = await creado();
+  ag.tee = { url: "https://abc123-8080.dstack-prod5.phala.network", keeper: "0x7b9dc56dd96543c5B5E4DdFD8E6D88C26EC1c5d5" };
+  await ag.grantConClave();
+  const d = await ultimoEnlace(salida);
+  assert.deepEqual(d.tee, { url: "https://abc123-8080.dstack-prod5.phala.network", keeper: "0x7b9dc56dd96543c5B5E4DdFD8E6D88C26EC1c5d5" });
+  assert.match(d.r[0], /created inside Shield's TEE, which never leaves it/);
+  // the grant itself is checked as always; the attestation is checked by the page against the enclave
+  assert.equal((await R.comprobar(d, null)).ok, true);
+});
+
 test("key-grant: the owner signs a grant bound to a key the server keeps; then the agent signs every request with it, and revoke-token removes the bearer secret", async () => {
   const { ag, salida, falsa } = await creado();
   assert.equal(ag.credencial().tipo, "token");

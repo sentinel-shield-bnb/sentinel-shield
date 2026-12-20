@@ -7,7 +7,7 @@ Wants=network-online.target
 Type=oneshot
 User=shield
 Group=shield
-# Up to 6 minutes walking back through old blocks per run; the timer starts it again 5 minutes after it ends.
+# Up to 6 minutes walking back through old blocks per run; the timer starts it again 20 seconds after it ends.
 ExecStart=/srv/shield/bin/shield --env /srv/shield/config/shield.env radar --db /srv/shield/data/radar.db --out /srv/shield-web/datos/radar.json --minutes 6
 WorkingDirectory=/srv/shield/data
 Environment=RUST_LOG=info

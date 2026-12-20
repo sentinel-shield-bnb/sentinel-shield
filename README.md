@@ -111,7 +111,7 @@ All of this ran on mainnet with real funds. Each claim, with links, is in [docs/
 | Lista radar: every bStock market and borrower found from Moolah's own events, positions read on-chain, exposure to a gap published as totals | [radar.html](https://shield.h10xindex.xyz/radar.html) (v0.13.0) |
 | «Check a loan» in any browser: loans read from a public BNB Chain node, Shield's plan and a freshly sealed invisible vault computed on the page | [radar.html#check](https://shield.h10xindex.xyz/radar.html#check) · same math as the watcher, tested against it |
 | Off-hours forecast from Hyperliquid's 24/7 stock perpetuals, recorded every minute next to Lista's price | `shield position --signal xyz`, the website's stock table |
-| Tests | 56 Rust, 75 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
+| Tests | 56 Rust, 79 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
 
 ## Quick start
 

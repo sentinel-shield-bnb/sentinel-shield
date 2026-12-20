@@ -444,6 +444,18 @@ export async function main(argv, { io, api, keeper, copiloto, recarga } = {}) {
       await defensa(k).bucle();
       break;
     }
+    case "enclave": {
+      // inside a Phala Cloud CVM: serves /attestation and the website's files from the enclave
+      const { Dstack, servidorEnclave } = await import("./tee.mjs");
+      if (!Dstack.disponible()) throw new Aviso("no dstack socket here: «enclave» runs inside a Phala Cloud CVM (or with DSTACK_SIMULATOR_ENDPOINT)");
+      const puerto = Number(process.env.SHIELD_ENCLAVE_PUERTO ?? 8080);
+      const datos = rutas().datos;
+      const srv = servidorEnclave({ dstack: new Dstack(), datos, web: rutas().web, keeper: async () => { try { return JSON.parse(readFileSync(join(datos, "keeper.json"), "utf8")).address; } catch { return null; } } });
+      await new Promise((ok) => srv.listen(puerto, "0.0.0.0", ok));
+      decir(`Enclave: /attestation and /datos/* on port ${puerto}`);
+      await new Promise(() => {});
+      break;
+    }
     case "probar-destino":
       if (!uno(o.destino)) throw new Aviso("test-destination needs --destination");
       await ag.probarDestino({ destino: uno(o.destino), cantidad: o.cantidad, moneda: uno(o.moneda) });

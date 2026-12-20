@@ -57,6 +57,12 @@ const unaLinea = (t, max) => String(t).replace(/\s+/g, " ").trim().slice(0, max)
 /** A readable amount in a currency (USDT by default). */
 const importeDe = (raw, m = MONEDAS.usdt) => `${deAtomico(raw, m.decimales)} ${m.simbolo}`;
 
+/** The keeper's address from keeper.json, if there is one (for the TEE attestation). */
+function leerKeeper(datos) {
+  const r = join(datos, "keeper.json");
+  return existsSync(r) ? (JSON.parse(readFileSync(r, "utf8")).address ?? null) : null;
+}
+
 export class Agente {
   /**
    * @param {{api: import("@near-intents-agent-api/sdk").AgentApi, io: {decir: (t: string) => void, preguntar: (t: string) => Promise<string>},
@@ -69,6 +75,8 @@ export class Agente {
     this.shield = o.shield ?? rutas().shield;
     this.ejecutar = o.ejecutar ?? promisify(execFile);
     this.esperaMaxMs = o.esperaMaxMs ?? 15 * 60_000;
+    // inside a TEE (Phala Cloud): the enclave's public address, for the owner's phone to attest the key
+    this.tee = o.tee ?? (process.env.SHIELD_TEE_URL ? { url: process.env.SHIELD_TEE_URL } : null);
     mkdirSync(join(this.datos, "ops"), { recursive: true, mode: 0o700 });
   }
 
@@ -140,13 +148,15 @@ export class Agente {
     const rv = revisarGrant(g, { tenantId: ten, agentId: agent_id, credential });
     if (!rv.ok) throw new Aviso(`what the passkey would sign does not match: ${rv.motivo}. Nothing is signed`);
     const lineas = [
-      "Give the agent a credential bound to a key that never leaves the Shield server:",
+      this.tee ? "Give the agent a credential bound to a key created inside Shield's TEE, which never leaves it:" : "Give the agent a credential bound to a key that never leaves the Shield server:",
       `  Ed25519 key, fingerprint ${huella}`,
       `  label «${etiqueta}», valid until ${new Date(rv.mensaje.expires_at_ms).toISOString().slice(0, 10)}`,
       "From then on every request of the agent is signed by that key: no bearer token is needed.",
     ];
     this.decir("You are about to sign:", ...lineas.map((l) => `  ${l}`), `Check that the phone shows the same fingerprint: ${huella.slice(0, 16)}…`);
-    const s = await this.firmarComoDueno(g, lineas, { ten, jwk: publicJwk });
+    // in a TEE, the phone asks the enclave for an attestation of this exact key before signing
+    const keeperTee = this.tee ? (this.tee.keeper ?? leerKeeper(this.datos)) : null;
+    const s = await this.firmarComoDueno(g, lineas, { ten, jwk: publicJwk, ...(this.tee ? { tee: { url: this.tee.url, keeper: keeperTee } } : {}) });
     if (s.status !== "SUCCESS") throw new Aviso(`the grant ended in ${s.status}${s.failure_code ? ` (${s.failure_code})` : ""}`);
     let grantId = s.details?.grant?.grant_id;
     if (!grantId) {

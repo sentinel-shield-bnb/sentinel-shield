@@ -1,11 +1,12 @@
 # The problem: stock loans that never sleep, on a market that does
 
-## 1. Wall Street is closed most of the week, but bStocks are not
+## 1. The regular US session is a fifth of the week, and bStocks never stop
 
 Binance's bStocks are tokenized US shares on BNB Chain, backed one to one. They trade and get repriced around the clock. The stock exchange they track does not:
 
-- Regular US trading hours add up to about **32.5 hours a week, 19.3 % of it**. By Binance's count, those hours carry about 87 % of US equity volume. **The underlying market is closed 80.7 % of the week.** [1]
-- bStocks activity happens mostly in the other 80 %. **62 % of bStocks activity in July 2026 took place while US markets were closed** [1], and in the seven days to 28 July, **92 % of on-chain bStocks volume** did [2].
+- Regular US trading hours add up to about **32.5 hours a week, 19.3 % of it**. By Binance's count, those hours carry about 87 % of US equity volume [1].
+- Since Sunday 6 December 2026, Nasdaq and NYSE Arca also trade overnight, **23 hours a day from Sunday 9 p.m. to Friday 8 p.m. New York time** [7][8]. Weeknights now have a thin market instead of none; **weekends still have nothing: 49 hours from Friday's 8 p.m. to Sunday's 9 p.m.**, and 73 over a Friday holiday such as New Year's Day 2027.
+- bStocks activity happens mostly outside the regular session. **62 % of bStocks activity in July 2026 took place while US markets were closed** [1], and in the seven days to 28 July, **92 % of on-chain bStocks volume** did [2].
 - **Collateral is repriced off-hours too.** Since 24 October 2026, Binance prices bStocks collateral 24/7, passing off-hours prices through EWMA smoothing and a movement cap [3].
 
 ## 2. Lista lends against them 24/7
@@ -16,9 +17,9 @@ Lista's oracle has a market switch per stock. When a stock is switched off, borr
 - Lista priced NVDAB at **140.19** at Friday's 16:00 close (18 December, New York time);
 - with Wall Street shut, it had moved as much as **1.39 %** above that by 03:02 on Saturday, and CRCLB **3.33 %**. `shield report` lists every stock and every off-hours stretch.
 
-So **a bStocks loan on Lista can be liquidated at any minute of the week**, including the 80 % when the reference market is closed, liquidity is thin, and the borrower is asleep.
+So **a bStocks loan on Lista can be liquidated at any minute of the week**, including the weekend's 49 hours when nothing trades in New York, the nights when only thin extended sessions do, and whenever the borrower is asleep.
 
-That is why Shield's off-hours mode follows NYSE's own calendar rather than Lista's switch: the stricter rules apply on nights, weekends and holidays, and the watcher records each off-hours window, how far the price fell below the close and where it stood at the next open (`shield report`, and the "Off-hours moves" section of the website).
+That is why Shield's off-hours mode follows NYSE's own calendar rather than Lista's switch: the stricter rules apply outside the regular session, on nights (now thinly traded), weekends and holidays, and the watcher records each off-hours window, how far the price fell below the close and where it stood at the next open (`shield report`, and the "Off-hours moves" section of the website).
 
 ## 3. Off-hours prices gap
 
@@ -60,5 +61,7 @@ After the rescue, everything becomes provable. See [THREAT_MODEL.md](THREAT_MODE
 4. Crypto Briefing, "Lista sees growth in borrowing against tokenized equities as market stalls": https://cryptobriefing.com/lista-borrowing-tokenized-equities-bstocks-growth/
 5. CoinMarketCap AI, "Latest NVIDIA Tokenized bStocks (NVDAB) News Update", 19 November 2026: https://coinmarketcap.com/cmc-ai/nvidia-tokenized-bstocks/latest-updates/
 6. TechFlow, "US Stock Markets Are Closed, On-Chain Lending Never Stops: How to Hedge Against the Weekend Liquidation Risk of Stock Tokens?", 2 December 2026: https://www.techflowpost.com/en-US/article/35881/good-tailpricer (Friday close). Nvidia's 17 % drop on Monday 27 January 2025 was widely reported.
+7. NYSE, "Holidays & Trading Hours" (core session 9:30 a.m. to 4 p.m. ET; NYSE Arca overnight session 9 p.m. to 4 a.m., Sunday night through Thursday night): https://www.nyse.com/trade/hours-calendars
+8. Fast Company, "Nasdaq, NYSE Arca will start trading stocks 23 hours a day this Sunday", 5 December 2026: https://www.fastcompany.com/91653336/
 
 Shield's own observations come from its watcher on BNB Smart Chain mainnet: the live data is at https://shield.h10xindex.xyz, and `shield report` prints the recorded history.

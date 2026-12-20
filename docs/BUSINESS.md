@@ -4,7 +4,7 @@
 
 | User | Pain today | What Shield gives them |
 | --- | --- | --- |
-| **bStocks borrowers on Lista**: holders who borrow stablecoins against NVDAB, TSLAB, MUB… instead of selling | Their loan can be liquidated at any hour, 80 % of it with Wall Street closed and liquidity thin. A liquidation costs them the incentive (8.11 % in Lista's NVDAB/USDC market) on top of a forced sale | Automatic, private repayment before the limit, from a reserve nobody can size |
+| **bStocks borrowers on Lista**: holders who borrow stablecoins against NVDAB, TSLAB, MUB… instead of selling | Their loan can be liquidated at any hour, including the 49 hours of every weekend when nothing trades in New York and liquidity is thin. A liquidation costs them the incentive (8.11 % in Lista's NVDAB/USDC market) on top of a forced sale | Automatic, private repayment before the limit, from a reserve nobody can size |
 | **Funds and treasuries** holding tokenized equities | A visible backstop broadcasts their defense capacity to anyone who wants to push the price | The same protection, with the reserve, the rules and the protected positions hidden until used |
 | **Lending protocols and curators** listing bStocks (Lista, its curators, later other lenders) | Thin off-hours markets mean cascades of liquidations and bad-debt risk | An opt-in protection layer that keeps borrowers healthy, which they can offer in their own interface |
 

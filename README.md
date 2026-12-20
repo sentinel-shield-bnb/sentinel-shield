@@ -15,7 +15,7 @@ Built for the BNB Chain Privacy Hackathon, NEAR Intents track (Confidential Inte
 
 ## The problem
 
-- **Wall Street is closed 80.7 % of the week; bStocks are not.** They trade and get repriced around the clock, and most of their activity happens off-hours.
+- **The regular US session is 32.5 hours a week; bStocks never stop.** Even with the 23-hour weekday trading that Nasdaq and NYSE Arca started on 6 December 2026, US stocks stop for 49 hours every weekend (73 over New Year's), while bStocks keep trading, get repriced and back loans on Lista. Most of their activity happens outside the regular session.
 - **Lista lends against them 24/7.** Its oracle has a market switch per stock, but Shield's watcher has never seen it closed, not even after Friday's close. A loan can be liquidated at any hour, on a thin off-hours market, while its owner sleeps.
 - **Off-hours prices gap.** Nvidia fell about 17 % on the Monday after the DeepSeek weekend of January 2025. A loan 10 points under a 75 % LLTV is liquidatable after a 13.3 % drop, and the borrower pays an 8.11 % incentive in Lista's NVDAB/USDC market.
 - **A visible defense is a target.** A public backstop tells a liquidator who is defended, with how much, and when it fires.

@@ -17,7 +17,7 @@ TimeoutStopSec=20
 # Files: /srv looks empty except for what it uses. Programs and config read-only; it writes only its data and the website's defensa.json.
 # /home, /root and other projects' folders do not exist for the service.
 TemporaryFileSystem=/srv:ro
-BindReadOnlyPaths=/srv/shield/bin /srv/shield/config /srv/shield/node /srv/shield/agente
+BindReadOnlyPaths=/srv/shield/bin /srv/shield/config /srv/shield/node /srv/shield/agente -/srv/shield/data/compartido
 BindPaths=/srv/shield/data/agente -/srv/shield-web/datos
 ProtectHome=true
 # It cannot see the watcher's database, the copilot's key or other projects.

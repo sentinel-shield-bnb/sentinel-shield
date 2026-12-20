@@ -5,7 +5,7 @@
 # `shield` pointing to the same IP as sentinel.h10xindex.xyz.
 #
 # Usage, as root, from the package copy:
-#   bash /root/shield-v0.13.1/deploy/instalar_web.sh
+#   bash /root/shield-v0.13.3/deploy/instalar_web.sh
 #
 # What it does:
 #   1. Checks the DNS (if it does not resolve yet, it goes on: Caddy gets the certificate once it does).
@@ -42,10 +42,10 @@ carpeta() { # owner group mode path
 }
 
 [ "$(id -u)" -eq 0 ] || fallo "run it as root"
-for f in web/index.html web/estilo.css web/app.js web/dueno.html web/dueno.js web/webauthn.js web/verificar.html web/verificar.js web/comprobar.js web/keccak.js web/reto.js web/panel.html web/panel.js web/radar.html web/radar.js web/abi.js web/shieldvault.json deploy/shield-web.service deploy/shield-web.timer deploy/shield-radar.service deploy/shield-radar.timer deploy/shield.caddy; do
+for f in web/index.html web/estilo.css web/app.js web/dueno.html web/dueno.js web/webauthn.js web/verificar.html web/verificar.js web/comprobar.js web/keccak.js web/reto.js web/panel.html web/panel.js web/radar.html web/radar.js web/abi.js web/shieldvault.json web/tee.js web/dcap.js deploy/shield-web.service deploy/shield-web.timer deploy/shield-radar.service deploy/shield-radar.timer deploy/shield.caddy; do
   [ -f "$AQUI/$f" ] || fallo "$AQUI/$f is missing"
 done
-case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.13.1)" ;; esac
+case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.13.3)" ;; esac
 id "$USR" >/dev/null 2>&1 || fallo "user $USR does not exist: install Shield first with deploy/instalar.sh"
 [ -x "$BIN" ] || fallo "$BIN is missing: install Shield first with deploy/instalar.sh"
 "$BIN" web --help >/dev/null 2>&1 || fallo "$BIN has no web command: install this version first with deploy/instalar.sh"
@@ -74,7 +74,15 @@ fi
 
 paso "2/6 website folders"
 carpeta root caddy 750 "$WEB"
-install -o root -g caddy -m 640 "$AQUI/web/index.html" "$AQUI/web/estilo.css" "$AQUI/web/app.js" "$AQUI/web/dueno.html" "$AQUI/web/dueno.js" "$AQUI/web/webauthn.js" "$AQUI/web/verificar.html" "$AQUI/web/verificar.js" "$AQUI/web/comprobar.js" "$AQUI/web/keccak.js" "$AQUI/web/reto.js" "$AQUI/web/panel.html" "$AQUI/web/panel.js" "$AQUI/web/radar.html" "$AQUI/web/radar.js" "$AQUI/web/abi.js" "$AQUI/web/shieldvault.json" "$WEB/"
+install -o root -g caddy -m 640 "$AQUI/web/index.html" "$AQUI/web/estilo.css" "$AQUI/web/app.js" "$AQUI/web/dueno.html" "$AQUI/web/dueno.js" "$AQUI/web/webauthn.js" "$AQUI/web/verificar.html" "$AQUI/web/verificar.js" "$AQUI/web/comprobar.js" "$AQUI/web/keccak.js" "$AQUI/web/reto.js" "$AQUI/web/panel.html" "$AQUI/web/panel.js" "$AQUI/web/radar.html" "$AQUI/web/radar.js" "$AQUI/web/abi.js" "$AQUI/web/shieldvault.json" "$AQUI/web/tee.js" "$AQUI/web/dcap.js" "$WEB/"
+# the enclave the owner's phone checks before signing (Phala Cloud): published only once it exists
+TEEAPP="$AQUI/deploy/enclave/tee-app.json"
+if [ -f "$TEEAPP" ]; then
+  install -o root -g caddy -m 640 "$TEEAPP" "$WEB/tee-app.json"
+  echo "  enclave app pinned: $(python3 -I -c 'import json,sys; a=json.load(open(sys.argv[1])); print(a.get("origen","(no origin)"), "compose", a["compose_hash"][:16] + "…", len(a.get("medidas",[])), "measurement set(s)")' "$TEEAPP")"
+else
+  rm -f "$WEB/tee-app.json"
+fi
 carpeta "$USR" caddy 2750 "$WEB/datos"
 stat -c '  %U:%G %a %n' "$WEB" "$WEB"/index.html "$WEB"/estilo.css "$WEB"/app.js "$WEB"/dueno.html "$WEB"/dueno.js "$WEB"/webauthn.js "$WEB"/verificar.html "$WEB"/verificar.js "$WEB"/comprobar.js "$WEB"/keccak.js "$WEB"/reto.js "$WEB"/panel.html "$WEB"/panel.js "$WEB"/radar.html "$WEB"/radar.js "$WEB"/abi.js "$WEB"/shieldvault.json "$WEB"/datos
 
@@ -110,7 +118,24 @@ fi
 NUEVO=$(mktemp /tmp/Caddyfile.shield.XXXXXX)
 {
   printf '%s\n\n%s\n' "$CONTENIDO" "$INICIO"
-  cat "$AQUI/deploy/shield.caddy"
+  # connect-src gets the pinned enclave's origin (and its Onchain KMS RPC), never all of phala.network:
+  # anyone can run a CVM there, and the CSP is what keeps a tampered page from sending keys away
+  python3 -I - "$AQUI/deploy/shield.caddy" "$TEEAPP" <<'PY'
+import json, os, re, sys
+caddy, app = open(sys.argv[1]).read(), sys.argv[2]
+extra = []
+if os.path.exists(app):
+    a = json.load(open(app))
+    for url in [a.get("origen"), (a.get("kms_onchain") or {}).get("rpc")]:
+        if url:
+            if not re.fullmatch(r"https://[a-z0-9.-]+(:[0-9]+)?", url):
+                sys.exit("tee-app.json: not an https origin: " + url)
+            extra.append(url)
+ancla = "https://bsc-rpc.publicnode.com;"
+if ancla not in caddy:
+    sys.exit("shield.caddy: connect-src not found")
+sys.stdout.write(caddy.replace(ancla, " ".join(["https://bsc-rpc.publicnode.com"] + extra) + ";", 1))
+PY
   printf '%s\n' "$FIN"
 } > "$NUEVO"
 if ! caddy validate --config "$NUEVO" --adapter caddyfile > /tmp/caddy-validate.log 2>&1; then

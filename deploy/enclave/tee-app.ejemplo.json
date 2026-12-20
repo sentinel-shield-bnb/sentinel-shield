@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "origen": "https://<app-id>-8080.dstack-prod5.phala.network",
+  "compose_hash": "<sha256 of app-compose.json, 64 hex>",
+  "app_id": "<app id, 40 hex>",
+  "key_provider": { "name": "kms" },
+  "medidas": [
+    {
+      "mrtd": "<96 hex>",
+      "rtmr0": "<96 hex>",
+      "rtmr1": "<96 hex>",
+      "rtmr2": "<96 hex>",
+      "os_image_hash": "<if the log has it>",
+      "medidas_el": "<when they were measured>"
+    }
+  ],
+  "tcb": ["UpToDate"],
+  "avisos": [],
+  "kms_onchain": { "rpc": "https://mainnet.base.org", "app": "0x<the app's DstackApp contract = app id>" }
+}

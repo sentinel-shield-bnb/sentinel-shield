@@ -470,48 +470,98 @@ pub struct Posicion {
 }
 
 pub async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: Address) -> Result<Posicion> {
-    let r = multicall(
-        p,
-        d.multicall,
-        &[
-            (d.moolah, enc(IMoolah::idToMarketParamsCall { id: mercado })),
-            (d.moolah, enc(IMoolah::marketCall { id: mercado })),
-            (d.moolah, enc(IMoolah::positionCall { id: mercado, user: prestatario })),
-            (d.moolah, enc(IMoolah::brokersCall { id: mercado })),
-            (d.moolah, enc(IMoolah::getLiquidationWhitelistCall { id: mercado })),
-        ],
-    )
-    .await?;
-    let mp = dec::<IMoolah::idToMarketParamsCall>(&r[0]).context("Moolah returns no market parameters")?;
+    Ok(posicion_cubierta(p, d, mercado, prestatario, &[]).await?.0)
+}
+
+/// How a position was read: how many accounts and markets went in the same calls, and whether the
+/// loan was already in the cover.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lectura {
+    pub cuentas: usize,
+    pub mercados: usize,
+    pub en_cubierta: bool,
+}
+
+/// A borrower's position, read together with every (market, account) of `cubierta`.
+///
+/// Reading one loan every minute tells the RPC which loan is being watched. With the radar's list
+/// of every bStock market and borrower as cover, the calls are the same whichever loan is the one
+/// defended: sorted by market and account, per market its parameters, its state, its accounts'
+/// positions, its broker and its liquidators; then, per market, its prices, minimum loan, tokens
+/// and switch. With an empty cover the calls are exactly those of a single loan.
+pub async fn posicion_cubierta<P: Provider>(
+    p: &P,
+    d: &Dir,
+    mercado: B256,
+    prestatario: Address,
+    cubierta: &[(B256, Address)],
+) -> Result<(Posicion, Lectura)> {
+    let en_cubierta = cubierta.contains(&(mercado, prestatario));
+    let mut cuentas: Vec<(B256, Address)> = cubierta.to_vec();
+    cuentas.push((mercado, prestatario));
+    cuentas.sort();
+    cuentas.dedup();
+    let mut mercados: Vec<B256> = cuentas.iter().map(|(m, _)| *m).collect();
+    mercados.dedup();
+    let lectura = Lectura { cuentas: cuentas.len(), mercados: mercados.len(), en_cubierta };
+
+    // 1. per market: parameters, state, its accounts' positions, broker and liquidators
+    let mut llamadas = Vec::new();
+    let mut bloques: Vec<(B256, usize, usize)> = Vec::with_capacity(mercados.len());
+    let mut i_posicion = None;
+    for m in &mercados {
+        let inicio = llamadas.len();
+        llamadas.push((d.moolah, enc(IMoolah::idToMarketParamsCall { id: *m })));
+        llamadas.push((d.moolah, enc(IMoolah::marketCall { id: *m })));
+        for (_, c) in cuentas.iter().filter(|(x, _)| x == m) {
+            if *m == mercado && *c == prestatario {
+                i_posicion = Some(llamadas.len());
+            }
+            llamadas.push((d.moolah, enc(IMoolah::positionCall { id: *m, user: *c })));
+        }
+        llamadas.push((d.moolah, enc(IMoolah::brokersCall { id: *m })));
+        llamadas.push((d.moolah, enc(IMoolah::getLiquidationWhitelistCall { id: *m })));
+        bloques.push((*m, inicio, llamadas.len()));
+    }
+    let r = multicall(p, d.multicall, &llamadas).await?;
+    let &(_, ini, fin) = bloques.iter().find(|(m, _, _)| *m == mercado).context("the loan's market was not read")?;
+    let i_posicion = i_posicion.context("the loan's position was not read")?;
+    let mp = dec::<IMoolah::idToMarketParamsCall>(&r[ini]).context("Moolah returns no market parameters")?;
     if mp.collateralToken.is_zero() {
         bail!("market {mercado} does not exist on Moolah");
     }
-    let m = dec::<IMoolah::marketCall>(&r[1]).context("Moolah returns no market state")?;
-    let pos = dec::<IMoolah::positionCall>(&r[2]).context("Moolah returns no position")?;
-    let params = IMoolah::MarketParams {
-        loanToken: mp.loanToken,
-        collateralToken: mp.collateralToken,
-        oracle: mp.oracle,
-        irm: mp.irm,
-        lltv: mp.lltv,
-    };
-    let r2 = multicall(
-        p,
-        d.multicall,
-        &[
-            (d.moolah, enc(IMoolah::getPriceCall { marketParams: params.clone() })),
-            (d.moolah, enc(IMoolah::minLoanCall { marketParams: params })),
-            (d.precios, enc(IStockOracle::peekCall { asset: mp.collateralToken })),
-            (d.precios, enc(IStockOracle::peekCall { asset: mp.loanToken })),
-            (mp.collateralToken, enc(IERC20Meta::decimalsCall {})),
-            (mp.loanToken, enc(IERC20Meta::decimalsCall {})),
-            (mp.collateralToken, enc(IERC20Meta::symbolCall {})),
-            (mp.loanToken, enc(IERC20Meta::symbolCall {})),
-            (d.interruptor, enc(IStockSwitch::isEnabledCall { token: mp.collateralToken })),
-            (mp.oracle, enc(IStockOracle::stockSwitchCall {})),
-        ],
-    )
-    .await?;
+    let m = dec::<IMoolah::marketCall>(&r[ini + 1]).context("Moolah returns no market state")?;
+    let pos = dec::<IMoolah::positionCall>(&r[i_posicion]).context("Moolah returns no position")?;
+
+    // 2. per market that exists: prices, minimum loan, tokens and switch
+    let mut llamadas2 = Vec::new();
+    let mut i2 = None;
+    for &(id, inicio, _) in &bloques {
+        let Some(q) = dec::<IMoolah::idToMarketParamsCall>(&r[inicio]).filter(|q| !q.collateralToken.is_zero()) else { continue };
+        if id == mercado {
+            i2 = Some(llamadas2.len());
+        }
+        let params = IMoolah::MarketParams {
+            loanToken: q.loanToken,
+            collateralToken: q.collateralToken,
+            oracle: q.oracle,
+            irm: q.irm,
+            lltv: q.lltv,
+        };
+        llamadas2.push((d.moolah, enc(IMoolah::getPriceCall { marketParams: params.clone() })));
+        llamadas2.push((d.moolah, enc(IMoolah::minLoanCall { marketParams: params })));
+        llamadas2.push((d.precios, enc(IStockOracle::peekCall { asset: q.collateralToken })));
+        llamadas2.push((d.precios, enc(IStockOracle::peekCall { asset: q.loanToken })));
+        llamadas2.push((q.collateralToken, enc(IERC20Meta::decimalsCall {})));
+        llamadas2.push((q.loanToken, enc(IERC20Meta::decimalsCall {})));
+        llamadas2.push((q.collateralToken, enc(IERC20Meta::symbolCall {})));
+        llamadas2.push((q.loanToken, enc(IERC20Meta::symbolCall {})));
+        llamadas2.push((d.interruptor, enc(IStockSwitch::isEnabledCall { token: q.collateralToken })));
+        llamadas2.push((q.oracle, enc(IStockOracle::stockSwitchCall {})));
+    }
+    let i2 = i2.context("the loan's market has no parameters")?;
+    let todas = multicall(p, d.multicall, &llamadas2).await?;
+    let r2 = &todas[i2..i2 + 10];
     let dec_colateral = dec::<IERC20Meta::decimalsCall>(&r2[4]).unwrap_or(18);
     let dec_prestado = dec::<IERC20Meta::decimalsCall>(&r2[5]).unwrap_or(18);
     // with the stock open, Moolah's price; closed, the price oracle's, without the switch
@@ -525,7 +575,7 @@ pub async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: A
             (directo, "price oracle, Moolah gives no price")
         }
     };
-    Ok(Posicion {
+    let x = Posicion {
         colateral_token: mp.collateralToken,
         prestado: mp.loanToken,
         colateral_simbolo: dec::<IERC20Meta::symbolCall>(&r2[6]).unwrap_or_else(|| corta(mp.collateralToken)),
@@ -542,9 +592,30 @@ pub async fn posicion<P: Provider>(p: &P, d: &Dir, mercado: B256, prestatario: A
         oraculo: mp.oracle,
         es_mercado_de_acciones: dec::<IStockOracle::stockSwitchCall>(&r2[9]).is_some(),
         prestamo_minimo: dec::<IMoolah::minLoanCall>(&r2[1]),
-        broker: dec::<IMoolah::brokersCall>(&r[3]).filter(|a| !a.is_zero()),
-        liquidadores: dec::<IMoolah::getLiquidationWhitelistCall>(&r[4]).map(|v| v.len()),
-    })
+        broker: dec::<IMoolah::brokersCall>(&r[fin - 2]).filter(|a| !a.is_zero()),
+        liquidadores: dec::<IMoolah::getLiquidationWhitelistCall>(&r[fin - 1]).map(|v| v.len()),
+    };
+    Ok((x, lectura))
+}
+
+/// The radar's cover list (`shield radar --cover` writes it): every (market, account) it knows in
+/// bStock markets. A file that does not exist gives an empty list.
+pub fn leer_cubierta(ruta: &std::path::Path) -> Result<Vec<(B256, Address)>> {
+    let texto = match std::fs::read_to_string(ruta) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e).with_context(|| format!("cannot read {}", ruta.display())),
+    };
+    let v: serde_json::Value = serde_json::from_str(&texto).with_context(|| format!("{} is not JSON", ruta.display()))?;
+    let mut out = Vec::new();
+    for par in v["cuentas"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
+        let m = par[0].as_str().and_then(|t| t.parse::<B256>().ok());
+        let c = par[1].as_str().and_then(|t| t.parse::<Address>().ok());
+        if let (Some(m), Some(c)) = (m, c) {
+            out.push((m, c));
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -711,6 +782,97 @@ mod tests {
         assert_eq!(x.deuda, U256::from(500_000u64));
         assert_eq!((x.broker, x.liquidadores, x.prestamo_minimo), (None, Some(1), Some(e18(15))));
         assert_eq!(x.lltv, lltv);
+    }
+
+    /// A loan read inside the radar's cover: every market's block and every account's position go in
+    /// the same calls, sorted, and the loan's own numbers come out of its place among them.
+    #[tokio::test]
+    async fn a_position_read_inside_the_cover_comes_out_of_its_place() {
+        let d = Dir::default();
+        let asserter = Asserter::new();
+        let p = ProviderBuilder::new().connect_mocked_client(asserter.clone());
+        let usdt = address!("55d398326f99059fF775485246999027B3197955");
+        let e18 = |x: u64| U256::from(x) * defensa::WAD;
+        let lltv = defensa::WAD * U256::from(70u64) / U256::from(100u64);
+        // a market that does not exist sorts first; the loan's market has two accounts: the loan's
+        // borrower (NVDAB's address, 0x02...) and another one (0xff...), in that order
+        let (m3, m7) = (B256::repeat_byte(3), B256::repeat_byte(7));
+        let a = address!("1111111111111111111111111111111111111111");
+        let b = address!("ffffffffffffffffffffffffffffffffffffffff");
+        let respuestas = || {
+            let params = IMoolah::idToMarketParamsReturn { loanToken: usdt, collateralToken: NVDAB, oracle: d.oraculo, irm: Address::ZERO, lltv };
+            let estado = IMoolah::marketReturn {
+                totalSupplyAssets: 2_000_000,
+                totalSupplyShares: 2_000_000_000_000,
+                totalBorrowAssets: 1_000_000,
+                totalBorrowShares: 1_000_000_000_000,
+                lastUpdate: 1,
+                fee: 0,
+            };
+            let suya = IMoolah::positionReturn { supplyShares: U256::ZERO, borrowShares: 500_000_000_000, collateral: 1_000 };
+            let otra = IMoolah::positionReturn { supplyShares: U256::ZERO, borrowShares: 9_000_000_000, collateral: 77 };
+            let primera = vec![
+                // market 3: parameters, state, account a's position, broker, liquidators: all fail
+                res(false, Vec::new()),
+                res(false, Vec::new()),
+                res(false, Vec::new()),
+                res(false, Vec::new()),
+                res(false, Vec::new()),
+                // market 7: the loan's
+                res(true, IMoolah::idToMarketParamsCall::abi_encode_returns(&params)),
+                res(true, IMoolah::marketCall::abi_encode_returns(&estado)),
+                res(true, IMoolah::positionCall::abi_encode_returns(&suya)),
+                res(true, IMoolah::positionCall::abi_encode_returns(&otra)),
+                res(true, IMoolah::brokersCall::abi_encode_returns(&Address::ZERO)),
+                res(true, IMoolah::getLiquidationWhitelistCall::abi_encode_returns(&vec![d.moolah])),
+            ];
+            // only market 7 exists, so only its ten calls follow
+            let segunda = vec![
+                res(false, Vec::new()),
+                res(true, IMoolah::minLoanCall::abi_encode_returns(&e18(15))),
+                res(true, IStockOracle::peekCall::abi_encode_returns(&U256::from(145_00000000u64))),
+                res(true, IStockOracle::peekCall::abi_encode_returns(&U256::from(1_00000000u64))),
+                res(true, IERC20Meta::decimalsCall::abi_encode_returns(&18u8)),
+                res(true, IERC20Meta::decimalsCall::abi_encode_returns(&18u8)),
+                res(true, IERC20Meta::symbolCall::abi_encode_returns(&"NVDAB".to_string())),
+                res(true, IERC20Meta::symbolCall::abi_encode_returns(&"USDT".to_string())),
+                res(true, IStockSwitch::isEnabledCall::abi_encode_returns(&false)),
+                res(true, IStockOracle::stockSwitchCall::abi_encode_returns(&d.interruptor)),
+            ];
+            [primera, segunda]
+        };
+        for r in respuestas() {
+            let cruda: Bytes = IMulticall3::aggregate3Call::abi_encode_returns(&r).into();
+            asserter.push_success(&cruda);
+        }
+        // the radar has not seen this borrower: it is read with the others, but it is not in the cover
+        let (x, leida) = posicion_cubierta(&p, &d, m7, NVDAB, &[(m7, b), (m3, a)]).await.unwrap();
+        assert_eq!(leida, Lectura { cuentas: 3, mercados: 2, en_cubierta: false });
+        assert_eq!(x.colateral, U256::from(1_000u64), "the loan's own position, not the other account's");
+        assert_eq!(x.deuda, U256::from(500_000u64));
+        assert_eq!((x.colateral_simbolo.as_str(), x.prestado_simbolo.as_str()), ("NVDAB", "USDT"));
+        assert_eq!((x.broker, x.liquidadores, x.prestamo_minimo), (None, Some(1), Some(e18(15))));
+        // once the radar knows it, the same calls, and the loan is one of the cover's accounts
+        for r in respuestas() {
+            let cruda: Bytes = IMulticall3::aggregate3Call::abi_encode_returns(&r).into();
+            asserter.push_success(&cruda);
+        }
+        let (y, leida) = posicion_cubierta(&p, &d, m7, NVDAB, &[(m3, a), (m7, NVDAB), (m7, b)]).await.unwrap();
+        assert_eq!(leida, Lectura { cuentas: 3, mercados: 2, en_cubierta: true });
+        assert_eq!((y.colateral, y.deuda), (x.colateral, x.deuda));
+    }
+
+    #[test]
+    fn reads_the_radar_cover_list() {
+        let ruta = std::env::temp_dir().join(format!("shield_cubierta_{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&ruta);
+        assert!(leer_cubierta(&ruta).unwrap().is_empty(), "no file, no cover");
+        let m = B256::repeat_byte(7);
+        std::fs::write(&ruta, format!(r#"{{"formato":1,"cuentas":[["{m}","{NVDAB}"],["no","0x00"],["{m}"]]}}"#)).unwrap();
+        assert_eq!(leer_cubierta(&ruta).unwrap(), vec![(m, NVDAB)], "pairs that do not parse are skipped");
+        std::fs::write(&ruta, "not json").unwrap();
+        assert!(leer_cubierta(&ruta).is_err());
+        let _ = std::fs::remove_file(&ruta);
     }
 
     #[tokio::test]

@@ -5,10 +5,11 @@
 //! (when Lista added bStocks) for a few minutes, as far as the node keeps logs. A node that keeps no
 //! old logs is asked again a day later. The JSON says exactly which blocks are covered.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use alloy::primitives::{Address, B256};
 use alloy::providers::Provider;
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
@@ -80,7 +81,8 @@ async fn escanear<P: Provider, PL: Provider>(
     Ok((r.desde, r.cortado))
 }
 
-pub async fn ejecutar(env: &Path, d: &Dir, ruta_db: &Path, salida: &Path, minutos: f64, tramo: u64, paralelo: usize) -> Result<()> {
+#[allow(clippy::too_many_arguments)]
+pub async fn ejecutar(env: &Path, d: &Dir, ruta_db: &Path, salida: &Path, ruta_cubierta: &Path, minutos: f64, tramo: u64, paralelo: usize) -> Result<()> {
     let inicio = Instant::now();
     let plazo = inicio + Duration::from_secs_f64(minutos.clamp(0.1, 60.0) * 60.0);
     let (rpc, rpc_logs) = crate::comandos::rpc_bsc(env)?;
@@ -164,6 +166,11 @@ pub async fn ejecutar(env: &Path, d: &Dir, ruta_db: &Path, salida: &Path, minuto
         }
     }
 
+    // the cover list for the defense's reads, on every run: every bStock market and borrower known
+    if let Err(e) = escribir_cubierta(&db, ruta_cubierta) {
+        warn!("radar: the cover list was not written ({})", secretos::limpiar(&format!("{e:#}")));
+    }
+
     // 3. positions, prices and totals, read now (every few minutes: new blocks are read more often)
     let escrito = db.leer("escrito_t")?.and_then(|t| t.parse::<i64>().ok());
     if escrito.is_some_and(|t| ahora_s() - t < ESCRIBIR_CADA_S) && salida.exists() {
@@ -204,6 +211,23 @@ pub async fn ejecutar(env: &Path, d: &Dir, ruta_db: &Path, salida: &Path, minuto
     Ok(())
 }
 
+/// Writes every (market, account) the radar knows in bStock markets, sorted, for `position --cover`:
+/// the defense reads its loans together with all of them, so the RPC cannot tell which one it
+/// watches. It holds borrowers' addresses, so it goes next to the radar's database, never to the
+/// website. Returns how many accounts it lists.
+pub fn escribir_cubierta(db: &RadarDb, ruta: &Path) -> Result<usize> {
+    let acciones: HashSet<B256> = db.mercados()?.into_iter().filter(|m| m.accion).map(|m| m.id).collect();
+    let mut cuentas: Vec<(B256, Address)> = db.cuentas()?.into_iter().filter(|(m, _)| acciones.contains(m)).collect();
+    cuentas.sort();
+    cuentas.dedup();
+    if let Some(dir) = ruta.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
+    }
+    let lista: Vec<Value> = cuentas.iter().map(|(m, c)| json!([m.to_string(), c.to_string()])).collect();
+    crate::web::escribir(ruta, &json!({ "formato": 1, "generado_ms": ahora_s() * 1000, "cuentas": lista }))?;
+    Ok(cuentas.len())
+}
+
 /// What blocks the radar has read, for the website to say it plainly.
 pub fn cobertura(primero: u64, cabeza: u64, objetivo: u64, t_primero: Option<i64>, t_cabeza: Option<i64>, sin_archivo: bool) -> Value {
     json!({
@@ -221,6 +245,28 @@ pub fn cobertura(primero: u64, cabeza: u64, objetivo: u64, t_primero: Option<i64
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_cover_list_holds_every_bstock_account_sorted_and_reads_back() {
+        use alloy::primitives::{address, U256};
+        let db = RadarDb::en_memoria().unwrap();
+        let params = radar::Params { prestado: Address::ZERO, colateral: Address::ZERO, oraculo: Address::ZERO, irm: Address::ZERO, lltv: U256::ZERO };
+        let mercado = |id: B256, accion: bool| radar::Mercado { id, params, accion, simbolo: "X".into(), simbolo_prestado: "USDC".into(), dec_colateral: 18, dec_prestado: 18 };
+        let (acciones, otro) = (B256::repeat_byte(7), B256::repeat_byte(9));
+        db.guardar_mercado(&mercado(acciones, true)).unwrap();
+        db.guardar_mercado(&mercado(otro, false)).unwrap();
+        let (a, b) = (address!("FcC4343f766Af57a157BCe775631eaC1736a3b38"), address!("02Fca66C1D1aFB4E2A7884261eB00F63598a7436"));
+        db.guardar_cuenta(acciones, a).unwrap();
+        db.guardar_cuenta(acciones, b).unwrap();
+        db.guardar_cuenta(otro, a).unwrap();
+        let dir = std::env::temp_dir().join(format!("shield_compartido_{}", std::process::id()));
+        let ruta = dir.join("cubierta.json");
+        let _ = std::fs::remove_dir_all(&dir);
+        // only the bStock market's accounts, sorted; the folder is created if missing
+        assert_eq!(escribir_cubierta(&db, &ruta).unwrap(), 2);
+        assert_eq!(lectura::leer_cubierta(&ruta).unwrap(), vec![(acciones, b), (acciones, a)]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn coverage_says_whether_it_reached_june() {

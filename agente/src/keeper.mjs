@@ -2,6 +2,7 @@
 // rescue, deploys the loan's invisible vault and repays in the same transaction (`createAndDefend`).
 // Even if someone steals it, it can take nothing: `defend` only repays the borrower's debt and
 // `withdraw` only pays the vault's owner.
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AbiCoder, Contract, ContractFactory, Interface, JsonRpcProvider, MaxUint256, Network, NonceManager, Wallet, concat, formatEther, getAddress, getCreate2Address, isAddress, keccak256 } from "ethers";
@@ -20,6 +21,10 @@ export const FABRICA_VERSION = 2;
 /** Gas a rescue may use: deploying the vault and repaying in one transaction took about 1.06 million
  * gas in the integration test; later defends of the same vault take about 150,000. */
 export const GAS_RESCATE = 1_200_000n;
+/** Gas limit of a private send when the private RPC cannot estimate it: estimating on the shared RPC
+ * would show it the transaction (seal, loan and amount) before any block includes it. Unused gas is
+ * not charged. */
+export const GAS_ENVIO_PRIVADO = 1_500_000n;
 const HEX32 = /^0x[0-9a-fA-F]{64}$/;
 
 function guardar(ruta, valor, modo = 0o600) {
@@ -85,7 +90,10 @@ export class Keeper {
     const w = this.cartera().signer;
     const pet = await contrato[metodo].populateTransaction(...args);
     const nonce = await this.proveedor.getTransactionCount(w.address, "pending");
-    const firmado = await w.signTransaction(await w.populateTransaction({ ...pet, nonce, chainId: this.cadena }));
+    // the gas limit is set here: left to ethers, it would be estimated on the shared RPC, which would
+    // then see the whole transaction before the private RPC sends it
+    const gasLimit = await this.gasPrivado(pet, w.address);
+    const firmado = await w.signTransaction(await w.populateTransaction({ ...pet, nonce, chainId: this.cadena, gasLimit }));
     const hash = keccak256(firmado);
     let ruta = "private";
     try {
@@ -98,7 +106,9 @@ export class Keeper {
       r = await this.proveedor.getTransactionReceipt(hash);
       if (!r) {
         try {
-          await contrato[metodo].staticCall(...args);
+          // it is about to go public: if the private RPC cannot simulate it, the shared one does, so
+          // a failing transaction is not broadcast with its seal
+          if ((await this.simular(contrato, metodo, args)) === null) await contrato[metodo].staticCall(...args);
         } catch (e) {
           r = await this.proveedor.getTransactionReceipt(hash);
           if (!r) throw new Error(`not included through the private RPC, and it would fail now: ${motivo(e)}`);
@@ -118,6 +128,39 @@ export class Keeper {
     this.cartera().reset();
     if (r.status !== 1) throw new Error(`transaction ${hash} reverted`);
     return { hash, r, ruta };
+  }
+
+  /**
+   * Tries a contract call before sending it. With a private RPC configured, only there: the shared
+   * RPC would see a rescue (seal, loan and amount) before any block includes it. Returns true if the
+   * call would succeed and throws the contract's error if it would revert. Returns null if the
+   * private RPC cannot simulate: the private RPC's revert protection then keeps a failing
+   * transaction out of the chain, so its calldata is never published.
+   */
+  async simular(contrato, metodo, args) {
+    if (!this.envio) {
+      await contrato[metodo].staticCall(...args);
+      return true;
+    }
+    const c = new Contract(contrato.target, contrato.interface, this.envio);
+    try {
+      await c[metodo].staticCall(...args, { from: this.cartera().signer.address });
+      return true;
+    } catch (e) {
+      if (e?.code === "CALL_EXCEPTION") throw e;
+      return null;
+    }
+  }
+
+  /** Gas limit for a private send: estimated by the private RPC, with a 20 % margin, or the fixed
+   * limit if it cannot estimate. Never estimated on the shared RPC. */
+  async gasPrivado(pet, desde) {
+    try {
+      return ((await this.envio.estimateGas({ ...pet, from: desde })) * 12n) / 10n;
+    } catch (e) {
+      if (e?.code === "CALL_EXCEPTION") throw e;
+      return GAS_ENVIO_PRIVADO;
+    }
   }
 
   ruta(n) {
@@ -272,26 +315,49 @@ export class Keeper {
     return { fabrica, nueva: true, tx: tx.hash, gas: r.gasUsed, sustituye: anteriores.at(-1)?.fabrica ?? null };
   }
 
-  fabrica() {
+  /** The saved factory's address, if it is this version's. */
+  direccionFabrica() {
     const c = this.contratos();
     if (!c.fabrica) throw new Error("there is no factory: deploy it with «factory»");
     if (c.fabrica_version !== FABRICA_VERSION) throw new Error(`the saved factory (${c.fabrica}) is an older version: deploy the new one with «factory»`);
-    return new Contract(c.fabrica, FABRICA.abi, this.cartera());
+    return getAddress(c.fabrica);
   }
 
-  /** Address of a loan's invisible vault for its seal. Both the factory and this code compute it with
-   * CREATE2, and they must match. Deploys nothing. */
+  fabrica() {
+    return new Contract(this.direccionFabrica(), FABRICA.abi, this.cartera());
+  }
+
+  /** CREATE2 address of a vault, computed here: the factory's salt and init code, as in Solidity. */
+  direccionLocal(fabrica, { mercado, prestatario, dueno, sello }) {
+    const sal = keccak256(abi.encode(["bytes32", "address", "address", "bytes32"], [mercado, getAddress(prestatario), getAddress(dueno), sello]));
+    const init = concat([VAULT.bytecode, abi.encode(["address", "bytes32", "address", "address"], [this.moolah, mercado, getAddress(prestatario), getAddress(dueno)])]);
+    return getCreate2Address(getAddress(fabrica), sal, keccak256(init));
+  }
+
+  /**
+   * Checks, once per factory, that the deployed factory computes vault addresses exactly like this
+   * code. It asks with a made-up market, borrower, owner and seal: asking with a real loan's seal
+   * would hand the RPC the link between the loan and its invisible vault.
+   */
+  async comprobarFabrica(fabrica) {
+    if (this._fabricaComprobada === fabrica) return;
+    const azar = (n) => `0x${randomBytes(n).toString("hex")}`;
+    const prueba = { mercado: azar(32), prestatario: getAddress(azar(20)), dueno: getAddress(azar(20)), sello: azar(32) };
+    const f = new Contract(fabrica, FABRICA.abi, this.proveedor);
+    const enCadena = getAddress(await f.vaultAddress(prueba.mercado, prueba.prestatario, prueba.dueno, prueba.sello));
+    if (enCadena !== this.direccionLocal(fabrica, prueba)) throw new Error("the factory computes a different vault address: it does not match this version's bytecode");
+    this._fabricaComprobada = fabrica;
+  }
+
+  /** Address of a loan's invisible vault for its seal. Computed here with CREATE2: the seal never
+   * leaves this server before a rescue. Deploys nothing. */
   async direccionSellada({ mercado, prestatario, dueno, sello }) {
     for (const [n, a] of [["prestatario", prestatario], ["dueno", dueno]]) if (!isAddress(a)) throw new Error(`${n === "prestatario" ? "borrower" : "owner"} is not an address: ${a}`);
     if (!HEX32.test(mercado)) throw new Error(`invalid market: ${mercado}`);
     if (!HEX32.test(sello)) throw new Error("invalid seal");
-    const f = this.fabrica();
-    const enCadena = getAddress(await f.vaultAddress(mercado, getAddress(prestatario), getAddress(dueno), sello));
-    const sal = keccak256(abi.encode(["bytes32", "address", "address", "bytes32"], [mercado, getAddress(prestatario), getAddress(dueno), sello]));
-    const init = concat([VAULT.bytecode, abi.encode(["address", "bytes32", "address", "address"], [this.moolah, mercado, getAddress(prestatario), getAddress(dueno)])]);
-    const local = getCreate2Address(getAddress(f.target), sal, keccak256(init));
-    if (local !== enCadena) throw new Error("the factory computes a different vault address: it does not match this version's bytecode");
-    return enCadena;
+    const fabrica = this.direccionFabrica();
+    await this.comprobarFabrica(fabrica);
+    return this.direccionLocal(fabrica, { mercado, prestatario, dueno, sello });
   }
 
   /** Deploys a loan's sealed vault (so the owner can withdraw what it holds), or returns it if it exists. */
@@ -301,7 +367,7 @@ export class Keeper {
     if (await this.tieneCodigo(vault)) return { vault, nueva: false };
     const f = this.fabrica();
     try {
-      await f.createVault.staticCall(mercado, getAddress(prestatario), getAddress(dueno), sello);
+      await this.simular(f, "createVault", [mercado, getAddress(prestatario), getAddress(dueno), sello]);
     } catch (e) {
       throw new Error(`the factory cannot deploy that vault: ${motivo(e)}`);
     }
@@ -309,8 +375,19 @@ export class Keeper {
     return { vault, nueva: true, tx: hash, gas: r.gasUsed, ruta };
   }
 
-  /** Token balance of any address, with or without code (an invisible vault has none yet). */
-  async saldoEn(direccion, token) {
+  /**
+   * Token balance of any address, with or without code (an invisible vault has none yet). The
+   * defense asks for a sealed vault's balance only once a rescue is due; with `privado`, it asks the
+   * private RPC first, so the shared RPC does not see the vault's address before the rescue.
+   */
+  async saldoEn(direccion, token, { privado = false } = {}) {
+    if (privado && this.envio) {
+      try {
+        return await new Contract(token, ERC20, this.envio).balanceOf(direccion);
+      } catch {
+        // the private RPC does not answer reads: the shared one, with the rescue moments away
+      }
+    }
     return new Contract(token, ERC20, this.proveedor).balanceOf(direccion);
   }
 
@@ -330,8 +407,10 @@ export class Keeper {
     const vault = await this.direccionSellada({ mercado, prestatario, dueno, sello });
     const f = this.fabrica();
     const args = [mercado, getAddress(prestatario), getAddress(dueno), sello, maximo];
+    // simulated on the private RPC only (see «simular»): the seal stays off the shared RPC
+    let simulada;
     try {
-      await f.createAndDefend.staticCall(...args);
+      simulada = await this.simular(f, "createAndDefend", args);
     } catch (e) {
       throw new Error(`the rescue cannot be done now: ${motivo(e)}`);
     }
@@ -355,6 +434,8 @@ export class Keeper {
       repagado: ev?.args.assets ?? 0n,
       deudaAntes: ev?.args.debtBefore ?? 0n,
       deudaDespues: ev?.args.debtAfter ?? 0n,
+      // false: the private RPC could not simulate it; its revert protection covered the send
+      simulada: simulada !== null,
     };
   }
 

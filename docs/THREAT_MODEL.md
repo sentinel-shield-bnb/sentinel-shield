@@ -1,6 +1,6 @@
 # Shield threat model
 
-This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.9.
+This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.13.2.
 
 Short version: **Shield hides who is defended, with how much and by which rules, until the moment it defends. It never puts the owner's money in a place where anyone but the owner's own loan can use it.** What it does not hide, and what still has to be trusted, is listed in [Residual risks](#7-residual-risks) without softening.
 
@@ -72,6 +72,7 @@ flowchart LR
 | 1Click solvers | Settling withdrawals | They see intents in plaintext; see R3 |
 | NEAR AI Cloud | Running the attested model | The host is not trusted: every answer is checked against a fresh attestation |
 | BNB Chain | Executing contracts as written | Privacy: everything on it is public |
+| BSC RPC providers (the shared one in `BSC_RPC_URL`; the private one in `BSC_SEND_RPC_URL`) | Answering reads honestly; the private one, keeping a rescue out of the mempool | Privacy: they see every request Shield sends them; see R14 |
 | Website visitors | Nothing | They only get public data |
 
 ---
@@ -87,6 +88,7 @@ flowchart LR
 | A5 | **Keeper key thief** | Only the keeper's private key |
 | A6 | **Infrastructure insider** | Operator access at NEAR Intents (FAR, Defuse, a solver) or at NEAR AI's host |
 | A7 | **Phisher** | Sends the owner a fake signing link or page |
+| A8 | **BSC RPC provider** | Sees every read and call Shield's server sends it, with their timing and the API key: which positions it reads, which addresses it asks about, and any transaction it is asked to simulate or estimate before it is sent |
 
 ---
 
@@ -144,6 +146,7 @@ The website's [liquidator's view](https://shield.h10xindex.xyz/#liquidator) sets
 | Get around the server's isolation | A4 (`shield` user) | Dedicated user with no shell or groups. systemd sandbox: `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `InaccessiblePaths`, no local or private networks, `NoNewPrivileges`, kernel protections. Checked by the installer on every install | `deploy/instalar.sh`, `deploy/*.service` |
 | Serve malicious code to the owner page | A4, supply chain | Static files owned by root (the `shield` user cannot change them). Strict CSP, no inline scripts, no third-party scripts (only font CSS from jsDelivr) | `deploy/shield.caddy`, `deploy/instalar_web.sh` |
 | Fake a rescue in the public record | A4 | Visitors verify rescues in their own browser against a public RPC: seal, CREATE2 address, `VaultCreated` and `Defended` events | `web/verificar.html`; agent test against ethers |
+| Link a loan to its vault, or tell which loan is defended, from Shield's own RPC traffic | A8 | A vault's address is computed on the server with CREATE2; the factory is checked once with a made-up loan and seal, never a real one. The watcher reads each protected loan inside the radar's cover list (every bStock market and borrower it knows), in calls that are the same whichever loan is defended. Before a rescue is due, nothing asks for a sealed vault's code or balance: prefunds and simulations use what was recorded. A rescue is simulated and its gas estimated only on the private RPC; if it cannot, its revert protection keeps a failing rescue (and its seal) off the chain | `agente/src/keeper.mjs` (`direccionSellada`, `simular`, `gasPrivado`), `crates/lista/src/lectura.rs` (`posicion_cubierta`); tests `keeper-privado.test.mjs`, "before a rescue is due…", `a_position_read_inside_the_cover_comes_out_of_its_place` |
 
 ---
 
@@ -185,6 +188,7 @@ They cannot redirect funds or change the policy.
 - *Today:* the hardening listed above; the owner can freeze the agent with the passkey; the recovery code lets the owner deploy a vault and withdraw.
 - *Today (v0.10.6):* `key-grant` replaces the bearer grant token with a key-bound credential (Agent API workload identity, `public_key`): an Ed25519 key generated on the server, whose public part the owner signs into a grant; the phone recomputes NEAR's grant message and shows the key's fingerprint to compare with the server's. Every request of the agent then carries a proof the key signs for that exact request (method, URL, body, idempotency key), spent on first use. `revoke-token` revokes the old token grant and deletes it, so no bearer secret is left on the server.
 - *What remains:* the private key itself sits on the server (file mode 600, owned by `shield`), so a full compromise can still use it until the owner freezes the agent; a hardware key or KMS would remove that too.
+- *Next (v0.14): the agent inside an attested TEE* (Intel TDX on Phala Cloud). Before the owner's passkey signs a grant for a key that claims to live there, the phone asks the enclave for a quote with a nonce of its own ([`web/tee.js`](../web/tee.js)) and checks, with Intel's verifier (dcap-qvl, which also refuses debug TDs): Intel's TCB status (UpToDate unless the app lists another status and its advisories); that the quote commits to that key, the keeper and the nonce; that MRTD and RTMR0-2, the firmware and boot chain, are one of the sets pinned for the app (which OS booted); that the event log replays to RTMR3; and that it names the published compose hash, a `kms` key provider (optionally the pinned one) and the pinned app id. The pinned app is `deploy/enclave/tee-app.json`, served next to the page; `shield-agente enclave-measure` drafts it from a checked attestation, and its measurements must be compared with Phala's own verification of the app before they are published. The website's Content-Security-Policy lets the page reach that one enclave, never all of Phala Cloud. With Phala's Onchain KMS, the page also reads from a public Base RPC that the app's contract allows the compose hash, so a tampered page alone cannot swap the app; without it, `tee-app.json` is as trusted as the page itself (R5).
 
 **R5. The owner must still read what the phone shows.** A passkey signs only a 32-byte challenge, so a compromised server could try to show one thing and ask for a signature over another. Since v0.10 the signing page does not trust the server's summary. Before it enables the button, it recomputes on the phone, with no libraries ([`web/reto.js`](../web/reto.js)):
 - the challenge, from the NEAR wallet request or off-chain message it hashes;
@@ -210,13 +214,17 @@ Then it words the policy from the policy itself. If anything does not match, the
 
 **R9. Lista-side limits.** Shield cannot help in markets with a broker, where only the broker may repay; the contract refuses them. It also cannot leave a loan below Lista's minimum: it repays the whole debt instead, or refuses.
 
-**R10. The owner's panel is one link away.** `datos/panel.enc` is public, but it is ciphertext; only the link carries its key. Whoever gets the link (a shared screenshot, a synced browser history, an unlocked phone) sees the loans, the invisible vault, the reserve and the keeper, until the owner runs `panel new`. The phone keeps the key in the browser's storage for the Home Screen app; the page offers to forget it. A compromised server learns nothing new from the panel (it writes it), but could serve a page that sends the key elsewhere: the same limit as R5, covered by the strict Content-Security-Policy (`connect-src` allows only the site itself and two public BNB Chain RPCs).
+**R10. The owner's panel is one link away.** `datos/panel.enc` is public, but it is ciphertext; only the link carries its key. Whoever gets the link (a shared screenshot, a synced browser history, an unlocked phone) sees the loans, the invisible vault, the reserve and the keeper, until the owner runs `panel new`. The phone keeps the key in the browser's storage for the Home Screen app; the page offers to forget it. A compromised server learns nothing new from the panel (it writes it), but could serve a page that sends the key elsewhere: the same limit as R5, covered by the strict Content-Security-Policy (`connect-src` allows only the site itself, two public BNB Chain RPCs and, once an enclave is pinned in `deploy/enclave/tee-app.json`, that one enclave and its Onchain KMS RPC).
 
 **R11. The 24/7 market can be wrong.** Hyperliquid's stock perpetuals are run by a third party (trade[XYZ]) and have printed bad prices before. Shield only lets them move the forecast one way: off-hours, a lower 24/7 price makes the forecast lower; a higher one is ignored. A wrong print can therefore only make Shield repay part of the owner's own debt early (no value leaves the owner), never hold a defense back. Gaps under 0.5 % are ignored, gaps over 25 % are capped, a market needs 100,000 USD of daily volume to count, and during the New York session the signal is not used. If Hyperliquid does not answer, the plan goes on without it.
 
 **R12. The auditor's link is selective, not secret-proof.** Whoever holds it sees which loans are protected, every rescue and the policy's limits, and the reserve as a range (e.g. 100–1,000 USD) and how many rescues like the last one it covers. It is encrypted under its own key and label (a panel key cannot open it and the other way round), it expires (30 days by default, at most 366), and `auditor off` or `auditor new` makes the old link useless within a minute. It never contains the rules, the forecast, the exact balance or unspent vault addresses, so a leaked auditor link tells a liquidator which loan is defended but not when or with how much.
 
 **R13. The radar and «Check a loan».** The radar publishes only totals (counts, debt, exposure, liquidations with their public transactions), never borrower addresses. «Check a loan» runs in the visitor's browser against a public BNB Chain node: Shield's server never sees the address, but that node does, as it would for any wallet. The vault it seals there is a demonstration: its nonce stays in the page and is lost on reload.
+
+**R14. The BSC RPC provider sees what the server asks it.** Every read the watcher and the keeper make goes to the RPC in `BSC_RPC_URL`, with the server's API key and IP. Moving the agent into a TEE does not change this: the enclave would use the same RPC.
+- *Today (v0.13.2):* the provider never receives a seal before a rescue, and the calls that read a protected loan are the same whichever loan it is: the watcher reads it together with every bStock market and borrower in the radar's cover list (`shield radar` writes it to `/srv/shield/data/compartido/cubierta.json`, outside the website, and refreshes it every run). No sealed vault's code or balance is asked before a rescue is due. A rescue's simulation and gas estimate go only to the private RPC. If an older watcher binary is installed, or the cover list is missing, or the radar has not seen the borrower yet, the agent says so in its log (once per loan).
+- *What remains:* the cover list holds only the borrowers the radar has seen. With a node that keeps no old logs, those are the ones that acted since the radar started, so a loan opened before it is read alone until its borrower acts again; an RPC that keeps old logs in `BSC_LOGS_RPC_URL` lets the radar find every borrower since 18 June. The number of protected loans shows as the number of identical full reads per minute (the website already publishes that count). Once a defense is due, the vault's balance is asked (the private RPC first), and after a NEAR Intents payment its arrival is polled on the shared RPC, when that payment is already public on BNB Chain. The provider also learns that this API key watches bStock loans at all.
 
 ---
 
@@ -234,6 +242,9 @@ Then it words the policy from the policy itself. If anything does not match, the
 | «Check a loan» computes what the watcher computes | `agente/test/radar-web.test.mjs`: the page's Multicall3 encoding and decoding equal ethers', and its plan gives `plan.rs`'s numbers (spec example, 24/7 signal, minimum loan) |
 | The 24/7 signal can only defend earlier | `plan.rs` test `a_lower_24_7_price_defends_earlier_off_hours_only`; `senales.rs` tests for the cap and the volume floor |
 | The auditor's view withholds the rules and the reserve | `agente/test/panel.test.mjs` and `agente.test.mjs`: no rule, forecast, exact balance or unspent vault in it; it expires and is taken off the website |
+| The shared RPC never gets a seal or a sealed vault's address before a rescue | `agente/test/keeper-privado.test.mjs`: the factory is checked once with made-up values; simulation and gas estimate only on the private RPC; `agente.test.mjs` "before a rescue is due…": protect, simulation and prefund ask nothing about the vault |
+| A protected loan is read inside the cover, and its own numbers come out of it | `lectura.rs` `a_position_read_inside_the_cover_comes_out_of_its_place`, `reads_the_radar_cover_list`; `radar.rs` `the_cover_list_holds_every_bstock_account_sorted_and_reads_back` |
+| The phone trusts an enclave only with the pinned OS, app and key provider | `agente/test/tee.test.mjs`: another MRTD or RTMR0-2, compose hash, key provider, KMS id, app id, TCB status or advisory, a missing measurement, a forged log or an Onchain KMS contract that does not allow the app all turn signing off; `enclave-measure`'s draft is accepted by the phone |
 
 See [EVIDENCE.md](EVIDENCE.md) for the links.
 

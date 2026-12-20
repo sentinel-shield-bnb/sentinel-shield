@@ -126,6 +126,10 @@ pub enum Cmd {
         /// JSON output, for the agent
         #[arg(long)]
         json: bool,
+        /// The radar's list of every bStock market and borrower (`shield radar` writes it): the loan
+        /// is read together with all of them, so the RPC cannot tell which loan is being watched
+        #[arg(long = "cover", alias = "cubierta", value_name = "FILE")]
+        cubierta: Option<PathBuf>,
     },
     /// Lista radar: every bStock loan on Lista, and how many a weekend gap would liquidate
     Radar {
@@ -144,6 +148,9 @@ pub enum Cmd {
         /// Requests in parallel
         #[arg(long = "parallel", value_name = "N", default_value_t = 4)]
         paralelo: usize,
+        /// The cover list for `position --cover`: every bStock market and borrower the radar knows
+        #[arg(long = "cover", alias = "cubierta", value_name = "FILE", default_value = "/srv/shield/data/compartido/cubierta.json")]
+        cubierta: PathBuf,
     },
     /// Finds Moolah's markets with bStocks as collateral (no third-party API)
     #[command(name = "markets", alias = "mercados")]
@@ -325,7 +332,7 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
             tracing::info!("web: {} ({} stocks, {} samples)", salida.display(), v["stocks"].as_array().map_or(0, Vec::len), v["watcher"]["samples"]);
             Ok(())
         }
-        Cmd::Posicion { mercado, prestatario, disparo_puntos, objetivo_puntos, caida, solo_cerrada, senal, json } => {
+        Cmd::Posicion { mercado, prestatario, disparo_puntos, objetivo_puntos, caida, solo_cerrada, senal, json, cubierta } => {
             let (rpc, _) = rpc_bsc(env)?;
             let p = http_provider(&rpc, CUPS)?;
             let mut k = plan::Parametros {
@@ -336,7 +343,9 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
                 fuera_de_horario: !bolsa_abierta(ahora_s()),
                 senal_usd: None,
             };
-            let x = lectura::posicion(&p, &d, mercado, prestatario).await?;
+            // a cover list that cannot be read leaves the loan alone in its read: the JSON says so
+            let cover = cubierta.as_deref().map(|r| lectura::leer_cubierta(r).unwrap_or_default()).unwrap_or_default();
+            let (x, leida) = lectura::posicion_cubierta(&p, &d, mercado, prestatario, &cover).await?;
             // the 24/7 market: if it does not answer, the plan goes on without it
             let precio24 = if senal == "off" {
                 None
@@ -353,12 +362,19 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
             if json {
                 let bloque = p.get_block_number().await?;
                 let pl = plan::calcular(&x, k);
-                println!("{}", plan::json(&x, mercado, prestatario, k, &pl, bloque, precio24.as_ref()));
+                let mut v = plan::json(&x, mercado, prestatario, k, &pl, bloque, precio24.as_ref());
+                v["cubierta"] = serde_json::json!({
+                    "cuentas": leida.cuentas,
+                    "mercados": leida.mercados,
+                    "incluido": leida.en_cubierta,
+                    "fichero": cubierta.is_some(),
+                });
+                println!("{v}");
                 return Ok(());
             }
             posicion(&x, mercado, k, precio24.as_ref())
         }
-        Cmd::Radar { db, salida, minutes, tramo, paralelo } => crate::radar::ejecutar(env, &d, &db, &salida, minutes, tramo, paralelo).await,
+        Cmd::Radar { db, salida, minutes, tramo, paralelo, cubierta } => crate::radar::ejecutar(env, &d, &db, &salida, &cubierta, minutes, tramo, paralelo).await,
         Cmd::Mercados { json } => {
             let (rpc, _) = rpc_bsc(env)?;
             let p = http_provider(&rpc, CUPS)?;

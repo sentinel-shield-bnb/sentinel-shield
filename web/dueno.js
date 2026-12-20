@@ -100,13 +100,18 @@ async function revisarTee(datos, r) {
     const nonce = window.shieldTee.nonceNuevo();
     const url = String(datos.tee.url).replace(/\/+$/, "");
     if (!/^https:\/\/[a-z0-9.-]+\.phala\.network$/.test(url)) throw new Error(`the enclave's address is not a Phala Cloud one: ${url}`);
+    // the server names the enclave; the page only accepts the one published with the app
+    if (app.origen && url !== String(app.origen).replace(/\/+$/, "")) throw new Error(`the enclave's address (${url}) is not the published one (${app.origen})`);
     const atestacion = await (await fetch(`${url}/attestation?nonce=${nonce}`, { cache: "no-store" })).json();
+    // the app pinned for the enclave: compose hash, measurements of its OS, key provider and, with
+    // Phala's Onchain KMS, the app's contract (then the compose hash is also read from the chain)
     const t = await window.shieldTee.comprobarAtestacion({
-      atestacion, jwk: datos.jwk, keeper: datos.tee.keeper, nonce, composeEsperado: app.compose_hash,
+      atestacion, jwk: datos.jwk, keeper: datos.tee.keeper, nonce, app,
       verificarCita: async (q, c) => window.shieldDcap.verificarCita(q, c),
     });
     r.hechos.push(...t.hechos);
     if (t.compose) r.hechos.push(`Compare the compose hash with Shield's repository (deploy/enclave/tee-app.json): ${t.compose}`);
+    if (t.medidas) r.hechos.push(`MRTD of the enclave: ${t.medidas.mrtd.slice(0, 24)}…`);
     if (!t.ok) {
       r.fallos.push(...t.fallos);
       r.ok = false;

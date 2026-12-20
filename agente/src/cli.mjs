@@ -12,7 +12,7 @@ import { Defensa } from "./defensa.mjs";
 import { FABRICA_VERSION, Keeper, bnbTexto, importeTexto } from "./keeper.mjs";
 import { ErrorRecarga, Recarga, lineaRecarga } from "./recarga.mjs";
 import { enlaceAuditor, enlacePanel, leerAuditor, leerClavePanel, nuevaClavePanel, nuevoAuditor, quitarAuditor } from "./panel.mjs";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const AYUDA = `shield-agente: Shield's agent on NEAR Intents, from the server's terminal
@@ -90,6 +90,12 @@ Automatic defense (invisible vaults):
   mode [live|simulation]      simulation computes and logs without paying (the default after install)
   check                       one pass now (the service runs one every minute)
   watch                       the loop of the shield-defensa service
+TEE (Phala Cloud):
+  enclave                     inside the CVM: serves /attestation and the website's files
+  enclave-measure --url https://<app>-8080.dstack-prod5.phala.network [--out deploy/enclave/tee-app.json]
+                              reads the enclave's attestation, checks it (Intel, nonce, RTMR3) and drafts the app the
+                              owner's phone pins: compose hash, app id, key provider, TCB and the OS measurements
+                              (MRTD, RTMR0-2). Compare them with Phala's verification of the app before publishing
 
 The Spanish command and option names of earlier versions still work (proteger, rescatar, --mercado...).
 `;
@@ -101,12 +107,13 @@ const COMANDOS = {
   freeze: "congelar", unfreeze: "descongelar", factory: "fabrica", copilot: "copiloto", "copilot-tee": "copiloto-tee",
   protect: "proteger", reseal: "resellar", rescue: "rescatar", prefund: "adelanto", panel: "panel", seal: "sello", unprotect: "desproteger", loans: "prestamos", mode: "modo",
   check: "revisar", watch: "vigilar", help: "ayuda", "check-signing": "comprobar-firma", "key-grant": "grant-clave", "revoke-token": "revocar-token",
+  "enclave-measure": "enclave-medidas",
 };
 const OPCIONES_EN = {
   destination: "destino", budget: "presupuesto", max: "maximo", "per-hour": "por-hora", name: "nombre", amount: "cantidad",
   from: "origen", chain: "red", to: "hacia", asset: "moneda", market: "mercado", borrower: "prestatario", drop: "caida", reason: "motivo",
   "dry-run": "simular", owner: "dueno", trigger: "disparo", target: "objetivo", question: "pregunta", apply: "aplicar",
-  model: "modelo", lang: "idioma", refund: "reembolso", help: "ayuda", days: "dias", label: "etiqueta",
+  model: "modelo", lang: "idioma", refund: "reembolso", help: "ayuda", days: "dias", label: "etiqueta", out: "salida",
 };
 // --vaults keeps its English name (there was no Spanish one)
 
@@ -139,6 +146,8 @@ const base = {
   reembolso: { type: "string" },
   dias: { type: "string" },
   etiqueta: { type: "string" },
+  url: { type: "string" },
+  salida: { type: "string" },
   ayuda: { type: "boolean", short: "h" },
 };
 const opciones = { ...base };
@@ -165,6 +174,25 @@ export async function main(argv, { io, api, keeper, copiloto, recarga } = {}) {
   const decir = (...l) => l.forEach((x) => io.decir(x));
   if (!cmd || o.ayuda || cmd === "ayuda") {
     decir(AYUDA);
+    return 0;
+  }
+  if (cmd === "enclave-medidas") {
+    // needs neither the Agent API nor BSC: only the enclave's attestation and Intel's collateral in it
+    if (!o.url) throw new Aviso("enclave-measure needs --url https://<app>-8080.dstack-prod5.phala.network");
+    const { medirEnclave } = await import("./tee.mjs");
+    const app = await medirEnclave({ url: o.url });
+    const texto = `${JSON.stringify(app, null, 2)}\n`;
+    if (o.salida) {
+      writeFileSync(o.salida, texto, { mode: 0o644 });
+      decir(`Written: ${o.salida}`);
+    } else {
+      decir(texto);
+    }
+    decir(
+      `Measured ${app.origen}: compose ${app.compose_hash.slice(0, 16)}…, key provider ${app.key_provider.name}, TCB ${app.tcb.join(", ")}${app.avisos.length ? ` with advisories ${app.avisos.join(", ")}` : ""}.`,
+      "Before publishing it, compare MRTD and RTMR0-2 with Phala's verification of this app (its OS image): this is the machine's word on first use.",
+      ...(app.tcb[0] !== "UpToDate" ? [`WARNING: the TCB is ${app.tcb[0]}; the phone will accept it only because it is listed here. Say so in docs/THREAT_MODEL.md, or move the app to an UpToDate machine.`] : []),
+    );
     return 0;
   }
   api ??= createAgentApi({ apiKey: claveApi() });

@@ -874,3 +874,107 @@ test("the owner's panel: written encrypted next to the public data on every pass
   await d.ciclo();
   assert.equal(lecturas, 2);
 });
+
+test("before a rescue is due, the defense asks the RPC nothing about a sealed vault; at the rescue it asks the private RPC first", async () => {
+  const o = { decision: "vigilar" };
+  const keeper = keeperFalso();
+  const consultas = [];
+  const saldoEn = keeper.saldoEn;
+  keeper.saldoEn = async (v, token, opciones) => (consultas.push(["saldoEn", v.toLowerCase(), opciones?.privado ?? false]), saldoEn(v, token));
+  keeper.tieneCodigo = async (v) => (consultas.push(["tieneCodigo", v.toLowerCase(), false]), false);
+  const { d, falsa, avanzar, salida } = await conDefensa({ plan: planDe(o), keeper });
+  d.azar = () => 0.5;
+  falsa.saldo = 60_000n * E18;
+  // protecting: the sealed addresses are computed, never checked on-chain
+  const x = await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vaults: 3 });
+  // a simulated defense: what would be paid comes from what was recorded, not from the vault
+  o.decision = "defender";
+  await d.ciclo();
+  assert.ok(salida.some((l) => l.includes("SIMULATION: would pay 22000 USDT")));
+  // prefund, scheduled and paid in live mode: without asking the vault's balance
+  o.decision = "vigilar";
+  d.ponerAdelanto({ mercado: MERCADO, prestatario: PRESTATARIO });
+  await d.ciclo();
+  avanzar(25 * 3600_000);
+  d.ponerModo("real");
+  let e = Object.values(await d.ciclo())[0];
+  assert.ok(e.adelanto.pagado?.op, "the prefund was paid");
+  assert.deepEqual(consultas, [], "no balance or code asked for a sealed vault before a rescue");
+  // the simulation now counts what was set aside
+  d.ponerModo("simulacion");
+  o.decision = "defender";
+  salida.length = 0;
+  avanzar(11 * 60_000);
+  await d.ciclo();
+  const apartado = aAtomico(e.adelanto.pagado.cantidad, 18);
+  assert.ok(salida.some((l) => l.includes(`SIMULATION: would pay ${deAtomico(22_000n * E18 - apartado)} USDT`)), salida.join("\n"));
+  assert.deepEqual(consultas, []);
+  // a rescue: the vault's balance is asked once, to the private RPC first
+  keeper.saldos.set(x.vault.toLowerCase(), apartado);
+  d.ponerModo("real");
+  avanzar(11 * 60_000);
+  e = Object.values(await d.ciclo())[0];
+  assert.ok(e.ultima?.tx_rescate);
+  assert.deepEqual(consultas, [["saldoEn", x.vault.toLowerCase(), true]]);
+});
+
+test("protect refuses a sealed address this server already used, without asking the chain", async () => {
+  const keeper = keeperFalso();
+  const { d } = await conDefensa({ keeper });
+  const p = await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vaults: 2 });
+  assert.ok(d.vaultsConocidos().has(p.vault.toLowerCase()));
+  assert.ok(d.vaultsConocidos().has(p.reserva[0].vault.toLowerCase()));
+  // a keeper that keeps returning the same address (as a reused seal would)
+  keeper.direccionSellada = async () => p.vault;
+  await assert.rejects(d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO }), /repeats one this server already used/);
+});
+
+test("the watcher reads each loan inside the radar's cover list, and says so when a read named the loan", async () => {
+  const salida = [];
+  const pedidos = [];
+  let respuesta = { decision: "vigilar" };
+  let viejo = false;
+  const ejecutar = async (bin, args) => {
+    pedidos.push(args);
+    if (viejo && args.includes("--cover")) {
+      const e = new Error("Command failed");
+      e.stderr = "error: unexpected argument '--cover' found";
+      throw e;
+    }
+    return { stdout: JSON.stringify(respuesta) };
+  };
+  const nuevo = () => new Agente({ api: null, io: { decir: (t) => salida.push(String(t)), preguntar: async () => "" }, datos: mkdtempSync(join(tmpdir(), "shield-cubierta-")), shield: "/no", ejecutar, cubierta: "/srv/x/cubierta.json" });
+  const ag = nuevo();
+  const leer = (a) => a.plan({ mercado: MERCADO, prestatario: PRESTATARIO, callado: true });
+  await leer(ag);
+  assert.deepEqual(pedidos.at(-1).slice(-2), ["--cover", "/srv/x/cubierta.json"]);
+  assert.deepEqual(salida, [], "an older watcher's JSON (no cover data) gives no warning");
+  // covered: nothing to say
+  respuesta = { decision: "vigilar", cubierta: { cuentas: 40, mercados: 24, incluido: true, fichero: true } };
+  await leer(ag);
+  assert.deepEqual(salida, []);
+  // the radar has not seen this borrower: one warning per loan, not one per minute
+  respuesta = { decision: "vigilar", cubierta: { cuentas: 41, mercados: 24, incluido: false, fichero: true } };
+  await leer(ag);
+  await leer(ag);
+  assert.equal(salida.filter((l) => l.includes("named the loan to the BSC RPC")).length, 1);
+  assert.ok(salida.some((l) => l.includes("has not seen this borrower yet")));
+  // no list at all
+  const ag2 = nuevo();
+  respuesta = { decision: "vigilar", cubierta: { cuentas: 1, mercados: 1, incluido: false, fichero: true } };
+  await leer(ag2);
+  assert.ok(salida.some((l) => l.includes("cover list is missing or empty (/srv/x/cubierta.json)")));
+  // an older watcher that does not know --cover: asked again without it, with one warning
+  viejo = true;
+  const ag3 = nuevo();
+  const p = await leer(ag3);
+  await leer(ag3);
+  assert.equal(p.decision, "vigilar");
+  assert.ok(!pedidos.at(-1).includes("--cover"));
+  assert.equal(salida.filter((l) => l.includes("older than the agent")).length, 1);
+  // without a list configured (as in the other tests), the watcher is asked as before
+  const sin = new Agente({ api: null, io: { decir: () => {}, preguntar: async () => "" }, datos: mkdtempSync(join(tmpdir(), "shield-cubierta-")), shield: "/no", ejecutar });
+  viejo = false;
+  await leer(sin);
+  assert.ok(!pedidos.at(-1).includes("--cover"));
+});

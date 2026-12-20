@@ -77,6 +77,9 @@ export class Agente {
     this.esperaMaxMs = o.esperaMaxMs ?? 15 * 60_000;
     // inside a TEE (Phala Cloud): the enclave's public address, for the owner's phone to attest the key
     this.tee = o.tee ?? (process.env.SHIELD_TEE_URL ? { url: process.env.SHIELD_TEE_URL } : null);
+    // the cover for the watcher's reads (null: none). Tests give their own watcher and no cover.
+    this.cubierta = o.cubierta !== undefined ? o.cubierta : o.ejecutar ? null : rutas().cubierta;
+    this._avisosCubierta = new Set();
     mkdirSync(join(this.datos, "ops"), { recursive: true, mode: 0o700 });
   }
 
@@ -472,8 +475,8 @@ export class Agente {
     if (senal && senal !== "off") args.push("--signal", senal);
     if (disparo != null) args.push("--disparo-puntos", String(disparo));
     if (objetivo != null) args.push("--objetivo-puntos", String(objetivo));
-    const { stdout } = await this.ejecutar(this.shield, args, { timeout: 60_000, maxBuffer: 1 << 20 });
-    const p = JSON.parse(stdout);
+    const p = JSON.parse(await this.leerPlan(args));
+    this.avisarCubierta(p, mercado, prestatario);
     if (callado) return p;
     this.decir(
       `Loan ${p.colateral.simbolo}/${p.prestado.simbolo} · stock ${p.accion_abierta === false ? "CLOSED" : p.accion_abierta ? "open" : "?"} on Lista · New York ${p.fuera_de_horario ? "closed (off-hours)" : "open"} · debt ${p.deuda} ${p.prestado.simbolo}`,
@@ -482,6 +485,41 @@ export class Agente {
       `Decision: ${p.decision}${p.decision === "defender" ? ` · repay ${p.repago} ${p.prestado.simbolo}` : ""}`,
     );
     return p;
+  }
+
+  /**
+   * Runs the watcher for a plan. With the radar's cover list, the loan is read together with every
+   * bStock market and borrower the radar knows, so the BSC RPC cannot tell which loan is watched.
+   * A watcher older than 0.14 does not know the option: it is asked without it, with a warning.
+   */
+  async leerPlan(args) {
+    const opciones = { timeout: 60_000, maxBuffer: 1 << 20 };
+    if (!this.cubierta) return (await this.ejecutar(this.shield, args, opciones)).stdout;
+    try {
+      return (await this.ejecutar(this.shield, [...args, "--cover", this.cubierta], opciones)).stdout;
+    } catch (e) {
+      if (!/unexpected argument '--cover'/.test(String(e?.stderr ?? e?.message ?? e))) throw e;
+      if (!this._avisosCubierta.has("binario")) {
+        this._avisosCubierta.add("binario");
+        this.decir("WARNING: this watcher (shield) is older than the agent and reads each loan on its own, which tells the BSC RPC which loan is watched. Install both from the same version (deploy/instalar.sh).");
+      }
+      return (await this.ejecutar(this.shield, args, opciones)).stdout;
+    }
+  }
+
+  /**
+   * Warns once per loan when its read named it to the RPC: the radar's cover list was missing, or
+   * the radar has not seen this borrower yet (it adds borrowers from Moolah's events; with an RPC
+   * that keeps old logs in BSC_LOGS_RPC_URL it finds every one since 18 June).
+   */
+  avisarCubierta(p, mercado, prestatario) {
+    const c = p?.cubierta;
+    if (!this.cubierta || !c || (c.incluido && c.cuentas > 1)) return;
+    const clave = `${String(mercado).toLowerCase()}:${String(prestatario).toLowerCase()}`;
+    if (this._avisosCubierta.has(clave)) return;
+    this._avisosCubierta.add(clave);
+    const por = c.cuentas <= 1 ? `the radar's cover list is missing or empty (${this.cubierta})` : "the radar has not seen this borrower yet";
+    this.decir(`WARNING: the read of ${prestatario} named the loan to the BSC RPC: ${por}. Keep the radar running; with an RPC that keeps old logs (BSC_LOGS_RPC_URL) it knows every borrower since 18 June.`);
   }
 
   async defender({ destino, cantidad, mercado, prestatario, caida, motivo, simular = false, keeper = null, moneda: monedaPedida = "usdt" }) {

@@ -51,6 +51,7 @@ Shield is honest about its limits:
 - Confidential Intents is access control, not cryptography: NEAR Intents' operators can read it.
 - Deposits and payouts on public chains can be matched by amount and time.
 - A compromised server leaks secrets but cannot redirect money.
+- The BSC RPC provider never gets a seal before a rescue, and reads each protected loan only inside every bStock loan the radar knows; until the radar has seen a borrower, that loan's reads still name it (R14).
 
 All of it, with mitigations and residual risks: **[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)**.
 
@@ -111,7 +112,7 @@ All of this ran on mainnet with real funds. Each claim, with links, is in [docs/
 | Lista radar: every bStock market and borrower found from Moolah's own events, positions read on-chain, exposure to a gap published as totals | [radar.html](https://shield.h10xindex.xyz/radar.html) (v0.13.0) |
 | «Check a loan» in any browser: loans read from a public BNB Chain node, Shield's plan and a freshly sealed invisible vault computed on the page | [radar.html#check](https://shield.h10xindex.xyz/radar.html#check) · same math as the watcher, tested against it |
 | Off-hours forecast from Hyperliquid's 24/7 stock perpetuals, recorded every minute next to Lista's price | `shield position --signal xyz`, the website's stock table |
-| Tests | 56 Rust, 79 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
+| Tests | 59 Rust, 87 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
 
 ## Quick start
 
@@ -164,6 +165,7 @@ Configuration lives outside the code, in `/srv/shield/config/` (root:shield 640)
 | `shield-agente rescue --market <id> --borrower <addr> [--amount N]` | Pays the sealed address and deploys + repays in one transaction |
 | `shield-agente copilot --market <id> --borrower <addr> [--apply]` | Verified risk analysis and proposed rules |
 | `shield-agente balance`, `policy`, `proof <op>`, `freeze` | Reserve, signed rules, execution proofs, emergency stop |
+| `shield-agente enclave-measure --url <enclave> [--out FILE]` | Drafts [`deploy/enclave/tee-app.json`](deploy/enclave/README.md), what the owner's phone pins for the agent's TEE: compose hash, key provider and the OS measurements (MRTD, RTMR0-2), from a checked attestation |
 
 Every command, with its options: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

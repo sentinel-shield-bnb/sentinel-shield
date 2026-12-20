@@ -43,6 +43,8 @@ export const rutas = () => ({
   datos: process.env.SHIELD_AGENTE_DATOS ?? "/srv/shield/data/agente",
   shield: process.env.SHIELD_BIN ?? "/srv/shield/bin/shield",
   web: process.env.SHIELD_WEB_DATOS ?? "/srv/shield-web/datos",
+  // the radar's list of every bStock market and borrower, read together with each protected loan
+  cubierta: process.env.SHIELD_CUBIERTA ?? "/srv/shield/data/compartido/cubierta.json",
 });
 
 /** BNB Smart Chain contracts. */

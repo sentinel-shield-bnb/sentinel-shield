@@ -58,7 +58,7 @@ export function cantidadAdelanto(p, { cantidad = null } = {}, azar = 0.5, decima
   if (x > tope) x = tope;
   return (x / centimo) * centimo;
 }
-const VERSION = "0.13.1";
+const VERSION = "0.13.3";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -131,15 +131,37 @@ export class Defensa {
    * rules moved toward an earlier defense. Nothing is written to BNB Chain. */
   async sellarVaults({ mercado, pr, du, base, n }) {
     const fabrica = this.keeper.contratos().fabrica;
+    // Nothing about a new vault goes to BNB Chain or its RPC: not even a check for code at its
+    // address, which would show the RPC the address while the watcher reads the loan. A 32-byte
+    // random nonce makes a clash impossible in practice; the vaults this server already knows are
+    // checked here instead.
+    const conocidos = this.vaultsConocidos();
     const out = [];
     for (let i = 0; i < n; i++) {
       const reglas = i === 0 && base.exactas ? base : reglasDeReserva(base);
       const s = nuevoSello(reglas);
       const vault = await this.keeper.direccionSellada({ mercado, prestatario: pr, dueno: du, sello: s.sello });
-      if (await this.keeper.tieneCodigo(vault)) throw new Error("a sealed address already has code: not protecting");
+      if (conocidos.has(vault.toLowerCase())) throw new Error("a sealed address repeats one this server already used: not protecting");
+      conocidos.add(vault.toLowerCase());
       out.push({ vault, fabrica, sello: s.sello, nonce: s.nonce, estrategia: s.texto, caida: reglas.caida, disparo: reglas.disparo, objetivo: reglas.objetivo });
     }
     return out;
+  }
+
+  /** Every vault address this server has sealed: current, reserve, spent and retired. */
+  vaultsConocidos() {
+    const todos = new Set();
+    for (const x of [...this.prestamos(), ...leer(this.ruta("prestamos-anteriores.json"), [])]) {
+      for (const v of [x, ...(x.reserva ?? []), ...(x.gastados ?? [])]) if (v?.vault) todos.add(String(v.vault).toLowerCase());
+    }
+    return todos;
+  }
+
+  /** What was set aside ahead of time in the loan's current vault, as recorded when it was paid
+   * (the vault's balance is not asked to the RPC before a rescue). */
+  static apartado(x, e, decimales) {
+    const p = e.adelanto?.vault === x.vault ? e.adelanto.pagado : null;
+    return p?.cantidad ? aAtomico(p.cantidad, decimales) : 0n;
   }
 
   /** What travels to the owner's page so the phone recomputes each new vault. */
@@ -254,7 +276,8 @@ export class Defensa {
 
   /** Pays whatever the sealed address is missing, then deploys and repays in one transaction. Returns the record. */
   async rescate(x, { repago, token, m, motivo, todo = false, adelanto = null }) {
-    const saldo = await this.keeper.saldoEn(x.vault, token);
+    // a rescue is due: the first time the vault's balance is asked, and to the private RPC first
+    const saldo = await this.keeper.saldoEn(x.vault, token, { privado: true });
     const falta = repago > saldo ? repago - saldo : 0n;
     let pago = null;
     if (falta > 0n) {
@@ -332,12 +355,9 @@ export class Defensa {
         a.cuando = new Date(this.ahora() + ADELANTO_REINTENTO_MS).toISOString();
         return;
       }
-      const saldo = await this.keeper.saldoEn(x.vault, p.prestado.token);
-      if (saldo >= objetivo) {
-        a.pagado = { cuando: new Date(this.ahora()).toISOString(), cantidad: deAtomico(saldo, m.decimales), moneda: m.simbolo, ya_estaba: true };
-        return;
-      }
-      const cantidad = deAtomico(objetivo - saldo, m.decimales);
+      // the vault's balance is not asked: the RPC would see the sealed address while the watcher
+      // reads the loan. Only this server pays this vault, and what it paid is recorded below.
+      const cantidad = deAtomico(objetivo, m.decimales);
       if (modo !== "real") {
         if (!a.simulado) this.agente.decir(`[${x.simbolo}] SIMULATION: would set aside ${cantidad} ${m.simbolo} in the invisible vault now, ahead of any rescue.`);
         a.simulado = new Date(this.ahora()).toISOString();
@@ -451,7 +471,8 @@ export class Defensa {
           // a simulation only logs, once every few minutes: it must not hold back a real rescue
           // when the mode changes to live, so it keeps its own pause
           if (e.silencio && this.ahora() < Date.parse(e.silencio)) continue;
-          const saldo = await this.keeper.saldoEn(x.vault, p.prestado.token);
+          // what was set aside, as recorded: a simulation never asks the RPC about the sealed vault
+          const saldo = Defensa.apartado(x, e, m.decimales);
           const falta = repago > saldo ? repago - saldo : 0n;
           this.agente.decir(`[${x.simbolo}] SIMULATION: would pay ${deAtomico(falta, m.decimales)} ${m.simbolo} to the invisible vault, then deploy it and repay in one transaction. ${motivo}`);
           e.simulada = { cuando: e.revisado, pagaria: deAtomico(falta, m.decimales), moneda: m.simbolo, motivo };

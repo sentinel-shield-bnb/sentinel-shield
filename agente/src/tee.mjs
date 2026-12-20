@@ -133,3 +133,79 @@ export function servidorEnclave({ dstack, datos, web, keeper = () => null, orige
 
 /** A random nonce, for the CLI's own check. */
 export const nonceNuevo = () => randomBytes(32).toString("hex");
+
+const DSTACK_EVENT_TYPE = 134217729;
+
+/** One dstack event's digest: SHA-384(event_type as u32 LE ‖ ":" ‖ event ‖ ":" ‖ payload), as web/tee.js. */
+export function digestEvento(e) {
+  const tipo = Buffer.alloc(4);
+  tipo.writeUInt32LE(e.event_type);
+  return createHash("sha384").update(Buffer.concat([tipo, Buffer.from(":"), Buffer.from(e.event, "utf8"), Buffer.from(":"), Buffer.from(String(e.event_payload), "hex")])).digest("hex");
+}
+
+/** RTMR3 replayed from the event log, as web/tee.js does on the phone. */
+export function reproducirRtmr3(eventos) {
+  let mr = Buffer.alloc(48);
+  for (const e of eventos.filter((x) => x.imr === 3)) {
+    if (e.event_type !== DSTACK_EVENT_TYPE) throw new Error(`event «${e.event}» in RTMR3 has type ${e.event_type}, not dstack's`);
+    const d = digestEvento(e);
+    if (d !== String(e.digest).toLowerCase()) throw new Error(`event «${e.event}»: its digest does not match its content`);
+    mr = createHash("sha384").update(Buffer.concat([mr, Buffer.from(d, "hex")])).digest();
+  }
+  return mr.toString("hex");
+}
+
+/** An Intel TDX quote verified with dcap-qvl (production policy: debug TDs refused), with every measurement. */
+export function verificarCitaNode(quoteHex, collateral, ahora = Math.floor(Date.now() / 1000)) {
+  const { verify } = createRequire(import.meta.url)("@phala/dcap-qvl");
+  const r = verify(Buffer.from(quoteHex, "hex"), collateral, ahora);
+  const td = r.report.asTd10?.() ?? r.report.asTd15?.()?.base ?? null;
+  if (!td) throw new Error("not an Intel TDX quote");
+  const h = (b) => Buffer.from(b).toString("hex");
+  return { status: r.status, advisory_ids: r.advisory_ids ?? [], reportData: h(td.reportData), mrTd: h(td.mrTd), rtMr0: h(td.rtMr0), rtMr1: h(td.rtMr1), rtMr2: h(td.rtMr2), rtMr3: h(td.rtMr3), tdAttributes: h(td.tdAttributes) };
+}
+
+/**
+ * Reads a deployed enclave's attestation and drafts the tee-app.json the owner's phone pins: its
+ * origin, compose hash, app id, key provider, Intel's TCB status and the measurements of the OS it
+ * booted (MRTD, RTMR0-2). The quote is checked first (Intel's signature, this nonce, RTMR3).
+ *
+ * This is trust on first use: the measurements are those of whatever that machine booted. Compare
+ * them with Phala's own verification of the same app (its OS image) before publishing them.
+ */
+export async function medirEnclave({ url, fetch: pedir = fetch, verificar = verificarCitaNode, nonce = nonceNuevo(), ahora = Date.now() }) {
+  const origen = String(url ?? "").replace(/\/+$/, "");
+  if (!/^https:\/\/[a-z0-9.-]+\.phala\.network$/.test(origen)) throw new Error(`not a Phala Cloud address: ${url}`);
+  const a = await (await pedir(`${origen}/attestation?nonce=${nonce}`, { cache: "no-store" })).json();
+  if (!a?.quote || !a?.event_log || !a?.jwk) throw new Error("the enclave sent no attestation");
+  const v = await verificar(a.quote, a.collateral);
+  if (String(v.reportData).toLowerCase() !== datosInforme({ nonce, jwk: a.jwk, keeper: a.keeper })) throw new Error("the quote does not commit to the key, the keeper and this nonce");
+  const eventos = typeof a.event_log === "string" ? JSON.parse(a.event_log) : a.event_log;
+  if (reproducirRtmr3(eventos) !== String(v.rtMr3).toLowerCase()) throw new Error("the event log does not replay to the quote's RTMR3");
+  const uno = (nombre, obligatorio = true) => {
+    const x = eventos.filter((e) => e.imr === 3 && e.event === nombre);
+    if (x.length === 1) return String(x[0].event_payload).toLowerCase();
+    if (obligatorio || x.length > 1) throw new Error(`${x.length ? "more than one" : "no"} «${nombre}» event in RTMR3`);
+    return null;
+  };
+  let proveedor;
+  try {
+    const o = JSON.parse(Buffer.from(uno("key-provider"), "hex").toString("utf8"));
+    proveedor = { name: String(o.name ?? ""), ...(o.id ? { id: String(o.id).toLowerCase().replace(/^0x/, "") } : {}) };
+  } catch (e) {
+    throw new Error(`the key-provider event cannot be read: ${e.message}`);
+  }
+  const medidas = { mrtd: v.mrTd, rtmr0: v.rtMr0, rtmr1: v.rtMr1, rtmr2: v.rtMr2 };
+  for (const [k, x] of Object.entries(medidas)) if (!/^[0-9a-f]{96}$/i.test(String(x ?? ""))) throw new Error(`the verifier gives no ${k}`);
+  const imagen = uno("os-image-hash", false);
+  return {
+    v: 1,
+    origen,
+    compose_hash: uno("compose-hash"),
+    app_id: uno("app-id", false),
+    key_provider: proveedor,
+    medidas: [{ ...Object.fromEntries(Object.entries(medidas).map(([k, x]) => [k, String(x).toLowerCase()])), ...(imagen ? { os_image_hash: imagen } : {}), medidas_el: new Date(ahora).toISOString() }],
+    tcb: [v.status],
+    avisos: v.advisory_ids ?? [],
+  };
+}

@@ -2,7 +2,7 @@
 # Installs or updates Shield on the server, isolated from every other project on it.
 #
 # Usage, as root, with the package extracted into a folder of root's:
-#   bash /root/shield-v0.13.1/deploy/instalar.sh
+#   bash /root/shield-v0.13.3/deploy/instalar.sh
 #
 # What it does:
 #   1. Creates the system user `shield`, with no password, no login shell and no extra groups.
@@ -43,7 +43,7 @@ como() { sudo -u "$USR" -H "$@"; }
 
 [ "$(id -u)" -eq 0 ] || fallo "run it as root"
 [ -f "$AQUI/Cargo.toml" ] && [ -f "$AQUI/deploy/$UNIT" ] || fallo "cannot find the package in $AQUI"
-case "$AQUI/" in "$RAIZ"/*) fallo "run it from root's copy (for example /root/shield-v0.13.1), not from $RAIZ" ;; esac
+case "$AQUI/" in "$RAIZ"/*) fallo "run it from root's copy (for example /root/shield-v0.13.3), not from $RAIZ" ;; esac
 [ "$(uname -m)" = x86_64 ] || fallo "this installer is for x86_64"
 NODE=$RAIZ/node
 AENV=$RAIZ/config/agente.env
@@ -72,7 +72,9 @@ carpeta "$USR" "$USR" 750 "$RAIZ/src"
 carpeta root "$USR" 750 "$RAIZ/bin"
 carpeta root "$USR" 750 "$RAIZ/config"
 carpeta "$USR" "$USR" 700 "$RAIZ/data"
-stat -c '  %U:%G %a %n' "$RAIZ" "$RAIZ"/home "$RAIZ"/src "$RAIZ"/bin "$RAIZ"/config "$RAIZ"/data
+# the radar's cover list (every bStock borrower), written by the radar, read by the defense
+carpeta "$USR" "$USR" 700 "$RAIZ/data/compartido"
+stat -c '  %U:%G %a %n' "$RAIZ" "$RAIZ"/home "$RAIZ"/src "$RAIZ"/bin "$RAIZ"/config "$RAIZ"/data "$RAIZ"/data/compartido
 
 paso "3/11 code"
 como find "$RAIZ/src" -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} +

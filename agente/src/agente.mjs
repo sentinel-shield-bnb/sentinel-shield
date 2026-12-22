@@ -62,10 +62,11 @@ const unaLinea = (t, max) => String(t).replace(/\s+/g, " ").trim().slice(0, max)
 /** A readable amount in a currency (USDT by default). */
 const importeDe = (raw, m = MONEDAS.usdt) => `${deAtomico(raw, m.decimales)} ${m.simbolo}`;
 
-/** The keeper's address from keeper.json, if there is one (for the TEE attestation). */
-function leerKeeper(datos) {
-  const r = join(datos, "keeper.json");
-  return existsSync(r) ? (JSON.parse(readFileSync(r, "utf8")).address ?? null) : null;
+/** The JSON a watcher's command answers. Watchers before 0.16 could print a warning before it (a 24/7
+ * price source that does not answer, say), and that must never stop a defense. */
+export function jsonDe(salida) {
+  const t = String(salida);
+  return JSON.parse(t.slice(Math.max(0, t.search(/^[{[]/m))));
 }
 
 export class Agente {
@@ -80,8 +81,8 @@ export class Agente {
     this.shield = o.shield ?? rutas().shield;
     this.ejecutar = o.ejecutar ?? promisify(execFile);
     this.esperaMaxMs = o.esperaMaxMs ?? 15 * 60_000;
-    // inside a TEE (Phala Cloud): the enclave's public address, for the owner's phone to attest the key
-    this.tee = o.tee ?? (process.env.SHIELD_TEE_URL ? { url: process.env.SHIELD_TEE_URL } : null);
+    // inside the enclave (enclave.mjs): the owner's phone asks it for an attestation of the key it grants
+    this.tee = o.tee ?? Boolean(process.env.SHIELD_ENCLAVE);
     // the cover for the watcher's reads (null: none). Tests give their own watcher and no cover.
     this.cubierta = o.cubierta !== undefined ? o.cubierta : o.ejecutar ? null : rutas().cubierta;
     this._avisosCubierta = new Set();
@@ -135,6 +136,14 @@ export class Agente {
     return true;
   }
 
+  /** Whether the agent has a key of its own here and NEAR still accepts it (neither revoked nor expired). */
+  async claveVale() {
+    const c = this.credencial();
+    if (c.tipo !== "key") return false;
+    const g = (await this.api.listGrants(this.agente().agent_id)).find((x) => x.grant_id === c.grantId);
+    return Boolean(g && !g.revoked_at && !(Date.parse(g.expires_at) <= Date.now()));
+  }
+
   /**
    * Replaces the agent's bearer token with a key that never leaves this server: generates an
    * Ed25519 key, the owner signs a grant bound to its public part, and from then on the agent
@@ -142,7 +151,11 @@ export class Agente {
    */
   async grantConClave({ dias = 90 } = {}) {
     const { agent_id } = this.agente();
-    if (existsSync(this.ruta("clave-grant.json"))) throw new Aviso("the agent already acts with its own key: nothing to do");
+    if (await this.claveVale()) throw new Aviso("the agent already acts with its own key: nothing to do");
+    if (existsSync(this.ruta("clave-grant.json"))) {
+      renameSync(this.ruta("clave-grant.json"), this.ruta("clave-grant.revocada.json"));
+      this.decir("The key the agent had here was revoked or has expired: a new one takes its place.");
+    }
     const { privateJwk, publicJwk } = createWorkloadKey("Ed25519");
     const huella = jwkThumbprintUri(publicJwk).split(":").pop();
     writeFileSync(this.ruta("clave-grant.pendiente.json"), `${JSON.stringify({ privateJwk, publicJwk, creada: new Date().toISOString() })}\n`, { mode: 0o600 });
@@ -163,8 +176,7 @@ export class Agente {
     ];
     this.decir("You are about to sign:", ...lineas.map((l) => `  ${l}`), `Check that the phone shows the same fingerprint: ${huella.slice(0, 16)}…`);
     // in a TEE, the phone asks the enclave for an attestation of this exact key before signing
-    const keeperTee = this.tee ? (this.tee.keeper ?? leerKeeper(this.datos)) : null;
-    const s = await this.firmarComoDueno(g, lineas, { ten, jwk: publicJwk, ...(this.tee ? { tee: { url: this.tee.url, keeper: keeperTee } } : {}) });
+    const s = await this.firmarComoDueno(g, lineas, { ten, jwk: publicJwk, ...(this.tee ? { tee: true } : {}) });
     if (s.status !== "SUCCESS") throw new Aviso(`the grant ended in ${s.status}${s.failure_code ? ` (${s.failure_code})` : ""}`);
     let grantId = s.details?.grant?.grant_id;
     if (!grantId) {
@@ -183,7 +195,9 @@ export class Agente {
     }
     this.decir(
       `Key-bound grant ${grantId}: issued, and a payment preview signed with the key was accepted.`,
-      "From now on the agent signs every request with its own key. The old token still works as a fallback: «revoke-token» revokes it and deletes it from this server.",
+      this.tee
+        ? "From now on the agent signs every request with the key made in this enclave. Any key given to it before still works until «revoke-others» revokes them."
+        : `From now on the agent signs every request with its own key.${existsSync(this.ruta("grant.token")) ? " The old token still works as a fallback: «revoke-token» revokes it and deletes it from this server." : ""}`,
     );
     return { grantId, huella };
   }
@@ -202,6 +216,22 @@ export class Agente {
       ? `Revoked ${viejos.length} token grant${viejos.length === 1 ? "" : "s"} (${viejos.map((x) => x.grant_id).join(", ")}) and deleted the token from this server. The agent acts only with its key now.`
       : "No live token grant was left; the token file is deleted. The agent acts only with its key.");
     return viejos.map((x) => x.grant_id);
+  }
+
+  /** Revokes every grant of the agent but the one it acts with here (the API key is enough): after
+   * a move into the enclave, the key the server used stops working. */
+  async revocarOtros() {
+    const { agent_id } = this.agente();
+    const mia = this.credencial();
+    if (mia.tipo !== "key") throw new Aviso("first give the agent its own key here: «key-grant»");
+    await this.probarCredencial();
+    const otras = (await this.api.listGrants(agent_id)).filter((x) => !x.revoked_at && x.grant_id !== mia.grantId);
+    for (const x of otras) await this.api.revokeGrant(agent_id, x.grant_id);
+    escribirJson(this.ruta("clave-unica.json"), { grantId: mia.grantId, cuando: new Date().toISOString() });
+    this.decir(otras.length
+      ? `Revoked ${otras.length} other grant${otras.length === 1 ? "" : "s"} (${otras.map((x) => x.label ?? x.grant_id).join(", ")}): only the key in here can act for the agent now.`
+      : "No other grant was left: only the key in here can act for the agent.");
+    return otras.map((x) => x.grant_id);
   }
 
   async esperar(id) {
@@ -463,7 +493,7 @@ export class Agente {
   async historial() {
     try {
       const { stdout } = await this.ejecutar(this.shield, ["report", "--json"], { timeout: 60_000, maxBuffer: 4 << 20 });
-      const j = JSON.parse(stdout);
+      const j = jsonDe(stdout);
       return {
         huecos: Array.isArray(j.huecos) ? j.huecos : [],
         fuera: Array.isArray(j.fuera_de_horario) ? j.fuera_de_horario : [],
@@ -485,7 +515,7 @@ export class Agente {
     if (senal && senal !== "off") args.push("--signal", senal);
     if (disparo != null) args.push("--disparo-puntos", String(disparo));
     if (objetivo != null) args.push("--objetivo-puntos", String(objetivo));
-    const p = JSON.parse(await this.leerPlan(args));
+    const p = jsonDe(await this.leerPlan(args));
     this.avisarCubierta(p, mercado, prestatario);
     if (callado) return p;
     this.decir(
@@ -728,16 +758,22 @@ export class Agente {
     return this.agregarDestinos({ destinos: [destino], moneda: clave, lineas, vaults: vault ? [vault] : [] });
   }
 
-  /** Adds several destinations at once (the vaults of a loan), with one owner signature. */
-  async agregarDestinos({ destinos: nuevos, moneda: clave, lineas = [], vaults = [] }) {
+  /**
+   * Adds several destinations at once (the vaults of a loan), with one owner signature. With `propios`
+   * (a set of addresses), the policy keeps only those of its earlier destinations: the enclave drops the
+   * vaults that were sealed outside it, whose seals someone else may know.
+   */
+  async agregarDestinos({ destinos: nuevos, moneda: clave, lineas = [], vaults = [], propios = null }) {
     const a = this.agente();
     const actual = (await this.api.getPolicy(a.agent_id)).policy;
     if (!actual) throw new Aviso("the current policy is not ready yet (policy_not_ready)");
     const ds = nuevos.map(direccion);
     const m = moneda(clave);
-    const destinos = destinosDe(actual);
+    const antes = destinosDe(actual);
+    const destinos = propios ? antes.filter((d) => propios.has(d)) : antes;
+    const fuera = antes.length - destinos.length;
     const claves = activosDe(actual).map((x) => monedaDeAsset(x)?.clave).filter(Boolean);
-    if (ds.every((d) => destinos.includes(d)) && claves.includes(m.clave)) return { status: "SUCCESS", sinCambios: true };
+    if (!fuera && ds.every((d) => destinos.includes(d)) && claves.includes(m.clave)) return { status: "SUCCESS", sinCambios: true };
     const maximos = Object.values(actual.limits?.per_transaction ?? {}).map((x) => BigInt(x));
     if (!maximos.length) throw new Aviso("the current policy has no per-payment limit: use «change»");
     const maximo = maximos.reduce((x, y) => (y > x ? y : x));
@@ -748,6 +784,7 @@ export class Agente {
       accionesPorHora: actual.max_actions_per_hour ?? undefined,
       monedas: [...new Set([...claves, m.clave])],
     });
+    if (fuera) lineas = [...lineas, `The policy stops allowing ${fuera} destination${fuera === 1 ? "" : "s"} sealed outside this enclave.`];
     return this.firmarPolitica(politica, lineas, vaults);
   }
 

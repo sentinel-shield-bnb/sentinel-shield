@@ -42,7 +42,7 @@ What is done, version by version, is in the [changelog](../CHANGELOG.md): the wa
 
 | Milestone | Date | Content | Status |
 | --- | --- | --- | --- |
-| Agent in an attested TEE | Jan 2027 | The agent's key and the rules live only inside a TEE whose attestation the owner's phone checks before signing | In progress |
+| Agent in an attested TEE | Dec 2026 – Jan 2027 | The agent's keys and the rules live only inside an enclave that the owner's phone, and anyone's browser, can check | Built in v0.16 and rehearsed; [its page](https://shield.h10xindex.xyz/enclave.html) says whether it is live |
 | v1.0: hackathon submission | Jan 2027 | Demo and pitch videos, final evidence | Planned |
 | Owner dashboard and hosted mode | Q1 2027 | Loan health, forecasts and proofs per owner; multi-owner service; second keeper on a separate host; external contract review | Planned |
 | Lending-partner pilot | Q2 2027 | "Protect this loan" inside a lender's interface; alerts | Planned |

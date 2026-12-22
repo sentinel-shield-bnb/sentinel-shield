@@ -1,0 +1,11 @@
+# Every minute, like the website's other data.
+[Unit]
+Description=Shield - brings the enclave's files to the website every minute
+
+[Timer]
+OnBootSec=60s
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -27,7 +27,8 @@ struct Cli {
     cmd: comandos::Cmd,
 }
 
-/// A log writer that masks the RPC keys line by line.
+/// A log writer that masks the RPC keys line by line. It writes to stderr: stdout carries only what a
+/// command answers, which the agent reads as JSON.
 struct Tapado;
 
 struct LineaTapada(Vec<u8>);
@@ -53,7 +54,7 @@ impl Drop for LineaTapada {
     fn drop(&mut self) {
         if !self.0.is_empty() {
             let t = String::from_utf8_lossy(&self.0);
-            let _ = std::io::Write::write_all(&mut std::io::stdout().lock(), secretos::limpiar(&t).as_bytes());
+            let _ = std::io::Write::write_all(&mut std::io::stderr().lock(), secretos::limpiar(&t).as_bytes());
         }
     }
 }
@@ -63,7 +64,7 @@ async fn main() -> std::process::ExitCode {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .with_target(false)
-        .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
+        .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr()))
         .with_writer(Tapado)
         .init();
     // a panic cannot print the key either

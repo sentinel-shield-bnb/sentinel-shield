@@ -5,7 +5,7 @@
 # `shield` pointing to the same IP as sentinel.h10xindex.xyz.
 #
 # Usage, as root, from the package copy:
-#   bash /root/shield-v0.15.0/deploy/instalar_web.sh
+#   bash /root/shield-v0.16.0/deploy/instalar_web.sh
 #
 # What it does:
 #   1. Checks the DNS (if it does not resolve yet, it goes on: Caddy gets the certificate once it does).
@@ -43,14 +43,14 @@ carpeta() { # owner group mode path
 
 [ "$(id -u)" -eq 0 ] || fallo "run it as root"
 # every file of the page (agente/test/sitio-web.test.mjs fails if one is missing here)
-PAGINA=(index.html data.html judges.html radar.html verificar.html zec.html panel.html dueno.html estilo.css previa.png
+PAGINA=(index.html data.html judges.html radar.html verificar.html enclave.html zec.html panel.html dueno.html console.html estilo.css previa.png
   portada.js simulador.js datos.js radar.js abi.js verificar.js comprobar.js keccak.js near.js zec.js qr.js panel.js
-  dueno.js webauthn.js reto.js tee.js dcap.js shieldvault.json
+  dueno.js webauthn.js reto.js tee.js dcap.js enclave.js console.js canal.js shieldvault.json
   fuentes/archivo.woff2 fuentes/inter-tight.woff2 fuentes/OFL-archivo.txt fuentes/OFL-inter-tight.txt)
 for f in "${PAGINA[@]/#/web/}" deploy/shield-web.service deploy/shield-web.timer deploy/shield-radar.service deploy/shield-radar.timer deploy/shield.caddy; do
   [ -f "$AQUI/$f" ] || fallo "$AQUI/$f is missing"
 done
-case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.15.0)" ;; esac
+case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.16.0)" ;; esac
 id "$USR" >/dev/null 2>&1 || fallo "user $USR does not exist: install Shield first with deploy/instalar.sh"
 [ -x "$BIN" ] || fallo "$BIN is missing: install Shield first with deploy/instalar.sh"
 "$BIN" web --help >/dev/null 2>&1 || fallo "$BIN has no web command: install this version first with deploy/instalar.sh"
@@ -83,8 +83,9 @@ carpeta root caddy 750 "$WEB/fuentes"
 for f in "${PAGINA[@]}"; do install -o root -g caddy -m 640 "$AQUI/web/$f" "$WEB/$f"; done
 rm -f "$WEB/app.js" # its place is taken by portada.js and datos.js since v0.14
 echo "  ${#PAGINA[@]} files, from fonts to pages: a visit loads nothing from third parties"
-# the enclave the owner's phone checks before signing (Phala Cloud): published only once it exists
-TEEAPP="$AQUI/deploy/enclave/tee-app.json"
+# the enclave the owner's phone checks before signing: the one deployed from this server
+# (deploy/enclave/enclave.sh), and only while there is one. The repository's copy pins nothing here
+TEEAPP=/srv/shield-tee/app/tee-app.json
 if [ -f "$TEEAPP" ]; then
   install -o root -g caddy -m 640 "$TEEAPP" "$WEB/tee-app.json"
   echo "  enclave app pinned: $(python3 -I -c 'import json,sys; a=json.load(open(sys.argv[1])); print(a.get("origen","(no origin)"), "compose", a["compose_hash"][:16] + "…", len(a.get("medidas",[])), "measurement set(s)")' "$TEEAPP")"
@@ -178,6 +179,7 @@ else
   echo "  live data page:    $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/data.html") (must be 200)"
   echo "  link preview:      $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/previa.png") (must be 200)"
   echo "  verifier page:     $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/verificar.html") (must be 200)"
+  echo "  enclave page:      $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/enclave.html") (must be 200)"
   echo "  ZEC top-up page:   $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/zec.html") (must be 200)"
   echo "  owner's panel:     $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/panel.html") (must be 200; with no key it shows demo data)"
   echo "  Lista radar page:  $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/radar.html") (must be 200)"

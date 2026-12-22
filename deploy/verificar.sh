@@ -2,8 +2,8 @@
 # Publishes the source code of Shield's contracts on Sourcify and BscScan, so anyone can read it in
 # the explorer and check that it is exactly what was deployed.
 #
-#   bash /root/shield-v0.15.0/deploy/verificar.sh              the agent's factory
-#   bash /root/shield-v0.15.0/deploy/verificar.sh 0xADDRESS    the factory or a vault
+#   bash /root/shield-v0.16.0/deploy/verificar.sh              the agent's factory
+#   bash /root/shield-v0.16.0/deploy/verificar.sh 0xADDRESS    the factory or a vault
 #
 # What it does:
 #   1. Checks on BSC that the deploy transaction carries exactly this version's bytecode.

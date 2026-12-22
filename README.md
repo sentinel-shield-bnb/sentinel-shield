@@ -22,7 +22,8 @@ No wallet and no sign-up. The first checks, with buttons, are at [shield.h10xind
 | Open [the panel's demo](https://shield.h10xindex.xyz/panel.html) | What the owner sees on the phone, with sample data. The server only publishes the real one encrypted |
 | Open [the ZEC page](https://shield.h10xindex.xyz/zec.html) | How the reserve fills up from a shielded Zcash balance, and who can see what at each step |
 | Open [the Lista radar](https://shield.h10xindex.xyz/radar.html#radar) | How much is borrowed against stocks on Lista now, and how many loans a 10% fall would put within a liquidator's reach |
-| Run `cd agente && npm ci && npm test` (Node 24) | 107 tests: the agent, the keeper, the owner's signature checks and the website |
+| Open [the enclave's page](https://shield.h10xindex.xyz/enclave.html) | Whether the agent runs in its enclave right now. If it does, your browser checks Intel's signature, the system, the code and the only passkey it obeys |
+| Run `cd agente && npm ci && npm test` (Node 24) | 119 tests: the agent, the keeper, the owner's signature checks, the enclave and the website |
 
 ## Each claim, and the code behind it
 
@@ -38,6 +39,8 @@ No wallet and no sign-up. The first checks, with buttons, are at [shield.h10xind
 | The reserve can be filled from a shielded Zcash balance, which leaves no sender to follow | [`depositos.mjs`](agente/src/depositos.mjs); [`zec.js`](web/zec.js) | [`depositos.test.mjs`](agente/test/depositos.test.mjs) |
 | Rescues skip the public mempool | [`keeper.mjs`](agente/src/keeper.mjs): `enviar` | [`keeper-privado.test.mjs`](agente/test/keeper-privado.test.mjs) |
 | Off-hours follow NYSE's calendar, holidays included | [`horario.rs`](crates/lista/src/horario.rs): `sesion_nueva_york` | `cargo test` |
+| The agent can run in an attested enclave, and the phone and any browser check which code it runs before trusting it | [`tee.js`](web/tee.js): `comprobarAtestacion`; [`tee.mjs`](agente/src/tee.mjs) | [`tee.test.mjs`](agente/test/tee.test.mjs), with every part of the attestation forged |
+| Only the owner's passkey gives that enclave orders, over a channel nobody in between can read. Its keys and vaults are made there, and the server is left with none that work | [`canal.mjs`](agente/src/canal.mjs); [`traslado.mjs`](agente/src/traslado.mjs) | [`enclave.test.mjs`](agente/test/enclave.test.mjs): the whole move, and the way back |
 | The copilot's answers come from an attested enclave | [`copiloto.mjs`](agente/src/copiloto.mjs): `verificar` | [`copiloto.test.mjs`](agente/test/copiloto.test.mjs) |
 | The public data says nothing about which loans are protected, nor how many | [`defensa.mjs`](agente/src/defensa.mjs): `publicar` | [`agente.test.mjs`](agente/test/agente.test.mjs) |
 
@@ -48,8 +51,8 @@ Code and file names are in Spanish; [docs/GLOSSARY.md](docs/GLOSSARY.md) maps th
 - **On mainnet:** two rescues of our own demo loan (the [first](https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae) started by hand, the [second](https://bscscan.com/tx/0x3968b94e4cca0be5adbd4f357aa9f51b61fd7ed3d182a7f244e1d07688b0615b) automatic, with New York closed and nobody touching it), the confidential payments behind them, the factory, the watcher, the radar and the verifier. [docs/EVIDENCE.md](docs/EVIDENCE.md) has each claim with its transaction.
 - **A calculation:** the crash simulator on the home page.
 - **Sample data:** the demo of the owner's panel.
-- **Built, not yet used on mainnet:** a top-up of the reserve in ZEC, and a rescue whose payment carries its decision's hash (both new in v0.15).
-- **Not done yet:** the agent inside an attested enclave (planned for January 2027), an external review of the contracts, loans that aren't ours.
+- **Built, not yet used on mainnet:** a top-up of the reserve in ZEC, a rescue whose payment carries its decision's hash, and the agent inside an attested enclave, rehearsed from end to end on a test server. [Its page](https://shield.h10xindex.xyz/enclave.html) says whether it is live.
+- **Not done yet:** an external review of the contracts, loans that aren't ours.
 
 ## How it works
 
@@ -87,7 +90,7 @@ While New York is closed Shield plans as if the price were already 10% lower, an
 | The reserve's size | **Hidden** | **Hidden** | Visible |
 | The rules | **Hidden** | The used vault's are public; the next one's differ | Not stored there: only a salted hash of each decision |
 
-What we don't hide from you: Confidential Intents is access control, not cryptography, so NEAR Intents' operators can read the reserve. A deposit and a payment close in time and size can be matched. Until the enclave is live, whoever runs the server can read the rules, though they can't redirect the money. And if a price jumps past the limit in a single update, nobody can act in time. All of it, with what each attacker gains: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+What we don't hide from you: Confidential Intents is access control, not cryptography, so NEAR Intents' operators can read the reserve. A deposit and a payment close in time and size can be matched. Until [the enclave](docs/ENCLAVE.md) is live, whoever runs the server can read the rules, though they can't redirect the money. And if a price jumps past the limit in a single update, nobody can act in time. All of it, with what each attacker gains: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ## Run it
 
@@ -105,6 +108,7 @@ On a Linux server with systemd, each installer builds, tests and installs with i
 ```bash
 bash deploy/instalar.sh          # watcher, agent and defense service
 bash deploy/instalar_web.sh      # the website, behind Caddy
+bash deploy/enclave/enclave.sh   # optional: the agent in an attested enclave on Phala Cloud (docs/ENCLAVE.md)
 ```
 
 Configuration lives outside the code, in `/srv/shield/config/`, and secrets are typed at hidden prompts: [`shield.env`](deploy/config-examples/shield.env.example) (BNB Chain RPC), [`agente.env`](deploy/config-examples/agente.env.example) (Agent API key) and [`copiloto.env`](deploy/config-examples/copiloto.env.example) (optional). The first commands an owner uses:
@@ -126,8 +130,8 @@ agente/            NEAR Intents agent, keeper, invisible vaults, defense loop, c
 bin/shield/        the watcher's commands and services (Rust)
 crates/lista/      Lista's contracts, NYSE's calendar, defense maths, the radar and its history (Rust)
 web/               the website: plain HTML, CSS and JavaScript, nothing from third parties
-deploy/            installers, systemd units, Caddy site, verification and publishing scripts
-docs/              problem, threat model, architecture, evidence, ZEC top-ups, business and roadmap, glossary
+deploy/            installers, systemd units, Caddy site, verification and publishing scripts, the enclave's image
+docs/              problem, threat model, architecture, enclave, evidence, ZEC top-ups, business and roadmap, glossary
 ```
 
 | Contract | On BNB Smart Chain |
@@ -135,8 +139,8 @@ docs/              problem, threat model, architecture, evidence, ZEC top-ups, b
 | `ShieldVaultFactory` | [`0x93C4565eBB6996BC030525E4a87787A46AdDefED`](https://bscscan.com/address/0x93c4565ebb6996bc030525e4a87787a46addefed#code), verified on BscScan and [Sourcify](https://repo.sourcify.dev/56/0x93c4565ebb6996bc030525e4a87787a46addefed). `npm test` recompiles it and fails unless the bytecode is the same, byte for byte |
 | Vaults used so far | [`0x3A2B…1a70`](https://bscscan.com/address/0x3A2BdDFDdc03D4340D93D636412B90d53B611a70), [`0x5b78…Fb5D`](https://bscscan.com/address/0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D) |
 
-Main dependencies: [`alloy`](https://github.com/alloy-rs/alloy) and SQLite in Rust; NEAR's official [Agent API SDK](https://www.npmjs.com/package/@near-intents-agent-api/sdk) 0.9.8, `ethers` 6.17 and Phala's `dcap-qvl` in Node; solc 0.8.34 and Hardhat for the contracts. Outside services: a BNB Chain RPC, the Agent API, SQD's public archive (the radar's history), Hyperliquid's public prices and, for the optional copilot, NEAR AI Cloud and NVIDIA's attestation service.
+Main dependencies: [`alloy`](https://github.com/alloy-rs/alloy) and SQLite in Rust; NEAR's official [Agent API SDK](https://www.npmjs.com/package/@near-intents-agent-api/sdk) 0.9.8, `ethers` 6.17 and Phala's `dcap-qvl` in Node; solc 0.8.34 and Hardhat for the contracts. Outside services: a BNB Chain RPC, the Agent API, SQD's public archive (the radar's history), Hyperliquid's public prices for the optional copilot, NEAR AI Cloud and NVIDIA's attestation service, and for the optional enclave, Phala Cloud and a contract on Base.
 
 ## More
 
-[The problem, with sources](docs/PROBLEM.md) · [Top-ups in ZEC](docs/ZEC.md) · [Business model and roadmap](docs/BUSINESS.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
+[The problem, with sources](docs/PROBLEM.md) · [Top-ups in ZEC](docs/ZEC.md) · [The enclave](docs/ENCLAVE.md) · [Business model and roadmap](docs/BUSINESS.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

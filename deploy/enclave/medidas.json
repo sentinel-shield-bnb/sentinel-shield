@@ -1,0 +1,73 @@
+{
+  "que": "MRTD and RTMR0-2 that dstack's published OS image gives on the machine Shield uses, computed from the image itself and not read from any machine. The kernel, its command line with the disk's hash, and the initrd (RTMR1 and RTMR2) are the same in every row; the rows differ in the virtual hardware each QEMU version describes.",
+  "como": [
+    "The image: https://github.com/Dstack-TEE/dstack/releases/tag/mkosi-os-v0.6.7, file dstack-0.6.7.tar.gz, SHA-256 f76487a9fada25d72c79fdc038001fb17a2e514eda8b14db14bf43938eeb7a65",
+    "dstack-mr, from the same repository: cargo run --release -p dstack-mr-cli -- measure -c 1 -m 2G --qemu-version 9.1.0 --hotplug-off true dstack-0.6.7/metadata.json"
+  ],
+  "medidas": [
+    {
+      "os": "dstack-0.6.7",
+      "maquina": "1 vCPU, 2 GB, QEMU 8.2.2, hotplug off",
+      "mrtd": "2a674327c50218dba880066b349b8d559d749ed68dce33fd651c184a877d084b07a9e583767a7ad5da13ed91deec2b70",
+      "rtmr0": "89758ff540487e47ce88c0d26a4209ffe3c922d95b12b36ec707a28c950e8d119061f958f46df4e1400842650c5b526a",
+      "rtmr1": "21d36d7a206505748362d8d6621add7d1ffd286f9f0621a9186f78f4cf83d7534453349f8ba88e4855e43c083628c33a",
+      "rtmr2": "d234c5ee806a40c0290470f72eba805ef56d002a03b671b663370d9567a4fde7e0e9b16860a12bf4c5bbafa75f5a85a6"
+    },
+    {
+      "os": "dstack-0.6.7",
+      "maquina": "1 vCPU, 2 GB, QEMU 8.2.2, hotplug on",
+      "mrtd": "2a674327c50218dba880066b349b8d559d749ed68dce33fd651c184a877d084b07a9e583767a7ad5da13ed91deec2b70",
+      "rtmr0": "68102e7b524af310f7b7d426ce75481e36c40f5d513a9009c046e9d37e31551f0134d954b496a3357fd61d03f07ffe96",
+      "rtmr1": "21d36d7a206505748362d8d6621add7d1ffd286f9f0621a9186f78f4cf83d7534453349f8ba88e4855e43c083628c33a",
+      "rtmr2": "d234c5ee806a40c0290470f72eba805ef56d002a03b671b663370d9567a4fde7e0e9b16860a12bf4c5bbafa75f5a85a6"
+    },
+    {
+      "os": "dstack-0.6.7",
+      "maquina": "1 vCPU, 2 GB, QEMU 9.0.0 or 9.1.0, hotplug off",
+      "mrtd": "83baf004a06c83f6371d4d9e19c8bb1ead734ba7696e56d6b52271011394a6f24efecc27af3b5c1da41594dbfa706e97",
+      "rtmr0": "3849608ea76e1573ca3588130036677493de3f8ac5aef917596092696e015933c5ab2d5a86f613ae3b75e58d1279347e",
+      "rtmr1": "21d36d7a206505748362d8d6621add7d1ffd286f9f0621a9186f78f4cf83d7534453349f8ba88e4855e43c083628c33a",
+      "rtmr2": "d234c5ee806a40c0290470f72eba805ef56d002a03b671b663370d9567a4fde7e0e9b16860a12bf4c5bbafa75f5a85a6"
+    },
+    {
+      "os": "dstack-0.6.7",
+      "maquina": "1 vCPU, 2 GB, QEMU 9.0.0 or 9.1.0, hotplug on",
+      "mrtd": "83baf004a06c83f6371d4d9e19c8bb1ead734ba7696e56d6b52271011394a6f24efecc27af3b5c1da41594dbfa706e97",
+      "rtmr0": "15ee1dc6ec6cb4d19360f14eb6969d36f4d8bda83775690611229a7d0434d5dd025095362b41dc8cea8d5ce81f4977c8",
+      "rtmr1": "21d36d7a206505748362d8d6621add7d1ffd286f9f0621a9186f78f4cf83d7534453349f8ba88e4855e43c083628c33a",
+      "rtmr2": "d234c5ee806a40c0290470f72eba805ef56d002a03b671b663370d9567a4fde7e0e9b16860a12bf4c5bbafa75f5a85a6"
+    },
+    {
+      "os": "dstack-0.6.7",
+      "maquina": "1 vCPU, 2 GB, QEMU 9.2.1, hotplug off",
+      "mrtd": "83baf004a06c83f6371d4d9e19c8bb1ead734ba7696e56d6b52271011394a6f24efecc27af3b5c1da41594dbfa706e97",
+      "rtmr0": "676bfb972788d0e4278b311cb7a56f14e5e24e104987b911640283ddfc6b17e91da63c8d8af7751c1a0530ba3217cc26",
+      "rtmr1": "21d36d7a206505748362d8d6621add7d1ffd286f9f0621a9186f78f4cf83d7534453349f8ba88e4855e43c083628c33a",
+      "rtmr2": "d234c5ee806a40c0290470f72eba805ef56d002a03b671b663370d9567a4fde7e0e9b16860a12bf4c5bbafa75f5a85a6"
+    },
+    {
+      "os": "dstack-0.6.7",
+      "maquina": "1 vCPU, 2 GB, QEMU 9.2.1, hotplug on",
+      "mrtd": "83baf004a06c83f6371d4d9e19c8bb1ead734ba7696e56d6b52271011394a6f24efecc27af3b5c1da41594dbfa706e97",
+      "rtmr0": "5c5942cae8df3806bf0ce969f6aff47f077553ad6fcdc6bcca8225523d79c61f55a56b7a4b9b9c718fd3e68fd652765f",
+      "rtmr1": "21d36d7a206505748362d8d6621add7d1ffd286f9f0621a9186f78f4cf83d7534453349f8ba88e4855e43c083628c33a",
+      "rtmr2": "d234c5ee806a40c0290470f72eba805ef56d002a03b671b663370d9567a4fde7e0e9b16860a12bf4c5bbafa75f5a85a6"
+    },
+    {
+      "os": "dstack-0.6.7",
+      "maquina": "1 vCPU, 2 GB, QEMU 10.0.2 or 10.1.0, hotplug off",
+      "mrtd": "83baf004a06c83f6371d4d9e19c8bb1ead734ba7696e56d6b52271011394a6f24efecc27af3b5c1da41594dbfa706e97",
+      "rtmr0": "7a451b17be46ba4b27feb1d439493267b0321a09f8dc8734c1fae11e491334056b5fc2bcffbbfe2d5e55744f9e28f244",
+      "rtmr1": "21d36d7a206505748362d8d6621add7d1ffd286f9f0621a9186f78f4cf83d7534453349f8ba88e4855e43c083628c33a",
+      "rtmr2": "d234c5ee806a40c0290470f72eba805ef56d002a03b671b663370d9567a4fde7e0e9b16860a12bf4c5bbafa75f5a85a6"
+    },
+    {
+      "os": "dstack-0.6.7",
+      "maquina": "1 vCPU, 2 GB, QEMU 10.0.2 or 10.1.0, hotplug on",
+      "mrtd": "83baf004a06c83f6371d4d9e19c8bb1ead734ba7696e56d6b52271011394a6f24efecc27af3b5c1da41594dbfa706e97",
+      "rtmr0": "131221a6abfe1dfef41ac2598c1d731b44d19270b39059c59ede8a82ff2c18a812af58cf90d0047085f2bfaf54fb1229",
+      "rtmr1": "21d36d7a206505748362d8d6621add7d1ffd286f9f0621a9186f78f4cf83d7534453349f8ba88e4855e43c083628c33a",
+      "rtmr2": "d234c5ee806a40c0290470f72eba805ef56d002a03b671b663370d9567a4fde7e0e9b16860a12bf4c5bbafa75f5a85a6"
+    }
+  ]
+}

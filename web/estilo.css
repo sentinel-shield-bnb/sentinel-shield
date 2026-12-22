@@ -437,3 +437,30 @@ body.panel #pie { display: flex; flex-direction: column; align-items: flex-start
 .pasos span { color: var(--text-2); font-size: 15px; }
 .orden { margin: 0 0 22px; padding: 14px 18px; overflow-x: auto; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg-2); color: var(--text); font: 15px/1.5 var(--mono); }
 #ejemplo .papel { max-width: none; }
+
+/* the enclave's page, and the owner's console */
+#check .veredicto { margin-top: 30px; font-size: clamp(20px, 2.6vw, 26px); }
+.valores { max-width: 100%; border-top: 0; margin-top: 0; padding-top: 0; }
+.valores .mono { font-size: 13px; }
+.consola .veredicto { margin: 24px 0 6px; }
+.consola .boton { margin-top: 14px; }
+.salida { max-height: 340px; overflow: auto; margin: 12px 0 0; padding: 14px 16px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--bg-2); color: var(--text-2); font: 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.salida .mal { color: var(--down); }
+.salida .bien { color: var(--mint); }
+.consola label { display: block; margin: 12px 0 0; color: var(--text-2); font-size: 14px; }
+.consola label input, .consola label textarea, #respuesta input, #respuesta textarea { display: block; width: 100%; margin-top: 6px; }
+.consola label input, #respuesta input { font: 16px/1.4 var(--font); color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 8px; padding: 11px 12px; }
+.consola label textarea, #respuesta textarea { font-size: 16px; min-height: 84px; }
+.trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 14px; align-items: end; }
+.tareas { list-style: none; counter-reset: tarea; margin: 0; padding: 0; }
+.tareas li { counter-increment: tarea; border-top: 1px solid var(--line-2); }
+.tareas li:last-child { border-bottom: 1px solid var(--line-2); }
+.tareas details { padding: 2px 0 16px; }
+.tareas details:not([open]) { padding-bottom: 0; }
+.dueno .tareas summary { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 13px 0; font-size: 16px; font-weight: 600; color: var(--text); }
+.tareas summary::before { content: counter(tarea) "."; color: var(--text-3); margin-right: -6px; }
+.tareas summary span { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--text-3); }
+.tareas .hecha summary span { color: var(--mint); }
+.tareas .hecha summary, .tareas .espera summary { color: var(--text-3); }
+.tareas .nota { margin: 0; font-size: 14px; color: var(--text-2); }
+.copia { font: inherit; font-size: 12px; padding: 2px 9px; margin-left: 4px; border: 1px solid var(--line-2); border-radius: 999px; background: none; color: var(--mint); cursor: pointer; }

@@ -675,7 +675,7 @@ test("rescues go through a private RPC by default; shield.env can change it or t
   assert.equal(env("BSC_SEND_RPC_URL=https://otro.example/rpc\n"), "https://otro.example/rpc");
 });
 
-test("the keeper's gas: checked once an hour, a warning when it is low, and a prepared keeper takes over", async () => {
+test("the keeper's gas: checked once an hour (every two minutes while it is short), a warning when it is low, and a prepared keeper takes over", async () => {
   const keeper = keeperFalso();
   let saldo = 3n * 10n ** 14n;
   let siguiente = null;
@@ -691,9 +691,17 @@ test("the keeper's gas: checked once an hour, a warning when it is low, and a pr
   assert.equal(g.saldo_bnb, "0.0003");
   assert.ok(salida.some((l) => /WARNING: the keeper has 0\.0003 BNB, gas for about 3 rescues.*keeper fund --chain base/.test(l)));
   assert.deepEqual(JSON.parse(readFileSync(join(datos, "keeper-gas.json"), "utf8")).rescates, 3);
-  // not again within the hour
+  // short of gas, it looks again every two minutes, so a top-up shows at once; the warning waits an hour
+  avanzar(60_000);
   assert.equal(await d.revisarGas(), null);
+  avanzar(61_000);
+  salida.length = 0;
+  assert.equal((await d.revisarGas()).rescates, 3);
+  assert.ok(!salida.some((l) => l.startsWith("WARNING")), "one warning an hour");
   avanzar(61 * 60_000);
+  assert.equal((await d.revisarGas()).rescates, 3);
+  assert.ok(salida.some((l) => l.startsWith("WARNING")));
+  avanzar(3 * 60_000);
   saldo = 10n ** 16n;
   siguiente = { anterior: "0x" + "4b".repeat(20), nueva: "0x" + "5c".repeat(20) };
   salida.length = 0;
@@ -701,11 +709,20 @@ test("the keeper's gas: checked once an hour, a warning when it is low, and a pr
   assert.equal(g2.rescates, 100);
   assert.ok(salida.some((l) => l.startsWith("Keeper: the new keeper 0x5c5c") && l.includes("keeper retire")));
   assert.ok(!salida.some((l) => l.startsWith("WARNING")), "no warning with gas for 100 rescues");
+  // with enough, not again within the hour
+  avanzar(59 * 60_000);
+  assert.equal(await d.revisarGas(), null);
   // a failure (RPC down) is logged, never thrown into the pass
   avanzar(61 * 60_000);
   keeper.saldo = async () => { throw new Error("RPC down"); };
   assert.equal(await d.revisarGas(), null);
   assert.ok(salida.some((l) => l.startsWith("Keeper gas check failed")));
+  // before there is a keeper there is nothing to check, nor to complain about
+  salida.length = 0;
+  keeper.existe = () => false;
+  avanzar(61 * 60_000);
+  assert.equal(await d.revisarGas(), null);
+  assert.deepEqual(salida, []);
 });
 
 test("prefund: the size comes from the rules, with a random extra, capped by Lista's minimum loan", () => {
@@ -981,4 +998,16 @@ test("the watcher reads each loan inside the radar's cover list, and says so whe
   viejo = false;
   await leer(sin);
   assert.ok(!pedidos.at(-1).includes("--cover"));
+});
+
+test("a watcher that prints a warning before its answer does not stop the defense", async () => {
+  // what a server printed with Hyperliquid unreachable: the loan could not be read, and nothing was defended
+  const aviso = '2026-12-22T05:30:21.363425Z  WARN 24/7 signal not read (Hyperliquid does not answer: error sending request for url (https://api.hyperliquid.xyz/info)); the plan goes on without it\n';
+  const respuestas = { posicion: { decision: "defender", repago: "1.5" }, report: { huecos: [{ a: 1 }], fuera_de_horario: [], bolsa_abierta: false } };
+  const ejecutar = async (bin, args) => ({ stdout: `${aviso}${JSON.stringify(respuestas[args[0]])}\n` });
+  const ag = new Agente({ api: null, io: { decir: () => {}, preguntar: async () => "" }, datos: mkdtempSync(join(tmpdir(), "shield-aviso-")), shield: "/no", ejecutar });
+  assert.equal((await ag.plan({ mercado: MERCADO, prestatario: PRESTATARIO, senal: "xyz", callado: true })).repago, "1.5");
+  assert.deepEqual(await ag.historial(), { huecos: [{ a: 1 }], fuera: [], bolsaAbierta: false });
+  // something that is not JSON at all is still an error
+  await assert.rejects(new Agente({ api: null, io: { decir: () => {}, preguntar: async () => "" }, datos: mkdtempSync(join(tmpdir(), "shield-aviso-")), shield: "/no", ejecutar: async () => ({ stdout: aviso }) }).plan({ mercado: MERCADO, prestatario: PRESTATARIO, callado: true }), SyntaxError);
 });

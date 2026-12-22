@@ -1,0 +1,29 @@
+# What Shield's enclave runs. deploy/enclave/enclave.sh fills in the two values and deploys it; the
+# deployed file is published as deploy/enclave/docker-compose.yml, and its hash is in every
+# attestation of the enclave.
+services:
+  shield:
+    image: __IMAGEN__
+    init: true
+    restart: always
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      # the only passkey it takes orders from: SHA-256 of its public key
+      SHIELD_OWNER: "__DUENO__"
+    ports:
+      - "8080:8080"
+    tmpfs:
+      - /tmp
+    volumes:
+      # on the machine's encrypted disk, whose key only this app is given
+      - config:/srv/shield/config
+      - data:/srv/shield/data
+      - web:/srv/shield-web/datos
+      # how it asks the machine for an attestation
+      - /var/run/dstack.sock:/var/run/dstack.sock
+volumes:
+  config: {}
+  data: {}
+  web: {}

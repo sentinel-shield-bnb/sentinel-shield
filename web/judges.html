@@ -123,8 +123,8 @@
           <tr><th scope="row">On mainnet</th><td>Two rescues of our own demo loan, one started by hand and one automatic. The confidential payments behind them, the vault factory, the watcher, the radar and the verifier.</td></tr>
           <tr><th scope="row">A calculation</th><td>The crash simulator on the home page. It runs the agent's plan on an example loan.</td></tr>
           <tr><th scope="row">Sample data</th><td>The demo of the owner's panel.</td></tr>
-          <tr><th scope="row">Built, not yet used</th><td>A top-up in ZEC, and a rescue whose payment carries its decision's hash. Both are new and tested; the next ones on mainnet will use them.</td></tr>
-          <tr><th scope="row">Not done</th><td>The agent inside an attested enclave, planned for January. An external review of the contracts. Loans that aren't ours.</td></tr>
+          <tr><th scope="row">Built, not yet used</th><td>A top-up in ZEC, a rescue whose payment carries its decision's hash, and the agent inside an attested enclave. All three are new and tested. <a href="enclave.html">The enclave's page</a> says whether it is live, and checks it in your browser.</td></tr>
+          <tr><th scope="row">Not done</th><td>An external review of the contracts. Loans that aren't ours.</td></tr>
         </tbody>
       </table>
     </div>
@@ -136,7 +136,7 @@
     <ul class="lineas grandes">
       <li>NEAR Intents' operators can read the reserve. Confidential Intents controls access; it isn't cryptography that hides the balance from everyone.</li>
       <li>A deposit and a payment that are close in time and size can be matched. Shield can pay the vault hours ahead, at a random moment, to break that link. Our own first deposit came from the borrower's wallet, which links this demo's reserve to its loan.</li>
-      <li>Until the enclave is live, whoever runs Shield's server can read the rules. They can't redirect the money: the owner's signed policy and the contracts prevent it.</li>
+      <li>Until <a href="enclave.html">the enclave</a> is live, whoever runs Shield's server can read the rules. They can't redirect the money: the owner's signed policy and the contracts prevent it.</li>
       <li>If a price jumps past the limit in a single update, nobody can act in time. That's why Shield plans for a 10% fall while New York is closed, and pays before it.</li>
     </ul>
     <p class="intro"><a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md">The full threat model</a> has the rest, with what each attacker gains.</p>

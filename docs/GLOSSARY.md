@@ -28,6 +28,10 @@ Shield was written in Spanish. Everything a user sees is in English, but code id
 | `interruptor`, `posicion`, `mercados`, `informe` | switch, position, markets, report | Watcher commands |
 | `horario`, `sesion`, `cierre`, `hueco` | schedule, session, closure, gap | New York's calendar, and blocks the radar still has to read |
 | `historial`, `archivo` | history, archive | Old logs, read from a public archive ([`crates/lista/src/historial.rs`](../crates/lista/src/historial.rs)) |
+| `enclave`, `canal`, `sesion`, `orden` | enclave, channel, session, order | The agent's attested machine and how the owner talks to it ([`agente/src/enclave.mjs`](../agente/src/enclave.mjs), [`canal.mjs`](../agente/src/canal.mjs)) |
+| `atestacion`, `medidas`, `cita` | attestation, measurements, quote | What the enclave's processor signs ([`agente/src/tee.mjs`](../agente/src/tee.mjs)) |
+| `traslado`, `espejo`, `relevo`, `cubierta` | move, mirror, take-over, cover (list) | Moving the defense in, bringing the enclave's files to the website, who defends, and the loans the radar knows |
+| `despliegue`, `secreto`, `huella` | deployment, secret, fingerprint | |
 | `portada`, `datos`, `simulador` | home page, data, simulator | Files of the website |
 | `instalar`, `publicar`, `verificar` | install, publish, verify | The scripts in [`deploy/`](../deploy/) |
 | `aviso` | warning | `Aviso` is an error shown to the user without a stack trace |

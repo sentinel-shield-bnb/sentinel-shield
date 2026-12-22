@@ -1,0 +1,57 @@
+# Brings the enclave's public and encrypted files next to the website's data, and leaves it the radar's
+# cover list, encrypted. It cannot read the agent's folder, nor the encrypted files it carries.
+# deploy/enclave/enclave.sh activate turns it on.
+[Unit]
+Description=Shield - mirror of the enclave's files for the website
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/srv/shield/config/enclave-activo
+
+[Service]
+Type=oneshot
+User=shield
+Group=shield
+EnvironmentFile=/srv/shield/config/enclave-activo
+ExecStart=/srv/shield/node/bin/node /srv/shield/agente/src/cli.mjs mirror --url ${SHIELD_ENCLAVE_URL}
+WorkingDirectory=/srv/shield-web/datos
+Environment=NODE_ENV=production
+UMask=0027
+TimeoutStartSec=120
+
+TemporaryFileSystem=/srv:ro
+BindReadOnlyPaths=/srv/shield/node /srv/shield/agente /srv/shield/data/compartido
+BindPaths=/srv/shield-web/datos
+ProtectHome=true
+InaccessiblePaths=-/etc/sentinel -/etc/caddy -/var/www -/opt
+ProtectSystem=strict
+PrivateTmp=true
+PrivateDevices=true
+PrivateIPC=true
+
+ProtectProc=invisible
+ProcSubset=pid
+
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressAllow=127.0.0.53 127.0.0.54
+IPAddressDeny=localhost link-local multicast 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10
+
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+MemoryMax=256M
+CPUQuota=25%
+TasksMax=64

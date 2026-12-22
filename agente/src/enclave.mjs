@@ -1,0 +1,308 @@
+// Shield's agent inside a TEE: the one process of its container (deploy/enclave/Dockerfile). It
+//   - answers /attestation, so anyone can check what runs here before believing a word of it (tee.mjs);
+//   - serves the website's files the agent writes, public or encrypted, and nothing else;
+//   - holds the owner's channel (canal.mjs) and runs the owner's orders, each in its own process with
+//     the same command line the server has;
+//   - keeps the automatic defense running, and brings the cover list its reads hide in.
+// There is no shell, no login and no other way in. Its log stays in memory, for the owner only.
+import { fork, spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { createAgentApi } from "@near-intents-agent-api/sdk";
+import { Agente } from "./agente.mjs";
+import { Canal, ErrorCanal } from "./canal.mjs";
+import { ORIGEN, claveApi, rutas } from "./config.mjs";
+import { hay } from "./secretos.mjs";
+import { Dstack, atestar, colateralDe } from "./tee.mjs";
+import { ARCHIVO_WEB, indiceWeb, traerCubierta } from "./traslado.mjs";
+
+const CLI = fileURLToPath(new URL("./cli.mjs", import.meta.url));
+export const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+/** Orders that make no sense from the phone: loops of this same process, and the server's own. */
+const NO_POR_CANAL = new Set(["watch", "vigilar", "enclave", "enclave-measure", "enclave-medidas", "mirror", "espejo", "export", "exportar"]);
+/** After these, the defense starts again with what they changed. */
+const REINICIAN = new Set(["secret", "secreto", "import", "importar"]);
+const MAX_LINEAS = 2000;
+const MAX_CUERPO = 256 << 10;
+const CUBIERTA_CADA_MS = 10 * 60_000;
+const COLATERAL_MS = 30 * 60_000;
+
+/** The owner's orders: one at a time, each a child process that asks and answers over Node's IPC. */
+export class Ordenes {
+  constructor({ lanzar = null, alTerminar = () => {} } = {}) {
+    this.lanzar = lanzar ?? ((args) => fork(CLI, args, { silent: true, env: { ...process.env, SHIELD_CANAL: "1" } }));
+    this.alTerminar = alTerminar;
+    this.actual = null;
+    this.n = 0;
+  }
+
+  correr(args) {
+    if (!Array.isArray(args) || !args.length || args.length > 60 || args.some((a) => typeof a !== "string" || a.length > 4000)) throw new Error("that is not an order");
+    if (NO_POR_CANAL.has(args[0])) throw new Error(`«${args[0]}» does not run from here`);
+    if (this.actual && !this.actual.fin) throw new Error(`«${this.actual.args[0]}» is still running: wait for it, or stop it`);
+    const t = { id: ++this.n, args, lineas: [], pregunta: null, fin: null, hijo: this.lanzar(args) };
+    const linea = (x, error = false) => {
+      for (const l of String(x).split("\n")) t.lineas.push(error ? { e: l } : l);
+      if (t.lineas.length > MAX_LINEAS) t.lineas.splice(0, t.lineas.length - MAX_LINEAS);
+    };
+    t.hijo.on("message", (m) => {
+      if (m?.t === "linea") linea(m.x, Boolean(m.error));
+      else if (m?.t === "pregunta") t.pregunta = { texto: String(m.x), secreto: Boolean(m.secreto) };
+    });
+    for (const s of [t.hijo.stdout, t.hijo.stderr]) if (s) createInterface({ input: s }).on("line", (l) => linea(l, s === t.hijo.stderr));
+    const acabar = (codigo) => {
+      if (t.fin) return;
+      t.pregunta = null;
+      t.fin = { codigo };
+      this.alTerminar(args, codigo);
+    };
+    t.hijo.on("error", (e) => {
+      linea(`ERROR: ${e.message}`, true);
+      acabar(1);
+    });
+    // «close» comes after the last line has been read; «exit» may come before
+    t.hijo.on("close", (codigo) => acabar(codigo ?? 1));
+    this.actual = t;
+    return t.id;
+  }
+
+  de(id) {
+    if (!this.actual || this.actual.id !== id) throw new Error("that order is no longer here");
+    return this.actual;
+  }
+
+  /** What an order has said from line `desde` on, what it asks, and how it ended. */
+  leer(id, desde = 0) {
+    const t = this.de(id);
+    return { id, lineas: t.lineas.slice(Math.max(0, desde)), total: t.lineas.length, pregunta: t.pregunta, fin: t.fin };
+  }
+
+  responder(id, texto) {
+    const t = this.de(id);
+    if (!t.pregunta) throw new Error("it is not asking anything");
+    t.pregunta = null;
+    t.hijo.send({ t: "respuesta", x: String(texto) });
+  }
+
+  parar(id) {
+    const t = this.de(id);
+    if (!t.fin) t.hijo.kill("SIGTERM");
+  }
+}
+
+/** The automatic defense («watch»), kept running. Its log stays here: `lineas`, the latest ones. */
+export class Servicio {
+  constructor({ lanzar = null, datos = rutas().datos, esperaMs = 10_000, lineas = 400 } = {}) {
+    this.lanzar = lanzar ?? (() => spawn(process.execPath, [CLI, "watch"], { stdio: ["ignore", "pipe", "pipe"], env: process.env }));
+    this.datos = datos;
+    this.esperaMs = esperaMs;
+    this.max = lineas;
+    this.lineas = [];
+    this.hijo = null;
+    this.parado = false;
+  }
+
+  /** What it still needs from the owner before it can start; empty when it has everything. */
+  falta() {
+    return [
+      ...(hay("agent-api") ? [] : ["the Agent API key"]),
+      ...(hay("bsc-rpc") ? [] : ["the BNB Chain RPC URL"]),
+      ...(existsSync(join(this.datos, "agente.json")) ? [] : ["the agent (import)"]),
+    ];
+  }
+
+  anotar(t) {
+    this.lineas.push(`${new Date().toISOString().slice(0, 19).replace("T", " ")} ${t}`);
+    if (this.lineas.length > this.max) this.lineas.splice(0, this.lineas.length - this.max);
+  }
+
+  arrancar() {
+    clearTimeout(this.reloj);
+    if (this.hijo || this.parado) return;
+    if (this.falta().length) {
+      this.reloj = setTimeout(() => this.arrancar(), this.esperaMs);
+      return;
+    }
+    const h = (this.hijo = this.lanzar());
+    for (const s of [h.stdout, h.stderr]) if (s) createInterface({ input: s }).on("line", (l) => this.anotar(l));
+    const caido = (como) => {
+      if (this.hijo !== h) return;
+      this.hijo = null;
+      this.anotar(`the defense ended (${como}); starting it again`);
+      if (!this.parado) this.reloj = setTimeout(() => this.arrancar(), this.esperaMs);
+    };
+    h.on("error", (e) => caido(e.message));
+    h.on("close", (c, s) => caido(s ?? `code ${c}`));
+  }
+
+  reiniciar() {
+    if (this.hijo) this.hijo.kill("SIGTERM");
+    else this.arrancar();
+  }
+
+  parar() {
+    this.parado = true;
+    clearTimeout(this.reloj);
+    this.hijo?.kill("SIGTERM");
+  }
+}
+
+const leerJson = (r) => (existsSync(r) ? JSON.parse(readFileSync(r, "utf8")) : null);
+
+/** What the console shows on top: which steps are done. Only through the owner's channel. */
+export function estadoEnclave({ datos, servicio }) {
+  const de = (n) => leerJson(join(datos, n));
+  const prestamos = de("prestamos.json") ?? [];
+  return {
+    version: VERSION,
+    secretos: { "agent-api": hay("agent-api"), "bsc-rpc": hay("bsc-rpc"), "near-ai": hay("near-ai") },
+    agente: de("agente.json")?.agent_id ?? null,
+    clave: Boolean(de("clave-grant.json")),
+    // no other key can act for the agent: what «take-over» and «revoke-others» leave behind
+    unica: Boolean(de("clave-grant.json")) && de("clave-unica.json")?.grantId === de("clave-grant.json").grantId,
+    keeper: de("keeper.json")?.address ?? null,
+    siguiente: de("keeper.siguiente.json")?.address ?? null,
+    gas: de("keeper-gas.json"),
+    panel: existsSync(join(datos, "panel.key")),
+    modo: existsSync(join(datos, "modo")) && readFileSync(join(datos, "modo"), "utf8").trim() === "real" ? "live" : "simulation",
+    prestamos: prestamos.map((x) => ({ simbolo: x.simbolo, mercado: x.mercado, prestatario: x.prestatario, estado: x.estado, reserva: (x.reserva ?? []).filter((v) => v.estado === "armado").length })),
+    // the loans the server defended: the console offers to protect them again from here
+    traslado: de("traslado.json")?.prestamos ?? [],
+    defensa: servicio.hijo ? "running" : `waiting for ${servicio.falta().join(", ") || "its next start"}`,
+  };
+}
+
+/**
+ * The enclave's HTTP server (Phala's gateway terminates TLS; what matters is encrypted inside).
+ * Public: /attestation, /datos/ and the website's files, /health. The owner's: /sesion and /canal.
+ */
+export function servidorEnclave({ dstack, datos, web, canal, atender, origen = ORIGEN, colateral = colateralDe }) {
+  let ultimas = [];
+  let compose = null;
+  let guardado = null;
+  // Intel's collateral is the same for every quote of this machine: asked for twice an hour, and an
+  // older one serves if Phala's cache does not answer (whoever checks the quote looks at its dates)
+  const conColateral = async (quote) => {
+    if (guardado && Date.now() - guardado.t < COLATERAL_MS) return guardado.c;
+    try {
+      guardado = { t: Date.now(), c: await colateral(quote) };
+    } catch (e) {
+      if (!guardado) throw e;
+    }
+    return guardado.c;
+  };
+  return createServer(async (req, res) => {
+    const enviar = (codigo, cuerpo) => {
+      res.writeHead(codigo, {
+        "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff", vary: "origin",
+        "access-control-allow-origin": origen, "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type", "access-control-max-age": "3600",
+      });
+      res.end(typeof cuerpo === "string" ? cuerpo : cuerpo === null ? "" : JSON.stringify(cuerpo));
+    };
+    const cuerpo = async () => {
+      let t = "";
+      for await (const x of req) {
+        t += x;
+        if (t.length > MAX_CUERPO) throw new ErrorCanal("too long", 413);
+      }
+      try {
+        return JSON.parse(t);
+      } catch {
+        throw new ErrorCanal("not JSON", 400);
+      }
+    };
+    try {
+      const u = new URL(req.url, "http://enclave");
+      if (req.method === "OPTIONS") return enviar(204, null);
+      if (req.method === "POST" && u.pathname === "/sesion") return enviar(200, canal.abrir(await cuerpo()));
+      if (req.method === "POST" && u.pathname === "/canal") return enviar(200, await canal.recibir(await cuerpo(), atender));
+      if (req.method !== "GET") return enviar(405, { error: "only GET here" });
+      if (u.pathname === "/health") return enviar(200, { ok: true, version: VERSION });
+      if (u.pathname === "/attestation") {
+        // a quote costs the machine a little: at most 30 a minute
+        const ahora = Date.now();
+        ultimas = ultimas.filter((t) => ahora - t < 60_000);
+        if (ultimas.length >= 30) return enviar(429, { error: "too many attestations, try again in a minute" });
+        ultimas.push(ahora);
+        const nonce = String(u.searchParams.get("nonce") ?? "").toLowerCase();
+        compose ??= await dstack.compose().catch(() => null);
+        const a = await atestar({ dstack, datos, canal: canal.publica, dueno: canal.dueno, nonce, colateral: conColateral, compose });
+        canal.anotarNonce(nonce);
+        return enviar(200, a);
+      }
+      if (u.pathname === "/datos/") return enviar(200, { files: indiceWeb(web) });
+      const m = /^\/datos\/([^/]+)$/.exec(u.pathname);
+      if (m && ARCHIVO_WEB.test(m[1]) && existsSync(join(web, m[1]))) return enviar(200, readFileSync(join(web, m[1]), "utf8"));
+      return enviar(404, { error: "not found" });
+    } catch (e) {
+      return enviar(e instanceof ErrorCanal ? e.codigo : 400, { error: e.message });
+    }
+  });
+}
+
+/**
+ * Whether NEAR still accepts the agent's key in here: false once the server has taken the defense back
+ * («take-over» there revokes it), null if there is no key yet or NEAR does not answer now.
+ */
+export async function claveVigente({ datos, api = null, esperaMs = 8000 }) {
+  if (!hay("agent-api") || !existsSync(join(datos, "clave-grant.json"))) return null;
+  const ag = new Agente({ api: api ?? createAgentApi({ apiKey: claveApi(), ...(process.env.SHIELD_API ? { baseUrl: process.env.SHIELD_API } : {}) }), io: { decir: () => {}, preguntar: async () => "" }, datos });
+  let reloj;
+  const tarde = new Promise((ok) => { reloj = setTimeout(() => ok(null), esperaMs); });
+  return Promise.race([ag.claveVale().catch(() => null), tarde]).finally(() => clearTimeout(reloj));
+}
+
+/** What the owner's phone can ask once unlocked. */
+export const atencion = ({ datos, ordenes, servicio, vigente = claveVigente }) => async (m) => {
+  switch (m?.op) {
+    case "estado": return { estado: { ...estadoEnclave({ datos, servicio }), vale: await vigente({ datos }) }, orden: ordenes.actual && !ordenes.actual.fin ? ordenes.actual.id : null };
+    case "correr": return { id: ordenes.correr(m.args) };
+    case "leer": return ordenes.leer(m.id, m.desde);
+    case "responder": return ordenes.responder(m.id, m.texto) ?? {};
+    case "parar": return ordenes.parar(m.id) ?? {};
+    case "registro": return { lineas: servicio.lineas.slice(-200) };
+    default: throw new Error("unknown message");
+  }
+};
+
+/** Starts everything. `decir` is the container's own log: nothing about the loan ever goes there. */
+export async function arrancarEnclave({ puerto = Number(process.env.SHIELD_ENCLAVE_PUERTO ?? 8080), dueno = process.env.SHIELD_OWNER, dstack = new Dstack(), colateral, decir = console.log } = {}) {
+  const { datos, web, cubierta } = rutas();
+  const canal = new Canal({ duenoSha256: dueno });
+  const servicio = new Servicio({ datos });
+  const traer = async () => {
+    try {
+      const n = await traerCubierta({ datos, destino: cubierta });
+      if (n && !traer.dicho) servicio.anotar(`cover list: ${n} borrowers of Lista, read together with the loan`);
+      traer.dicho = Boolean(n);
+    } catch (e) {
+      if (traer.dicho !== false) servicio.anotar(`WARNING: the cover list could not be read (${e.message}); the last one is used`);
+      traer.dicho = false;
+    }
+  };
+  const ordenes = new Ordenes({
+    alTerminar: (args, codigo) => {
+      if (codigo !== 0 || !REINICIAN.has(args[0])) return;
+      if (/^import/.test(args[0])) traer();
+      servicio.reiniciar();
+    },
+  });
+  const srv = servidorEnclave({ dstack, datos, web, canal, atender: atencion({ datos, ordenes, servicio }), colateral });
+  await new Promise((ok, mal) => srv.once("error", mal).listen(puerto, "0.0.0.0", ok));
+  decir(`Shield ${VERSION} in its enclave: port ${puerto}, owner ${canal.dueno.slice(0, 16)}…`);
+  await traer();
+  const reloj = setInterval(traer, CUBIERTA_CADA_MS);
+  servicio.arrancar();
+  const cerrar = () => {
+    clearInterval(reloj);
+    servicio.parar();
+    srv.close();
+    setTimeout(() => process.exit(0), 3000).unref();
+  };
+  process.on("SIGTERM", cerrar);
+  process.on("SIGINT", cerrar);
+  return { srv, canal, servicio, ordenes, cerrar };
+}

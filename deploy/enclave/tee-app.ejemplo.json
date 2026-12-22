@@ -1,20 +1,22 @@
 {
-  "v": 1,
-  "origen": "https://<app-id>-8080.dstack-prod5.phala.network",
-  "compose_hash": "<sha256 of app-compose.json, 64 hex>",
+  "v": 2,
+  "origen": "https://<app id>-8080.<Phala's gateway>.phala.network",
+  "compose_hash": "<SHA-256 of app-compose.json, 64 hex>",
   "app_id": "<app id, 40 hex>",
-  "key_provider": { "name": "kms" },
+  "key_provider": { "name": "kms", "id": "<the key service's public key>" },
+  "dueno": "<SHA-256 of the owner's passkey, 64 hex>",
+  "imagen": "ghcr.io/sentinel-shield-bnb/sentinel-shield@sha256:<digest>",
   "medidas": [
     {
+      "os": "dstack-0.6.7",
       "mrtd": "<96 hex>",
       "rtmr0": "<96 hex>",
       "rtmr1": "<96 hex>",
       "rtmr2": "<96 hex>",
-      "os_image_hash": "<if the log has it>",
-      "medidas_el": "<when they were measured>"
+      "medidas_el": "<when it was measured>"
     }
   ],
   "tcb": ["UpToDate"],
   "avisos": [],
-  "kms_onchain": { "rpc": "https://mainnet.base.org", "app": "0x<the app's DstackApp contract = app id>" }
+  "kms_onchain": { "rpc": "https://mainnet.base.org", "app": "0x<the app's contract, which is the app id>" }
 }

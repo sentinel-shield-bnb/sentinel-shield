@@ -24,13 +24,15 @@ import { monedaDeToken } from "./config.mjs";
 import { Aviso, describirError } from "./agente.mjs";
 import { escribirDecision } from "./decision.mjs";
 import { actualizarDeposito, archivoDePagina, completarDeposito, conPagina, guardarDepositos, leerDepositos, terminado, vistaDePagina } from "./depositos.mjs";
-import { aAtomico, deAtomico, direccion } from "./politica.mjs";
+import { aAtomico, deAtomico, destinosDe, direccion } from "./politica.mjs";
 import { nuevoSello, reglasDeReserva } from "./sello.mjs";
 import { AAD_AUDITOR, cifrarPanel, datosAuditor, datosPanel, leerAuditor, leerClavePanel } from "./panel.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
 /** How often the keeper's gas is checked, and below how many rescues' worth it warns. */
 const GAS_CADA_MS = 60 * 60_000;
+/** While gas is short, or a top-up is on its way, it looks again this often. */
+const GAS_POCO_MS = 2 * 60_000;
 const GAS_AVISO_RESCATES = 5;
 /** Prefund: the vault is paid at a random moment between these two delays after it became the
  * loan's vault, so the payment says nothing about when a rescue will come. */
@@ -65,7 +67,7 @@ export function cantidadAdelanto(p, { cantidad = null } = {}, azar = 0.5, decima
   if (x > tope) x = tope;
   return (x / centimo) * centimo;
 }
-const VERSION = "0.15.0";
+const VERSION = "0.16.0";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -164,6 +166,39 @@ export class Defensa {
     return todos;
   }
 
+  /**
+   * Puts the vaults sealed here back in the signed policy, those that are not in it: after coming back
+   * from the enclave, which left only its own. One owner signature per loan that misses any.
+   */
+  async autorizarVaults() {
+    const { agent_id } = this.agente.agente();
+    for (const x of this.prestamos()) {
+      if (x.estado !== "armado" || !x.sello) continue;
+      const permitidos = new Set(destinosDe((await this.agente.api.getPolicy(agent_id)).policy));
+      const suyos = [...(x.revelado ? [] : [x]), ...(x.reserva ?? []).filter((v) => v.estado === "armado")];
+      const faltan = suyos.filter((v) => !permitidos.has(v.vault.toLowerCase()));
+      if (!faltan.length) {
+        this.agente.decir(`${x.simbolo} of ${corta(x.prestatario)}: its ${suyos.length} sealed vault${suyos.length === 1 ? " is" : "s are"} in the signed rules.`);
+        continue;
+      }
+      await this.agente.agregarDestinos({
+        destinos: faltan.map((v) => v.vault),
+        moneda: x.moneda ?? "usdt",
+        propios: this.destinosPropios(),
+        vaults: faltan.map((v) => Defensa.paraFirmar(x, v)),
+        lineas: [`Defend the ${x.simbolo} loan of ${x.prestatario} from here again, with the invisible vaults already sealed for it:`, ...faltan.map((v) => `  ${v.vault}`)],
+      });
+      this.agente.decir(`Signed: ${faltan.length} vault${faltan.length === 1 ? "" : "s"} of ${x.simbolo} are in the rules again.`);
+    }
+  }
+
+  /** Inside the enclave, the only destinations its policy keeps: the sealed vaults made here and not
+   * spent. On a server, null: the policy keeps whatever it had. */
+  destinosPropios() {
+    if (!this.agente.tee) return null;
+    return new Set(this.prestamos().flatMap((x) => [...(x.revelado ? [] : [x.vault]), ...(x.reserva ?? []).map((v) => v.vault)]).filter(Boolean).map((v) => v.toLowerCase()));
+  }
+
   /** What was set aside ahead of time in the loan's current vault, as recorded when it was paid
    * (the vault's balance is not asked to the RPC before a rescue). */
   static apartado(x, e, decimales) {
@@ -209,6 +244,7 @@ export class Defensa {
     const r = await this.agente.agregarDestinos({
       destinos: [primera.vault, ...reserva.map((v) => v.vault)],
       moneda: m.clave,
+      propios: this.destinosPropios(),
       vaults: [primera, ...reserva].map((v) => Defensa.paraFirmar(nuevo, v)),
       lineas: [
         `Protect the ${simbolo} loan of ${pr} with ${vaults === 1 ? "an invisible vault" : `${vaults} invisible vaults: one now and ${vaults - 1} in reserve, one for after each rescue`}:`,
@@ -244,6 +280,7 @@ export class Defensa {
     await this.agente.agregarDestinos({
       destinos: nuevas.map((v) => v.vault),
       moneda: x.moneda,
+      propios: this.destinosPropios(),
       vaults: nuevas.map((v) => Defensa.paraFirmar(x, v)),
       lineas: [`${vaults} more invisible vault${vaults === 1 ? "" : "s"} in reserve for the ${x.simbolo} loan of ${x.prestatario}, one for after each rescue:`, ...nuevas.map((v) => `  ${v.vault}`)],
     });
@@ -429,21 +466,28 @@ export class Defensa {
   }
 
   /**
-   * Once an hour: lets a prepared new keeper take over once it has gas, and warns when the keeper has
-   * gas for only a few rescues left. Recorded in keeper-gas.json. It never throws.
+   * Once an hour, or every two minutes while gas is short: lets a prepared new keeper take over once
+   * it has gas, and warns (once an hour) when the keeper has gas for only a few rescues left.
+   * Recorded in keeper-gas.json. It never throws.
    */
   async revisarGas() {
-    if (!this.keeper?.costeRescate || (this._gas && this.ahora() - this._gas < GAS_CADA_MS)) return null;
-    this._gas = this.ahora();
+    if (!this.keeper?.costeRescate || this.keeper.existe?.() === false) return null;
+    const t = this.ahora();
+    if (this._gas && t - this._gas < (this._gasPoco ? GAS_POCO_MS : GAS_CADA_MS)) return null;
+    this._gas = t;
     try {
       const p = await this.keeper.promover();
       if (p?.nueva && !p.esperando) this.agente.decir(`Keeper: the new keeper ${p.nueva} has gas and takes over now.${p.anterior ? ` The old one (${p.anterior}) is kept: «keeper retire --to <your wallet>» empties it.` : ""}`);
       const saldo = await this.keeper.saldo();
       const coste = await this.keeper.costeRescate();
       const rescates = coste > 0n ? Number(saldo / coste) : null;
-      const g = { revisado: new Date(this.ahora()).toISOString(), keeper: this.keeper.direccion(), saldo_bnb: formatEther(saldo), coste_rescate_bnb: formatEther(coste), rescates, siguiente: p?.esperando ? { keeper: p.nueva, saldo_bnb: formatEther(p.saldo) } : null };
+      const g = { revisado: new Date(t).toISOString(), keeper: this.keeper.direccion(), saldo_bnb: formatEther(saldo), coste_rescate_bnb: formatEther(coste), rescates, siguiente: p?.esperando ? { keeper: p.nueva, saldo_bnb: formatEther(p.saldo) } : null };
       guardar(this.ruta("keeper-gas.json"), g);
-      if (rescates !== null && rescates < GAS_AVISO_RESCATES) this.agente.decir(`WARNING: the keeper has ${g.saldo_bnb} BNB, gas for about ${rescates} rescue${rescates === 1 ? "" : "s"}. Top it up from another network: «keeper fund --chain base --amount 2 --refund <your Base address>».`);
+      this._gasPoco = (rescates !== null && rescates < GAS_AVISO_RESCATES) || Boolean(p?.esperando);
+      if (rescates !== null && rescates < GAS_AVISO_RESCATES && !(this._gasAviso && t - this._gasAviso < GAS_CADA_MS)) {
+        this._gasAviso = t;
+        this.agente.decir(`WARNING: the keeper has ${g.saldo_bnb} BNB, gas for about ${rescates} rescue${rescates === 1 ? "" : "s"}. Top it up from another network: «keeper fund --chain base --amount 2 --refund <your Base address>».`);
+      }
       return g;
     } catch (err) {
       this.agente.decir(`Keeper gas check failed: ${describirError(err)}`);
@@ -747,7 +791,7 @@ export class Defensa {
       .sort((a, b) => String(a.revealedAt).localeCompare(String(b.revealedAt)));
     const fabrica = this.keeper?.contratos?.().fabrica ?? lista.find((x) => x.fabrica)?.fabrica ?? null;
     try {
-      guardar(join(this.web, "defensa.json"), { version: VERSION, generatedAt: new Date(this.ahora()).toISOString(), mode: modo === "real" ? "live" : "simulation", factory: fabrica, loans: rescatados }, 0o640);
+      guardar(join(this.web, "defensa.json"), { version: VERSION, generatedAt: new Date(this.ahora()).toISOString(), mode: modo === "real" ? "live" : "simulation", ...(process.env.SHIELD_ENCLAVE ? { enclave: true } : {}), factory: fabrica, loans: rescatados }, 0o640);
     } catch (e) {
       if (desdeCli && e.code === "EACCES") this.agente.decir("The website shows this within a minute: the shield-defensa service publishes it on its next pass.");
       else this.agente.decir(`WARNING: cannot write ${this.web}/defensa.json (${e.code ?? e.message}); the defense keeps running`);

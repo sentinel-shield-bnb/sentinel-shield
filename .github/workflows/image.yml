@@ -1,0 +1,82 @@
+name: Enclave image
+
+# each version's image for the enclave (deploy/enclave/Dockerfile), with GitHub's signed statement of
+# the commit it was built from. Anyone can check it:
+#   gh attestation verify oci://ghcr.io/sentinel-shield-bnb/sentinel-shield@sha256:... -R sentinel-shield-bnb/sentinel-shield
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build, publish and sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build it here first
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/enclave/Dockerfile
+          platforms: linux/amd64
+          load: true
+          provenance: false
+          tags: shield:prueba
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: It starts locked down, and its watcher reads BNB Chain over HTTPS
+        shell: bash
+        run: |
+          cerrada="docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true"
+          $cerrada --entrypoint node shield:prueba /srv/shield/agente/src/cli.mjs help > /dev/null
+          for nodo in https://bsc-dataseed.bnbchain.org https://bsc-rpc.publicnode.com; do
+            echo "BSC_RPC_URL=$nodo" > bsc.env
+            if $cerrada -v "$PWD/bsc.env:/tmp/bsc.env:ro" --entrypoint /srv/shield/bin/shield shield:prueba --env /tmp/bsc.env status 2>&1 | tee -a salida.txt; then exit 0; fi
+          done
+          # a public node that does not answer is not the image's fault; a missing certificate or a panic is
+          if grep -Eiq "certificate|panicked" salida.txt; then exit 1; fi
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/enclave/Dockerfile
+          platforms: linux/amd64
+          push: true
+          # one plain image, so its digest is the one the enclave's compose pins; GitHub signs it below
+          provenance: false
+          tags: ${{ env.IMAGE }}:${{ github.ref_name }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.description=Shield agent for its enclave
+            org.opencontainers.image.licenses=MIT
+          cache-from: type=gha
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: What was published
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          echo "\`$IMAGE@$DIGEST\`, built from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

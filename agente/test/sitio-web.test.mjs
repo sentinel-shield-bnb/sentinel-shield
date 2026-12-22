@@ -77,10 +77,10 @@ test("every page loads only this site's files, and links to pages and sections t
 });
 
 test("each script finds the elements it asks its page for", () => {
-  for (const [pagina, js] of [["index.html", "portada.js"], ["data.html", "datos.js"], ["radar.html", "radar.js"], ["verificar.html", "verificar.js"], ["zec.html", "zec.js"], ["panel.html", "panel.js"]]) {
+  for (const [pagina, js] of [["index.html", "portada.js"], ["data.html", "datos.js"], ["radar.html", "radar.js"], ["verificar.html", "verificar.js"], ["zec.html", "zec.js"], ["panel.html", "panel.js"], ["enclave.html", "enclave.js"], ["console.html", "console.js"], ["dueno.html", "dueno.js"]]) {
     const html = leer(pagina), codigo = leer(js);
     assert.ok(html.includes(`src="${js}"`), `${pagina} loads ${js}`);
-    for (const [, id] of codigo.matchAll(/\$\('([\w-]+)'\)/g)) assert.ok(html.includes(`id="${id}"`), `${js} asks for #${id}`);
+    for (const [, id] of codigo.matchAll(/\$\(['"]([\w-]+)['"]\)/g)) assert.ok(html.includes(`id="${id}"`), `${js} asks for #${id}`);
   }
 });
 

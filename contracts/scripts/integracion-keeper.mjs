@@ -167,6 +167,12 @@ try {
   assert.equal(await k.saldo(await dueno.getAddress()) - antes, v[0].valor);
   assert.equal(await k.saldo(viejo), 0n, 'nothing is left in the old keeper');
   assert.deepEqual(await k.vaciarAnteriores(await dueno.getAddress()), [], 'nothing left to move');
+  // the day Shield is switched off, the current keeper is emptied too; here it goes on right after
+  const deVuelta = await k.saldo(nuevo);
+  const u = await k.vaciarAnteriores(await dueno.getAddress(), { todos: true });
+  assert.deepEqual([u.length, u[0].desde, await k.saldo(nuevo)], [1, nuevo, 0n]);
+  assert.ok(u[0].valor < deVuelta);
+  await (await admin.sendTransaction({ to: nuevo, value: E18 })).wait();
   console.log(`  new keeper: takes over once it has gas (${ethers.formatEther(coste)} BNB a rescue), defends the same vault, the old one emptied to the owner`);
 
   // private submission: the signed transaction goes to the private RPC first

@@ -19,6 +19,12 @@ function fallo(e) {
 function resultado(texto) {
   $("salida").value = texto;
   $("resultado").hidden = false;
+  // opened from the enclave's console (console.js), this tab hands its answer back by itself
+  if (window.opener && location.origin !== "null") {
+    window.opener.postMessage({ shield: "bloque", texto }, location.origin);
+    $("vuelta").hidden = false;
+    setTimeout(() => window.close(), 1500);
+  }
   $("resultado").scrollIntoView({ behavior: "smooth" });
 }
 
@@ -89,34 +95,20 @@ function cargarScript(src) {
 }
 
 /**
- * A key that claims to live in Shield's TEE: before the button works, this phone asks the enclave for
- * an attestation with a nonce of its own and checks it: Intel's signature, the key, the keeper, the
- * nonce, the boot log and the app (compose hash) published in Shield's repository.
+ * A key that claims to live in Shield's enclave: before the button works, this phone asks the enclave
+ * published with this website for an attestation with a nonce of its own, and checks it (tee.js).
  */
 async function revisarTee(datos, r) {
   try {
     await Promise.all([cargarScript("tee.js"), cargarScript("dcap.js")]);
-    const app = await (await fetch("tee-app.json", { cache: "no-store" })).json();
-    const nonce = window.shieldTee.nonceNuevo();
-    const url = String(datos.tee.url).replace(/\/+$/, "");
-    if (!/^https:\/\/[a-z0-9.-]+\.phala\.network$/.test(url)) throw new Error(`the enclave's address is not a Phala Cloud one: ${url}`);
-    // the server names the enclave; the page only accepts the one published with the app
-    if (app.origen && url !== String(app.origen).replace(/\/+$/, "")) throw new Error(`the enclave's address (${url}) is not the published one (${app.origen})`);
-    const atestacion = await (await fetch(`${url}/attestation?nonce=${nonce}`, { cache: "no-store" })).json();
-    // the app pinned for the enclave: compose hash, measurements of its OS, key provider and, with
-    // Phala's Onchain KMS, the app's contract (then the compose hash is also read from the chain)
-    const t = await window.shieldTee.comprobarAtestacion({
-      atestacion, jwk: datos.jwk, keeper: datos.tee.keeper, nonce, app,
-      verificarCita: async (q, c) => window.shieldDcap.verificarCita(q, c),
-    });
+    const { app, resultado: t } = await window.shieldTee.comprobarPublicado({ jwk: datos.jwk });
+    if (!app) throw new Error("this website publishes no enclave (tee-app.json)");
     r.hechos.push(...t.hechos);
-    if (t.compose) r.hechos.push(`Compare the compose hash with Shield's repository (deploy/enclave/tee-app.json): ${t.compose}`);
-    if (t.medidas) r.hechos.push(`MRTD of the enclave: ${t.medidas.mrtd.slice(0, 24)}…`);
     if (!t.ok) {
       r.fallos.push(...t.fallos);
       r.ok = false;
     } else if (r.politica) {
-      r.politica.unshift("This key was created inside Shield's TEE (Intel TDX, Phala Cloud) and never leaves it: checked on this phone just now.");
+      r.politica.unshift("This key was created inside Shield's enclave (Intel TDX, on Phala Cloud) and never leaves it: checked on this phone just now.");
     }
   } catch (e) {
     r.fallos.push(`The enclave's attestation cannot be checked: ${e.message}`);

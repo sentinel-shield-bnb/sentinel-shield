@@ -2,7 +2,7 @@
 # Pushes Shield's code to its GitHub repository from the server, with that repository's deploy key
 # (/root/.ssh/sentinel_shield). Nobody else signs or pushes anything.
 #
-#   bash /root/shield-v0.15.0/deploy/publicar_github.sh
+#   bash /root/shield-v0.16.0/deploy/publicar_github.sh
 #
 # What it does:
 #   1. Checks the key, and github.com's host key against the fingerprint GitHub publishes.
@@ -103,11 +103,16 @@ if ! git -C "$COPIA" config --local user.name >/dev/null; then
 fi
 echo "  author: $(git -C "$COPIA" config --local user.name) <$(git -C "$COPIA" config --local user.email)>"
 
+# what the enclave deployed from this server runs, so anyone can compare it (deploy/enclave/enclave.sh)
+for f in tee-app.json app-compose.json docker-compose.yml; do
+  if [ -f "/srv/shield-tee/app/$f" ]; then cp "/srv/shield-tee/app/$f" "$AQUI/deploy/enclave/$f"; else rm -f "$AQUI/deploy/enclave/$f"; fi
+done
+
 # Replaces the tree with this version's (what was deleted here is deleted in the repository too)
 find "$COPIA" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 tar -C "$AQUI" --exclude=./target --exclude='*.db' --exclude='*.db-*' --exclude='*.env' --exclude='.env*' \
   --exclude=./contracts/node_modules --exclude=./contracts/vendor --exclude=./contracts/artifacts \
-  --exclude=./contracts/cache --exclude=./agente/node_modules -cf - . | tar -C "$COPIA" -xf -
+  --exclude=./contracts/cache --exclude=./agente/node_modules --exclude=./deploy/enclave/phala/node_modules -cf - . | tar -C "$COPIA" -xf -
 git -C "$COPIA" add -A
 echo "  $(git -C "$COPIA" ls-files | grep -c .) files"
 
@@ -160,7 +165,12 @@ if git -C "$COPIA" diff --cached --quiet && git -C "$COPIA" rev-parse -q --verif
   echo "  no changes from what is already on GitHub"
 else
   git -C "$COPIA" diff --cached --stat | tail -1 | sed 's/^/  /'
-  git -C "$COPIA" commit -q -m "Shield $VERSION" -m "$NOTAS"
+  # the version is already published, and what changed is the enclave that runs it
+  if git -C "$COPIA" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && [ -z "$(git -C "$COPIA" diff --cached --name-only | grep -v '^deploy/enclave/' || true)" ]; then
+    git -C "$COPIA" commit -q -m "The enclave that runs Shield $VERSION" -m "Its compose, and what the owner's phone and the website compare its attestation with."
+  else
+    git -C "$COPIA" commit -q -m "Shield $VERSION" -m "$NOTAS"
+  fi
   echo "  commit $(git -C "$COPIA" rev-parse --short HEAD): Shield $VERSION"
 fi
 if ! git -C "$COPIA" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then

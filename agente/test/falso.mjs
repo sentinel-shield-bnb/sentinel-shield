@@ -161,7 +161,8 @@ export class ApiFalsa {
       const rc = /^\/operations\/([^/]+)\/receipt$/.exec(sub);
       if (m === "GET" && rc) return this.recibo(rc[1]);
       if (m === "GET" && sub === "/grants") {
-        const lista = [{ grant_id: a.grantId, credential_type: "token", label: "shield-defensa", revoked_at: a.tokenRevocado ?? null }, ...(a.claves ?? []).map((k) => ({ grant_id: k.id, credential_type: "public_key", label: k.label, revoked_at: k.revocado ?? null }))];
+        const expires_at = new Date(Date.now() + 90 * 86_400_000).toISOString();
+        const lista = [{ grant_id: a.grantId, credential_type: "token", label: "shield-defensa", expires_at, revoked_at: a.tokenRevocado ?? null }, ...(a.claves ?? []).map((k) => ({ grant_id: k.id, credential_type: "public_key", label: k.label, expires_at: k.caduca ?? expires_at, revoked_at: k.revocado ?? null }))];
         return { cuerpo: { data: lista } };
       }
       const rv = /^\/grants\/([^/]+)\/revoke$/.exec(sub ?? "");

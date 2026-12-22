@@ -266,18 +266,21 @@ export class Keeper {
 
   /**
    * Sends all the BNB of the replaced keepers, less the gas of each transfer, to `destino`. It
-   * refuses the current keeper as `destino`: that would tie the new keeper to the old one.
+   * refuses the current keeper as `destino`: that would tie the new keeper to the old one. With
+   * `todos`, it empties the current and the next keeper too: for the day Shield is switched off.
    * Returns [{desde, valor, hash}] (wallets with too little to pay for the transfer are skipped).
    */
-  async vaciarAnteriores(destino) {
+  async vaciarAnteriores(destino, { todos = false } = {}) {
     if (!isAddress(destino)) throw new Error(`invalid address: ${destino}`);
     const a = getAddress(destino);
     if ((this.existe() && a === getAddress(this.direccion())) || (this.siguiente() && a === getAddress(this.siguiente()))) throw new Error("that is the current or the next keeper: sending the old keeper's BNB there would link the two");
     if (this.anteriores().some((k) => getAddress(k.address) === a)) throw new Error("that is a replaced keeper: give an address of yours");
     await this.comprobarRed();
+    const archivos = this.anteriores().map((k) => k.archivo);
+    if (todos) archivos.push(...["keeper.json", "keeper.siguiente.json"].map((n) => this.ruta(n)).filter((r) => existsSync(r)));
     const out = [];
-    for (const k of this.anteriores()) {
-      const w = new Wallet(JSON.parse(readFileSync(k.archivo, "utf8")).clave, this.proveedor);
+    for (const r of archivos) {
+      const w = new Wallet(JSON.parse(readFileSync(r, "utf8")).clave, this.proveedor);
       const saldo = await this.proveedor.getBalance(w.address);
       const precio = (await this.proveedor.getFeeData()).gasPrice ?? 0n;
       const coste = precio * 21_000n;

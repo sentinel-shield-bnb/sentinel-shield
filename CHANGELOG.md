@@ -2,6 +2,19 @@
 
 What changed in each version of Shield.
 
+## 0.16.0 (22 Dec 2026)
+
+- Shield's agent can live in an attested enclave (Intel TDX, on Phala Cloud). Its keys, a loan's rules and the sealed vaults are made there, and whoever runs the server can't read them. How it works and what it doesn't prove: [docs/ENCLAVE.md](docs/ENCLAVE.md).
+- A page checks the enclave in your browser: Intel's signature, the operating system, the code and the only passkey it obeys. While there is no enclave, it says so.
+- The owner gives the enclave orders from the phone. Face ID opens a channel that nobody in between can read, and the API keys are typed there, never on the server.
+- `enclave.sh` creates the machine, checks what it attests and publishes it. The app's contract on Base decides which code may have its keys, so a change of code is public.
+- One agent defends at a time. `take-over` leaves the server or the enclave as the only one that can pay, and there is a way back that takes two signatures.
+- GitHub builds the enclave's image from this repository, tries it against BNB Chain and signs which commit it came from.
+- `keeper retire --all` empties the current keeper too, for the day Shield is switched off.
+- The keeper's gas is looked at every two minutes while it is short, so a top-up shows at once.
+- Fixed: while Hyperliquid's 24/7 prices didn't answer, the defense couldn't read the loan and did nothing that minute. A warning was mixed into the watcher's answer. It now goes on without those prices, as it always should have.
+- Fixed: a key that had been revoked or had expired can be replaced with `key-grant`.
+
 ## 0.15.0 (22 Dec 2026)
 
 - Each rescue now comes with NEAR's receipt of its payment. The verifier checks it in your browser with NEAR's own code: the payment is in NEAR's public log and it left a confidential balance, without saying whose.

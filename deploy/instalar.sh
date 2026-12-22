@@ -2,7 +2,7 @@
 # Installs or updates Shield on the server, isolated from every other project on it.
 #
 # Usage, as root, with the package extracted into a folder of root's:
-#   bash /root/shield-v0.15.0/deploy/instalar.sh
+#   bash /root/shield-v0.16.0/deploy/instalar.sh
 #
 # What it does:
 #   1. Creates the system user `shield`, with no password, no login shell and no extra groups.
@@ -17,7 +17,8 @@
 #   9. Asks for the BSC URL if missing and checks the contracts with `shield status`.
 #  10. Installs and starts the shield-vigia service (the watcher) and checks what it can see.
 #  11. Installs the shield-defensa service (automatic defense). It starts in simulation mode:
-#      it computes and logs, and pays nothing until `shield-agente mode live`.
+#      it computes and logs, and pays nothing until `shield-agente mode live`. Once the enclave defends
+#      (deploy/enclave/enclave.sh activate), this one stays stopped and the mirror is updated instead.
 # Running it again (a new version) keeps config/ and data/.
 # It changes nothing that belongs to other users, folders or services.
 set -euo pipefail
@@ -43,7 +44,7 @@ como() { sudo -u "$USR" -H "$@"; }
 
 [ "$(id -u)" -eq 0 ] || fallo "run it as root"
 [ -f "$AQUI/Cargo.toml" ] && [ -f "$AQUI/deploy/$UNIT" ] || fallo "cannot find the package in $AQUI"
-case "$AQUI/" in "$RAIZ"/*) fallo "run it from root's copy (for example /root/shield-v0.15.0), not from $RAIZ" ;; esac
+case "$AQUI/" in "$RAIZ"/*) fallo "run it from root's copy (for example /root/shield-v0.16.0), not from $RAIZ" ;; esac
 [ "$(uname -m)" = x86_64 ] || fallo "this installer is for x86_64"
 NODE=$RAIZ/node
 AENV=$RAIZ/config/agente.env
@@ -241,7 +242,15 @@ paso "11/11 service shield-defensa.service (automatic defense)"
 UDEF=shield-defensa.service
 install -o root -g root -m 644 "$AQUI/deploy/$UDEF" "/etc/systemd/system/$UDEF"
 systemctl daemon-reload
-if [ -f "$AENV" ] && grep -q '^NEAR_INTENTS_AGENT_API_KEY=.' "$AENV" && [ -f "$RAIZ/data/agente/agente.json" ]; then
+if [ -f "$RAIZ/config/enclave-activo" ]; then
+  # the enclave defends: a second defense here would pay twice for the same loan
+  systemctl disable --now "$UDEF" >/dev/null 2>&1 || true
+  install -o root -g root -m 644 "$AQUI/deploy/shield-espejo.service" /etc/systemd/system/shield-espejo.service
+  install -o root -g root -m 644 "$AQUI/deploy/shield-espejo.timer" /etc/systemd/system/shield-espejo.timer
+  systemctl daemon-reload
+  systemctl enable --now shield-espejo.timer >/dev/null 2>&1
+  echo "  Stopped here: the enclave defends ($(sed -n 's/^SHIELD_ENCLAVE_URL=//p' "$RAIZ/config/enclave-activo")). Its mirror: $(systemctl is-active shield-espejo.timer || true)"
+elif [ -f "$AENV" ] && grep -q '^NEAR_INTENTS_AGENT_API_KEY=.' "$AENV" && [ -f "$RAIZ/data/agente/agente.json" ]; then
   systemctl enable "$UDEF" >/dev/null 2>&1
   T1=$(date +%s)
   systemctl restart "$UDEF"
@@ -291,6 +300,7 @@ cat <<EOF
   Public website:      bash $AQUI/deploy/instalar_web.sh
   Agent:               sudo -u $USR $RAIZ/bin/shield-agente help
   Automatic defense:   journalctl -u shield-defensa.service -f
+  Enclave:             bash $AQUI/deploy/enclave/enclave.sh
 EOF
 if systemctl is-enabled --quiet shield-web.timer 2>/dev/null; then
   systemctl start shield-web.service && echo "  Website data refreshed with this version."

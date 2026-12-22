@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shield: check the enclave in your browser</title>
+<meta name="description" content="Shield's agent lives in a machine nobody can look into, not even us. Your browser asks it for proof, signed by Intel, of the code it runs right now.">
+<meta name="theme-color" content="#060807">
+<link rel="canonical" href="https://shield.h10xindex.xyz/enclave.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Shield">
+<meta property="og:url" content="https://shield.h10xindex.xyz/enclave.html">
+<meta property="og:title" content="A guard that not even its makers can look into">
+<meta property="og:description" content="Shield's agent lives in an Intel TDX enclave. Your browser checks, right now, that it runs the published code and obeys one passkey.">
+<meta property="og:image" content="https://shield.h10xindex.xyz/previa.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The same loan after NVIDIA falls 17%: on its own it is liquidated, with Shield it stands at 60.7% loan-to-value.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%2366df9c' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23eef3ef' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preload" href="fuentes/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+<script src="tee.js" defer></script>
+<script src="dcap.js" defer></script>
+<script src="enclave.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="marca" href="./">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="m23 32 6.5 6.5L42 26" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Shield</span>
+  </a>
+  <nav class="ancha" aria-label="Main">
+    <a href="radar.html#check">Check a loan</a>
+    <a href="radar.html#radar">Lista radar</a>
+    <a href="verificar.html">Verify a rescue</a>
+    <a href="data.html">Live data</a>
+    <a href="judges.html">For judges</a>
+    <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">GitHub</a>
+  </nav>
+  <details class="menu">
+    <summary>Menu</summary>
+    <nav aria-label="Main">
+      <a href="radar.html#check">Check a loan</a>
+      <a href="radar.html#radar">Lista radar</a>
+      <a href="verificar.html">Verify a rescue</a>
+      <a href="data.html">Live data</a>
+      <a href="judges.html">For judges</a>
+      <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">GitHub</a>
+    </nav>
+  </details>
+</header>
+
+<main>
+  <section id="check" class="hero corta">
+    <h1>Check the enclave</h1>
+    <p class="lead">Shield's agent knows a loan's rules and holds the keys that defend it. Its enclave is a machine whose memory and disk are encrypted and whose processor signs what it runs, so nobody can look inside, not even us. Your browser asks for that signature and checks it here.</p>
+    <p class="veredicto" id="veredicto" role="status">Asking the enclave…</p>
+    <ul class="comprobaciones" id="hechos"></ul>
+    <p class="mas"><button class="boton secundario" id="otra" type="button" hidden>Check again</button></p>
+  </section>
+
+  <section id="values" hidden>
+    <h2>The values behind it</h2>
+    <p class="intro">What your browser compared, for anyone who wants to check it another way.</p>
+    <dl class="filas valores" id="valores"></dl>
+  </section>
+
+  <section id="meaning">
+    <h2>What this changes</h2>
+    <div class="tabla">
+      <table class="vista">
+        <thead><tr><th scope="col">Who</th><th scope="col">With the agent on a server</th><th scope="col">With the agent in the enclave</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Whoever runs the server</th><td data-l="On a server">Reads the rules, the reserve and where the next rescue will come from</td><td data-l="Enclave" class="priv">Sees encrypted files and carries them to this website</td></tr>
+          <tr><th scope="row">Whoever breaks into it</th><td data-l="On a server">Gets the agent's key, which can only pay the loan's own vaults</td><td data-l="Enclave" class="priv">Finds no key, no rule and no vault to look for</td></tr>
+          <tr><th scope="row">Whoever changes the code</th><td data-l="On a server">Can, and nobody outside would know</td><td data-l="Enclave" class="priv">Loses the keys: only the published code is given them, and this page shows any other in red</td></tr>
+          <tr><th scope="row">The owner</th><td data-l="On a server">Trusts a terminal</td><td data-l="Enclave" class="priv">Gives orders from the phone with Face ID, encrypted for the enclave</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="limits">
+    <h2>What it doesn't prove</h2>
+    <ul class="lineas grandes">
+      <li>That the code has no mistakes. It's public, and so is every test: this page proves which code runs, and reading it is up to you.</li>
+      <li>That the machine stays on. Phala or we can switch it off. The loan would be left without its guard, and the money would stay where it is.</li>
+      <li>That NEAR Intents' operators can't read the reserve. They can: Confidential Intents controls access to it, and doesn't hide it with cryptography.</li>
+      <li>That no laboratory can open the chip. Researchers with the machine in their hands have read secrets out of this kind of processor. Phala's data centre is part of what you trust.</li>
+    </ul>
+    <p class="intro">The whole list, with who could do what, is in the <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md">threat model</a>. How it's built, deployed and measured, in <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/ENCLAVE.md">the enclave's own document</a>.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Shield, a project by <a href="https://h10xindex.xyz">H10X</a> for the BNB Chain Privacy Hackathon, NEAR Intents track, Confidential DeFi.</p>
+  <p><a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Code on GitHub</a>. Not financial advice.</p>
+</footer>
+</body>
+</html>

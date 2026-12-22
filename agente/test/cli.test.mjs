@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -88,6 +88,20 @@ test("keeper fund, new and status from the terminal", async () => {
   await main(["keeper", "fund", "status"], ctx);
   assert.match(salida[0], /done · 0\.00284 BNB arrived/);
   await assert.rejects(main(["keeper", "retire"], ctx), /--to/);
+  // switching Shield off: the current keeper too, but never while the defense may need its gas
+  const vaciados = [];
+  k.vaciarAnteriores = async (a, o) => (vaciados.push([a, o]), [{ desde: ACTUAL, valor: 10n ** 15n, hash: "0x" + "c7".repeat(32) }]);
+  const mio = "0x" + "a1".repeat(20);
+  await main(["mode", "live"], ctx);
+  await assert.rejects(main(["keeper", "retire", "--all", "--to", mio], ctx), /would be left without gas/);
+  assert.deepEqual(vaciados, []);
+  await main(["mode", "simulation"], ctx);
+  salida.length = 0;
+  await main(["keeper", "retire", "--all", "--to", mio], ctx);
+  assert.deepEqual(vaciados, [[mio, { todos: true }]]);
+  assert.match(salida.join("\n"), /Every keeper is empty now:\n0\.001 BNB from 0x4b4b/);
+  // what the terminal has just read is what the panel and the console show
+  assert.equal(JSON.parse(readFileSync(join(process.env.SHIELD_AGENTE_DATOS, "keeper-gas.json"), "utf8")).rescates, 10);
 });
 
 test("panel: the link to the owner's panel, and a new key on request", async () => {

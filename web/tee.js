@@ -1,23 +1,27 @@
-// Checks a dstack (Phala) TEE attestation on the owner's phone, before the passkey signs anything
-// for a key that claims to live inside it. No server is trusted for the verdict:
+// Checks Shield's enclave (Intel TDX, on Phala Cloud's dstack) in the browser: on the owner's phone,
+// before the passkey signs anything for a key that claims to live inside it or a secret is typed for
+// it, and in anyone's browser on enclave.html. No server is trusted for the verdict:
 //   1. The Intel TDX quote is signed by Intel (dcap-qvl, with collateral that is itself signed by
 //      Intel, so whoever hands it over cannot forge it). dcap-qvl also refuses debug TDs.
 //   2. Intel's TCB status is one the app allows (UpToDate by default), with no advisory it does not
 //      list.
-//   3. Its report_data commits to exactly the key being granted, the keeper and this page's nonce.
+//   3. Its report_data commits to a nonce made on this page, the agent's key, the key of the owner's
+//      channel (canal.js) and the owner's passkey: they come from inside that TEE, right now.
 //   4. MRTD and RTMR0-2, the firmware, kernel and boot measurements, are one of the sets pinned for
 //      the app: they say which OS booted. Without them a host could boot another image and still
 //      log the same compose hash.
-//   5. Its RTMR3 replays from the event log, and that log names the app's compose hash (the exact
-//      docker-compose, images pinned by digest), its key provider (a KMS) and, if pinned, its app id.
-//   6. Optionally, with Phala's Onchain KMS, a public RPC confirms that the app's contract allows
+//   5. Its RTMR3 replays from the event log, and that log names the app's compose hash, its key
+//      provider (a KMS) and, if pinned, its app id.
+//   6. The compose the enclave shows hashes to that compose hash, and runs one image, pinned by its
+//      digest, with no public logs, no script before it and no variable a host could set.
+//   7. Optionally, with Phala's Onchain KMS, a public RPC confirms that the app's contract allows
 //      that compose hash: then the expected app does not depend on this website alone.
 // The checks of NEAR's shade-attestation crate (MRTD, RTMR0-2, key provider, compose hash, TCB),
 // and of Phala's and NEAR Intents' verification guides.
 (function (global) {
   'use strict';
   const DSTACK_EVENT_TYPE = 134217729;
-  const ETIQUETA = 'shield-tee-v1';
+  const ETIQUETA = 'shield-tee-v2';
   /** Intel TCB statuses accepted when the app does not list its own: only UpToDate. */
   const ESTADOS_OK = ['UpToDate'];
   /** Statuses an app may list on purpose (with the advisories it accepts); anything else is refused. */
@@ -54,14 +58,23 @@
     return JSON.stringify(Object.fromEntries(Object.keys(campos).sort().map((k) => [k, campos[k]])));
   }
 
-  /** The 64 bytes the enclave puts in report_data: SHA-512 of the label, the nonce, the key and the keeper. */
-  async function datosInforme({ nonce, jwk, keeper }) {
-    const texto = [ETIQUETA, String(nonce).toLowerCase(), jwkCanonico(jwk), String(keeper || '').toLowerCase()].join('|');
+  /**
+   * The 64 bytes the enclave puts in report_data: SHA-512 of the label, the nonce, the agent's key
+   * (empty before it has one), the channel's key and the hash of the owner's passkey.
+   */
+  async function datosInforme({ nonce, jwk, canal, dueno }) {
+    const texto = [ETIQUETA, String(nonce).toLowerCase(), jwk ? jwkCanonico(jwk) : '', String(canal), String(dueno).toLowerCase()].join('|');
     return hex(await sha('SHA-512', utf8(texto)));
   }
 
-  /** One dstack event's digest: SHA-384(event_type as u32 little-endian ‖ ":" ‖ event ‖ ":" ‖ payload). */
+  /**
+   * One dstack event's digest. Version 1: SHA-384(event_type as u32 little-endian ‖ ":" ‖ event ‖ ":" ‖
+   * payload). Version 2: SHA-384 of {"name":…,"payload":"<hex>","type":134217729}, as canonical JSON.
+   */
   async function digestEvento(e) {
+    if (e.version === 2) return hex(await sha('SHA-384', utf8(JSON.stringify({ name: e.event, payload: String(e.event_payload).toLowerCase(), type: DSTACK_EVENT_TYPE }))));
+    // a ":" in the name would let the same digest be read as another event
+    if (String(e.event).includes(':')) throw new Error(`event «${e.event}» in RTMR3 has a name that can be read two ways`);
     const tipo = new Uint8Array(4);
     new DataView(tipo.buffer).setUint32(0, e.event_type, true);
     return hex(await sha('SHA-384', concat(tipo, utf8(':'), utf8(e.event), utf8(':'), hexABytes(e.event_payload))));
@@ -79,9 +92,16 @@
     return hex(mr);
   }
 
-  /** The payload of the one RTMR3 event with this name (hex, lower case). */
+  /** The events the machine logged by itself while booting: those before «system-ready». */
+  function deArranque(eventos) {
+    const e3 = eventos.filter((e) => e.imr === 3);
+    const fin = e3.findIndex((e) => e.event === 'system-ready');
+    return fin < 0 ? e3 : e3.slice(0, fin);
+  }
+
+  /** The payload of the one boot event with this name (hex, lower case). */
   function eventoUnico(eventos, nombre) {
-    const v = eventos.filter((e) => e.imr === 3 && e.event === nombre);
+    const v = deArranque(eventos).filter((e) => e.event === nombre);
     if (v.length !== 1) throw new Error(`${v.length ? 'more than one' : 'no'} «${nombre}» event in RTMR3`);
     return String(v[0].event_payload).toLowerCase();
   }
@@ -130,29 +150,59 @@
     return j.result;
   }
 
+  /** The container images a docker-compose.yml runs, in order (the same as agente/src/tee.mjs). */
+  const imagenesDe = (yaml) => [...String(yaml ?? '').matchAll(/^\s*(?:-\s+)?image:\s*["']?([^\s"'#]+)["']?\s*(?:#.*)?$/gm)].map((m) => m[1]);
+
   /**
-   * Checks an attestation for a key against the app pinned for it (`app`, tee-app.json):
-   *   {compose_hash, medidas: [{mrtd, rtmr0, rtmr1, rtmr2, os?}], key_provider?: {name, id?},
-   *    app_id?, tcb?: [statuses], avisos?: [advisory ids], kms_onchain?: {rpc, app}}
+   * What the measured compose lets run, read from its own text (the caller has checked its hash).
+   * Returns {imagen, fallos}: one image pinned by digest, and nothing a host or an account could add.
+   */
+  function revisarCompose(texto, app) {
+    const fallos = [];
+    let c;
+    try {
+      c = JSON.parse(texto);
+    } catch {
+      return { imagen: null, fallos: ['The compose the enclave shows is not JSON.'] };
+    }
+    const imagenes = imagenesDe(c.docker_compose_file);
+    const imagen = imagenes.length === 1 ? imagenes[0] : null;
+    if (!imagen) fallos.push(`The compose runs ${imagenes.length || 'no'} images, not Shield's alone.`);
+    else if (!/@sha256:[0-9a-f]{64}$/.test(imagen)) fallos.push(`The compose does not pin its image by digest: ${imagen}.`);
+    else if (app?.imagen && app.imagen !== imagen) fallos.push(`The compose runs another image (${imagen}).`);
+    if (c.public_logs !== false) fallos.push("The compose publishes the enclave's logs.");
+    if (String(c.pre_launch_script ?? '').trim() || (c.init_scripts ?? []).length) fallos.push('The compose runs a script of its own before Shield.');
+    if ((c.allowed_envs ?? []).length) fallos.push(`The compose lets its host set variables: ${c.allowed_envs.join(', ')}.`);
+    return { imagen, fallos };
+  }
+
+  /**
+   * Checks an attestation against the app pinned for it (`app`, tee-app.json):
+   *   {compose_hash, medidas: [{mrtd, rtmr0, rtmr1, rtmr2, os?}], dueno?, imagen?, key_provider?: {name,
+   *    id?}, app_id?, tcb?: [statuses], avisos?: [advisory ids], kms_onchain?: {rpc, app}}
+   * With `jwk`, the enclave must hold exactly that key (the one about to be granted). Without it, any
+   * key, or none yet: what counts then is the channel and what runs inside.
    * `verificarCita(quoteHex, collateral)` must return {status, advisory_ids, reportData, rtMr3, mrTd,
    * rtMr0, rtMr1, rtMr2} from an Intel-rooted verifier (dcap-qvl). Returns
-   * {ok, hechos, fallos, compose, appId, estado, medidas, proveedor}.
+   * {ok, hechos, fallos, compose, appId, estado, medidas, proveedor, imagen, os}.
    */
-  async function comprobarAtestacion({ atestacion: a, jwk, keeper, nonce, app = null, composeEsperado = null, verificarCita, leerCadena = leerCadenaRpc }) {
+  async function comprobarAtestacion({ atestacion: a, jwk = null, nonce, app = null, verificarCita, leerCadena = leerCadenaRpc }) {
     const hechos = [];
     const fallos = [];
-    const r = { ok: false, hechos, fallos, compose: null, appId: null, estado: null, medidas: null, proveedor: null };
-    // an older page passed only the compose hash: without pinned measurements the check fails below
-    const esperado = app ?? (composeEsperado ? { compose_hash: composeEsperado } : null);
+    const r = { ok: false, hechos, fallos, compose: null, appId: null, estado: null, medidas: null, proveedor: null, imagen: null, os: null };
     if (!a || !a.quote || !a.event_log) {
       fallos.push('The enclave sent no attestation.');
       return r;
     }
-    if (!esperado) {
+    if (!app) {
       fallos.push('This page has no published app (tee-app.json) to compare with.');
       return r;
     }
-    if (jwkCanonico(a.jwk || {}) !== jwkCanonico(jwk)) fallos.push('The enclave reports another key than the one you would grant.');
+    if (jwk && (!a.jwk || jwkCanonico(a.jwk) !== jwkCanonico(jwk))) fallos.push('The enclave reports another key than the one you would grant.');
+    if (!a.collateral) {
+      fallos.push(`${a.error || "The enclave sent no collateral from Intel"}. Try again in a minute.`);
+      return r;
+    }
     let v;
     try {
       v = await verificarCita(a.quote, a.collateral);
@@ -162,33 +212,41 @@
     }
     // 2. Intel's verdict on the machine
     r.estado = v.status;
-    const estados = Array.isArray(esperado.tcb) && esperado.tcb.length ? esperado.tcb.filter((x) => ESTADOS_POSIBLES.includes(x)) : ESTADOS_OK;
-    const avisos = (v.advisory_ids || []).filter((x) => !(esperado.avisos || []).includes(x));
+    const estados = Array.isArray(app.tcb) && app.tcb.length ? app.tcb.filter((x) => ESTADOS_POSIBLES.includes(x)) : ESTADOS_OK;
+    const avisos = (v.advisory_ids || []).filter((x) => !(app.avisos || []).includes(x));
     if (!estados.includes(v.status)) fallos.push(`Intel rates this machine's TCB «${v.status}»; the app accepts ${estados.join(', ')}.`);
     else if (avisos.length) fallos.push(`Intel lists advisories the app does not accept: ${avisos.join(', ')}.`);
-    else hechos.push(`Intel TDX quote signed by Intel; the machine's TCB is ${v.status}${(v.advisory_ids || []).length ? ` (accepted advisories: ${v.advisory_ids.join(', ')})` : ''}; not a debug TD.`);
-    // 3. the key, the keeper and this page's nonce
-    const informe = await datosInforme({ nonce, jwk, keeper });
-    if (String(v.reportData).toLowerCase() !== informe) fallos.push('The quote does not commit to this key, this keeper and this page\'s nonce.');
-    else hechos.push('The quote commits to exactly this key, the keeper and a nonce made on this phone just now: the key was created inside that TEE.');
+    else hechos.push(`Intel signed this machine's quote. Its security level is ${v.status}${(v.advisory_ids || []).length ? ` (accepted advisories: ${v.advisory_ids.join(', ')})` : ''}, and it is not a debug machine.`);
+    // 3. the nonce, the agent's key, the channel and the owner
+    const informe = await datosInforme({ nonce, jwk: a.jwk, canal: a.canal, dueno: a.dueno });
+    if (String(v.reportData).toLowerCase() !== informe) fallos.push("The quote does not commit to this page's nonce, the agent's key, the channel and the owner.");
+    else {
+      hechos.push(`The quote answers a random number this page made just now${a.jwk ? ", and commits to the agent's key: it was created inside and is still there" : '. The agent has no key yet'}.`);
+      if (app.dueno && limpio(a.dueno) !== limpio(app.dueno)) fallos.push('The enclave obeys another owner than the published one.');
+      else hechos.push(`It takes orders from one passkey only (${String(a.dueno).slice(0, 12)}…), over a channel whose key the quote also commits to.`);
+    }
     // 4. which OS booted: MRTD and RTMR0-2 against the pinned sets
     const m = medidasDe(v);
     r.medidas = m;
-    const fijadas = (Array.isArray(esperado.medidas) ? esperado.medidas : []).filter((x) => MEDIDAS.every((k) => /^[0-9a-f]{96}$/i.test(limpio(x?.[k]))));
-    if (!m) fallos.push('This page\'s quote verifier does not report MRTD and RTMR0-2: rebuild dcap.js (deploy/construir_dcap.sh).');
-    else if (!fijadas.length) fallos.push('This page has no pinned measurements (MRTD, RTMR0-2) for the enclave\'s OS.');
+    const fijadas = (Array.isArray(app.medidas) ? app.medidas : []).filter((x) => MEDIDAS.every((k) => /^[0-9a-f]{96}$/i.test(limpio(x?.[k]))));
+    if (!m) fallos.push("This page's quote verifier does not report MRTD and RTMR0-2: rebuild dcap.js (deploy/construir_web.sh).");
+    else if (!fijadas.length) fallos.push("This page has no pinned measurements (MRTD, RTMR0-2) for the enclave's OS.");
     else {
       const igual = fijadas.find((x) => MEDIDAS.every((k) => limpio(x[k]) === m[k]));
       if (!igual) fallos.push(`The enclave booted another OS or boot chain: its MRTD ${m.mrtd.slice(0, 16)}… and RTMR0-2 match none of the ${fijadas.length} pinned set${fijadas.length === 1 ? '' : 's'}.`);
-      else hechos.push(`Its firmware and boot chain (MRTD, RTMR0-2) are the pinned ones${igual.os ? ` for ${igual.os}` : ''}.`);
+      else {
+        r.os = igual.os ?? null;
+        hechos.push(igual.os
+          ? `It booted ${igual.os} exactly as dstack publishes it: its firmware, kernel and disk measure what that image should.`
+          : 'Its firmware and boot chain (MRTD, RTMR0-2) are the pinned ones.');
+      }
     }
     // 5. the runtime log: RTMR3, compose hash, key provider, app id
     let eventos;
     try {
       eventos = typeof a.event_log === 'string' ? JSON.parse(a.event_log) : a.event_log;
       const mr = await reproducirRtmr3(eventos);
-      if (mr !== String(v.rtMr3).toLowerCase()) fallos.push('The event log does not replay to the quote\'s RTMR3.');
-      else hechos.push('The boot event log replays to the quote\'s RTMR3.');
+      if (mr !== String(v.rtMr3).toLowerCase()) fallos.push("The event log does not replay to the quote's RTMR3.");
       r.compose = eventoUnico(eventos, 'compose-hash');
       try {
         r.appId = eventoUnico(eventos, 'app-id');
@@ -200,19 +258,28 @@
       fallos.push(`The event log does not check out: ${e.message}`);
       return r;
     }
-    const compose = limpio(esperado.compose_hash);
+    const compose = limpio(app.compose_hash);
     if (!compose) fallos.push('This page has no published compose hash to compare with.');
     else if (r.compose !== compose) fallos.push(`The enclave runs another app (compose hash ${r.compose.slice(0, 16)}…), not the one published in Shield's repository (${compose.slice(0, 16)}…).`);
-    else hechos.push(`It runs exactly the app published in Shield's repository: compose hash ${r.compose.slice(0, 16)}…, images pinned by digest.`);
-    const kp = esperado.key_provider || { name: 'kms' };
+    else {
+      // 6. the compose itself, if the enclave shows it: what that hash lets run
+      if (a.compose && hex(await sha('SHA-256', utf8(a.compose))) === r.compose) {
+        const c = revisarCompose(a.compose, app);
+        r.imagen = c.imagen;
+        fallos.push(...c.fallos);
+        if (!c.fallos.length) hechos.push(`It runs one program, Shield's published image ${c.imagen.split('@sha256:')[1].slice(0, 12)}…, with its logs closed and nothing its host can change.`);
+      } else if (a.compose) fallos.push('The compose the enclave shows is not the one it was measured with.');
+      else hechos.push(`It runs exactly the app published in Shield's repository: compose hash ${r.compose.slice(0, 16)}….`);
+    }
+    const kp = app.key_provider || { name: 'kms' };
     if (r.proveedor.name !== kp.name) fallos.push(`Its keys come from «${r.proveedor.name || 'no'}» key provider, not «${kp.name}».`);
     else if (kp.id && limpio(kp.id) !== r.proveedor.id) fallos.push(`Its keys come from another ${kp.name} (${String(r.proveedor.id).slice(0, 16)}…) than the pinned one.`);
-    else hechos.push(`Its keys come from the ${kp.name}${kp.id ? ' pinned for the app' : ''}, so only this app can open its encrypted disk.`);
-    if (esperado.app_id && limpio(esperado.app_id) !== limpio(r.appId)) fallos.push(`The enclave is another app (app id ${r.appId || 'none'}).`);
-    // 6. Phala's Onchain KMS: the app's own contract must allow this compose hash
-    if (esperado.kms_onchain && r.compose) {
+    else hechos.push('Its disk is encrypted with a key that only this app is given.');
+    if (app.app_id && limpio(app.app_id) !== limpio(r.appId)) fallos.push(`The enclave is another app (app id ${r.appId || 'none'}).`);
+    // 7. Phala's Onchain KMS: the app's own contract must allow this compose hash
+    if (app.kms_onchain && r.compose) {
       try {
-        if (await permitidoEnCadena({ kms: esperado.kms_onchain, appId: r.appId, compose: r.compose, leerCadena })) hechos.push(`The app's Onchain KMS contract (0x${limpio(esperado.kms_onchain.app).slice(0, 8)}…) allows this compose hash, read from a public RPC.`);
+        if (await permitidoEnCadena({ kms: app.kms_onchain, appId: r.appId, compose: r.compose, leerCadena })) hechos.push(`A contract on Base (0x${limpio(app.kms_onchain.app).slice(0, 8)}…) allows exactly this app to have that key: read just now from a public node.`);
         else fallos.push("The app's Onchain KMS contract does not allow this compose hash.");
       } catch (e) {
         fallos.push(`The Onchain KMS contract cannot be checked: ${e.message}`);
@@ -222,6 +289,28 @@
     return r;
   }
 
+  /**
+   * Asks the enclave published with this website (tee-app.json) for an attestation, with a nonce made
+   * here, and checks it. Returns {app: null} if no enclave is published; otherwise {app, origen, nonce,
+   * atestacion, resultado, cuando}. The address comes from the pinned app, never from a link.
+   */
+  async function comprobarPublicado({ jwk = null } = {}) {
+    const p = await fetch('tee-app.json', { cache: 'no-store' });
+    if (!p.ok) return { app: null };
+    const app = await p.json();
+    const origen = String(app.origen).replace(/\/+$/, '');
+    if (!/^https:\/\/[a-z0-9.-]+\.phala\.network$/.test(origen)) throw new Error(`the enclave's address is not a Phala Cloud one: ${origen}`);
+    const nonce = nonceNuevo();
+    let atestacion;
+    try {
+      atestacion = await (await fetch(`${origen}/attestation?nonce=${nonce}`, { cache: 'no-store' })).json();
+    } catch {
+      throw new Error('the enclave does not answer. It may be restarting: try again in a minute');
+    }
+    const resultado = await comprobarAtestacion({ atestacion, jwk, nonce, app, verificarCita: async (q, c) => global.shieldDcap.verificarCita(q, c) });
+    return { app, origen, nonce, atestacion, resultado, cuando: Date.now() };
+  }
+
   /** A fresh 32-byte nonce from this device. */
   function nonceNuevo() {
     const b = new Uint8Array(32);
@@ -229,5 +318,5 @@
     return hex(b);
   }
 
-  global.shieldTee = { DSTACK_EVENT_TYPE, ETIQUETA, ESTADOS_OK, ESTADOS_POSIBLES, MEDIDAS, SELECTOR_COMPOSE, jwkCanonico, datosInforme, digestEvento, reproducirRtmr3, eventoUnico, proveedorClaves, medidasDe, permitidoEnCadena, comprobarAtestacion, nonceNuevo };
+  global.shieldTee = { DSTACK_EVENT_TYPE, ETIQUETA, ESTADOS_OK, ESTADOS_POSIBLES, MEDIDAS, SELECTOR_COMPOSE, jwkCanonico, datosInforme, digestEvento, reproducirRtmr3, deArranque, eventoUnico, proveedorClaves, medidasDe, imagenesDe, revisarCompose, permitidoEnCadena, comprobarAtestacion, comprobarPublicado, nonceNuevo };
 })(typeof window !== 'undefined' ? window : globalThis);

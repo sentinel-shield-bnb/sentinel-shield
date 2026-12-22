@@ -249,9 +249,12 @@
 
   function pintarDefensa(d) {
     $('modo-defensa').hidden = false;
-    $('modo-defensa').textContent = d.mode === 'live'
-      ? 'The automatic defense is live: it pays on its own when a loan needs it.'
-      : 'The automatic defense is in simulation right now: it computes and logs every minute, and does not pay.';
+    $('modo-defensa').replaceChildren(
+      d.mode === 'live'
+        ? 'The automatic defense is live: it pays on its own when a loan needs it.'
+        : 'The automatic defense is in simulation right now: it computes and logs every minute, and does not pay.',
+      ...(d.enclave ? [' It runs inside an attested enclave. ', el('a', { href: 'enclave.html' }, 'Check it')] : []),
+    );
     filas('prestamos', [...(d.loans || [])].reverse().map((x) => {
       const r = x.lastRescue;
       return el('tr', {},

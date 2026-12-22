@@ -5,6 +5,7 @@
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { createAgentApi } from "@near-intents-agent-api/sdk";
+import { formatEther } from "ethers";
 import { Agente, Aviso, describirError } from "./agente.mjs";
 import { ZEC_ASSET, claveApi, claveCopiloto, monedaDeAsset, monedaDeToken, rpcBsc, rpcEnvio, rutas } from "./config.mjs";
 import { Copiloto, analizar, aplicarPropuesta, mostrar } from "./copiloto.mjs";
@@ -15,6 +16,8 @@ import { deAtomico } from "./politica.mjs";
 import { ErrorRecarga, Recarga, lineaRecarga } from "./recarga.mjs";
 import { comprobarPrueba, referenciaDe, reunirPrueba } from "./recibo.mjs";
 import { enlaceAuditor, enlacePanel, leerAuditor, leerClavePanel, nuevaClavePanel, nuevoAuditor, quitarAuditor } from "./panel.mjs";
+import { SECRETOS, guardarSecreto, hay } from "./secretos.mjs";
+import { empaquetarTraslado, guardarTraslado, leerTraslado, publicarCubierta, reflejar, reunirTraslado } from "./traslado.mjs";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -56,6 +59,10 @@ Control:
   key-grant                   gives the agent a key that never leaves this server: the owner signs a grant bound
                               to it, and every request is signed by the key (no bearer token)
   revoke-token                once the key works, revokes the old token grant and deletes the token from here
+  revoke-others               revokes every grant of the agent but the key used here (after moving into the enclave)
+  take-over                   makes this agent, here, the only one that defends: a key of its own that works and its sealed
+                              vaults in the signed rules (the owner signs what is missing), and every other key revoked.
+                              To come back from the enclave to the server, or the other way round
   check-signing [grant]       asks NEAR for an unchanged policy (or, with grant, a grant bound to a throwaway
                               key) and shows what the passkey would sign, as the owner's page checks it (signs nothing)
 BNB Chain (keeper: a gas-only wallet that cannot take anything):
@@ -67,7 +74,9 @@ BNB Chain (keeper: a gas-only wallet that cannot take anything):
   keeper fund status          how each top-up is going
   keeper new                  prepares a new keeper that has never touched your wallets; fund it with «keeper fund»
                               and it takes over by itself once it has gas for a few rescues
-  keeper retire --to 0x..     sends the BNB left in replaced keepers to your wallet
+  keeper retire --to 0x.. [--all]
+                              sends the BNB left in replaced keepers to your wallet; with --all, the current one's
+                              too, to switch Shield off (it ties that keeper to your wallet)
   factory                     deploys the invisible-vault factory (once; replaces an older one)
   vault --market 0x.. --borrower 0x..
                               deploys a protected loan's vault now (reveals its seal), e.g. so the owner can withdraw
@@ -101,12 +110,19 @@ Automatic defense (invisible vaults):
   mode [live|simulation]      simulation computes and logs without paying (the default after install)
   check                       one pass now (the service runs one every minute)
   watch                       the loop of the shield-defensa service
-TEE (Phala Cloud):
-  enclave                     inside the CVM: serves /attestation and the website's files
-  enclave-measure --url https://<app>-8080.dstack-prod5.phala.network [--out deploy/enclave/tee-app.json]
-                              reads the enclave's attestation, checks it (Intel, nonce, RTMR3) and drafts the app the
-                              owner's phone pins: compose hash, app id, key provider, TCB and the OS measurements
-                              (MRTD, RTMR0-2). Compare them with Phala's verification of the app before publishing
+Enclave (Intel TDX on Phala Cloud; the owner runs its orders from the phone, on Shield's console page):
+  export                      on the server: the block to paste in the console, with what is public about this agent.
+                              No key, rule or sealed vault goes in it: the enclave makes its own
+  import                      in the enclave: takes that block
+  secret [set agent-api|bsc-rpc|near-ai]
+                              in the enclave: which keys it has, or types one
+  mirror --url https://<app>-8080.<node>.phala.network
+                              on the server: copies the enclave's public and encrypted files to the website (every minute)
+  enclave                     the enclave's own process: attestation, the owner's channel and the automatic defense
+  enclave-measure --url https://<app>-8080.<node>.phala.network [--expected medidas.json] [--out tee-app.json]
+                              reads the enclave's attestation, checks it (Intel, nonce, boot log, compose) and drafts
+                              the app the owner's phone pins. With --expected, says whether the machine booted
+                              dstack's published OS image
 
 The Spanish command and option names of earlier versions still work (proteger, rescatar, --mercado...).
 `;
@@ -118,13 +134,13 @@ const COMANDOS = {
   freeze: "congelar", unfreeze: "descongelar", factory: "fabrica", copilot: "copiloto", "copilot-tee": "copiloto-tee",
   protect: "proteger", reseal: "resellar", rescue: "rescatar", prefund: "adelanto", panel: "panel", seal: "sello", unprotect: "desproteger", loans: "prestamos", mode: "modo",
   check: "revisar", watch: "vigilar", help: "ayuda", "check-signing": "comprobar-firma", "key-grant": "grant-clave", "revoke-token": "revocar-token", receipt: "recibo",
-  "enclave-measure": "enclave-medidas",
+  "enclave-measure": "enclave-medidas", "revoke-others": "revocar-otros", "take-over": "relevo", secret: "secreto", export: "exportar", import: "importar", mirror: "espejo",
 };
 const OPCIONES_EN = {
   destination: "destino", budget: "presupuesto", max: "maximo", "per-hour": "por-hora", name: "nombre", amount: "cantidad",
   from: "origen", chain: "red", to: "hacia", asset: "moneda", market: "mercado", borrower: "prestatario", drop: "caida", reason: "motivo",
   "dry-run": "simular", owner: "dueno", trigger: "disparo", target: "objetivo", question: "pregunta", apply: "aplicar",
-  model: "modelo", lang: "idioma", refund: "reembolso", help: "ayuda", days: "dias", label: "etiqueta", out: "salida",
+  model: "modelo", lang: "idioma", refund: "reembolso", help: "ayuda", days: "dias", label: "etiqueta", out: "salida", expected: "esperadas", all: "todo",
 };
 // --vaults keeps its English name (there was no Spanish one)
 
@@ -160,6 +176,8 @@ const base = {
   url: { type: "string" },
   tx: { type: "string" },
   salida: { type: "string" },
+  esperadas: { type: "string" },
+  todo: { type: "boolean" },
   ayuda: { type: "boolean", short: "h" },
 };
 const opciones = { ...base };
@@ -204,11 +222,12 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
     decir(AYUDA);
     return 0;
   }
+  // these need neither the Agent API nor BSC
   if (cmd === "enclave-medidas") {
-    // needs neither the Agent API nor BSC: only the enclave's attestation and Intel's collateral in it
-    if (!o.url) throw new Aviso("enclave-measure needs --url https://<app>-8080.dstack-prod5.phala.network");
+    if (!o.url) throw new Aviso("enclave-measure needs --url https://<app>-8080.<node>.phala.network");
     const { medirEnclave } = await import("./tee.mjs");
-    const app = await medirEnclave({ url: o.url });
+    const esperadas = o.esperadas ? JSON.parse(readFileSync(o.esperadas, "utf8")).medidas : [];
+    const { app, vm_config, publicada } = await medirEnclave({ url: o.url, esperadas });
     const texto = `${JSON.stringify(app, null, 2)}\n`;
     if (o.salida) {
       writeFileSync(o.salida, texto, { mode: 0o644 });
@@ -217,10 +236,62 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
       decir(texto);
     }
     decir(
-      `Measured ${app.origen}: compose ${app.compose_hash.slice(0, 16)}…, key provider ${app.key_provider.name}, TCB ${app.tcb.join(", ")}${app.avisos.length ? ` with advisories ${app.avisos.join(", ")}` : ""}.`,
-      "Before publishing it, compare MRTD and RTMR0-2 with Phala's verification of this app (its OS image): this is the machine's word on first use.",
+      `Measured ${app.origen}: compose ${app.compose_hash.slice(0, 16)}…, image ${Array.isArray(app.imagen) ? app.imagen.join(", ") : app.imagen}, key provider ${app.key_provider.name}, TCB ${app.tcb.join(", ")}${app.avisos.length ? ` with advisories ${app.avisos.join(", ")}` : ""}.`,
+      publicada
+        ? `It booted ${publicada}, exactly as dstack publishes it: MRTD and RTMR0-2 are those computed from that image.`
+        : `Its MRTD and RTMR0-2 are not among the computed ones: this is the machine's word on first use. Its own description, to compute them: ${JSON.stringify(vm_config)}`,
       ...(app.tcb[0] !== "UpToDate" ? [`WARNING: the TCB is ${app.tcb[0]}; the phone will accept it only because it is listed here. Say so in docs/THREAT_MODEL.md, or move the app to an UpToDate machine.`] : []),
     );
+    return 0;
+  }
+  if (cmd === "enclave") {
+    const { Dstack } = await import("./tee.mjs");
+    const { arrancarEnclave } = await import("./enclave.mjs");
+    if (!Dstack.disponible()) throw new Aviso("no dstack socket here: «enclave» runs inside a Phala Cloud CVM (or with DSTACK_SIMULATOR_ENDPOINT)");
+    await arrancarEnclave({ decir: (t) => io.decir(t) });
+    await new Promise(() => {});
+  }
+  if (cmd === "secreto") {
+    if (!arg) {
+      for (const [n, x] of Object.entries(SECRETOS)) decir(`${n.padEnd(10)} ${hay(n) ? "set" : "missing"} · ${x.que}`);
+      return 0;
+    }
+    if (arg !== "set" || !SECRETOS[arg2]) throw new Aviso(`secret set ${Object.keys(SECRETOS).join("|")}`);
+    if (!process.env.SHIELD_ENCLAVE) throw new Aviso("on a server, the keys are files of root's: run deploy/instalar.sh");
+    guardarSecreto(arg2, await io.preguntar(`Paste the ${SECRETOS[arg2].que}: `, { secreto: true }));
+    decir(`Saved in the enclave: ${SECRETOS[arg2].que}. It is not shown again.`);
+    return 0;
+  }
+  if (cmd === "exportar") {
+    const t = reunirTraslado({ datos: rutas().datos });
+    decir(
+      "Copy this whole block and paste it in the enclave's console, on the phone:",
+      "",
+      empaquetarTraslado(t),
+      "",
+      `It holds the agent's id, the vault factory, ${t.historia.reduce((n, x) => n + x.gastados.length, 0)} published rescues and ${t.prestamos.length} loan${t.prestamos.length === 1 ? "" : "s"} to protect again. No key, no rule and no sealed vault: the enclave makes its own.`,
+    );
+    return 0;
+  }
+  if (cmd === "importar") {
+    if (!process.env.SHIELD_ENCLAVE) throw new Aviso("«import» runs inside the enclave, from the console page");
+    const traslado = leerTraslado(await io.preguntar("Paste the block «export» printed on the server: "));
+    const r = guardarTraslado({ datos: rutas().datos, traslado });
+    decir(
+      `The agent ${traslado.agente.agent_id.slice(0, 8)}… is here, with ${r.rescates} published rescue${r.rescates === 1 ? "" : "s"}.`,
+      "Next, the agent's key: it is made in here, and your phone checks this enclave before you sign it («key-grant»).",
+    );
+    return 0;
+  }
+  if (cmd === "espejo") {
+    if (!o.url) throw new Aviso("mirror needs --url https://<app>-8080.<node>.phala.network");
+    const { cubierta, web } = rutas();
+    const cuentas = publicarCubierta({ cubierta, web });
+    const r = await reflejar({ origen: o.url, web });
+    // it runs every minute: it only speaks when a file comes or goes
+    if (r.estrenos.length || r.retirados.length) {
+      decir(`Mirror: ${[...r.estrenos.map((n) => `new ${n}`), ...r.retirados.map((n) => `withdrawn ${n}`)].join(", ")}; ${r.archivos} files from the enclave, cover list of ${cuentas} borrowers.`);
+    }
     return 0;
   }
   if (cmd === "recibo" && /^https:\/\/|\.json$/.test(arg ?? "")) {
@@ -248,7 +319,8 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
     }
     return 0;
   }
-  api ??= createAgentApi({ apiKey: claveApi() });
+  // SHIELD_API only exists to test against a stand-in Agent API
+  api ??= createAgentApi({ apiKey: claveApi(), ...(process.env.SHIELD_API ? { baseUrl: process.env.SHIELD_API } : {}) });
   const ag = new Agente({ api, io });
   const uno = (x) => x?.[0];
   // SHIELD_CADENA and SHIELD_MOOLAH only exist to test against a local chain
@@ -267,6 +339,14 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
     case "politica": await ag.politica(); break;
     case "grant-clave": await ag.grantConClave(); break;
     case "revocar-token": await ag.revocarToken(); break;
+    case "revocar-otros": await ag.revocarOtros(); break;
+    case "relevo":
+      if (await ag.claveVale()) decir("The agent's key here is valid.");
+      else await ag.grantConClave();
+      await defensa(null).autorizarVaults();
+      await ag.revocarOtros();
+      decir("Only this agent can defend now, from here.");
+      break;
     case "comprobar-firma": await ag.comprobarFirma({ que: arg === "grant" ? "grant" : "policy" }); break;
     case "cambiar":
       if (!o.destino?.length || !o.presupuesto || !o.maximo) throw new Aviso("change needs --destination, --budget and --max (the whole policy)");
@@ -306,7 +386,7 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
       if (arg === "create" || arg === "crear") {
         const nueva = !k.existe();
         const d = k.crear();
-        decir(nueva ? `Keeper created: ${d}` : `There already was a keeper: ${d}`, "It only pays gas. Fund it from another network, so nothing ties it to your wallets: «keeper fund --chain base --amount 2 --refund <your Base address>». Its key stays on the server and is never shown.");
+        decir(nueva ? `Keeper created: ${d}` : `There already was a keeper: ${d}`, "It only pays gas. Fund it from another network, so nothing ties it to your wallets: «keeper fund --chain base --amount 2 --refund <your Base address>».", `Its key stays ${process.env.SHIELD_ENCLAVE ? "in the enclave" : "on the server"} and is never shown.`);
       } else if (arg === "new" || arg === "nuevo") {
         const d = k.prepararNuevo();
         decir(
@@ -343,8 +423,10 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
         );
       } else if (arg === "retire" || arg === "retirar") {
         if (!o.hacia) throw new Aviso("retire needs --to <your wallet on BNB Chain>");
-        const out = await k.vaciarAnteriores(o.hacia);
-        if (!k.anteriores().length) decir(k.siguiente() ? "No keeper has been replaced yet: the next one takes over once it has gas («keeper»)." : "No keeper has been replaced yet.");
+        if (o.todo && defensa(null).modo() === "real") throw new Aviso("the defense is live and would be left without gas: «mode simulation» first");
+        const out = await k.vaciarAnteriores(o.hacia, { todos: o.todo });
+        if (o.todo) decir(out.length ? "Every keeper is empty now:" : "No keeper holds BNB worth moving.");
+        else if (!k.anteriores().length) decir(k.siguiente() ? "No keeper has been replaced yet: the next one takes over once it has gas («keeper»)." : "No keeper has been replaced yet.");
         else if (!out.length) decir("The replaced keepers hold no BNB worth moving.");
         for (const x of out) decir(`${bnbTexto(x.valor)} from ${x.desde} to ${o.hacia} · https://bscscan.com/tx/${x.hash}`);
       } else if (!k.existe()) {
@@ -358,6 +440,8 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
         const saldo = await k.saldo();
         const coste = await k.costeRescate();
         const rescates = coste > 0n ? saldo / coste : null;
+        // the panel and the console read this file: what has just been seen, not last hour's
+        writeFileSync(join(rutas().datos, "keeper-gas.json"), `${JSON.stringify({ revisado: new Date().toISOString(), keeper: k.direccion(), saldo_bnb: formatEther(saldo), coste_rescate_bnb: formatEther(coste), rescates: rescates === null ? null : Number(rescates), siguiente: p?.esperando ? { keeper: p.nueva, saldo_bnb: formatEther(p.saldo) } : null }, null, 2)}\n`, { mode: 0o600 });
         decir(`Keeper: ${k.direccion()} · ${bnbTexto(saldo)}${rescates !== null ? ` · enough for about ${rescates} rescue${rescates === 1n ? "" : "s"} (${bnbTexto(coste)} each at today's gas price)` : ""}`, `Factory: ${c.fabrica ?? "not deployed («factory»)"}${version}`);
         if (p?.esperando) decir(`Next keeper: ${p.nueva} · ${bnbTexto(p.saldo)}, it takes over at ${bnbTexto(p.necesita)} («keeper fund»).`);
         for (const a of k.anteriores()) decir(`Replaced keeper: ${a.address} · ${bnbTexto(await k.saldo(a.address))}`);
@@ -544,18 +628,6 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
       await defensa(k).bucle();
       break;
     }
-    case "enclave": {
-      // inside a Phala Cloud CVM: serves /attestation and the website's files from the enclave
-      const { Dstack, servidorEnclave } = await import("./tee.mjs");
-      if (!Dstack.disponible()) throw new Aviso("no dstack socket here: «enclave» runs inside a Phala Cloud CVM (or with DSTACK_SIMULATOR_ENDPOINT)");
-      const puerto = Number(process.env.SHIELD_ENCLAVE_PUERTO ?? 8080);
-      const datos = rutas().datos;
-      const srv = servidorEnclave({ dstack: new Dstack(), datos, web: rutas().web, keeper: async () => { try { return JSON.parse(readFileSync(join(datos, "keeper.json"), "utf8")).address; } catch { return null; } } });
-      await new Promise((ok) => srv.listen(puerto, "0.0.0.0", ok));
-      decir(`Enclave: /attestation and /datos/* on port ${puerto}`);
-      await new Promise(() => {});
-      break;
-    }
     case "probar-destino":
       if (!uno(o.destino)) throw new Aviso("test-destination needs --destination");
       await ag.probarDestino({ destino: uno(o.destino), cantidad: o.cantidad, moneda: uno(o.moneda) });
@@ -591,30 +663,42 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
 }
 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("/cli.mjs")) {
-  // the terminal is only opened when something has to be asked
+  // the terminal is only opened when something has to be asked; an order from the owner's phone has no
+  // terminal: it talks to the enclave's process (enclave.mjs), which passes it on encrypted
   let rl = null;
-  const io = {
-    decir: (t) => console.log(t),
-    preguntar: (t) => {
-      rl ??= createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
-      return rl.question(t);
-    },
+  const canal = process.env.SHIELD_CANAL && process.send ? (m) => new Promise((ok) => process.send(m, ok)) : null;
+  const io = canal
+    ? {
+        decir: (x) => void canal({ t: "linea", x: String(x) }),
+        preguntar: (x, { secreto = false } = {}) => new Promise((ok) => {
+          process.once("message", (m) => ok(m?.t === "respuesta" ? m.x : ""));
+          canal({ t: "pregunta", x, secreto });
+        }),
+      }
+    : {
+        decir: (t) => console.log(t),
+        preguntar: (t) => {
+          rl ??= createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
+          return rl.question(t);
+        },
+      };
+  const acabar = async (codigo, error = null) => {
+    rl?.close();
+    if (error !== null) {
+      if (canal) await canal({ t: "linea", x: `ERROR: ${error}`, error: true });
+      else console.error(`ERROR: ${error}`);
+    } else if (canal) {
+      await canal({ t: "nada" }); // everything sent before it has left
+    }
+    // exit when done, without waiting for the polling that ethers leaves open
+    process.exit(codigo);
   };
   // a late background request from ethers is not a failure of the command, which has already finished
   process.on("unhandledRejection", (e) => {
     if (/provider destroyed|cancelled request/.test(String(e?.message))) return;
-    console.error(`ERROR: ${describirError(e)}`);
-    process.exit(1);
+    acabar(1, describirError(e));
   });
   main(process.argv.slice(2), { io })
-    .then((c) => {
-      rl?.close();
-      // exit when done, without waiting for the polling that ethers leaves open
-      process.exit(c);
-    })
-    .catch((e) => {
-      rl?.close();
-      console.error(`ERROR: ${describirError(e)}`);
-      process.exit(1);
-    });
+    .then((c) => acabar(c))
+    .catch((e) => acabar(1, describirError(e)));
 }

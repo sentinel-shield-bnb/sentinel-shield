@@ -68,6 +68,7 @@ flowchart TB
 | Agent and keeper | [`agente/src`](../agente/src) | `shield-agente` CLI and `shield-defensa.service` | Act inside the owner's policy; send keeper transactions that only repay | Change the policy; move money anywhere but the owner's vaults |
 | Copilot | [`agente/src/copiloto.mjs`](../agente/src/copiloto.mjs) | CLI | Ask the model, verify the answer, propose rules | Apply anything without the owner's signature |
 | Contracts | [`contracts/src`](../contracts/src) | BNB Chain | Repay one loan, refund one owner | Anything else: no admin, no upgrade |
+| The enclave (optional) | [`agente/src/enclave.mjs`](../agente/src/enclave.mjs), [`deploy/enclave`](../deploy/enclave/) | The agent, the keeper and a watcher of its own in an attested machine (Intel TDX), instead of `shield-defensa.service` | The same as the agent | Show its keys, rules or vaults to whoever runs it |
 | Website | [`web`](../web) | Caddy, static files owned by root | Show public data; collect a passkey signature; verify a rescue in the browser | Reach the server's keys or data |
 
 ## User journey
@@ -176,6 +177,9 @@ A withdrawal anywhere else is refused by the API with `policy_destination_denied
 | `change --destination <addr> --budget 50 --max 100` | New rules; the owner signs the whole policy again |
 | `policy`, `status <op>`, `proof <op>` | Signed policy and budget used, an operation's status, and its verified proof |
 | `freeze`, `unfreeze` | The owner stops or resumes the agent |
+| `key-grant`, `revoke-token` | A key of the agent's own, made where it runs and signed by the owner, instead of a bearer token |
+| `take-over` | Makes this agent, on the server or in the enclave, the only one that can pay: its key and its vaults signed, every other key revoked |
+| `export`, `import` | The move into the enclave: only what is public and the names of the loans |
 
 ## Invisible vaults
 
@@ -211,7 +215,7 @@ The keeper is a BNB Chain wallet on the server that only pays gas. Stolen, it ca
 | `keeper fund status` | How each top-up is going, with the BNB Chain transaction when it lands |
 | `keeper new` | Prepares a next keeper; it takes over by itself once it holds gas for three rescues, so there is never a moment without a keeper able to pay |
 | `prefund [on\|off] --market <id> --borrower <addr> [--amount N]` | Prefund: the service pays the loan's invisible vault ahead of time, at a random moment 1 to 24 hours after the vault becomes the loan's, an amount sized from the rules (what a defense at the trigger repays, plus a random 20 to 50 %) unless fixed. A rescue then uses everything there, with no payment right before it; the next vault after a rotation gets its own random moment |
-| `keeper retire --to <addr>` | Sends the BNB left in replaced keepers to the owner; refuses the current or next keeper as destination |
+| `keeper retire --to <addr> [--all]` | Sends the BNB left in replaced keepers to the owner; refuses the current or next keeper as destination. `--all` empties the current one too, to switch Shield off |
 | `factory` | Deploys `ShieldVaultFactory` with the bytecode in [`agente/contratos/`](../agente/contratos/), checked against a fresh compile by `npm test` in `contracts/` |
 | `protect --market <id> --borrower <addr> [--owner <addr>] [--drop 10] [--trigger 5] [--target 10] [--vaults 3]` | Seals the loan's vault and reserve vaults and has the owner sign them into the policy with one signature |
 | `reseal --market <id> --borrower <addr> [--vaults 2]` | Seals more reserve vaults; a loan whose vault is spent moves to the first new one at once |
@@ -226,6 +230,41 @@ The `shield-defensa` service runs the loop every minute:
 - it waits 10 minutes after each rescue or failure;
 - next to the passes, never inside one, it follows the top-ups and collects NEAR's receipts, so a slow answer never holds back a rescue;
 - it publishes `datos/defensa.json` for the page: each rescue with its seal, nonce, rules, transactions and receipt. It never publishes the reserve's size, how many loans are protected, or whether a rescued loan still is.
+
+## The enclave
+
+The same agent can run in a machine whose memory and disk are encrypted and whose processor signs what it runs. What that proves, and what it doesn't: [ENCLAVE.md](ENCLAVE.md).
+
+```mermaid
+flowchart LR
+  Phone["Owner's phone<br/>console.html, Face ID"]
+  subgraph Phala["Phala Cloud"]
+    GW["Gateway"]
+    subgraph TD["Shield's enclave (Intel TDX)"]
+      Agent["Agent, keeper, watcher<br/>keys, rules, vaults"]
+    end
+  end
+  subgraph Server["Shield's server"]
+    Mirror["Mirror, every minute"]
+    Site["Website, radar"]
+  end
+  Base["App's contract on Base<br/>which code gets the keys"]
+  NEAR["NEAR Intents"]
+  BNB["BNB Chain"]
+  Phone -- "attestation, then encrypted orders" --> GW --> Agent
+  Agent -- "public and encrypted files" --> Mirror --> Site
+  Base -. "allows the compose" .-> TD
+  Agent -- "withdraw, within the policy" --> NEAR
+  Agent -- "createAndDefend" --> BNB
+```
+
+| Piece | Code |
+| --- | --- |
+| The enclave's process: keeps the defense running, answers attestations, serves its files, runs one order at a time | [`enclave.mjs`](../agente/src/enclave.mjs) |
+| The attestation and its checks | [`tee.mjs`](../agente/src/tee.mjs), [`web/tee.js`](../web/tee.js) |
+| The owner's channel | [`canal.mjs`](../agente/src/canal.mjs), [`web/canal.js`](../web/canal.js), [`web/console.html`](../web/console.html) |
+| The move, the mirror and the radar's cover list, encrypted for the enclave | [`traslado.mjs`](../agente/src/traslado.mjs) |
+| The image, the compose and the deployment | [`deploy/enclave/`](../deploy/enclave/), [`image.yml`](../.github/workflows/image.yml), [`despliegue.mjs`](../agente/src/despliegue.mjs) |
 
 ## Risk copilot
 
@@ -247,8 +286,8 @@ The `shield-defensa` service runs the loop every minute:
 
 ## Website
 
-[`web/`](../web/) is the public site: plain HTML, CSS and JavaScript served by Caddy with a strict Content-Security-Policy. It loads nothing from third parties, fonts included; the only other hosts a visitor's browser reads are two public BNB Chain nodes, on the pages that check a loan or a rescue.
-- **Pages.** `index.html`, the home, with a crash simulator that runs the watcher's plan ([`simulador.js`](../web/simulador.js) on [`abi.js`](../web/abi.js)); `judges.html`; `data.html`, everything the watcher and the defense publish; `radar.html`; `verificar.html`; `zec.html`, a ZEC top-up of the reserve; and the owner's `panel.html` and `dueno.html`.
+[`web/`](../web/) is the public site: plain HTML, CSS and JavaScript served by Caddy with a strict Content-Security-Policy. It loads nothing from third parties, fonts included; the only other hosts a visitor's browser reads are two public BNB Chain nodes, on the pages that check a loan or a rescue, and, once there is one, the enclave and a public Base node, on the pages that check it.
+- **Pages.** `index.html`, the home, with a crash simulator that runs the watcher's plan ([`simulador.js`](../web/simulador.js) on [`abi.js`](../web/abi.js)); `judges.html`; `data.html`, everything the watcher and the defense publish; `radar.html`; `verificar.html`; `zec.html`, a ZEC top-up of the reserve; `enclave.html`, which checks the enclave in the visitor's browser; and the owner's `panel.html`, `dueno.html` and `console.html`.
 - **Bundles.** Three scripts hold code from npm packages: `near.js` (NEAR's SDK, for the receipts), `dcap.js` (Phala's verifier of Intel TDX quotes, for the owner's phone) and `qr.js`. Their sources are the `*-entrada.js` files next to them, and [`deploy/construir_web.sh`](../deploy/construir_web.sh) builds them again with pinned versions and compares: the public checks run it on every change.
 - `shield web` writes `datos/shield.json` from the watcher's database: public on-chain data only (prices, switch state, block numbers). A separate `shield-web` service runs it every minute with no network access.
 - **The owner's panel** (`panel.html`): on every pass the defense service writes `datos/panel.enc`, the panel's data (loans and their forecast, the invisible vault, reserve vaults, prefund, the confidential balance, the keeper's gas, the agent's credential and warnings) encrypted with AES-256-GCM. The key is 32 random bytes in `data/agente/panel.key` (mode 600); `shield-agente panel` prints the link `panel.html#k=<key>`, and `panel new` replaces the key. The page decrypts the file with WebCrypto: the key travels after the `#`, which a browser never sends to a server, and stays in the device's storage so a Home Screen app opens without the link. Without a key the page shows a made-up loan priced with Lista's live TSLAB price.

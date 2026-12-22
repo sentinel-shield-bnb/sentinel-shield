@@ -1,0 +1,10 @@
+# only what the image needs enters its build
+*
+!Cargo.toml
+!Cargo.lock
+!crates
+!bin
+!agente/package.json
+!agente/package-lock.json
+!agente/src
+!agente/contratos

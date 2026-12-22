@@ -32,13 +32,16 @@ flowchart TB
     Vault["ShieldVault<br/>(appears only in a rescue)"]
   end
 
+  Archive["Public archive: SQD<br/>(old logs)"]
+
   subgraph Web["shield.h10xindex.xyz (Caddy, static)"]
-    Page["Live page"]
+    Page["Home, live data, radar"]
     Sign["Owner signing page"]
     Verify["Rescue verifier"]
   end
 
   Watcher -- "eth_call / eth_getLogs" --> Lista
+  Watcher -- "the radar's history" --> Archive
   Watcher --> DB
   DB -- "shield web (no network)" --> Page
   Defense --> Agent
@@ -123,6 +126,8 @@ sequenceDiagram
 | Reserve balance | NEAR Intents confidential balance (`intents.far`) | Owner, agent, NEAR Intents operators |
 | Policy (assets, limits, destinations) | Agent API; signed by the owner | Owner, agent, NEAR Intents |
 | Seal, nonce and rules | `/srv/shield/data/agente/prestamos.json` (mode 600) until a rescue; then `datos/defensa.json` | Server until a rescue; everyone after |
+| The decision behind a payment, and NEAR's receipt of it | `/srv/shield/data/agente/` (`defensa-estado.json`, `recibos/`, mode 600) until the rescue; then `datos/recibo-<operation>.json`. NEAR gets only the decision's hash | Server until a rescue; everyone after |
+| Top-ups of the reserve | `/srv/shield/data/agente/depositos.json` (mode 600). Each ZEC top-up's page reads `datos/recarga-<random>.json`, removed a week after it ends | Server; and whoever has that top-up's link |
 | Agent API key, grant token, keeper key | `/srv/shield/config/agente.env` (root:shield 640); `/srv/shield/data/agente` (mode 600) | Server only |
 | NEAR AI key | `/srv/shield/config/copiloto.env` (root:shield 640), hidden from both services | CLI only |
 | Copilot evidence (request, response, signature, attestation checks) | `/srv/shield/data/agente/copiloto/` (mode 600) | Server only |
@@ -134,13 +139,13 @@ sequenceDiagram
 | --- | --- |
 | `shield status` | Verifies Lista's contracts on-chain and shows the switch and prices now |
 | `shield switch --days 7` | Replays the switch events and reports the real schedule, in New York time (needs an archive RPC in `BSC_LOGS_RPC_URL` for old blocks) |
-| `shield watch` | Stores a snapshot of the switch and prices every minute (SQLite) |
+| `shield watch` | Stores a snapshot of the switch and prices every minute (SQLite). `--listed <file>` adds every stock the radar has found (`/srv/shield/data/compartido/acciones.json`, read again every 30 minutes); the six it started with are stored every minute and the rest every five |
 | `shield report [--json]` | Whether New York is open, the off-hours moves (deepest drop and close-to-open move per window), switch changes and reopening gaps measured so far |
 | `shield markets [--json]` | Finds Moolah's markets with a bStock as collateral on-chain, with no third-party API: tries every plausible loan token, oracle, IRM and enabled LLTV, and reports broker and liquidation whitelist |
 | `shield position --market <id> --borrower <addr> [--drop 15] [--off-hours-only] [--signal xyz] [--json]` | Loan health and the repayment that brings it back to target, at today's price or at a forecast price; with `--off-hours-only` the drop counts only while New York is closed (NYSE calendar) or the stock is switched off, which is how the defense service runs. With `--signal xyz`, off-hours the forecast starts from Hyperliquid's 24/7 perpetual for the stock when it trades lower than Lista (gaps under 0.5 % ignored, over 25 % capped, at least 100,000 USD of daily volume); the defense service passes it by default (`SHIELD_SENAL=off` turns it off). With `--cover <file>` (the radar's cover list) the loan is read together with every bStock market and borrower the radar knows, in calls that do not depend on which loan it is, so the RPC cannot tell which one is watched; the agent always passes it (`SHIELD_CUBIERTA` changes the path) and the JSON's `cubierta` says whether the loan was among them. `--json` is what the agent reads |
 | `shield watch [--signals xyz]` | Besides the switch and prices, records each stock's 24/7 price on Hyperliquid every minute (`senales` table), for the website and for measuring how the two markets move |
 | `shield web` | Writes the public JSON for the page from what the watcher recorded |
-| `shield radar [--minutes 6] [--chunk 5000]` | The Lista radar. Scans Moolah's `CreateMarket`, `Borrow`, `Repay`, `SupplyCollateral`, `WithdrawCollateral` and `Liquidate` events, keeps markets whose oracle is Lista's stock oracle or whose collateral is listed on the market switch, reads every position, price and total with Multicall3, and writes `datos/radar.json` (totals and market list, no borrower addresses). Every run also writes the cover list for `shield position --cover`, every bStock (market, borrower) it knows, to `/srv/shield/data/compartido/cubierta.json` (`--cover` changes it): next to its database, never on the website. Each run reads the new blocks, then walks back towards 18 June 2026 for a few minutes, as far as the node keeps logs (`radar.db` remembers how far it got). `shield-radar.timer` runs it 5 minutes after each run ends |
+| `shield radar [--minutes 6] [--chunk 5000]` | The Lista radar. Scans Moolah's `CreateMarket`, `Borrow` and `Liquidate` events and the market switch's list of stocks, keeps markets whose oracle is Lista's stock oracle or whose collateral is listed on the market switch, reads every position, price and total with Multicall3, and writes `datos/radar.json` (totals and market list, no borrower addresses). Every run also writes the cover list for `shield position --cover`, every bStock (market, borrower) it knows, to `/srv/shield/data/compartido/cubierta.json` (`--cover` changes it): next to its database, never on the website. Each run reads the new blocks from the node, and for a few minutes what is missing back to 18 June 2026 from SQD's public archive, waiting as long as it asks for whenever it is full. `radar.db` holds the ranges still to be read, so whatever arrives counts and each run goes on from there; the new blocks are followed all the while, because the node only keeps about a minute of logs. `BSC_ARCHIVE_URL` in `shield.env` sets another archive, or several, or `off`. It keeps apart the markets where the stock is what is borrowed, and also writes `datos/resumen.json`, the totals alone, for the home page. `shield-radar.timer` runs it again 20 seconds after each run ends |
 
 The repayment that brings LTV back to target T, with debt D and collateral value V, is **R = D − T × V**. No collateral is sold and no liquidation incentive is paid.
 
@@ -164,7 +169,9 @@ A withdrawal anywhere else is refused by the API with `policy_destination_denied
 | `owner` | Creates the owner's passkey |
 | `create --destination <addr> --budget 50 --max 100` | Creates the agent; the owner signs the policy with Face ID |
 | `deposit [--from usdc] [--amount N] [--chain base] [--to usdc]`, `balance` | Deposit address for the confidential balance, and the balances. With `--chain`, from another network: NEAR Intents converts it and it lands as BSC USDC or USDT, with no link to the loan on BNB Chain |
-| `pay --destination <addr> (--amount N \| --market <id> --borrower <addr> --drop 15) [--dry-run]` | Pays from the confidential balance: exact amount, idempotent, with the reason in the execution's note |
+| `deposit --from zec`, `deposit show <op> [--tx <Zcash transaction>]` | A top-up from a shielded Zcash balance, with a page of its own; and, if the owner wants, a finished one shown on the public page with NEAR's receipt: [ZEC.md](ZEC.md) |
+| `receipt <op>`, `receipt <address or file of a published receipt>` | NEAR's receipt of a payment or a top-up, checked against its public log. A published one needs no key |
+| `pay --destination <addr> (--amount N \| --market <id> --borrower <addr> --drop 15) [--dry-run]` | Pays from the confidential balance: exact amount, idempotent, with the reason you give in the execution's note |
 | `test-destination --destination <addr>` | Tries to pay outside the policy; must be refused |
 | `change --destination <addr> --budget 50 --max 100` | New rules; the owner signs the whole policy again |
 | `policy`, `status <op>`, `proof <op>` | Signed policy and budget used, an operation's status, and its verified proof |
@@ -175,14 +182,25 @@ A withdrawal anywhere else is refused by the API with `policy_destination_denied
 1. **Seal.** `protect` draws a random 32-byte nonce and seals the loan's rules with it: `seal = keccak256(abi.encode(nonce, keccak256(rules)))`. The factory puts the seal in the CREATE2 salt, so the vault's address depends on market, borrower, owner and seal. Without the seal nobody can derive it from the loan.
 2. **Sign.** `protect` also seals reserve vaults (two by default), each with its own nonce and rules moved toward an earlier defense: the trigger up to 1 point further below the LLTV, the forecast drop up to 2 points larger. The owner signs all the addresses as destinations with one Face ID, and the phone recomputes each address from its seal before the button works. Nothing exists on BNB Chain yet.
 3. **Rescue.** When a defense is due, the agent pays the sealed address from its confidential balance, and the keeper calls `createAndDefend`, which deploys the vault and repays the loan in one transaction. With no money there, the whole transaction reverts and leaves nothing behind.
-4. **Prove.** That transaction emits the seal. Shield then publishes the nonce and the rules, so anyone can recompute the seal and the address, and check that the vault and its rules were fixed before the owner signed.
+4. **Prove.** That transaction emits the seal. Shield then publishes the nonce and the rules, so anyone can recompute the seal and the address, and check that the vault and its rules were fixed before the owner signed. With them go NEAR's receipt of the payment and the decision behind it (below).
 5. **Private submission.** The keeper sends the rescue through a private BNB Chain RPC first (BlockRazor *fullprivacy* by default), so it never sits in the public mempool; if it is not included in time, the same signed transaction goes public.
 6. **Move on.** The loan switches to its next reserve vault. The published vault is marked spent, and the next defense comes from an address nobody knows, with rules that are not exactly the published ones. When the reserve runs out, `reseal` signs new ones; until then the last vault keeps working, in the open.
 
-[`verificar.html`](../web/verificar.html) checks a rescue in the visitor's browser, with no library and no help from Shield's server:
-- it recomputes the seal from the nonce and the rules ([`web/keccak.js`](../web/keccak.js) is a plain Keccak-256);
-- it recomputes the vault's CREATE2 address from the factory and the vault bytecode;
-- it reads the rescue transaction from a public BNB Chain RPC and confirms that it emitted `VaultCreated` with that seal and `Defended` with the repayment.
+### Proving a payment, and that its decision came first
+
+The payment is the part of a rescue that BNB Chain can't explain: it comes from a wallet NEAR Intents shares among everyone. Two things close that gap without saying whose money it was.
+
+- **The decision, written before the payment** ([`decision.mjs`](../agente/src/decision.mjs)). A short JSON text: what the watcher read (block, debt, collateral, price, the exchange's 24/7 price if it counted), the loan's sealed rules, what they give, and a random salt. Its SHA-256 travels as the payment's `reference`. NEAR Intents is told nothing else about why it pays. The text is saved on the server before the payment is requested.
+- **NEAR's receipt** ([`recibo.mjs`](../agente/src/recibo.mjs)). The Agent API writes each settled payment as a leaf of a public, append-only log, whose head a witness signs. The receipt holds the payment's terms, `reference` included, and names no account. When a payment settles, the defense service checks its receipt against the live log and keeps it with the head the witness signed and the log's tiles between the two, because NEAR deletes a receipt's terms after 90 days.
+
+After the rescue all of it goes to `datos/recibo-<operation>.json`. The receipt commits to the reference, the reference to the decision, and the decision can be computed again. So nobody, Shield's operator included, can write the reasons afterwards. For money set aside ahead of time (`prefund`) the receipt stays private until that vault's rescue.
+
+[`verificar.html`](../web/verificar.html) checks a rescue in the visitor's browser, with no help from Shield's server beyond the published files:
+- it recomputes the seal from the nonce and the rules ([`web/keccak.js`](../web/keccak.js) is a plain Keccak-256), and the vault's CREATE2 address from the factory and the vault bytecode;
+- it checks the witness's signature, the path from the payment to the log's head and the receipt's terms, with NEAR's own SDK bundled in [`web/near.js`](../web/near.js). Nothing is asked to NEAR. Then it hashes the decision and computes it again with the watcher's math ([`web/abi.js`](../web/abi.js));
+- it reads the payment and the rescue from a public BNB Chain RPC, and confirms that the rescue emitted `VaultCreated` with that seal and `Defended` with the repayment.
+
+`shield-agente receipt https://shield.h10xindex.xyz/datos/recibo-<operation>.json` does the same check from a terminal, without a key, and then asks NEAR's live log.
 
 The keeper is a BNB Chain wallet on the server that only pays gas. Stolen, it can take nothing: `defend` only repays the borrower's debt, and `withdraw` only pays the vault's owner.
 
@@ -206,7 +224,8 @@ The keeper is a BNB Chain wallet on the server that only pays gas. Stolen, it ca
 
 The `shield-defensa` service runs the loop every minute:
 - it waits 10 minutes after each rescue or failure;
-- it publishes `datos/defensa.json` for the page: the number of sealed loans, and for each rescued loan its seal, nonce, rules and transactions. It never publishes the reserve's size.
+- next to the passes, never inside one, it follows the top-ups and collects NEAR's receipts, so a slow answer never holds back a rescue;
+- it publishes `datos/defensa.json` for the page: each rescue with its seal, nonce, rules, transactions and receipt. It never publishes the reserve's size, how many loans are protected, or whether a rescued loan still is.
 
 ## Risk copilot
 
@@ -228,7 +247,9 @@ The `shield-defensa` service runs the loop every minute:
 
 ## Website
 
-[`web/`](../web/) is the public page, served by Caddy with a strict Content-Security-Policy and no inline or third-party scripts.
+[`web/`](../web/) is the public site: plain HTML, CSS and JavaScript served by Caddy with a strict Content-Security-Policy. It loads nothing from third parties, fonts included; the only other hosts a visitor's browser reads are two public BNB Chain nodes, on the pages that check a loan or a rescue.
+- **Pages.** `index.html`, the home, with a crash simulator that runs the watcher's plan ([`simulador.js`](../web/simulador.js) on [`abi.js`](../web/abi.js)); `judges.html`; `data.html`, everything the watcher and the defense publish; `radar.html`; `verificar.html`; `zec.html`, a ZEC top-up of the reserve; and the owner's `panel.html` and `dueno.html`.
+- **Bundles.** Three scripts hold code from npm packages: `near.js` (NEAR's SDK, for the receipts), `dcap.js` (Phala's verifier of Intel TDX quotes, for the owner's phone) and `qr.js`. Their sources are the `*-entrada.js` files next to them, and [`deploy/construir_web.sh`](../deploy/construir_web.sh) builds them again with pinned versions and compares: the public checks run it on every change.
 - `shield web` writes `datos/shield.json` from the watcher's database: public on-chain data only (prices, switch state, block numbers). A separate `shield-web` service runs it every minute with no network access.
 - **The owner's panel** (`panel.html`): on every pass the defense service writes `datos/panel.enc`, the panel's data (loans and their forecast, the invisible vault, reserve vaults, prefund, the confidential balance, the keeper's gas, the agent's credential and warnings) encrypted with AES-256-GCM. The key is 32 random bytes in `data/agente/panel.key` (mode 600); `shield-agente panel` prints the link `panel.html#k=<key>`, and `panel new` replaces the key. The page decrypts the file with WebCrypto: the key travels after the `#`, which a browser never sends to a server, and stays in the device's storage so a Home Screen app opens without the link. Without a key the page shows a made-up loan priced with Lista's live TSLAB price.
 - **Lista radar and «Check a loan»** (`radar.html`, `radar.js`, `abi.js`): the radar's totals come from `datos/radar.json`. «Check a loan» reads any address's positions in every bStock market straight from a public BNB Chain node with Multicall3 (encoded by `abi.js`, no libraries), computes the plan with the watcher's math and Shield's default rules, and seals an invisible vault with `comprobar.js`: a random nonce, the seal and the CREATE2 address, all on the page. The address travels after the `#`, never to Shield's server.

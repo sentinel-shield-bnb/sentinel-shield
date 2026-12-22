@@ -54,8 +54,10 @@ fn r2(x: f64) -> f64 {
     (x * 100.0).round() / 100.0 + 0.0
 }
 
-/// Minutes per point of the published series.
-const CUBO_MS: i64 = 10 * 60_000;
+/// Time per point of the published series: an hour keeps the file small with every stock in it.
+const CUBO_MS: i64 = 60 * 60_000;
+/// Off-hours moves published: these last days, and each stock's deepest drop whenever it was.
+const DIAS_FUERA: i64 = 12;
 /// Switch changes published, the most recent ones.
 const MAX_CAMBIOS: usize = 200;
 
@@ -115,7 +117,7 @@ pub fn generar(reg: &Registro, ahora_ms: i64, dias: f64, version: &str) -> Resul
         }
     }
     saltos.sort_by_key(|v| std::cmp::Reverse(v["reopenedAt"].as_i64().unwrap_or(0)));
-    fuera.sort_by_key(|v| std::cmp::Reverse(v["closedAt"].as_i64().unwrap_or(0)));
+    let fuera = recientes_y_peores(fuera, ahora_ms - DIAS_FUERA * 86_400_000);
     let (bolsa, siguiente) = siguiente_cambio_bolsa(ahora_ms / 1000);
     let mut cambios: Vec<Value> = reg
         .cambios(0)?
@@ -148,6 +150,24 @@ pub fn generar(reg: &Registro, ahora_ms: i64, dias: f64, version: &str) -> Resul
         "gaps": saltos,
         "offHours": fuera,
     }))
+}
+
+/// The moves since `desde_ms`, newest first, plus the deepest drop of each stock.
+fn recientes_y_peores(mut fuera: Vec<Value>, desde_ms: i64) -> Vec<Value> {
+    let mut peor: std::collections::HashMap<String, (f64, i64)> = Default::default();
+    for v in &fuera {
+        let (s, bajo, t) = (v["symbol"].as_str().unwrap_or("").to_string(), v["lowPct"].as_f64().unwrap_or(0.0), v["closedAt"].as_i64().unwrap_or(0));
+        let x = peor.entry(s).or_insert((bajo, t));
+        if bajo < x.0 {
+            *x = (bajo, t);
+        }
+    }
+    fuera.retain(|v| {
+        let t = v["closedAt"].as_i64().unwrap_or(0);
+        t >= desde_ms || peor.get(v["symbol"].as_str().unwrap_or("")).is_some_and(|p| p.1 == t)
+    });
+    fuera.sort_by_key(|v| std::cmp::Reverse(v["closedAt"].as_i64().unwrap_or(0)));
+    fuera
 }
 
 /// The stock's 24/7 price (Hyperliquid's perpetual) next to Lista's, if it is fresh.
@@ -185,6 +205,13 @@ pub fn escribir(salida: &Path, v: &Value) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_moves_go_except_each_stocks_worst() {
+        let x = |s: &str, t: i64, b: f64| json!({ "symbol": s, "closedAt": t, "lowPct": b });
+        let v = recientes_y_peores(vec![x("A", 10, -1.0), x("A", 20, -7.0), x("A", 90, -2.0), x("B", 95, -0.5), x("B", 30, -0.4)], 80);
+        assert_eq!(v, vec![x("B", 95, -0.5), x("A", 90, -2.0), x("A", 20, -7.0)]);
+    }
 
     #[test]
     fn the_24_7_price_is_published_only_if_fresh() {

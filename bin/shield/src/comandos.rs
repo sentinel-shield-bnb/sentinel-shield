@@ -23,7 +23,7 @@ use crate::config::load_dotenv;
 use crate::rpc::{http_provider, CUPS};
 use crate::plan;
 use crate::secretos;
-use shield_lista::cadena::{Dir, BSTOCKS};
+use shield_lista::cadena::{primeras_acciones, Dir};
 use shield_lista::defensa::{self, a_f64};
 use shield_lista::horario::{
     bolsa_abierta, cierres, efectivo, es_fin_de_semana, estado_inicial, hora_mas_repetida, hora_ny, hora_utc, mediana, siguiente_cambio_bolsa,
@@ -68,12 +68,15 @@ pub enum Cmd {
         /// Seconds between snapshots
         #[arg(long = "every", alias = "cada", value_name = "SECONDS", default_value_t = 60)]
         cada: u64,
-        /// More stocks to watch besides the first six (comma-separated addresses)
+        /// More stocks to watch besides the first six and the ones the radar finds (comma-separated addresses)
         #[arg(long, value_delimiter = ',', value_name = "ADDRESSES")]
         tokens: Vec<Address>,
         /// Also record each stock's 24/7 price on this Hyperliquid perp dex (`off` to skip)
         #[arg(long = "signals", alias = "senales", value_name = "DEX", default_value = "xyz")]
         senales: String,
+        /// The radar's list of every bStock on Lista: the ones not watched yet are added as they appear
+        #[arg(long = "listed", alias = "acciones", value_name = "FILE", default_value = "/srv/shield/data/compartido/acciones.json")]
+        listadas: PathBuf,
     },
     /// Summary of what `watch` stored: switch changes, off-hours moves and reopening gaps
     #[command(name = "report", alias = "informe")]
@@ -171,12 +174,33 @@ pub(crate) fn rpc_bsc(env: &Path) -> Result<(String, String)> {
     Ok((rpc, logs))
 }
 
-fn host(url: &str) -> &str {
+/// Where the radar reads old logs: BSC_ARCHIVE_URL in shield.env (one address or several, with commas;
+/// an SQD Portal's dataset or a node that keeps old logs), or SQD's public Portal if it is not there.
+/// `off` leaves the history unread.
+pub(crate) fn archivos(env: &Path) -> Vec<String> {
+    let v = std::env::var("BSC_ARCHIVE_URL").ok().or_else(|| load_dotenv(env).get("BSC_ARCHIVE_URL").cloned()).filter(|v| !v.trim().is_empty());
+    leer_archivos(v.as_deref())
+}
+
+fn leer_archivos(v: Option<&str>) -> Vec<String> {
+    use shield_lista::historial::PORTAL;
+    match v.map(str::trim) {
+        None => vec![PORTAL.to_string()],
+        Some(v) if ["off", "none", "no"].contains(&v.to_ascii_lowercase().as_str()) => Vec::new(),
+        Some(v) => {
+            let lista: Vec<String> = v.split(',').map(|x| x.trim().trim_end_matches('/').to_string()).filter(|x| x.starts_with("http")).collect();
+            secretos::registrar(lista.iter().map(String::as_str).filter(|x| *x != PORTAL));
+            lista
+        }
+    }
+}
+
+pub(crate) fn host(url: &str) -> &str {
     url.split('/').nth(2).unwrap_or("?")
 }
 
 async fn mercados<P: Provider>(p: &P, d: &Dir, json: bool) -> Result<()> {
-    let b = shield_lista::mercados::buscar(p, d, &BSTOCKS).await?;
+    let b = shield_lista::mercados::buscar(p, d, &primeras_acciones()).await?;
     let usd = |x: alloy::primitives::U256| a_f64(x, 18);
     if json {
         let v: Vec<serde_json::Value> = b
@@ -246,7 +270,7 @@ fn si_no(x: Option<bool>) -> &'static str {
 
 /// The first six stocks plus any requested or found, with their symbols.
 async fn acciones<P: Provider>(p: &P, d: &Dir, extra: &[Address]) -> Result<Vec<(String, Address)>> {
-    let mut out: Vec<(String, Address)> = BSTOCKS.iter().map(|(s, a)| (s.to_string(), *a)).collect();
+    let mut out = primeras_acciones();
     let nuevas: Vec<Address> = extra.iter().copied().filter(|a| !out.iter().any(|(_, b)| b == a)).fold(Vec::new(), |mut v, a| {
         if !v.contains(&a) {
             v.push(a);
@@ -311,7 +335,7 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
             Ok(())
         }
         Cmd::Interruptor { dias, tramo, paralelo, csv } => interruptor(env, &d, dias, tramo, paralelo, csv).await,
-        Cmd::Vigilar { db, cada, tokens, senales } => {
+        Cmd::Vigilar { db, cada, tokens, senales, listadas } => {
             let (rpc, _) = rpc_bsc(env)?;
             let p = http_provider(&rpc, CUPS)?;
             let lineas = lectura::comprobar(&p, &d).await?;
@@ -321,7 +345,7 @@ pub async fn ejecutar(env: &Path, cmd: Cmd) -> Result<()> {
             let lista = acciones(&p, &d, &tokens).await?;
             let reg = Registro::abrir(&db)?;
             let dex = (senales != "off").then_some(senales.as_str());
-            vigia::vigilar(&p, &d, &lista, &reg, Duration::from_secs(cada.max(10)), dex).await
+            vigia::vigilar(&p, &d, lista, &reg, Duration::from_secs(cada.max(10)), dex, Some(&listadas)).await
         }
         Cmd::Informe { db, horas, json } => if json { informe_json(&db, horas) } else { informe(&db, horas) },
         Cmd::Web { db, salida, dias } => {
@@ -892,7 +916,7 @@ mod tests {
     #[tokio::test]
     async fn switch_end_to_end() {
         let d = Dir::default();
-        let nvdab = BSTOCKS[0].1;
+        let nvdab = primeras_acciones()[0].1;
         let lecturas = Asserter::new();
         // check: chain, code of the five contracts and the four reads
         lecturas.push_success(&U256::from(56u64));
@@ -919,7 +943,7 @@ mod tests {
             res(IMulticall3::getCurrentBlockTimestampCall::abi_encode_returns(&U256::from(AHORA))),
             res(IStockSwitch::globalEnabledCall::abi_encode_returns(&true)),
         ];
-        for _ in 0..BSTOCKS.len() {
+        for _ in 0..primeras_acciones().len() {
             foto.push(res(IStockSwitch::registeredCall::abi_encode_returns(&true)));
             foto.push(res(IStockSwitch::enabledCall::abi_encode_returns(&true)));
             foto.push(res(IStockOracle::peekCall::abi_encode_returns(&U256::from(131_42000000u64))));
@@ -983,6 +1007,14 @@ mod tests {
         for (en, es) in [("status", "estado"), ("watch", "vigilar"), ("markets", "mercados"), ("switch", "interruptor")] {
             assert!(T::try_parse_from(["shield", en]).is_ok() && T::try_parse_from(["shield", es]).is_ok(), "{en}/{es}");
         }
+    }
+
+    #[test]
+    fn the_archives_come_from_one_setting() {
+        use shield_lista::historial::PORTAL;
+        assert_eq!(leer_archivos(None), [PORTAL]);
+        assert!(leer_archivos(Some("off")).is_empty());
+        assert_eq!(leer_archivos(Some(" https://a.example/datasets/bsc/ , https://b.example/v1/k ")), ["https://a.example/datasets/bsc", "https://b.example/v1/k"]);
     }
 
     #[test]

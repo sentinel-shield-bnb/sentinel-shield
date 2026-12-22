@@ -100,9 +100,10 @@ pub struct Plan {
     pub factor_senal: Option<f64>,
 }
 
-/// Percentage points in WAD: 5.0 -> 0.05e18.
+/// Percentage points in WAD: 5.0 -> 0.05e18. Rounded, as in web/abi.js: 8.2 x 1e6 is 8199999.99… as
+/// a float, and cutting it would move the target by a millionth of a point.
 pub fn puntos(n: f64) -> U256 {
-    WAD * U256::from((n.max(0.0) * 1e6) as u64) / U256::from(100_000_000u64)
+    WAD * U256::from((n.max(0.0) * 1e6).round() as u64) / U256::from(100_000_000u64)
 }
 
 /// Price minus a drop in %, with 4 decimals of precision in the drop.
@@ -176,7 +177,7 @@ pub fn json(x: &Posicion, mercado: B256, prestatario: Address, k: Parametros, p:
         "bloque": bloque,
         "mercado": mercado.to_string(),
         "prestatario": prestatario.to_checksum(None),
-        "colateral": { "token": x.colateral_token.to_checksum(None), "simbolo": x.colateral_simbolo, "decimales": x.dec_colateral, "cantidad": dec(x.colateral, x.dec_colateral) },
+        "colateral": { "token": x.colateral_token.to_checksum(None), "simbolo": x.colateral_simbolo, "decimales": x.dec_colateral, "cantidad": dec(x.colateral, x.dec_colateral), "cantidad_raw": x.colateral.to_string() },
         "prestado": { "token": x.prestado.to_checksum(None), "simbolo": x.prestado_simbolo, "decimales": x.dec_prestado },
         "accion_abierta": x.abierta,
         "fuera_de_horario": k.fuera_de_horario,
@@ -184,11 +185,14 @@ pub fn json(x: &Posicion, mercado: B256, prestatario: Address, k: Parametros, p:
         "deuda": dec(x.deuda, x.dec_prestado),
         "deuda_raw": x.deuda.to_string(),
         "precio": x.precio.map(|v| precio_legible(v, x.dec_colateral, x.dec_prestado)),
+        // the exact readings: with them anyone can recompute this plan (the published decision does)
+        "precio_raw": x.precio.map(|v| v.to_string()),
         "precio_de": x.precio_de,
         "caida_pct": k.caida_para(x),
         "caida_pedida_pct": k.caida_pct,
         "precio_previsto": p.precio_previsto.map(|v| precio_legible(v, x.dec_colateral, x.dec_prestado)),
         "lltv_pct": pct(x.lltv),
+        "lltv_raw": x.lltv.to_string(),
         "disparo_pct": pct(p.disparo),
         "objetivo_pct": pct(p.objetivo),
         "ltv_pct": p.ltv.map(pct),
@@ -320,6 +324,48 @@ mod tests {
         // with the drop, both apply: 130.5 minus 10 %
         let ambos = calcular(&x, Parametros { caida_pct: 10.0, ..k });
         assert_eq!(ambos.precio_previsto, Some(con_caida(escalar(x.precio.unwrap(), 0.89), 10.0)));
+    }
+
+    /// The browser recomputes a rescue's decision with its own copy of this math (web/abi.js). Both are
+    /// checked against the same file of plans, so they cannot drift apart: see agente/test/decision.test.mjs.
+    #[test]
+    fn the_browser_and_the_watcher_compute_the_same_plans() {
+        let ruta = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/planes.json");
+        let casos: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(ruta).unwrap()).unwrap();
+        assert!(casos.len() >= 200, "{} plans", casos.len());
+        let u = |v: &Value| v.as_str().unwrap().parse::<U256>().unwrap();
+        let mut defiende = 0;
+        for (i, c) in casos.iter().enumerate() {
+            let e = &c["entrada"];
+            let mut x = pos(1, 1);
+            x.colateral = u(&e["colateral"]);
+            x.deuda = u(&e["deuda"]);
+            x.precio = Some(u(&e["precio"]));
+            x.lltv = u(&e["lltv"]);
+            x.prestamo_minimo = Some(u(&e["minimo"]));
+            // the 24/7 price that gives this factor, on a stock at 1,000 USD (its price in dollars does
+            // not enter the plan by any other way)
+            x.precio_usd = Some(U256::from(1000u64) * U256::from(100_000_000u64));
+            let factor = e["factor"].as_f64();
+            let k = Parametros {
+                disparo_puntos: e["disparoPuntos"].as_f64().unwrap(),
+                objetivo_puntos: e["objetivoPuntos"].as_f64().unwrap(),
+                caida_pct: e["caidaPct"].as_f64().unwrap(),
+                solo_cerrada: false,
+                fuera_de_horario: true,
+                senal_usd: factor.map(|f| 1000.0 * f),
+            };
+            let p = calcular(&x, k);
+            assert_eq!(p.factor_senal.is_some(), factor.is_some(), "plan {i}: the 24/7 price is used in both");
+            let s = &c["plan"];
+            assert_eq!(p.decision.clave(), s["decision"].as_str().unwrap(), "plan {i}");
+            assert_eq!(p.ltv.unwrap(), u(&s["ltv"]), "plan {i}: LTV");
+            assert_eq!(p.ltv_previsto.unwrap(), u(&s["ltvPrevisto"]), "plan {i}: forecast LTV");
+            assert_eq!(p.defensa.unwrap().repago, u(&s["repago"]), "plan {i}: repayment");
+            assert_eq!(p.defensa.unwrap().total, s["total"].as_bool().unwrap(), "plan {i}: whole debt");
+            defiende += (p.decision == Decision::Defender) as usize;
+        }
+        assert!(defiende > 50 && defiende < casos.len() - 50, "{defiende} of {} defend", casos.len());
     }
 
     #[test]

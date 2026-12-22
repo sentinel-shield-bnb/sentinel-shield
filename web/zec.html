@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shield: fill the reserve with shielded ZEC</title>
+<meta name="description" content="Fund the private reserve that defends a loan on BNB Chain with shielded ZEC: no sender to follow, and nothing on BNB Chain until it repays the loan.">
+<meta name="theme-color" content="#060807">
+<link rel="canonical" href="https://shield.h10xindex.xyz/zec.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Shield">
+<meta property="og:url" content="https://shield.h10xindex.xyz/zec.html">
+<meta property="og:title" content="From shielded ZEC to a loan on BNB Chain">
+<meta property="og:description" content="Fill the reserve that defends your loan with shielded ZEC. There is no sender to follow, and nothing on BNB Chain until it repays the loan.">
+<meta property="og:image" content="https://shield.h10xindex.xyz/previa.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The same loan after NVIDIA falls 17%: on its own it is liquidated, with Shield it stands at 60.7% loan-to-value.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%2366df9c' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23eef3ef' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preload" href="fuentes/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+<script src="keccak.js" defer></script>
+<script src="comprobar.js" defer></script>
+<script src="near.js" defer></script>
+<script src="qr.js" defer></script>
+<script src="zec.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="marca" href="./">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="m23 32 6.5 6.5L42 26" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Shield</span>
+  </a>
+  <nav class="ancha" aria-label="Main">
+    <a href="radar.html#check">Check a loan</a>
+    <a href="radar.html#radar">Lista radar</a>
+    <a href="verificar.html">Verify a rescue</a>
+    <a href="data.html">Live data</a>
+    <a href="judges.html">For judges</a>
+    <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">GitHub</a>
+  </nav>
+  <details class="menu">
+    <summary>Menu</summary>
+    <nav aria-label="Main">
+      <a href="radar.html#check">Check a loan</a>
+      <a href="radar.html#radar">Lista radar</a>
+      <a href="verificar.html">Verify a rescue</a>
+      <a href="data.html">Live data</a>
+      <a href="judges.html">For judges</a>
+      <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">GitHub</a>
+    </nav>
+  </details>
+</header>
+
+<main>
+  <section id="recarga" class="hero corta" hidden>
+    <h1>Top up the reserve</h1>
+    <p class="lead">Send ZEC from a shielded balance. It turns into USDC and waits in the confidential reserve, where nobody can see it or tell who sent it.</p>
+    <div id="papeleta" class="papel papeleta"></div>
+    <ol id="pasos" class="pasos" aria-label="How far the top-up has come"></ol>
+    <p class="nota">Shield's server got this address from NEAR Intents and wrote it here: a link made by someone else opens nothing. Whoever has this link sees this top-up, never the reserve.</p>
+  </section>
+
+  <div id="publica">
+    <section class="hero corta">
+      <h1>Fill the reserve with shielded ZEC</h1>
+      <p class="lead">A private reserve is only as private as the deposit that filled it. From a shielded Zcash balance there is no sender to follow. NEAR Intents turns the ZEC into USDC inside a confidential balance, and it reaches BNB Chain only to repay the loan.</p>
+    </section>
+
+    <section id="ejemplo" hidden>
+      <h2>Done on mainnet</h2>
+      <p class="intro">The owner of our demo loan chose to show this top-up. Your browser checks NEAR's receipt for it.</p>
+      <div id="muestra"></div>
+    </section>
+
+    <section id="way">
+      <h2>From a shielded balance to a loan on BNB Chain</h2>
+      <div class="tabla">
+        <table class="vista">
+          <thead><tr><th scope="col">Step</th><th scope="col">Anyone can see</th><th scope="col">What stays private</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">You send ZEC to a one-time address</th><td data-l="Anyone can see">How much that address receives on Zcash, and when</td><td data-l="Private" class="priv">Who sent it: it leaves a shielded balance</td></tr>
+            <tr><th scope="row">NEAR Intents turns it into USDC</th><td data-l="Anyone can see">That the address was a NEAR Intents deposit, and the number of the account it credits</td><td data-l="Private" class="priv">Whose account that is, and what the money is for</td></tr>
+            <tr><th scope="row">It waits in a confidential balance</th><td data-l="Anyone can see">Nothing</td><td data-l="Private" class="priv">How much there is, and which loan it defends</td></tr>
+            <tr><th scope="row">Shield repays the loan on Lista</th><td data-l="Anyone can see">USDC reaches an address with no history on BNB Chain, and one transaction repays the debt</td><td data-l="Private" class="priv">That it was ever ZEC, and how much is left</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="run">
+      <h2>Run it</h2>
+      <p class="intro">With a Shield agent on your server (<a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/ZEC.md">how to set one up</a>), one command asks NEAR Intents for the address. It prints a link to this page with the QR code, the minimum and every step until the money is in the reserve.</p>
+      <pre class="orden">shield-agente deposit --from zec</pre>
+      <p class="intro">Pay from any Zcash wallet: scan the code, copy the address into Zodl, or press the button if this browser has NoirWallet.</p>
+    </section>
+
+    <section id="limits">
+      <h2>What stays in the open</h2>
+      <ul class="lineas grandes">
+        <li>The ZEC leaves the shielded pool to reach the one-time address, so the amount and the time are public on Zcash. If you send it from a transparent address, that address's history comes with it: shield your ZEC first.</li>
+        <li>A top-up and a rescue that are close in time and size can be matched. Fill the reserve well before you need it, with more than one rescue takes.</li>
+        <li>NEAR Intents' operators can read the deposit and the reserve. Confidential Intents controls access; it isn't cryptography that hides the balance from everyone.</li>
+      </ul>
+      <p class="intro"><a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/ZEC.md">The whole flow, its tests and its evidence</a>, and the <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md">threat model</a>.</p>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <p>Shield, a project by <a href="https://h10xindex.xyz">H10X</a> for the BNB Chain Privacy Hackathon, NEAR Intents track, Confidential DeFi.</p>
+  <p><a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Code on GitHub</a>. Not financial advice.</p>
+</footer>
+</body>
+</html>

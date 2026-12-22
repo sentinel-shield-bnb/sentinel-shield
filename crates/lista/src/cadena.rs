@@ -23,8 +23,8 @@ pub const MULTICALL3: Address = address!("cA11bde05977b3631167028862bE2a173976CA
 /// same unit.
 pub const DECIMALES_PRECIO: u32 = 8;
 
-/// The six bStocks Lista deployed the stock oracle with. More were listed later: those that show
-/// up in the switch's events are added automatically.
+/// The six bStocks Lista deployed the stock oracle with. Lista has listed many more since: the radar
+/// finds them in the switch's events and in Moolah's markets, and hands them to the watcher.
 pub const BSTOCKS: [(&str, Address); 6] = [
     ("NVDAB", address!("02Fca66C1D1aFB4E2A7884261eB00F63598a7436")),
     ("TSLAB", address!("5b1910eAaD6450E50f816082Aa078C41F10C292f")),
@@ -33,6 +33,11 @@ pub const BSTOCKS: [(&str, Address); 6] = [
     ("CRCLB", address!("80f3D493EBCe97e343c53D29a137942416B4ffC0")),
     ("SPCXB", address!("be9D156892E55e7154BcD3cB0FEA677F9D3103E1")),
 ];
+
+/// The first six, as the lists that also hold stocks found later.
+pub fn primeras_acciones() -> Vec<(String, Address)> {
+    BSTOCKS.iter().map(|(s, a)| (s.to_string(), *a)).collect()
+}
 
 /// The contracts a read uses. By default, the ones above.
 #[derive(Debug, Clone, Copy)]

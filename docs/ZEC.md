@@ -1,0 +1,80 @@
+# Fill the reserve with shielded ZEC
+
+Shield defends a loan on BNB Chain from a private reserve. This page is about the way in: topping that reserve up with ZEC from a shielded balance. The page a user sees is https://shield.h10xindex.xyz/zec.html.
+
+## Why ZEC
+
+A private reserve is only as private as the deposit that filled it. A deposit from BNB Chain, or from Base, comes from an address, and that address has a history: whoever looks can walk back from the reserve to its owner. Our own first deposit did exactly that (it came from the borrower's wallet, see [THREAT_MODEL.md, R1](THREAT_MODEL.md#7-residual-risks)).
+
+A shielded Zcash balance has no address to walk back to. So ZEC gives a borrower on BNB Chain something BNB Chain can't: money with no sender, that only shows up when it repays the loan.
+
+## The flow
+
+```mermaid
+flowchart LR
+  Z["Shielded ZEC<br/>(Zodl, NoirWallet)"] -- "zcash: QR code,<br/>address or button" --> D["One-time address<br/>on Zcash"]
+  D --> N["NEAR Intents<br/>ZEC becomes USDC"]
+  N --> R["Confidential balance<br/>the reserve"]
+  R -- "when liquidation gets close" --> V["Invisible vault<br/>on BNB Chain"]
+  V -- "repays the debt" --> L["The loan on<br/>Lista Lending"]
+```
+
+1. `shield-agente deposit --from zec` asks NEAR Intents' Agent API for a deposit address: ZEC in, BNB Chain USDC out, credited to the agent's confidential balance. It prints the address, the minimum, the deadline and a link to the top-up's page.
+2. The page shows the address as a QR code ([ZIP 321](https://zips.z.cash/zip-0321): `zcash:t1…?amount=0.02`), with buttons to copy the address and the amount. With NoirWallet in the browser, a button pays straight from the shielded balance.
+3. The page follows the money: the ZEC arrives, NEAR Intents turns it into USDC, the reserve has it.
+4. From there it is Shield's usual defense: when the loan needs it, the agent pays the loan's invisible vault, and one transaction deploys it and repays the debt on Lista. See [ARCHITECTURE.md](ARCHITECTURE.md).
+
+NEAR keeps a receipt of the top-up in its public log. The owner can show one on the public page with `deposit show <op>`, and any visitor's browser checks it with NEAR's own code.
+
+| Step | Anyone can see | What stays private |
+| --- | --- | --- |
+| ZEC to the one-time address | How much that address receives on Zcash, and when | Who sent it: it leaves a shielded balance |
+| NEAR Intents turns it into USDC | That the address was a NEAR Intents deposit, and the number of the account it credits | Whose account that is, and what the money is for |
+| It waits in the confidential balance | Nothing | How much there is, and which loan it defends |
+| Shield repays the loan | USDC reaches an address with no history on BNB Chain, and one transaction repays the debt | That it was ever ZEC, and how much is left |
+
+## Try it
+
+**Without setting anything up.** Open https://shield.h10xindex.xyz/zec.html.
+
+**With your own agent.** You need a Linux server, an [Agent API key](https://docs.near-intents.org/integration/agent-api/overview) and a phone or computer with a passkey.
+
+```bash
+bash deploy/instalar.sh                                                # watcher, agent and defense service
+sudo -u shield /srv/shield/bin/shield-agente owner                     # your passkey (Face ID), on the signing page
+sudo -u shield /srv/shield/bin/shield-agente create --destination <your BNB Chain address> --budget 50 --max 100
+sudo -u shield /srv/shield/bin/shield-agente deposit --from zec        # the address, and the link to its page
+sudo -u shield /srv/shield/bin/shield-agente balance                   # once it says the reserve has it
+sudo -u shield /srv/shield/bin/shield-agente receipt <op_…>            # NEAR's receipt, checked against its log
+```
+
+The page needs the site too (`deploy/instalar_web.sh`). Without it the command still prints the address, and `status <op_…>` follows it.
+
+**Only the code.** `cd agente && npm ci && npm test` (Node 24) runs the whole way against a stand-in for the Agent API and a small copy of NEAR's log: [`depositos.test.mjs`](../agente/test/depositos.test.mjs).
+
+## Where the code is
+
+| Piece | Code |
+| --- | --- |
+| Asking for the address and following the money | [`agente/src/agente.mjs`](../agente/src/agente.mjs): `deposito`; [`agente/src/depositos.mjs`](../agente/src/depositos.mjs); [`agente/src/defensa.mjs`](../agente/src/defensa.mjs): `revisarDepositos` |
+| The page: QR code, amount, NoirWallet, each step | [`web/zec.html`](../web/zec.html), [`web/zec.js`](../web/zec.js) |
+| NEAR's receipt, checked in the browser | [`agente/src/recibo.mjs`](../agente/src/recibo.mjs), bundled with NEAR's SDK into `web/near.js` |
+| From the reserve to the loan | [`agente/src/defensa.mjs`](../agente/src/defensa.mjs): `rescate`; [`contracts/src/ShieldVault.sol`](../contracts/src/ShieldVault.sol) |
+
+**NoirWallet.** The page talks to the extension directly (`window.noirwallet.zcash`), with the two requests its own [wallet adapter](https://github.com/NoirWallet/zcash-wallet-adapter) makes: `zcash_requestAccounts`, then `zcash_sendTransaction` with `fundingSource: "shielded"`. We don't bundle the adapter because it has no licence yet; the day it has one, it can take the place of those thirty lines.
+
+**A link nobody can forge.** A payment link that carries its own address is a gift to a phisher: same site, another address. Shield's link carries only a random number. The page reads the address from a file that the server writes under that number, after getting it from NEAR Intents, so a made-up link opens nothing. The number travels after the `#`, which a browser never sends to any server.
+
+## State
+
+- Built and tested in v0.15.0: the command, the page, the receipts.
+- The deposit address comes from NEAR Intents on mainnet. The first top-up in ZEC goes on the [ZEC page](https://shield.h10xindex.xyz/zec.html), with its Zcash transaction and NEAR's receipt, as soon as it is made.
+- The NoirWallet button has been tried against a stand-in for the extension, not with the extension itself.
+
+## Limits
+
+- The ZEC leaves the shielded pool to reach the one-time address, so its amount and time are public on Zcash. NEAR Intents gives transparent addresses for ZEC.
+- ZEC sent from a transparent address brings that address's history with it. Shield it first.
+- A top-up and a rescue close in time and size can be matched. Fill the reserve early, with more than one rescue takes. `prefund` moves the payment to the vault away from the rescue, too.
+- NEAR Intents' operators can read the deposit and the reserve: Confidential Intents controls access, it isn't cryptography.
+- Between the ZEC and the USDC there is a swap, with its fee and the price of that moment.

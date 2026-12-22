@@ -45,7 +45,7 @@ pub fn id_de(m: &IMoolah::MarketParams) -> B256 {
 #[derive(Debug, Clone)]
 pub struct MercadoAccion {
     pub id: B256,
-    pub colateral: (&'static str, Address),
+    pub colateral: (String, Address),
     pub prestado: (&'static str, Address),
     pub oraculo: Address,
     pub irm: Address,
@@ -63,7 +63,7 @@ pub struct Busqueda {
     pub lltvs: Vec<U256>,
 }
 
-pub async fn buscar<P: Provider>(p: &P, d: &Dir, colaterales: &[(&'static str, Address)]) -> Result<Busqueda> {
+pub async fn buscar<P: Provider>(p: &P, d: &Dir, colaterales: &[(String, Address)]) -> Result<Busqueda> {
     // IRMs: the public ones and those of the seed markets
     let r = multicall(p, d.multicall, &SEMILLAS.map(|id| (d.moolah, enc(IMoolah::idToMarketParamsCall { id })))).await?;
     let mut irms = IRMS.to_vec();
@@ -85,7 +85,7 @@ pub async fn buscar<P: Provider>(p: &P, d: &Dir, colaterales: &[(&'static str, A
             for oraculo in [d.oraculo, d.precios] {
                 for irm in &irms {
                     for lltv in &lltvs {
-                        params.push((*col, pres, IMoolah::MarketParams { loanToken: pres.1, collateralToken: col.1, oracle: oraculo, irm: *irm, lltv: *lltv }));
+                        params.push((col, pres, IMoolah::MarketParams { loanToken: pres.1, collateralToken: col.1, oracle: oraculo, irm: *irm, lltv: *lltv }));
                     }
                 }
             }
@@ -113,7 +113,7 @@ pub async fn buscar<P: Provider>(p: &P, d: &Dir, colaterales: &[(&'static str, A
             let tot = dec::<IMoolah::marketCall>(&r[3 * k]);
             MercadoAccion {
                 id: ids[i],
-                colateral: *col,
+                colateral: (*col).clone(),
                 prestado: *pres,
                 oraculo: m.oracle,
                 irm: m.irm,

@@ -4,7 +4,7 @@
 import { createHash, createPublicKey, generateKeyPairSync, randomBytes, sign as firmarEc, verify as verificarFirma } from "node:crypto";
 import { agentCreateCommitment, offchainMessageChallenge, walletRequestChallenge } from "@near-intents-agent-api/sdk";
 import { verifyAuthenticationResponse } from "@simplewebauthn/server";
-import { ORIGEN, RP_ID, USDC_BSC, USDT_BSC } from "../src/config.mjs";
+import { ORIGEN, RP_ID, USDC_BSC, USDT_BSC, ZEC_ASSET } from "../src/config.mjs";
 
 export const USDC_BASE = "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near";
 import * as web from "../../web/webauthn.js";
@@ -133,6 +133,7 @@ export class ApiFalsa {
     if (m === "GET" && p === "/v1/tokens") return { cuerpo: { data: [
       ...[USDT_BSC, USDC_BSC].map((asset_id, i) => ({ asset_id, symbol: i ? "USDC" : "USDT", decimals: 18, blockchain: "bsc", price: 1, price_updated_at: null, price_expires_at: null })),
       { asset_id: USDC_BASE, symbol: "USDC", decimals: 6, blockchain: "base", price: 1, price_updated_at: null, price_expires_at: null },
+      { asset_id: ZEC_ASSET, symbol: "ZEC", decimals: 8, blockchain: "zec", price: 612.4, price_updated_at: null, price_expires_at: null },
     ] } };
     if (m === "GET" && p === "/v1/whoami") return { cuerpo: { api_key_id: "a".repeat(64), tenant_id: this.tenant } };
     if (m === "POST" && p === "/v1/generate-intent") return this.generar(c);
@@ -151,11 +152,14 @@ export class ApiFalsa {
       if (m === "POST" && sub === "/deposit") {
         if (!h["idempotency-key"]) return err(400, "validation_failed", "request", "idempotency");
         const base = c.origin_asset === USDC_BASE;
-        const op = { id: this.id("op"), tipo: "deposit", status: "PENDING_DEPOSIT", agente: a.id, t: new Date().toISOString(), detalles: { action: "deposit", deposit_address: "0x" + "d".repeat(40), min_amount: base ? "1000000" : "1000000000000000000", expires_at: "2026-12-21T00:00:00Z", refund_to: "x" } };
+        const zec = c.origin_asset === ZEC_ASSET;
+        const op = { id: this.id("op"), tipo: "deposit", status: "PENDING_DEPOSIT", agente: a.id, t: new Date().toISOString(), detalles: { action: "deposit", deposit_address: zec ? "t1KdMAE4XFqpQto2LdLpHssXJ3WoVvMxqka" : "0x" + "d".repeat(40), min_amount: zec ? "2000000" : base ? "1000000" : "1000000000000000000", expires_at: "2026-12-29T00:00:00Z", refund_to: "x" } };
         this.ops.set(op.id, op);
         return { status: 202, cuerpo: this.estado(op) };
       }
       if (m === "POST" && sub === "/withdraw") return this.retirar(a, h, c);
+      const rc = /^\/operations\/([^/]+)\/receipt$/.exec(sub);
+      if (m === "GET" && rc) return this.recibo(rc[1]);
       if (m === "GET" && sub === "/grants") {
         const lista = [{ grant_id: a.grantId, credential_type: "token", label: "shield-defensa", revoked_at: a.tokenRevocado ?? null }, ...(a.claves ?? []).map((k) => ({ grant_id: k.id, credential_type: "public_key", label: k.label, revoked_at: k.revocado ?? null }))];
         return { cuerpo: { data: lista } };
@@ -326,6 +330,24 @@ export class ApiFalsa {
     return c.htm === h.__metodo.toUpperCase() && c.aud === h.__url && c.body_sha256 === createHash("sha256").update(h.__crudo).digest("hex") && c.idempotency_key === h["idempotency-key"];
   }
 
+  /** The ZEC of a deposit arrives and is swapped: what NEAR reports then. */
+  abonar(id, { recibido, abonado }) {
+    const op = this.ops.get(id);
+    op.status = "SUCCESS";
+    delete op.detalles.deposited_amount; // the status does not always say it; the receipt does
+    Object.assign(op.detalles, { amount_out: abonado });
+    if (this.registro) op.recibo = this.registro.emitir({ type: "deposit", origin_asset: ZEC_ASSET, destination_asset: USDC_BSC, confidential: true, deposited_amount: recibido, amount_out: abonado, intent_hash: "8".repeat(44) }, { id, cuando: op.t });
+  }
+
+  /** A settled operation's receipt: a leaf of `registro` (registro-falso.mjs), PENDING until its head covers it. */
+  recibo(id) {
+    const op = this.ops.get(id);
+    if (!op || op.status !== "SUCCESS" || !["withdraw", "deposit"].includes(op.tipo)) return err(409, "receipt_not_available", "request", "no receipt");
+    if (!op.recibo) return { cuerpo: { correlation_id: id, type: op.tipo, status: "UNLOGGED", details: {}, receipt: null } };
+    const listo = Number(op.recibo.leaf_index) < this.registro.publicadas;
+    return { cuerpo: { correlation_id: id, type: op.tipo, status: listo ? "PROVEN" : "PENDING", details: { ...JSON.parse(op.recibo.terms), note: op.detalles.request?.note, settled_at: op.t }, receipt: listo ? op.recibo : null } };
+  }
+
   retirar(a, h, c) {
     const token = h["x-grant-token"];
     if (h["x-grant-proof"]) {
@@ -358,6 +380,11 @@ export class ApiFalsa {
     this.retiradas.push(c);
     const op = { id: this.id("op"), tipo: "withdraw", status: "SUCCESS", agente: a.id, t: new Date().toISOString(), detalles: { action: "withdraw", request: c, amount_in: entra.toString(), amount_out: importe.toString(), destination_tx_hash: "0x" + "ab".repeat(32) } };
     this.ops.set(op.id, op);
+    if (this.registro) {
+      const { asset, recipient, chain, reference, max_amount_in, amount_out } = c;
+      const terminos = { type: "withdraw", asset, recipient, chain, confidential: true, reference, amount_out, max_amount_in, intent_hash: "7".repeat(44), destination_tx_hash: op.detalles.destination_tx_hash };
+      op.recibo = this.registro.emitir(terminos, { id: op.id, cuando: op.t });
+    }
     return { status: 202, cuerpo: { ...this.estado(op), status: "PROCESSING" } };
   }
 }

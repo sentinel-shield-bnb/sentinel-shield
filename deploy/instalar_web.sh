@@ -5,7 +5,7 @@
 # `shield` pointing to the same IP as sentinel.h10xindex.xyz.
 #
 # Usage, as root, from the package copy:
-#   bash /root/shield-v0.13.3/deploy/instalar_web.sh
+#   bash /root/shield-v0.15.0/deploy/instalar_web.sh
 #
 # What it does:
 #   1. Checks the DNS (if it does not resolve yet, it goes on: Caddy gets the certificate once it does).
@@ -42,10 +42,15 @@ carpeta() { # owner group mode path
 }
 
 [ "$(id -u)" -eq 0 ] || fallo "run it as root"
-for f in web/index.html web/estilo.css web/app.js web/dueno.html web/dueno.js web/webauthn.js web/verificar.html web/verificar.js web/comprobar.js web/keccak.js web/reto.js web/panel.html web/panel.js web/radar.html web/radar.js web/abi.js web/shieldvault.json web/tee.js web/dcap.js deploy/shield-web.service deploy/shield-web.timer deploy/shield-radar.service deploy/shield-radar.timer deploy/shield.caddy; do
+# every file of the page (agente/test/sitio-web.test.mjs fails if one is missing here)
+PAGINA=(index.html data.html judges.html radar.html verificar.html zec.html panel.html dueno.html estilo.css previa.png
+  portada.js simulador.js datos.js radar.js abi.js verificar.js comprobar.js keccak.js near.js zec.js qr.js panel.js
+  dueno.js webauthn.js reto.js tee.js dcap.js shieldvault.json
+  fuentes/archivo.woff2 fuentes/inter-tight.woff2 fuentes/OFL-archivo.txt fuentes/OFL-inter-tight.txt)
+for f in "${PAGINA[@]/#/web/}" deploy/shield-web.service deploy/shield-web.timer deploy/shield-radar.service deploy/shield-radar.timer deploy/shield.caddy; do
   [ -f "$AQUI/$f" ] || fallo "$AQUI/$f is missing"
 done
-case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.13.3)" ;; esac
+case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.15.0)" ;; esac
 id "$USR" >/dev/null 2>&1 || fallo "user $USR does not exist: install Shield first with deploy/instalar.sh"
 [ -x "$BIN" ] || fallo "$BIN is missing: install Shield first with deploy/instalar.sh"
 "$BIN" web --help >/dev/null 2>&1 || fallo "$BIN has no web command: install this version first with deploy/instalar.sh"
@@ -74,7 +79,10 @@ fi
 
 paso "2/6 website folders"
 carpeta root caddy 750 "$WEB"
-install -o root -g caddy -m 640 "$AQUI/web/index.html" "$AQUI/web/estilo.css" "$AQUI/web/app.js" "$AQUI/web/dueno.html" "$AQUI/web/dueno.js" "$AQUI/web/webauthn.js" "$AQUI/web/verificar.html" "$AQUI/web/verificar.js" "$AQUI/web/comprobar.js" "$AQUI/web/keccak.js" "$AQUI/web/reto.js" "$AQUI/web/panel.html" "$AQUI/web/panel.js" "$AQUI/web/radar.html" "$AQUI/web/radar.js" "$AQUI/web/abi.js" "$AQUI/web/shieldvault.json" "$AQUI/web/tee.js" "$AQUI/web/dcap.js" "$WEB/"
+carpeta root caddy 750 "$WEB/fuentes"
+for f in "${PAGINA[@]}"; do install -o root -g caddy -m 640 "$AQUI/web/$f" "$WEB/$f"; done
+rm -f "$WEB/app.js" # its place is taken by portada.js and datos.js since v0.14
+echo "  ${#PAGINA[@]} files, from fonts to pages: a visit loads nothing from third parties"
 # the enclave the owner's phone checks before signing (Phala Cloud): published only once it exists
 TEEAPP="$AQUI/deploy/enclave/tee-app.json"
 if [ -f "$TEEAPP" ]; then
@@ -84,7 +92,7 @@ else
   rm -f "$WEB/tee-app.json"
 fi
 carpeta "$USR" caddy 2750 "$WEB/datos"
-stat -c '  %U:%G %a %n' "$WEB" "$WEB"/index.html "$WEB"/estilo.css "$WEB"/app.js "$WEB"/dueno.html "$WEB"/dueno.js "$WEB"/webauthn.js "$WEB"/verificar.html "$WEB"/verificar.js "$WEB"/comprobar.js "$WEB"/keccak.js "$WEB"/reto.js "$WEB"/panel.html "$WEB"/panel.js "$WEB"/radar.html "$WEB"/radar.js "$WEB"/abi.js "$WEB"/shieldvault.json "$WEB"/datos
+stat -c '  %U:%G %a %n' "$WEB" "$WEB/index.html" "$WEB/fuentes" "$WEB/datos"
 
 paso "3/6 website data every minute (no network)"
 install -o root -g root -m 644 "$AQUI/deploy/shield-web.service" /etc/systemd/system/shield-web.service
@@ -166,7 +174,11 @@ else
     sleep 3
   done
   echo "  page:              $CODIGO (must be 200)"
+  echo "  judges' page:      $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/judges.html") (must be 200)"
+  echo "  live data page:    $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/data.html") (must be 200)"
+  echo "  link preview:      $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/previa.png") (must be 200)"
   echo "  verifier page:     $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/verificar.html") (must be 200)"
+  echo "  ZEC top-up page:   $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/zec.html") (must be 200)"
   echo "  owner's panel:     $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/panel.html") (must be 200; with no key it shows demo data)"
   echo "  Lista radar page:  $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/radar.html") (must be 200)"
   echo "  data:              $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/datos/shield.json") (must be 200)"

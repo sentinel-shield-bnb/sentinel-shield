@@ -1,0 +1,26 @@
+name: Release
+
+# each version tag gets its notes, from CHANGELOG.md: its own and those of the versions not published
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Publish the notes of this version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          previous=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^" 2>/dev/null || true)
+          bash deploy/notas.sh "$version" "${previous#v}" > notes.md
+          gh release create "$GITHUB_REF_NAME" --title "Shield $version" --notes-file notes.md --verify-tag

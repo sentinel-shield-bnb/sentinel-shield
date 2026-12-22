@@ -33,7 +33,8 @@
   const corta = (a) => (a ? a.slice(0, 6) + '…' + a.slice(-4) : '-');
   const enlaceTx = (h, t) => el('a', { href: 'https://bscscan.com/tx/' + h, target: '_blank', rel: 'noopener' }, t || corta(h));
   const enlaceDir = (a, t) => el('a', { href: 'https://bscscan.com/address/' + a, target: '_blank', rel: 'noopener' }, t || corta(a));
-  const pct = (x, d = 1) => (x == null || !Number.isFinite(Number(x)) ? '-' : Number(x).toFixed(d) + ' %');
+  const pct = (x, d = 1) => (x == null || !Number.isFinite(Number(x)) ? '-' : Number(x).toFixed(d) + '%');
+  const uno = (n, palabra) => `${Number(n || 0).toLocaleString('en-US')} ${palabra}${Number(n) === 1 ? '' : 's'}`;
   const usd = (x) => {
     const n = Number(x || 0);
     if (n >= 1e6) return '$' + (n / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 }) + 'M';
@@ -41,6 +42,7 @@
     return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
   const fecha = (ms) => (ms ? new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '-');
+  const dia = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(ms));
   function hace(ms) {
     const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
     if (s < 90) return s + ' s ago';
@@ -85,61 +87,61 @@
   const paramsDe = (m) => [m.loan, m.collateral, m.oracle, m.irm, BigInt(m.lltv)];
 
   // ----- the radar
+  const cifra = (nombre, valor, detalle, clase) => el('li', {}, el('span', {}, nombre), el('b', { class: clase }, valor), el('span', { class: 'bajo' }, detalle));
+
   function pintarRadar() {
     const cob = $('cobertura');
     if (!radar) {
-      cob.replaceChildren(el('span', { class: 'pill tenue' }, 'The radar has not published its first pass yet: it starts with the newest blocks and walks back to 18 June 2026.'));
+      cob.replaceChildren(el('span', { class: 'pill tenue' }, 'The radar has not published its first pass yet. It starts with the newest blocks and walks back to 18 June 2026.'));
       return;
     }
     const c = radar.coverage || {};
     cob.replaceChildren(
-      el('span', { class: 'pill ' + (c.complete ? 'ok' : 'tenue') }, c.complete ? 'Complete: every block since Lista added bStocks (18 June 2026)' : `Covers ${c.fromText ? 'from ' + c.fromText : 'recent blocks'} to now · still walking back to 18 June`),
-      el('span', { class: 'pill tenue' }, `blocks ${Number(c.fromBlock).toLocaleString('en-US')}–${Number(c.toBlock).toLocaleString('en-US')} · updated ${hace(radar.generated_ms)}`),
-      ...(c.nodeKeepsOldLogs === false ? [el('span', { class: 'pill aviso' }, 'this node keeps no older logs: with an archive node the radar reaches June')] : []),
-      ...(c.missedBlocks > 0 ? [el('span', { class: 'pill tenue' }, `${Number(c.missedBlocks).toLocaleString('en-US')} blocks missed while the node kept only its newest logs`)] : []),
+      el('span', { class: 'pill ' + (c.complete ? 'ok' : 'tenue') }, c.complete ? 'Every block since Lista added stocks, on 18 June 2026' : `${c.pct ?? 0}% of the blocks since 18 June 2026 read so far`),
+      el('span', { class: 'pill tenue' }, `Updated ${hace(radar.generated_ms)}, block ${Number(c.toBlock).toLocaleString('en-US')}`),
     );
     const L = radar.loans || {};
+    const S = radar.shorts || {};
+    const q = radar.liquidations || {};
     const diez = (radar.exposure || []).find((x) => x.dropPct === 10) || {};
     const fuera = peorFueraDeHorario();
-    const liq = radar.liquidations || {};
     $('cifras').replaceChildren(...[
-      el('li', {}, el('h3', {}, `${L.count ?? 0} loans`), el('p', {}, `${usd(L.debtUsd)} borrowed against ${usd(L.collateralUsd)} of bStocks, median LTV ${pct(L.medianLtvPct)}. ${L.liquidatableNow ? `${L.liquidatableNow} already above their liquidation LTV.` : ''}`)),
-      el('li', {}, el('h3', {}, `${diez.loans ?? 0} loans · ${usd(diez.debtUsd)}`), el('p', {}, 'would become liquidatable after a 10 % gap at the open, the size of a bad Monday.')),
-      fuera ? el('li', {}, el('h3', {}, pct(fuera.lowPct, 2)), el('p', {}, `the deepest off-hours drop Shield's watcher has recorded (${fuera.symbol}, ${fecha(fuera.closedAt)}), while Wall Street was closed.`)) : null,
-      el('li', {}, el('h3', {}, `${liq.count ?? 0} liquidations`), el('p', {}, liq.dated ? `of bStock loans seen in the covered blocks; ${pct(liq.offHoursPct, 0)} of them with Wall Street closed. ${usd(liq.repaidUsd)} repaid by liquidators.` : 'of bStock loans seen in the covered blocks.')),
+      cifra('Borrowed against stocks', usd(L.debtUsd), `${uno(L.count, 'loan')}, half of them over ${pct(L.medianLtvPct)} LTV`),
+      cifra('Shares behind them', usd(L.collateralUsd), radar.stocksListed ? `Lista prices ${uno(radar.stocksListed, 'stock')}` : ''),
+      cifra('Within reach of a 10% fall', uno(diez.loans, 'loan'), `${usd(diez.debtUsd)} of debt${L.liquidatableNow ? `; ${L.liquidatableNow} over the limit already` : ''}`, diez.loans ? 'alta' : ''),
+      cifra('Liquidations', Number(q.count || 0).toLocaleString('en-US'), q.dated ? `${q.offHours} with New York closed, ${q.weekend || 0} of those on a weekend or holiday` : 'none in the blocks read so far'),
+      q.count ? cifra('Lost in penalties', usd(q.penaltyUsd), `by ${uno(q.borrowers, 'borrower')}, on ${usd(q.repaidUsd)} liquidated`) : null,
+      fuera ? cifra('Deepest off-hours fall', `−${pct(Math.abs(fuera.lowPct), 2)}`, `${fuera.symbol}, after ${dia(fuera.closedAt)}'s close`) : null,
     ].filter(Boolean));
+    $('cortos').textContent = S.loans ? `Not counted above: ${uno(S.loans, 'loan')} the other way round (${usd(S.debtUsd)}), where the stock is what was borrowed. A fall helps those.` : '';
     const total = Math.max(1, Number(L.count || 0));
     $('exposicion').replaceChildren(el('ul', { class: 'barras' }, (radar.exposure || []).map((x) =>
       el('li', {},
-        el('span', { class: 'et' }, `−${x.dropPct} %`),
+        el('span', { class: 'et' }, `−${x.dropPct}%`),
         el('span', { class: 'pista' }, el('span', { class: 'lleno', style: { width: Math.min(100, (x.loans / total) * 100).toFixed(1) + '%' } })),
-        el('span', { class: 'val' }, `${x.loans} loans · ${usd(x.debtUsd)}`)))));
+        el('span', { class: 'val' }, `${uno(x.loans, 'loan')}, ${usd(x.debtUsd)}`)))));
 
     const senales = new Map(((shield && shield.stocks) || []).map((s) => [s.symbol, s.signal]));
-    const filas = (radar.stocks || []).slice(0, 30).map((s) => {
+    const filas = (radar.stocks || []).slice(0, 60).map((s) => {
       const g = senales.get(s.symbol);
       return el('tr', {},
-        el('td', { class: 'simbolo' }, s.symbol),
-        el('td', { class: 'num', 'data-l': 'Loans' }, s.loans),
-        el('td', { class: 'num', 'data-l': 'Debt' }, usd(s.debtUsd)),
-        el('td', { class: 'num', 'data-l': 'Closest to liquidation' }, s.nearestDropPct == null ? '-' : s.nearestDropPct === 0 ? 'liquidatable' : `−${pct(s.nearestDropPct)}`),
-        el('td', { class: 'num', 'data-l': 'Median drop to liquidation' }, s.medianDropPct == null ? '-' : `−${pct(s.medianDropPct)}`),
-        el('td', { class: 'num', 'data-l': '24/7 market' }, g && g.vsListaPct != null ? `${g.market} ${g.vsListaPct > 0 ? '+' : ''}${g.vsListaPct.toFixed(2)} %` : '-'));
+        el('td', { class: 'simbolo' }, s.symbol, el('span', { class: 'bajo' }, uno(s.loans, 'loan'))),
+        el('td', { class: 'num' }, usd(s.debtUsd)),
+        el('td', { class: 'num' }, s.nearestDropPct == null ? '' : s.nearestDropPct === 0 ? 'over the limit' : `a ${pct(s.nearestDropPct)} fall`, s.medianDropPct == null ? '' : el('span', { class: 'bajo' }, `half of them, ${pct(s.medianDropPct)}`)),
+        el('td', { class: 'num extra' }, g && g.vsListaPct != null ? [`${g.vsListaPct > 0 ? '+' : '−'}${Math.abs(g.vsListaPct).toFixed(2)}%`, el('span', { class: 'bajo' }, g.market)] : ''));
     });
     $('acciones').replaceChildren(filas.length
-      ? el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Stock'), el('th', { class: 'num' }, 'Loans'), el('th', { class: 'num' }, 'Debt'), el('th', { class: 'num' }, 'Closest to liquidation'), el('th', { class: 'num' }, 'Median drop to liquidation'), el('th', { class: 'num' }, '24/7 vs Lista'))), el('tbody', {}, filas))
-      : el('p', { class: 'vacio' }, 'No loans with debt found yet in the covered blocks.'));
+      ? el('table', { class: 'estrecha' }, el('thead', {}, el('tr', {}, el('th', {}, 'Stock'), el('th', { class: 'num' }, 'Borrowed'), el('th', { class: 'num' }, 'Closest loan is liquidated by'), el('th', { class: 'num extra' }, 'Hyperliquid against Lista'))), el('tbody', {}, filas))
+      : el('p', { class: 'vacio' }, 'No loans with debt found yet in the blocks read so far.'));
 
-    const ult = (liq.latest || []).slice(0, 12);
+    const ult = (q.latest || []).slice(0, 8);
     $('liquidaciones').replaceChildren(ult.length
-      ? el('div', { class: 'tabla' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'When'), el('th', {}, 'Stock'), el('th', { class: 'num' }, 'Repaid by the liquidator'), el('th', {}, 'Wall Street'), el('th', {}, 'Transaction'))),
+      ? el('div', { class: 'tabla' }, el('table', { class: 'estrecha' }, el('thead', {}, el('tr', {}, el('th', {}, 'When'), el('th', {}, 'Stock'), el('th', { class: 'num' }, 'Debt repaid by the liquidator'))),
         el('tbody', {}, ult.map((x) => el('tr', {},
-          el('td', { 'data-l': 'When' }, fecha(x.t_ms)),
-          el('td', { class: 'simbolo', 'data-l': 'Stock' }, x.symbol),
-          el('td', { class: 'num', 'data-l': 'Repaid' }, usd(x.repaidUsd)),
-          el('td', { 'data-l': 'Wall Street' }, x.offHours == null ? '-' : x.offHours ? 'closed' : 'open'),
-          el('td', { 'data-l': 'Transaction' }, enlaceTx(x.tx)))))))
-      : el('p', { class: 'vacio' }, 'No liquidation of a bStock loan in the covered blocks.'));
+          el('td', {}, x.t_ms ? fecha(x.t_ms) : '', x.offHours == null ? '' : el('span', { class: 'bajo' }, x.offHours ? 'New York closed' : 'New York open')),
+          el('td', { class: 'simbolo' }, x.symbol),
+          el('td', { class: 'num' }, usd(x.repaidUsd), el('span', { class: 'bajo' }, enlaceTx(x.tx, 'transaction'))))))))
+      : el('p', { class: 'nota' }, 'No liquidation of a stock-backed loan in the blocks read so far.'));
   }
 
   /** The deepest off-hours drop the watcher has recorded, of any stock. */
@@ -174,8 +176,8 @@
     destino.replaceChildren(el('div', { class: 'sellado' },
       el('p', {}, el('strong', {}, 'Your invisible vault: '), enlaceDir(dir, dir)),
       el('ul', {},
-        el('li', {}, 'Computed in this browser, like the factory will: CREATE2 of the market, the borrower, the owner and a seal of a random nonce with the rules ', el('code', {}, reglas), '.'),
-        el('li', {}, 'Open it on BscScan: no code, no transactions, nothing that points at your loan. Nobody can tell it is yours, or that the loan is defended.'),
+        el('li', {}, 'Computed in this browser, like the factory will: CREATE2 of the market, the borrower, the owner and a seal of a random nonce with the rules ', el('code', {}, reglas), ` (drop, trigger and target).`),
+        el('li', {}, 'Open it on BscScan: no code, no transactions, nothing that points at your loan. Nobody can tell that it is yours, or that the loan is defended.'),
         el('li', {}, 'With Shield running, the owner signs this address as the agent\'s only destination with Face ID; it appears on BNB Chain only in the transaction that rescues the loan.'),
         el('li', {}, 'Nothing was sent anywhere. Seal it again and you get a different, equally unlinkable address.'))));
   }
@@ -190,7 +192,7 @@
     const base = { colateral: x.colateral, deuda: x.deuda, precio: e.precio, lltv: BigInt(m.lltv), disparoPuntos: REGLAS.disparo, objetivoPuntos: REGLAS.objetivo, minimo: e.minimo };
     const ahora = A.plan({ ...base, caidaPct: fueraAhora ? REGLAS.caida : 0, factor: fueraAhora ? factor : null });
     const fin = A.plan({ ...base, caidaPct: REGLAS.caida, factor });
-    if (ahora.decision === 'sin_precio') return el('div', { class: 'tarjeta' }, el('div', { class: 'cab' }, el('h2', {}, `${m.symbol}/${m.loanSymbol}`)), el('p', { class: 'det' }, 'No price for this stock right now: the LTV cannot be computed.'));
+    if (ahora.decision === 'sin_precio') return el('div', { class: 'tarjeta' }, el('div', { class: 'cab' }, el('h2', {}, `${m.symbol}/${m.loanSymbol}`)), el('p', { class: 'det' }, 'No price for this stock right now, so its LTV cannot be computed.'));
     const ltv = A.aPct(ahora.ltv);
     const deudaUsd = unidades(x.deuda, m.decLoan) * (e.usdPrestado || 1);
     const colateral = unidades(x.colateral, m.decCollateral);
@@ -207,23 +209,23 @@
     const repago = unidades(ahora.repago, m.decLoan);
     const decision = ahora.decision === 'defender'
       ? el('p', { class: 'shield-dice alta' }, el('strong', {}, `Shield would act now: `), `repay ${repago.toLocaleString('en-US', { maximumFractionDigits: 4 })} ${m.loanSymbol} from its hidden reserve${ahora.total ? ' (the whole debt: the rest would fall below Lista\'s minimum loan)' : `, back to a ${pct(objetivo)} LTV`}. No collateral sold, no ${pct((1 / (1 - 0.3 * (1 - lltv / 100)) - 1) * 100, 2)} liquidation incentive.`)
-      : el('p', { class: 'shield-dice' }, el('strong', {}, 'Shield would watch: '), `${fueraAhora ? 'off-hours' : 'once Wall Street closes'}, its forecast (${REGLAS.caida} % drop${factor != null ? ', from the lower 24/7 price' : ''}) puts this loan at ${pct(p.previsto)}, under its ${pct(disparo)} trigger. It would repay just enough if ${m.symbol} fell to about ${usd(precioDisparo)} off-hours${e.usdColateral ? ` (${pct((precioDisparo / e.usdColateral - 1) * 100)} from ${usd(e.usdColateral)})` : ''}.`);
+      : el('p', { class: 'shield-dice' }, el('strong', {}, 'Shield would watch: '), `${fueraAhora ? 'off-hours' : 'once New York closes'}, its forecast (a ${REGLAS.caida}% drop${factor != null ? ', from the lower 24/7 price' : ''}) puts this loan at ${pct(p.previsto)}, under its ${pct(disparo)} trigger. It would repay just enough if ${m.symbol} fell to about ${usd(precioDisparo)} off-hours${e.usdColateral ? ` (${pct((precioDisparo / e.usdColateral - 1) * 100)} from ${usd(e.usdColateral)})` : ''}.`);
     return el('div', { class: 'tarjeta' },
       el('div', { class: 'cab' },
         el('h2', {}, `${m.symbol}/${m.loanSymbol}`),
-        el('span', { class: 'pill ' + (e.abierta === false ? 'aviso' : 'tenue') }, e.abierta === false ? 'switched off on Lista' : 'open on Lista'),
+        e.abierta === false ? el('span', { class: 'pill aviso' }, 'switched off on Lista') : null,
         el('span', { class: 'pill ' + (ahora.decision === 'defender' ? 'aviso' : 'ok') }, ahora.decision === 'defender' ? 'Shield would defend now' : 'Shield would watch')),
       barra(p),
       el('ul', { class: 'cifras-p' },
         el('li', {}, el('span', {}, 'LTV now'), el('b', { class: ltv >= disparo ? 'alta' : '' }, pct(ltv))),
         el('li', {}, el('span', {}, 'Liquidated at'), el('b', {}, pct(lltv))),
-        el('li', {}, el('span', {}, 'A drop that liquidates it'), el('b', { class: ahora.caidaLiquidacion < 15 ? 'alta' : '' }, ahora.caidaLiquidacion === 0 ? 'already liquidatable' : `−${pct(ahora.caidaLiquidacion)}`)),
-        el('li', {}, el('span', {}, 'Debt · collateral'), el('b', {}, `${usd(deudaUsd)} · ${usd(colateralUsd)}`))),
+        el('li', {}, el('span', {}, 'A drop that liquidates it'), el('b', { class: ahora.caidaLiquidacion < 15 ? 'alta' : '' }, ahora.caidaLiquidacion === 0 ? 'over the limit already' : `−${pct(ahora.caidaLiquidacion)}`)),
+        el('li', {}, el('span', {}, 'Debt, and shares behind it'), el('b', {}, `${usd(deudaUsd)} / ${usd(colateralUsd)}`))),
       decision,
       el('p', { class: 'det' },
         peor ? `Shield's watcher has seen ${m.symbol} fall ${pct(Math.abs(peor.lowPct), 2)} off-hours (${fecha(peor.closedAt)}); ${Math.abs(peor.lowPct) >= ahora.caidaLiquidacion ? 'that move would liquidate this loan.' : 'this loan would have survived it.'} ` : '',
-        g ? `Hyperliquid's 24/7 ${g.market} trades at ${usd(g.price)}, ${g.vsListaPct > 0 ? '+' : ''}${Number(g.vsListaPct).toFixed(2)} % against Lista's price${factor != null ? ': off-hours Shield forecasts from it' : ''}.` : ''),
-      el('p', { class: 'det' }, `Collateral ${colateral.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${m.symbol} · market `, el('code', {}, corta(m.id)), ` · rules assumed: Shield's defaults (forecast drop ${REGLAS.caida} % off-hours, trigger ${REGLAS.disparo} and target ${REGLAS.objetivo} points below the LLTV).`),
+        g ? `Hyperliquid's 24/7 ${g.market} trades at ${usd(g.price)}, ${g.vsListaPct > 0 ? '+' : ''}${Number(g.vsListaPct).toFixed(2)}% against Lista's price${factor != null ? ': off-hours Shield forecasts from it' : ''}.` : ''),
+      el('p', { class: 'det' }, `Collateral: ${colateral.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${m.symbol}, in market `, el('code', {}, corta(m.id)), `. Rules assumed: Shield's defaults, a ${REGLAS.caida}% drop off-hours, trigger ${REGLAS.disparo} and target ${REGLAS.objetivo} points below the limit.`),
       boton, sello);
   }
 
@@ -294,6 +296,9 @@
   }
 
   document.addEventListener('DOMContentLoaded', async () => {
+    // two of the menu's links stay on this page: close it when one is followed
+    const menu = document.querySelector('.menu');
+    menu.addEventListener('click', (ev) => { if (ev.target.closest('a')) menu.open = false; });
     $('formulario').addEventListener('submit', (ev) => {
       ev.preventDefault();
       const a = $('direccion').value.trim();

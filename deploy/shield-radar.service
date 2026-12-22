@@ -1,5 +1,5 @@
 [Unit]
-Description=Shield - Lista radar: every bStock loan on Lista and its weekend-gap exposure (read-only)
+Description=Shield - Lista radar: the loans backed by stocks on Lista and what a fall would liquidate (read-only)
 After=network-online.target shield-vigia.service
 Wants=network-online.target
 

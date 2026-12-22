@@ -3,231 +3,190 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shield · private pre-liquidation defense on BNB Chain</title>
-<meta name="description" content="Shield defends tokenized-stock loans on Lista Lending (BNB Chain) before liquidation, paying from a NEAR Intents confidential reserve. Live data from BNB Smart Chain mainnet.">
+<title>Shield: private liquidation defense for stock-backed loans on BNB Chain</title>
+<meta name="description" content="Shield pays your stock-backed loan down before it gets liquidated, from a reserve the market can't see. For loans against tokenized stocks on Lista Lending, on BNB Chain.">
 <meta name="theme-color" content="#060807">
+<link rel="canonical" href="https://shield.h10xindex.xyz/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Shield">
+<meta property="og:url" content="https://shield.h10xindex.xyz/">
+<meta property="og:title" content="Wall Street sleeps. Your loan doesn't.">
+<meta property="og:description" content="Shield pays your stock-backed loan down before it gets liquidated, from a reserve the market can't see. Live on BNB Chain.">
+<meta property="og:image" content="https://shield.h10xindex.xyz/previa.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The same loan after NVIDIA falls 17%: on its own it is liquidated, with Shield it stands at 60.7% loan-to-value.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%2366df9c' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23eef3ef' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/archivo@5.3.0/wdth.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter-tight@5.3.0/wght.css">
+<link rel="preload" href="fuentes/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="estilo.css">
-<script src="app.js" defer></script>
+<script src="keccak.js" defer></script>
+<script src="abi.js" defer></script>
+<script src="simulador.js" defer></script>
+<script src="portada.js" defer></script>
 </head>
 <body>
 <header class="top">
-  <a class="marca" href="#">
+  <a class="marca" href="./" aria-current="page">
     <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="m23 32 6.5 6.5L42 26" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span>Shield</span>
   </a>
-  <nav>
-    <a href="#problem">Problem</a>
-    <a href="#liquidator">Liquidator's view</a>
-    <a href="#live">Live data</a>
-    <a href="#offhours">Off-hours</a>
-    <a href="radar.html">Lista radar</a>
+  <nav class="ancha" aria-label="Main">
     <a href="radar.html#check">Check a loan</a>
-    <a href="panel.html">Owner's panel</a>
-    <a href="#how">How it works</a>
-    <a href="#privacy">Privacy</a>
-    <a href="#roadmap">Roadmap</a>
+    <a href="radar.html#radar">Lista radar</a>
+    <a href="verificar.html">Verify a rescue</a>
+    <a href="data.html">Live data</a>
+    <a href="judges.html">For judges</a>
+    <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">GitHub</a>
   </nav>
+  <details class="menu">
+    <summary>Menu</summary>
+    <nav aria-label="Main">
+      <a href="radar.html#check">Check a loan</a>
+      <a href="radar.html#radar">Lista radar</a>
+      <a href="verificar.html">Verify a rescue</a>
+      <a href="data.html">Live data</a>
+      <a href="judges.html">For judges</a>
+      <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">GitHub</a>
+    </nav>
+  </details>
 </header>
 
-<main>
+<main class="portada">
   <section class="hero">
-    <p class="eyebrow">BNB Chain Privacy Hackathon · NEAR Intents track · Confidential agents</p>
-    <h1>Defend tokenized-stock loans before liquidation, from a reserve nobody can see.</h1>
-    <p class="lead">Tokenized stocks trade around the clock; US exchanges stop for 49 hours every weekend, and their regular session is only 32.5 hours a week. A loan backed by them on Lista Lending can be liquidated at 4 a.m. on a Sunday, on a thin market, while its owner sleeps. Shield watches it every minute and repays just enough from a NEAR Intents confidential balance, through an invisible vault that appears on-chain only in the transaction that rescues the loan.</p>
-    <div class="pills">
-      <span class="pill" id="vivo">Connecting to the watcher…</span>
-      <a class="pill ok" href="verificar.html#vault=0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D">First automatic rescue · 19 Dec 2026 · sent privately · verify it</a>
-      <a class="pill ok" href="radar.html#check">Check any loan in your browser</a>
-      <a class="pill ok" href="radar.html#radar">Lista radar: every bStock loan and its weekend risk</a>
+    <div class="gancho">
+      <h1>Wall Street sleeps. <br>Your loan doesn't.</h1>
+      <p class="lead">Shield pays your stock-backed loan down before it gets liquidated, from a reserve the market can't see.</p>
+      <p class="donde">For loans against tokenized stocks on Lista Lending, on BNB Chain.</p>
+    </div>
+
+    <div class="sim">
+      <label for="caida"><span>NVIDIA falls after Friday's close</span><output id="caida-valor" for="caida">−17%</output></label>
+      <input type="range" id="caida" min="0" max="30" step="1" value="17" aria-describedby="sim-nota">
+      <div class="atajos">
+        <button type="button" data-caida="17">DeepSeek Monday, −17%</button>
+        <button type="button" data-caida="8">A bad weekend, −8%</button>
+      </div>
+      <div class="pareja">
+        <div class="lado">
+          <p class="cab"><span>On its own</span> <b class="ltv-n baja" id="ltv-solo">Liquidated</b> <span class="limite">75% limit</span></p>
+          <div class="pista"><i id="barra-solo" class="mal"></i></div>
+          <p class="que" id="texto-solo">The shares are seized at the low, plus up to $527 in penalty.</p>
+        </div>
+        <div class="lado nuestro">
+          <p class="cab"><span>With Shield</span> <b class="ltv-n" id="ltv-shield">60.7% LTV</b></p>
+          <div class="pista"><i id="barra-shield"></i></div>
+          <p class="que" id="texto-shield">$1,463 moved from the owner's reserve into their own debt, in 3 rescues. Penalty: $0.</p>
+        </div>
+      </div>
+      <p class="nota" id="sim-nota">$10,000 of tokenized NVIDIA, $6,500 borrowed, Shield's default rules, and the whole fall while New York is closed. Off-hours, Shield plans for a further 10% drop: its first payment comes at the close, before any fall.</p>
+      <p class="sr" id="sim-voz" aria-live="polite"></p>
+    </div>
+
+    <div class="siguiente">
+      <a class="boton" href="radar.html#check">Check my loan</a>
+      <a class="boton secundario" href="verificar.html#vault=0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D">Verify a real rescue</a>
+      <p><a href="judges.html">Judges: five checks in two minutes</a></p>
     </div>
   </section>
 
-  <section id="problem">
-    <h2>Stock loans that never sleep, on a market that does</h2>
-    <ol class="pasos cifras">
+  <section class="semana">
+    <h2>New York trades 32.5 hours a week. Your loan is exposed for all 168.</h2>
+    <div class="tira" id="tira">
+      <p class="fila"><b>New York's regular session</b> <span>nights are thin, weekends stop for 49 hours</span></p>
+      <div class="franja"><svg viewBox="0 0 1008 30" preserveAspectRatio="none" role="img" aria-label="The week from Monday to Sunday in New York time. Five regular sessions from 9:30 to 16:00, thin extended trading around them, and nothing from Friday 20:00 to Sunday 21:00.">
+        <rect class="noche" width="1008" height="30"/>
+        <path class="extendida" d="M0 0h120v30H0zM126 0h138v30H126zM270 0h138v30H270zM414 0h138v30H414zM558 0h138v30H558zM990 0h18v30H990z"/>
+        <path class="sesion" d="M57 0h39v30H57zM201 0h39v30H201zM345 0h39v30H345zM489 0h39v30H489zM633 0h39v30H633z"/>
+      </svg></div>
+      <p class="fila"><b>Lista can liquidate your loan</b> <span>at any hour, every day</span></p>
+      <div class="franja baja"></div>
+      <p class="dias" id="dias" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></p>
+    </div>
+    <p class="intro"><span id="bolsa"></span> Tokenized stocks never stop trading, and Lista never stops lending against them, repricing them or liquidating them. <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/PROBLEM.md">Sources and data</a></p>
+    <div class="vivo" id="vivo" hidden>
+      <p><b id="radar-n"></b> <span id="radar-t"></span></p>
+      <p id="caen" hidden><b id="caen-n"></b> <span id="caen-t"></span></p>
+      <p id="liq" hidden><b id="liq-n"></b> <span id="liq-t"></span></p>
+      <p class="nota">Read from BNB Chain by <a href="radar.html#radar">our radar</a><span id="radar-hace"></span>.</p>
+    </div>
+  </section>
+
+  <section id="how">
+    <h2>Three steps, and you go to sleep</h2>
+    <ol class="tres">
       <li>
-        <h3>49 hours</h3>
-        <p>every weekend with no US stock trading at all, even after Nasdaq and NYSE Arca moved to 23-hour weekdays in December 2026. bStocks keep trading and their collateral keeps being repriced.</p>
+        <h3>Set money aside in private</h3>
+        <p>Deposit USDT or USDC, or send another asset from another network, into a NEAR Intents confidential balance. Its size never appears on BNB Chain. From <a href="zec.html">shielded ZEC</a>, there isn't even a sender to follow.</p>
       </li>
       <li>
-        <h3>62% of activity</h3>
-        <p>in bStocks in July 2026 happened while Wall Street was closed, on thinner markets that are cheaper to push.</p>
+        <h3>Sign the rules with Face ID</h3>
+        <p>When to act, how much a day at most, and the only addresses the agent may pay: your loan's own sealed vaults. Shield's server can act inside those rules, never change them.</p>
       </li>
       <li>
-        <h3>24/7 liquidations</h3>
-        <p>Lista lends against bStocks around the clock. Its market switch has stayed open since our watcher started, even after Friday's close.</p>
-      </li>
-      <li>
-        <h3>Defense in the open is a target</h3>
-        <p>A visible backstop tells a liquidator who is defended, with how much, and when it fires. Shield hides all three until it acts. <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/PROBLEM.md">Sources and data</a></p>
+        <h3>Shield repays just enough</h3>
+        <p>It reads the loan every minute. If liquidation gets close, it pays part of your debt in one transaction. No shares are sold and there is no penalty.</p>
       </li>
     </ol>
   </section>
 
   <section id="liquidator">
-    <h2>What a liquidator sees</h2>
-    <p class="intro">Liquidators read BNB Chain like everyone else, scanning for loans close to their limit. Here is what they can learn about the same loan with no defense, with a defense in the open, and with Shield.</p>
+    <h2>What a liquidator can find out</h2>
+    <p class="intro">Liquidators read BNB Chain looking for loans close to their limit. Every loan on Lista is public. Its defense doesn't have to be.</p>
     <div class="tabla">
-      <table class="privacidad vista">
-        <thead><tr><th>Read on-chain</th><th>No defense</th><th>Public backstop<br><span class="sub">a vault or bot anyone can see</span></th><th>Shield</th></tr></thead>
+      <table class="vista">
+        <thead><tr><th scope="col">They ask</th><th scope="col">No defense</th><th scope="col">Public backstop</th><th scope="col">Shield</th></tr></thead>
         <tbody>
-          <tr><td class="q">Collateral, debt and LTV</td><td data-l="No defense">Yes</td><td data-l="Public backstop">Yes</td><td data-l="Shield">Yes: Lista is public</td></tr>
-          <tr><td class="q">Whether the loan is defended</td><td data-l="No defense">Yes: it is not</td><td data-l="Public backstop" class="mal">Yes: the backstop points at the loan</td><td data-l="Shield" class="priv">No: the vault has no code and no link to the loan until the rescue</td></tr>
-          <tr><td class="q">How much can be repaid</td><td data-l="No defense">Nothing</td><td data-l="Public backstop" class="mal">Yes: the backstop's balance</td><td data-l="Shield" class="priv">No: the reserve sits in a NEAR Intents confidential balance</td></tr>
-          <tr><td class="q">When the defense fires</td><td data-l="No defense">Never</td><td data-l="Public backstop" class="mal">Yes: its trigger is in the contract, or in the bot's past moves</td><td data-l="Shield" class="priv">No: the rules are sealed into the vault's address</td></tr>
-          <tr><td class="q">What that lets them do</td><td data-l="No defense">Wait for the price to cross the limit</td><td data-l="Public backstop" class="mal">Skip the loan, or push the price past the reserve or just beyond the trigger</td><td data-l="Shield" class="priv">Nothing to plan against: any loan might be defended</td></tr>
-          <tr><td class="q">What happens next</td><td data-l="No defense">Liquidated: the owner pays an 8.11% incentive on the NVDAB market</td><td data-l="Public backstop">Defended once, and the defense stays on show for the next attack</td><td data-l="Shield">Defended, then provable: the seal, nonce and rules are published and checked in your browser, and the loan moves to a new sealed vault</td></tr>
+          <tr><th scope="row">Is it defended?</th><td data-l="No defense">No, and it shows</td><td data-l="Public backstop">Yes, and it shows</td><td data-l="Shield" class="priv">They can't tell</td></tr>
+          <tr><th scope="row">With how much?</th><td data-l="No defense">Nothing</td><td data-l="Public backstop">The backstop's balance</td><td data-l="Shield" class="priv">They can't tell</td></tr>
+          <tr><th scope="row">When does it act?</th><td data-l="No defense">Never</td><td data-l="Public backstop">At the trigger in its contract</td><td data-l="Shield" class="priv">They can't tell</td></tr>
+          <tr><th scope="row">What can they do?</th><td data-l="No defense">Wait for the limit</td><td data-l="Public backstop">Push the price past the reserve</td><td data-l="Shield" class="priv">Nothing to plan against</td></tr>
         </tbody>
       </table>
     </div>
-    <h3 class="sub-h">The first automatic rescue, as a liquidator saw it</h3>
-    <ol class="linea">
-      <li><span class="t">Before</span><span>Saturday 19 December, 06:37 in New York, market closed. A loan on Lista's NVDAB/USDC market: 0.2878 NVDAB as collateral, 17.00 USDC borrowed, LTV 41.8%. Shield's off-hours rule assumed a 10% drop while New York is shut: forecast LTV 46.4%, above the loan's 45% trigger. Nothing on BNB Chain said the loan was protected.</span></li>
-      <li><span class="t">Payment</span><span>Nobody pressed anything. A minute later the service paid 1.61 USDC from the agent's NEAR Intents confidential balance to <a href="https://bscscan.com/address/0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D" target="_blank" rel="noopener">0x5b78…Fb5D</a>, an address with no code and no history. <a href="https://bscscan.com/tx/0x050d25691100229698c95fda381a77b3d4949a83b2e0b10d9ce40bd8685d1a98" target="_blank" rel="noopener">Transaction</a></span></li>
-      <li><span class="t">Rescue</span><span>One keeper transaction, sent privately straight to block builders and never in the public mempool, deployed the vault at that address and repaid 1.61 USDC on Lista: debt 17.00 → 15.39 USDC, LTV 37.8%. <a href="https://bscscan.com/tx/0x3968b94e4cca0be5adbd4f357aa9f51b61fd7ed3d182a7f244e1d07688b0615b" target="_blank" rel="noopener">Transaction</a></span></li>
-      <li><span class="t">Proof</span><span>Shield published the seal, the nonce and the rules (drop 10%, trigger 30 and target 33 points below the 75% LLTV: demo rules, set so that a defense was due that morning). Anyone can recompute the vault's address from them. <a href="verificar.html#vault=0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D">Verify it in your browser</a></span></li>
-      <li><span class="t">Then</span><span>The loan moved to its reserve vault, signed beforehand and still sealed. From the public data, nobody can tell whether it is still defended.</span></li>
-    </ol>
-    <p class="nota">Our first rescue, a manual one on the same loan two hours earlier, is <a href="verificar.html#vault=0x3A2BdDFDdc03D4340D93D636412B90d53B611a70">verifiable too</a>. What leaked here: the NEAR Intents payment is public and landed seconds before the rescue, so someone watching every withdrawal could guess that a rescue was coming, without knowing which loan. Since v0.11.1 the vault can be paid hours ahead instead, at a random moment (<code>prefund</code>), so the rescue needs no payment right before it. This demo's reserve was first funded from the borrower's own wallet, which links them; since v0.10.3 it can be funded from another network (we added 3 USDC from Base), and since v0.11 so can the keeper's gas, through a new keeper that never touched the borrower's wallet. Details in the <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md">threat model</a>.</p>
   </section>
 
-  <section id="live">
-    <h2>Lista's bStocks oracle, live</h2>
-    <p class="intro">The price Lista uses for each bStock, read from BNB Chain every minute, next to the New York session from NYSE's own calendar, holidays and early closes included. While New York is closed, Shield applies its stricter off-hours rules. Lista's oracle also has a market switch per stock: when a stock is switched off, borrowing, withdrawing collateral and liquidating are frozen, but repaying still works. So far Lista has kept every stock open around the clock, so Shield defends at any hour.</p>
-    <div class="global" id="bolsa" hidden></div>
-    <div class="global" id="global"></div>
-    <div class="tabla">
-      <table id="acciones">
-        <thead><tr><th>Stock</th><th>Status</th><th class="num">Oracle price</th><th class="num">24h</th><th>Last 7 days</th></tr></thead>
-        <tbody></tbody>
-      </table>
+  <section id="rescue" class="dos">
+    <div>
+      <h2>It has already happened, on mainnet</h2>
+      <p class="intro">Private before, provable after. A vault leaves no trace until the transaction that rescues its loan. Then Shield publishes the seal, the rules and NEAR's receipt of the payment, and anyone can check them.</p>
     </div>
-    <p class="nota" id="fuente"></p>
-  </section>
-
-  <section id="offhours">
-    <h2>Off-hours moves</h2>
-    <p class="intro">Every stretch with New York closed (nights, weekends, holidays), measured on Lista's own price: the price at the close, how far it fell below it and rose above it while New York was shut, and where it stood at the next open. A loan can be liquidated at any of those prices; this is the risk Shield's off-hours rules are sized for.</p>
-    <div class="tabla">
-      <table id="fuera">
-        <thead><tr><th>Stock</th><th>New York closed</th><th>Next open</th><th class="num">Close</th><th class="num">Deepest drop</th><th class="num">Highest rise</th><th class="num">At the open</th></tr></thead>
-        <tbody></tbody>
-      </table>
+    <div class="papel">
+      <p class="titulo">Rescue confirmation <span>Saturday 19 December 2026</span></p>
+      <dl>
+        <div><dt>New York</dt><dd>Closed. It was 6:37 in the morning</dd></div>
+        <div><dt>Loan</dt><dd>17.00 USDC against 0.2878 NVDAB, at 41.8% loan-to-value</dd></div>
+        <div><dt>Forecast</dt><dd>46.4% after a 10% drop, over the loan's 45% trigger</dd></div>
+        <div><dt>Paid</dt><dd>1.61 USDC from the confidential balance, to an address with no code and no history</dd></div>
+        <div><dt>Rescued</dt><dd>One transaction, sent privately to block builders, deployed the vault and repaid the debt: 15.39 USDC left, at 37.8%</dd></div>
+        <div><dt>Pressed by a person</dt><dd>Nothing</dd></div>
+        <div><dt>Shares sold, penalty paid</dt><dd>None</dd></div>
+      </dl>
+      <p class="enlaces"><a href="verificar.html#vault=0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D">Verify it in your browser</a> <a href="https://bscscan.com/tx/0x3968b94e4cca0be5adbd4f357aa9f51b61fd7ed3d182a7f244e1d07688b0615b" target="_blank" rel="noopener">See the rescue on BscScan</a></p>
+      <p class="letra">Our own small demo loan, with its trigger set 30 points below the limit so that a defense was due that morning.</p>
     </div>
   </section>
 
-  <section id="defense">
-    <h2>Invisible vaults</h2>
-    <p class="intro">A protected loan leaves no trace on BNB Chain. Its vault's address is sealed with a secret, so nothing links it to the loan, and the owner signs it into the agent's policy with a passkey. The vault appears on-chain only in the transaction that rescues the loan, which deploys it and repays the debt at once. Then Shield publishes the seal, the nonce and the rules, so anyone can recompute the address. Private before, provable after: <a href="verificar.html">verify a rescue in your browser</a>. Then the loan moves to its next sealed vault, signed beforehand, so a rescued loan does not show whether it is still defended.</p>
-    <p class="pill tenue" id="modo-defensa" hidden></p>
-    <p class="nota" id="sellados"></p>
-    <div class="tabla">
-      <table id="prestamos">
-        <thead><tr><th>Loan</th><th>Rescued</th><th class="num">Repaid</th><th class="num">Debt</th><th>Seal and rules</th><th>Transactions</th></tr></thead>
-        <tbody><tr><td class="vacio" colspan="6">No rescues yet.</td></tr></tbody>
-      </table>
-    </div>
+  <section id="privacy" class="dos">
+    <h2>What stays in the open</h2>
+    <p class="intro">Your loan on Lista, and each rescue once it has happened. NEAR Intents' operators can read the reserve. And a deposit and a payment that are close in time and size can be matched, so fund the reserve early, from a source unrelated to the loan. The <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md">threat model</a> says what stays private, from whom, and what doesn't.</p>
   </section>
 
-  <section id="copilot">
-    <h2>A risk copilot that cannot leak</h2>
-    <p class="intro">Before each weekend the owner can ask a copilot how much risk the loan carries and which rules to use. It runs on NEAR AI Cloud inside a trusted execution environment, so the loan, the rules and the reserve's size stay private. Shield checks every answer: NEAR AI's signature must cover the exact request and response, and the signing key must be attested on the spot, with a fresh nonce, by Intel TDX and NVIDIA's GPU attestation service. The numbers come from Shield's own code; the model explains and proposes, and a proposal only takes effect when the owner signs it with a passkey. The copilot never holds keys or moves money.</p>
-  </section>
-
-  <section id="history">
-    <h2>Switch history</h2>
-    <p class="intro">Every open and close the watcher has seen, in New York time. Lista has not switched a stock off since the watcher started: the switch looks reserved for halts and special events.</p>
-    <ol class="cambios" id="cambios"></ol>
-  </section>
-
-  <section id="gaps">
-    <h2>Reopening gaps</h2>
-    <p class="intro">If Lista switches a stock off, this table shows, for each closure, the price when it closed, the last price the oracle gave while closed, and the first price after reopening. The gap is what a loan is exposed to while nobody can act on it except by repaying.</p>
-    <div class="tabla">
-      <table id="huecos">
-        <thead><tr><th>Stock</th><th>Closed</th><th>Reopened</th><th class="num">Close</th><th class="num">Last while closed</th><th class="num">Reopen</th><th class="num">Gap</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-  </section>
-
-  <section id="how">
-    <h2>How Shield works</h2>
-    <ol class="pasos">
-      <li>
-        <h3>Hidden reserve</h3>
-        <p>The owner funds a NEAR Intents confidential balance with USDT or USDC, ahead of time. Its size never appears on BNB Chain.</p>
-      </li>
-      <li>
-        <h3>Owner-signed agent</h3>
-        <p>An agent account acts under a policy the owner signs with a passkey (Face ID): withdraw USDT or USDC only, a daily budget, and as destinations only the sealed addresses of the owner's vaults. The server can act inside those rules, never change them.</p>
-      </li>
-      <li>
-        <h3>Watch and forecast</h3>
-        <p>The watcher tracks the loan every minute, day and night, and plans the repayment at today's price and at a forecast drop.</p>
-      </li>
-      <li>
-        <h3>Repay just enough</h3>
-        <p>The agent sends the exact repayment to the vault, which repays the debt on Lista: R = D − T × V. No collateral sold, no liquidation penalty.</p>
-      </li>
-    </ol>
-  </section>
-
-  <section id="privacy">
-    <h2>What stays private</h2>
-    <p class="intro">Shield hides who is defended, with how much and by which rules, until the moment it acts. Someone pushing a price to trigger a liquidation needs to know whether the borrower can defend; until a rescue, they cannot work it out.</p>
-    <div class="tabla">
-      <table class="privacidad">
-        <thead><tr><th>Data</th><th>Who can see it</th></tr></thead>
-        <tbody>
-          <tr><td>Collateral, debt and LTV of the loan</td><td>Everyone, on BNB Chain</td></tr>
-          <tr><td>Whether the loan is protected</td><td class="priv">Nobody on-chain until a rescue: the vault is invisible</td></tr>
-          <tr><td>The rules (forecast drop, trigger, target)</td><td class="priv">Sealed in the vault's address until a rescue; published after it</td></tr>
-          <tr><td>Reserve balance</td><td class="priv">The owner, the agent and NEAR Intents' operators; never published</td></tr>
-          <tr><td>Each rescue: amount, time, seal</td><td>Everyone, on BNB Chain, provable in your browser</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="nota">A deposit and a payout close in time and amount can be linked, so Shield does not promise anonymity: fund the reserve ahead of time, from a source unrelated to the loan. What stays private, from whom, and what does not: <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md">threat model</a>.</p>
-  </section>
-
-  <section id="roadmap">
-    <h2>Roadmap</h2>
-    <ol class="hitos">
-      <li class="hecho"><span class="ver">v0.1 · Dec 18</span><span>Watcher of Lista's market switch and prices, on BNB Smart Chain mainnet</span><span class="est">Live</span></li>
-      <li class="hecho"><span class="ver">v0.2 · Dec 18</span><span>This page, with live data from the watcher</span><span class="est">Live</span></li>
-      <li class="hecho"><span class="ver">v0.3 · Dec 18</span><span>ShieldVault: a per-loan contract that can only repay that loan or refund its owner, tested against Lista's Moolah code</span><span class="est">Tested</span></li>
-      <li class="hecho"><span class="ver">v0.4 · Dec 18</span><span>Agent on the NEAR Intents Agent API: confidential reserve, passkey-signed policy, execution proofs</span><span class="est">Built</span></li>
-      <li class="hecho"><span class="ver">v0.5 · Dec 18</span><span>Keeper, vault factory and automatic defense; factory source verified on Sourcify</span><span class="est">Built</span></li>
-      <li class="hecho"><span class="ver">v0.6 · Dec 18</span><span>Invisible vaults: sealed addresses, deployed and used in the single transaction that rescues the loan; factory verified on BscScan and Sourcify</span><span class="est">Live</span></li>
-      <li class="hecho"><span class="ver">v0.7 · Dec 18</span><span>Risk copilot on NEAR AI private inference: each answer signed inside a TEE and verified (Intel TDX, NVIDIA GPU)</span><span class="est">Live</span></li>
-      <li class="hecho"><span class="ver">v0.7.1 · Dec 18</span><span><a href="verificar.html">Rescue verifier</a> that runs in your browser: seal, vault address and the rescue transaction, read from BNB Chain</span><span class="est">Live</span></li>
-      <li class="hecho"><span class="ver">v0.8 · Dec 18</span><span>Everything in English, with the original command names kept as aliases</span><span class="est">Live</span></li>
-      <li class="hecho"><span class="ver">v0.9 · Dec 19</span><span>First rescue on mainnet: confidential payment to a sealed address, vault deployed and debt repaid in one transaction. Threat model and data-backed problem statement</span><span class="est">Live</span></li>
-      <li class="hecho"><span class="ver">v0.9.1 · Dec 19</span><span>Off-hours mode: stricter rules whenever New York is closed, from NYSE's calendar, and every off-hours move measured on Lista's price</span><span class="est">Live</span></li>
-      <li class="hecho"><span class="ver">v0.9.2 · Dec 19</span><span>What a liquidator sees: an undefended loan, a public backstop and Shield side by side, with the first rescue step by step</span><span class="est">Live</span></li>
-      <li class="hecho"><span class="ver">v0.10 · Dec 19</span><span>The owner's phone checks every signature: it recomputes the challenge, the policy hash and each new vault's address before the button works</span><span class="est">Live</span></li>
-      <li class="hecho"><span class="ver">v0.10.2 · Dec 19</span><span>A new sealed vault after every rescue: reserve vaults signed with the first, so the published vault and rules are spent</span><span class="est">Live</span></li>
-      <li class="hecho"><span class="ver">v0.10.3 · Dec 19</span><span>Reserve funded from another network: it lands as BSC USDC in the confidential balance, with no link to the loan on BNB Chain</span><span class="est">Live</span></li>
-      <li class="hecho"><span class="ver">v0.10.4 · Dec 19</span><span>Rescues sent privately, straight to block builders: nothing in the public mempool before they land</span><span class="est">Live</span></li>
-      <li class="hecho"><span class="ver">v0.10.6 · Dec 19</span><span>Key-bound agent credential: the agent signs every request with its own key; no bearer token left on the server</span><span class="est">Live</span></li>
-      <li class="hecho"><span class="ver">v0.11 · Dec 19</span><span>Keeper gas from another network: BNB arrives from NEAR Intents' shared wallets, and a new keeper replaces one that ever touched the owner's wallet</span><span class="est">Live</span></li>
-      <li class="hecho"><span class="ver">v0.11.1 · Dec 19</span><span>Payment separated from the rescue: the invisible vault is paid hours ahead, at a random moment, so a rescue needs no NEAR Intents payment right before it</span><span class="est">Live</span></li>
-      <li class="hecho"><span class="ver">v0.12 · Dec 19</span><span>The owner's private panel on the phone: loans, reserve, keeper and warnings, published only encrypted with a key carried by the owner's link (<a href="panel.html">see the demo</a>)</span><span class="est">Live</span></li>
-      <li class="hecho"><span class="ver">v0.13 · Dec 20</span><span>The <a href="radar.html">Lista radar</a> and «Check a loan» in any browser, an off-hours forecast from Hyperliquid's 24/7 stock perpetuals, and a selective-disclosure link for auditors</span><span class="est">Live</span></li>
-      <li class="curso"><span class="ver">Next · Jan</span><span>The agent inside an attested TEE: its key and the rules readable by nobody, not even the server's operator</span><span class="est">In progress</span></li>
-      <li><span class="ver">v1.0 · Jan</span><span>Hackathon submission: demo and pitch</span><span class="est">Planned</span></li>
-    </ol>
+  <section id="next" class="dos">
+    <h2>What works today, and what comes next</h2>
+    <ul class="hitos">
+      <li class="hecho"><span class="ver">Today</span><span>Automatic rescues from a confidential reserve, sent privately to block builders. <a href="data.html#rescues">See them</a></span></li>
+      <li class="hecho"><span class="ver">Today</span><span>The Lista radar, and a check of any loan that runs in your browser. <a href="radar.html">Open it</a></span></li>
+      <li class="hecho"><span class="ver">Today</span><span>A private panel for the owner, and an expiring link for an auditor that shows no exact balance. <a href="panel.html">See the demo</a></span></li>
+      <li class="curso"><span class="ver">January</span><span>The agent inside an attested enclave, so not even the server's operator can read the rules or use its key</span></li>
+      <li><span class="ver">Then</span><span>An open beta for Lista borrowers, after an external review of the contracts</span></li>
+    </ul>
   </section>
 </main>
 
 <footer>
-  <p>Shield <span id="version">v0.4</span> · data read from BNB Smart Chain mainnet · the watcher signs and sends nothing · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">code on GitHub</a></p>
-  <p>A project by <a href="https://h10xindex.xyz">H10X</a> for the BNB Chain Privacy Hackathon · not financial advice</p>
+  <p>Shield <span id="version"></span>, a project by <a href="https://h10xindex.xyz">H10X</a> for the BNB Chain Privacy Hackathon, NEAR Intents track, Confidential DeFi.</p>
+  <p><a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Code on GitHub</a>. Not financial advice.</p>
 </footer>
 </body>
 </html>

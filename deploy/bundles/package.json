@@ -1,0 +1,17 @@
+{
+  "name": "shield-web-bundles",
+  "private": true,
+  "description": "What web/near.js, web/dcap.js and web/qr.js are built from (deploy/construir_web.sh)",
+  "license": "MIT",
+  "dependencies": {
+    "@near-intents-agent-api/sdk": "0.9.8",
+    "@noble/curves": "2.5.1",
+    "@noble/hashes": "2.5.1",
+    "@phala/dcap-qvl": "0.7.5",
+    "@scure/base": "2.5.1",
+    "qr": "0.7.2"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.0"
+  }
+}

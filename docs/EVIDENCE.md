@@ -6,7 +6,7 @@ Each claim Shield makes, its status, and where to check it. **Live** means it ra
 
 | Claim | Status | Evidence |
 | --- | --- | --- |
-| The watcher reads Lista on-chain every minute (market switch, oracle prices, six bStocks) | Live since Dec 2026 | https://shield.h10xindex.xyz and its public data at https://shield.h10xindex.xyz/datos/shield.json |
+| The watcher reads Lista on-chain every minute (the market switch, and the oracle's price of each listed bStock: six until v0.14) | Live since Dec 2026 | https://shield.h10xindex.xyz and its public data at https://shield.h10xindex.xyz/datos/shield.json |
 | Lista's contract addresses are checked on-chain before use (code, oracle wiring, minimum loan, pause state) | Live | `shield status`, run by the installer on every install |
 | An agent on the NEAR Intents Agent API, created by the owner with a passkey (Face ID) | Live | Agent `9ae293f58272de110c82a8da095f355cf41631e6a9724aa301bd5707792a575e`, status ACTIVE |
 | Its policy allows only `withdraw` of BNB Chain USDT/USDC from the confidential balance, to owner-signed destinations, within a budget | Live | `shield-agente policy`: revision 3, APPLIED, synced |
@@ -35,12 +35,19 @@ Each claim Shield makes, its status, and where to check it. **Live** means it ra
 | A vault can only repay that loan or refund its owner, and never leaves the debt below Lista's minimum | 14 contract tests against Lista's real Moolah code (`cd contracts && npm test`), including 200 random repayment amounts |
 | Rescue without funds deploys nothing; with funds, one transaction deploys and repays | Contract test "invisible vault" and the local-chain integration test (`npm run integracion`) |
 | The browser verifier computes exactly what the agent and the factory compute | `agente/test/verificar-web.test.mjs` against ethers |
+| Each payment carries the hash of the decision behind it, written before. After the rescue NEAR's receipt proves both, and the browser computes the decision again | `agente/test/recibo.test.mjs`, from the payment to the website; `bin/shield/tests/planes.json`, 240 plans both sides must agree on. To run on mainnet with the next rescue. The first two were paid before v0.15, so their payments carry no decision hash |
+| The reserve can be topped up with ZEC from a shielded balance, followed step by step on a page only its link opens | [ZEC.md](ZEC.md); `agente/test/depositos.test.mjs`. The first top-up on mainnet will show on https://shield.h10xindex.xyz/zec.html |
 | Copilot verification rejects another key, a changed answer or a stale nonce | `agente/test/copiloto.test.mjs` with fake NEAR AI and NRAS servers |
 | The agent never shows a signing link whose challenge does not match the policy on screen | `agente/test/agente.test.mjs` |
 | After each rescue the loan moves to a new sealed vault, signed beforehand with the first; the spent vault is published, the reserve never | `agente/test/agente.test.mjs`: four rescues through a three-vault reserve, the public data checked after each; `reseal` |
 | The owner's phone recomputes the challenge, the policy hash and each new vault address before signing, and refuses tampered requests | `agente/test/dueno-web.test.mjs` against NEAR's SDK; `shield-agente check-signing` against the live API |
 | Deployed bytecode equals a fresh compile of this repository | `npm test` in `contracts/` recompiles the standard JSON input |
-| Watcher maths: repayment to target, Moolah's rounding, liquidation incentive, New York time, NYSE sessions, holidays and early closes, off-hours moves | 59 Rust tests (`cargo test`) |
+| Watcher maths: repayment to target, Moolah's rounding, liquidation incentive, New York time, NYSE sessions, holidays and early closes, off-hours moves | 74 Rust tests (`cargo test`) |
+| The radar reads the whole history from a public archive: every block once, a full or failing archive loses nothing, and a node that has no old logs is not believed | `bin/shield/src/radar.rs` and `crates/lista/src/historial.rs`, against stand-ins for SQD's Portal and for a node. What share the live one has read is on https://shield.h10xindex.xyz/radar.html |
+| The home page's crash simulator follows the agent's plan, and shows the same numbers without JavaScript | `agente/test/sitio-web.test.mjs` |
+| The website loads nothing from third parties, and every link and file exists | `agente/test/sitio-web.test.mjs` |
+| The site's bundled scripts are built from this repository and pinned packages | `deploy/construir_web.sh` builds them again and compares, on every change |
+| All of these tests run in public on every change | [GitHub Actions](https://github.com/sentinel-shield-bnb/sentinel-shield/actions): Rust, Node and the contracts |
 
 ## Planned
 

@@ -1,5 +1,5 @@
 // Entry for web/dcap.js: Phala's pure-JS dcap-qvl, bundled for the browser, plus the one helper the
-// owner's page needs. Rebuild: deploy/construir_dcap.sh (pinned versions).
+// owner's page needs. Rebuild it with deploy/construir_web.sh (pinned versions).
 const { verify, Quote } = require('@phala/dcap-qvl');
 const hexABytes = (h) => Uint8Array.from(String(h).replace(/^0x/, '').match(/../g).map((x) => parseInt(x, 16)));
 const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');

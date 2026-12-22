@@ -71,5 +71,104 @@
     return entero + (f ? '.' + f : '');
   }
 
-  global.shieldComprobar = { sello, direccionVault, leerRecibo, unidades, resumida, TOPICO_CREADA, TOPICO_DEFENDIDA };
+  // the loan tokens Shield pays: their contract on BNB Chain and their name on NEAR Intents
+  const MONEDAS = {
+    USDT: { token: '0x55d398326f99059ff775485246999027b3197955', asset: 'nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near' },
+    USDC: { token: '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d', asset: 'nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near' },
+  };
+  const TOPICO_TRANSFER = bytesAHex(k(utf8('Transfer(address,address,uint256)')));
+
+  /** How much of a token a transaction sent to an address, from its receipt. */
+  function recibido(r, { token, destino }) {
+    let total = 0n;
+    for (const l of (r && r.logs) || []) {
+      const t = l.topics || [];
+      if (l.address.toLowerCase() !== token || t.length !== 3 || t[0].toLowerCase() !== TOPICO_TRANSFER || dir(t[2]) !== destino.toLowerCase()) continue;
+      total += BigInt(l.data);
+    }
+    return total;
+  }
+
+  /**
+   * Computes a published decision again from its own readings, with the loan's sealed rules. Returns
+   * the plan and what does not hold (nothing, if the decision is right).
+   */
+  function rehacerDecision(d, reglas, plan) {
+    const fallos = [];
+    const { read: l, rules: r, plan: p } = d;
+    if (r.dropPct !== reglas.caida || r.triggerPoints !== reglas.disparo || r.targetPoints !== reglas.objetivo) fallos.push('its rules are not the sealed ones');
+    // the drop is assumed only while the stock is off on Lista or New York is closed
+    const caida = l.newYorkClosed || l.stockOnLista === 'off' ? r.dropPct : 0;
+    if (p.assumedDropPct !== caida) fallos.push(`it assumes a ${p.assumedDropPct}% drop where the rules say ${caida}%`);
+    const hecho = plan({
+      colateral: BigInt(l.collateral), deuda: BigInt(l.debt), precio: BigInt(l.price), lltv: BigInt(l.lltv), minimo: BigInt(l.minimumLoan || 0),
+      caidaPct: caida, disparoPuntos: r.triggerPoints, objetivoPuntos: r.targetPoints, factor: l.lower24hPrice ? l.lower24hPrice.factor : null,
+    });
+    if (hecho.decision !== 'defender') fallos.push('those readings call for no rescue');
+    else if (hecho.repago !== BigInt(p.repay)) fallos.push(`those readings call for repaying ${resumida(unidades(hecho.repago))}, not ${resumida(unidades(BigInt(p.repay)))}`);
+    if (BigInt(d.pay) > BigInt(p.repay)) fallos.push('it pays more than it repays');
+    return { fallos, plan: hecho };
+  }
+
+  /**
+   * What NEAR's receipt says about a rescue's payment, one check at a time: { ok, titulo, detalle },
+   * with ok null for what is said but not checked. `v` comes from near.js: the receipt is already
+   * known to be in NEAR's log. `referenciaDe` hashes a decision and `plan` is the watcher's math.
+   */
+  function revisarPago(L, pago, v, decision, { referenciaDe, plan, dia, aPct }) {
+    const t = v.terminos;
+    const simbolo = (L.lastRescue && L.lastRescue.asset) || 'USDC';
+    const m = MONEDAS[simbolo];
+    const cuanto = `${resumida(unidades(BigInt(t.amount_out || t.amount || 0)))} ${simbolo}`;
+    const mismo = t.type === 'withdraw' && t.chain === 'bsc' && Boolean(m) && t.asset === m.asset && t.recipient.toLowerCase() === L.vault.toLowerCase() && v.id === pago.nearOperation && (!pago.paymentTx || !t.destination_tx_hash || t.destination_tx_hash.toLowerCase() === pago.paymentTx.toLowerCase());
+    const pasos = [{
+      ok: mismo,
+      titulo: "NEAR's log holds the payment",
+      detalle: mismo
+        ? `${cuanto} to this vault, settled on ${dia(v.liquidado)}. It is leaf ${v.hoja.toLocaleString('en-US')} of NEAR's public log, under a head signed by the log's witness. NEAR's own code checks the receipt here, without asking anyone.`
+        : 'The receipt is genuine, but it is of another payment.',
+    }, {
+      ok: t.confidential === true,
+      titulo: 'It came from a confidential balance',
+      detalle: t.confidential === true ? 'The receipt says so, and it names no account: nobody learns whose balance it was, or how much is left in it.' : 'The receipt says it was paid from a public balance.',
+    }];
+    if (!decision) {
+      pasos.push({ ok: null, titulo: 'No decision hash in this payment', detalle: 'It was made before Shield v0.15, which began to commit each decision to its payment.' });
+      return pasos;
+    }
+    const comprometida = referenciaDe(decision) === t.reference;
+    pasos.push({
+      ok: comprometida,
+      titulo: 'The decision came before the payment',
+      detalle: comprometida
+        ? `The payment carried ${corta(t.reference.slice(7))}, the hash of the decision published now. NEAR logged it with the payment, so the decision was not written, or changed, afterwards.`
+        : 'The published decision is not the one whose hash the payment carried.',
+    });
+    const d = JSON.parse(decision);
+    if (d.vault.toLowerCase() !== L.vault.toLowerCase() || d.loan.market !== L.market || d.loan.borrower.toLowerCase() !== L.borrower.toLowerCase() || d.pay !== String(t.amount_out || t.amount)) {
+      pasos.push({ ok: false, titulo: 'The decision is about this payment', detalle: 'It names another loan, vault or amount.' });
+      return pasos;
+    }
+    if (d.what === 'prefund') {
+      pasos.push({ ok: null, titulo: 'Decided as money set aside', detalle: `At a random moment and with a random extra, so its time and size say nothing about the rescue. Block ${d.read.block.toLocaleString('en-US')}.` });
+      return pasos;
+    }
+    if (d.what === 'manual') {
+      pasos.push({ ok: null, titulo: 'Asked for by the owner', detalle: `The owner gave the amount in the server's terminal; the rules did not call for it. Loan-to-value then: ${d.plan.ltvPct}%.` });
+      return pasos;
+    }
+    const { fallos, plan: hecho } = rehacerDecision(d, JSON.parse(L.strategy), plan);
+    const deuda = resumida(unidades(BigInt(d.read.debt)), 2);
+    pasos.push({
+      ok: !fallos.length,
+      titulo: 'The decision follows the sealed rules',
+      detalle: fallos.length
+        ? `Computed again here, it does not hold: ${fallos.join('; ')}.`
+        : `At block ${d.read.block.toLocaleString('en-US')} the loan owed ${deuda} ${simbolo}, ${aPct(hecho.ltv).toFixed(1)}% of its collateral.${d.read.lower24hPrice ? ` The 24/7 market ${d.read.lower24hPrice.market} already traded lower.` : ''}${d.plan.assumedDropPct ? ` With the ${d.plan.assumedDropPct}% drop the rules assume, that is ${aPct(hecho.ltvPrevisto).toFixed(1)}%` : ' That is'}, over the ${aPct(hecho.disparo).toFixed(1)}% trigger. Computed again here, the repayment is the same: ${resumida(unidades(hecho.repago))} ${simbolo}.`,
+    });
+    return pasos;
+  }
+  const corta = (h) => `${h.slice(0, 6)}…${h.slice(-4)}`;
+
+  global.shieldComprobar = { sello, direccionVault, leerRecibo, recibido, rehacerDecision, revisarPago, unidades, resumida, MONEDAS, TOPICO_CREADA, TOPICO_DEFENDIDA, TOPICO_TRANSFER };
 })(typeof window !== 'undefined' ? window : globalThis);

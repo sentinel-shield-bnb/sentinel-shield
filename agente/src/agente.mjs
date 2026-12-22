@@ -9,6 +9,8 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import {
   AgentApiError,
+  LogUnavailableError,
+  ReceiptNotCoveredError,
   createGrantCredential,
   createIdempotencyKey,
   createWorkloadKey,
@@ -20,7 +22,10 @@ import {
   verifyPasskeyChallenge,
 } from "@near-intents-agent-api/sdk";
 import { API_URL, CADENA, LOG_ORIGEN, MONEDAS, TESTIGO_CLAVE, moneda, monedaDeAsset, monedaDeToken, rutas } from "./config.mjs";
+import { NOTA } from "./decision.mjs";
+import { anotarDeposito, enlaceRecarga } from "./depositos.mjs";
 import { enlaceFirma, enlaceRegistro, leerFirma, leerRegistro } from "./dueno.mjs";
+import { reunirPrueba } from "./recibo.mjs";
 import { aAtomico, activosDe, construirPolitica, deAtomico, destinosDe, direccion, leerMensaje, resumir, revisarCambio, revisarGrant } from "./politica.mjs";
 
 const EN_CURSO = new Set(["PROCESSING", "QUEUED"]);
@@ -47,7 +52,7 @@ function escribirJson(ruta, valor) {
 
 const leerJson = (ruta) => JSON.parse(readFileSync(ruta, "utf8"));
 /** How people name networks, as NEAR Intents names them in /v1/tokens. */
-const REDES = { bnb: "bsc", "bnb chain": "bsc", bep20: "bsc", arbitrum: "arb", solana: "sol", ethereum: "eth", polygon: "pol", optimism: "op", avalanche: "avax", tron: "tron" };
+const REDES = { bnb: "bsc", "bnb chain": "bsc", bep20: "bsc", zcash: "zec", arbitrum: "arb", solana: "sol", ethereum: "eth", polygon: "pol", optimism: "op", avalanche: "avax", tron: "tron" };
 /** JSON with sorted keys, to compare policies. */
 const canonico = (v) =>
   Array.isArray(v) ? `[${v.map(canonico).join(",")}]`
@@ -392,10 +397,13 @@ export class Agente {
    * A deposit address for the confidential balance. From BNB Chain by default; with `red` (base,
    * arbitrum, solana...), from another network: NEAR Intents converts it on the way and it lands as
    * BSC USDT or USDC (`destino`), so on BNB Chain nothing ties the reserve to the borrower's wallet.
+   * From Zcash (`origen` zec) not even the network it comes from shows who sent it, if it leaves a
+   * shielded balance; that top-up has its own page (depositos.mjs, web/zec.html).
    */
-  async deposito({ cantidad, origen = "usdt", red = "bsc", destino } = {}) {
+  async deposito({ cantidad, origen, red = String(origen).toLowerCase() === "zec" ? "zec" : "bsc", destino } = {}) {
     const { agent_id } = this.agente();
     const cadena = REDES[String(red).toLowerCase()] ?? String(red).toLowerCase();
+    origen ??= cadena === "zec" ? "zec" : "usdt";
     // what lands in the confidential balance: BSC USDT or USDC (USDC unless said otherwise)
     const m = moneda(destino ?? (["usdt", "usdc"].includes(String(origen).toLowerCase()) ? origen : "usdc"));
     let desde;
@@ -409,7 +417,7 @@ export class Agente {
         const hay = tokens.filter((x) => x.blockchain === cadena).map((x) => x.symbol);
         throw new Aviso(hay.length ? `NEAR Intents takes no ${origen} on ${cadena}; it takes: ${[...new Set(hay)].slice(0, 20).join(", ")}` : `NEAR Intents knows no network called ${red}`);
       }
-      desde = { asset: t.asset_id, decimales: t.decimals, simbolo: t.symbol, nombre: `${t.symbol} on ${cadena}` };
+      desde = { asset: t.asset_id, decimales: t.decimals, simbolo: t.symbol, nombre: cadena === "zec" ? "ZEC" : `${t.symbol} on ${cadena}`, precio: t.price ?? null };
     }
     const pet = { origin_asset: desde.asset };
     if (cadena !== "bsc") pet.destination_asset = m.asset;
@@ -418,16 +426,18 @@ export class Agente {
     const d = r.details ?? {};
     if (!d.deposit_address) throw new Aviso("the API gave no deposit address: do not send anything");
     const origenM = { decimales: desde.decimales, simbolo: desde.simbolo };
+    const nota = anotarDeposito(this.ruta("depositos.json"), { op: r.correlation_id, cadena, desde, m, detalles: d, cantidad });
     this.decir(
-      `Send ${desde.nombre} to this address${cadena === "bsc" ? ", from your wallet" : ", from a wallet or exchange account that has nothing to do with the loan"}:`,
+      `Send ${desde.nombre} to this address${cadena === "bsc" ? ", from your wallet" : cadena === "zec" ? ", from a shielded balance (Zodl, NoirWallet): then nobody can tell who sent it" : ", from a wallet or exchange account that has nothing to do with the loan"}:`,
       `  ${d.deposit_address}`,
+      ...(cadena === "zec" ? [`  With its QR code, and the way to the reserve step by step (ready within a minute): ${enlaceRecarga(nota)}`] : []),
       `  Minimum: ${d.min_amount ? importeDe(d.min_amount, origenM) : "-"}${d.memo ? ` · memo: ${d.memo}` : ""} · before ${d.expires_at ?? "-"}`,
       cadena === "bsc"
         ? `It reaches the agent's confidential balance as ${m.simbolo}. Track it with: status ${r.correlation_id}`
         : `NEAR Intents converts it on the way: it reaches the agent's confidential balance as ${m.simbolo} on BNB Chain, and nothing on BNB Chain ties it to the borrower. Track it with: status ${r.correlation_id}`,
       "If you send less than the minimum, or after that time, the money goes back to the agent's balance, not to your wallet.",
     );
-    return r;
+    return { ...r, nota };
   }
 
   /** Available confidential balance. With `callado` it only returns it: { usdt: "0.49", usdc: "4" }. */
@@ -522,7 +532,12 @@ export class Agente {
     this.decir(`WARNING: the read of ${prestatario} named the loan to the BSC RPC: ${por}. Keep the radar running; with an RPC that keeps old logs (BSC_LOGS_RPC_URL) it knows every borrower since 18 June.`);
   }
 
-  async defender({ destino, cantidad, mercado, prestatario, caida, motivo, simular = false, keeper = null, moneda: monedaPedida = "usdt" }) {
+  /**
+   * Pays from the confidential balance: an exact amount to an address the signed policy allows. With
+   * `decision` (decision.mjs), the payment carries its hash as the reference, which NEAR's receipt
+   * commits to, and NEAR is not told the reason; without it, `motivo` goes in the execution's note.
+   */
+  async defender({ destino, cantidad, mercado, prestatario, caida, motivo, decision = null, simular = false, keeper = null, moneda: monedaPedida = "usdt" }) {
     const { agent_id } = this.agente();
     const a = direccion(destino);
     let importe;
@@ -566,19 +581,21 @@ export class Agente {
     const peticion = {
       ...base,
       max_amount_in: ((entra * 101n) / 100n).toString(),
-      // without the address: an invisible vault's must not appear in any record
-      reference: `shield-${Date.now()}`,
-      ...(razon ? { note: unaLinea(razon, 500) } : {}),
+      // never the address or the rules: an invisible vault's must not appear in any other record
+      reference: decision?.referencia ?? `shield-${Date.now()}`,
+      ...(decision ? { note: NOTA } : razon ? { note: unaLinea(razon, 500) } : {}),
     };
+    // the decision's text stays here: NEAR gets only its hash
+    const guardada = decision ? { decision: decision.texto } : {};
     // the key is saved before sending: if it breaks, the retry reuses it and nothing is paid twice
     const clave = createIdempotencyKey();
     const op = this.ruta(join("ops", `${clave}.json`));
-    escribirJson(op, { clave, peticion, estado: "enviando", creado: new Date().toISOString() });
+    escribirJson(op, { clave, peticion, ...guardada, estado: "enviando", creado: new Date().toISOString() });
     const r = await asistente.withdraw(agent_id, peticion, { idempotencyKey: clave });
-    escribirJson(op, { clave, peticion, correlation_id: r.correlation_id, estado: r.status, creado: new Date().toISOString() });
+    escribirJson(op, { clave, peticion, ...guardada, correlation_id: r.correlation_id, estado: r.status, creado: new Date().toISOString() });
     this.decir(`Sent: ${r.correlation_id} (${r.status}). Waiting for it to reach BSC...`);
     const s = await this.esperar(r.correlation_id);
-    escribirJson(op, { clave, peticion, correlation_id: r.correlation_id, estado: s.status, fallo: s.failure_code, detalles: s.details, actualizado: new Date().toISOString() });
+    escribirJson(op, { clave, peticion, ...guardada, correlation_id: r.correlation_id, estado: s.status, fallo: s.failure_code, detalles: s.details, actualizado: new Date().toISOString() });
     const d = s.details ?? {};
     this.decir(
       `Result: ${s.status}${s.failure_code ? ` (${s.failure_code})` : ""}`,
@@ -636,6 +653,24 @@ export class Agente {
       if (d[k] != null) this.decir(`  ${k}: ${/amount/.test(k) ? deAtomico(d[k], 18) : d[k]}`);
     }
     return s;
+  }
+
+  /**
+   * NEAR's receipt of a settled payment or deposit, checked against the live log and kept with all it
+   * takes to check it again without asking anyone: { estado: "PROVEN", prueba, detalles }. PENDING
+   * while the log's head does not cover it yet; UNLOGGED if NEAR never will.
+   */
+  async recibo(id, registro = {}) {
+    const { agent_id } = this.agente();
+    const r = await this.api.getReceipt(agent_id, id);
+    if (!r.receipt) return { estado: r.status, detalles: r.details };
+    try {
+      return { estado: "PROVEN", prueba: await reunirPrueba(r.receipt, registro), detalles: r.details };
+    } catch (e) {
+      // the log is a moment behind or did not answer: this says nothing about the receipt
+      if (e instanceof ReceiptNotCoveredError || e instanceof LogUnavailableError) return { estado: "PENDING", detalles: r.details, espera: e.message };
+      throw e;
+    }
   }
 
   /** Cryptographic proof of an operation's trail, against the witness pinned here. */

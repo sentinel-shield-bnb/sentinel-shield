@@ -1,0 +1,122 @@
+# Changelog
+
+What changed in each version of Shield.
+
+## 0.15.0 (22 Dec 2026)
+
+- Each rescue now comes with NEAR's receipt of its payment. The verifier checks it in your browser with NEAR's own code: the payment is in NEAR's public log and it left a confidential balance, without saying whose.
+- The decision comes first, and it can be proved. Before paying, Shield writes down what it read, the rules and the result; the payment carries that text's hash, and the text is published after the rescue. The verifier checks the hash and computes the decision again.
+- NEAR Intents is no longer told why it pays. The forecast, the trigger and the target used to travel in the payment's note; now only the salted hash does.
+- The reserve can be filled with ZEC from a shielded balance, which leaves no sender to follow. `deposit --from zec` gives a one-time address and a page with its QR code, a button for NoirWallet and each step until the money is in the reserve.
+- `receipt` checks a payment's receipt from the terminal. A published one needs no key.
+- The owner's panel lists the reserve's latest top-ups.
+- The radar no longer asks dRPC for old blocks. Its free plan gives a hundred at a time, so it never read any.
+- Trigger and target points are rounded the same way by the watcher and the browser. Some values with a decimal differed by a millionth of a point.
+
+## 0.14.1 (22 Dec 2026)
+
+- The radar reads Lista's history from two public archives instead of one. When SQD's is full, a public dRPC node that keeps old logs takes over from the other end, and whatever arrives counts.
+- New blocks are followed while the history is being read, so none is missed.
+- The radar's page says what share of the history has been read.
+
+## 0.14.0 (21 Dec 2026)
+
+- The Lista radar covers every stock Lista lists, not six, and reads its history back to 18 June 2026 from SQD's public archive. It fills by itself the blocks its node dropped.
+- The radar tells apart loans where the stock is the collateral and loans where the stock is what was borrowed, and counts the liquidations that came with New York closed, those on a weekend or holiday, and what they cost in penalties.
+- The watcher records the price of every listed stock, starting with those the radar finds.
+- A new home page: a crash simulator that runs the agent's own plan, the week hour by hour, and what the radar has found. A page for judges, a page with all the live data, and a menu on phones.
+- The website loads nothing from third parties: its fonts are its own now.
+- Shield no longer publishes how many loans it protects, nor whether a rescued loan is still protected.
+- Fixed: a private RPC that sends but cannot simulate no longer stops a rescue. The keeper took that RPC's answer for a refusal from the contract.
+- Every test runs in public on each change, and each version has its notes on GitHub.
+
+## 0.13.3 (20 Dec 2026)
+
+- What the RPC provider can see: a protected loan is read together with every loan the radar knows, so its requests don't say which one is protected.
+- Towards the attested enclave: the owner's phone checks the enclave's attestation (Intel TDX), its measurements and the agent's key before signing.
+
+## 0.13.0 (20 Dec 2026)
+
+- The Lista radar and "Check a loan", in any browser.
+- Off-hours forecast from Hyperliquid's 24/7 stock perpetuals: when one trades below Lista's price, Shield plans from it.
+- An auditor's link: selective, expiring and encrypted.
+
+## 0.12.0 (19 Dec 2026)
+
+- The owner's private panel on the phone: loans, reserve, keeper and warnings, published only encrypted, with a key that only the owner's link carries.
+
+## 0.11.1 (19 Dec 2026)
+
+- The payment and the rescue can be hours apart: the invisible vault is paid ahead, at a random moment.
+
+## 0.11.0 (19 Dec 2026)
+
+- The keeper's gas arrives from another network through NEAR Intents, and a new keeper replaces one that ever touched the owner's wallet.
+
+## 0.10.6 (19 Dec 2026)
+
+- The agent signs each request with its own key. No bearer token is left on the server.
+
+## 0.10.5 (19 Dec 2026)
+
+- The first automatic rescue, on mainnet, with New York closed and nobody touching anything.
+
+## 0.10.4 (19 Dec 2026)
+
+- Rescues go privately to block builders, never through the public mempool.
+
+## 0.10.3 (19 Dec 2026)
+
+- The reserve can be funded from another network, with no transaction on BNB Chain.
+
+## 0.10.2 (19 Dec 2026)
+
+- After each rescue the loan moves to a new sealed vault, signed beforehand.
+
+## 0.10.0 (19 Dec 2026)
+
+- The owner's phone recomputes what it signs before Face ID appears: the challenge, the policy and each vault's address.
+
+## 0.9.2 (19 Dec 2026)
+
+- What a liquidator sees: a loan with no defense, a public backstop and Shield, side by side.
+
+## 0.9.1 (19 Dec 2026)
+
+- Off-hours mode: stricter rules whenever New York is closed, from NYSE's calendar, and every off-hours move measured on Lista's price.
+
+## 0.9.0 (19 Dec 2026)
+
+- The first rescue on mainnet, started by hand: a confidential payment to a sealed address, then one transaction that deploys the vault and repays the debt. The threat model and the problem with its sources.
+
+## 0.8.0 (18 Dec 2026)
+
+- Everything a user sees is in English.
+
+## 0.7.0 (18 Dec 2026)
+
+- The risk copilot on NEAR AI private inference, each answer checked against a fresh attestation, and the rescue verifier that runs in the browser.
+
+## 0.6.0 (18 Dec 2026)
+
+- Invisible vaults: a sealed address, deployed and used in the one transaction that rescues the loan.
+
+## 0.5.0 (18 Dec 2026)
+
+- The keeper, the vault factory and the automatic defense.
+
+## 0.4.0 (18 Dec 2026)
+
+- The agent on the NEAR Intents Agent API: confidential reserve, passkey-signed policy and execution proofs.
+
+## 0.3.0 (18 Dec 2026)
+
+- ShieldVault, a contract per loan that can only repay that loan or refund its owner, tested against Lista's real code.
+
+## 0.2.0 (18 Dec 2026)
+
+- The website, with live data from the watcher.
+
+## 0.1.0 (18 Dec 2026)
+
+- The watcher of Lista's market switch and prices.

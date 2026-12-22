@@ -183,14 +183,22 @@ try {
   // a private RPC that accepts it but never gets it into a block: after the wait, the same signed
   // transaction goes public (one hash, so it cannot run twice)
   const tragados = [];
+  const pedidos = [];
   const sumidero = createServer((req, res) => {
     let cuerpo = '';
     req.on('data', (c) => (cuerpo += c));
     req.on('end', () => {
-      const j = JSON.parse(cuerpo);
-      if (j.method === 'eth_sendRawTransaction') tragados.push(j.params[0]);
+      const { id: n, method, params: q } = JSON.parse(cuerpo);
+      const responder = (x) => res.end(JSON.stringify({ jsonrpc: '2.0', id: n, ...x }));
       res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify({ jsonrpc: '2.0', id: j.id, result: j.method === 'eth_chainId' ? '0x7a69' : ethers.keccak256(j.params?.[0] ?? '0x') }));
+      if (method === 'eth_chainId') return responder({ result: '0x7a69' });
+      if (method === 'eth_sendRawTransaction') {
+        tragados.push(q[0]);
+        return responder({ result: ethers.keccak256(q[0]) });
+      }
+      // a send-only private RPC: it cannot simulate or estimate the rescue, and says so
+      pedidos.push(method);
+      responder({ error: { code: -32601, message: `the method ${method} does not exist/is not available` } });
     });
   });
   await new Promise((r) => sumidero.listen(0, '127.0.0.1', r));
@@ -199,11 +207,23 @@ try {
   const p3 = await kLenta.defend(vault);
   assert.deepEqual([p3.ruta, p3.repagado, tragados.length], ['public', 7n * E18, 1]);
   assert.equal(ethers.keccak256(tragados[0]), p3.tx, 'the public one is the very transaction the private RPC got');
+  assert.ok(pedidos.includes('eth_call') && pedidos.includes('eth_estimateGas'), 'it is asked to simulate and estimate before the shared RPC sees anything');
   // nothing to repay any more: it fails before sending anything
   await assert.rejects(kLenta.defend(vault), /defend cannot be done now/);
+  // a whole rescue through a private RPC that only sends. With no money it would fail: the shared RPC
+  // says so before it goes public, and neither the transaction nor its seal reach the chain
+  const s3 = nuevoSello({ caida: 10, disparo: 5, objetivo: 10 });
+  const vault3 = await kLenta.direccionSellada({ ...prestamo, sello: s3.sello });
+  const nonce = await prov.getTransactionCount(nuevo);
+  await assert.rejects(kLenta.crearYDefender({ ...prestamo, sello: s3.sello }), /it would fail now: NoFunds/);
+  assert.equal(await prov.getTransactionCount(nuevo), nonce, 'a failing rescue never reaches the chain');
+  // with money, it deploys the vault and repays
+  await (await usdt.mint(vault3, 50n * E18)).wait();
+  const p4 = await kLenta.crearYDefender({ ...prestamo, sello: s3.sello });
+  assert.deepEqual([p4.creada, p4.vault, p4.repagado, p4.simulada, p4.ruta], [true, vault3, 50n * E18, false, 'public']);
   sumidero.close();
   for (const x of [kPriv, kCaida, kLenta]) x.cerrar();
-  console.log('  private submission: private route, unreachable private RPC (public at once) and a private RPC that never includes it (the same transaction goes public)');
+  console.log('  private submission: private route, unreachable private RPC (public at once), a private RPC that never includes it (the same transaction goes public), and one that only sends (the rescue still works)');
 
   // the shield-agente command, as on the server: each one ends on its own with exit code 0
   const { execFile } = await import('node:child_process');

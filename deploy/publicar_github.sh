@@ -2,7 +2,7 @@
 # Pushes Shield's code to its GitHub repository from the server, with that repository's deploy key
 # (/root/.ssh/sentinel_shield). Nobody else signs or pushes anything.
 #
-#   bash /root/shield-v0.13.3/deploy/publicar_github.sh
+#   bash /root/shield-v0.15.0/deploy/publicar_github.sh
 #
 # What it does:
 #   1. Checks the key, and github.com's host key against the fingerprint GitHub publishes.
@@ -12,7 +12,8 @@
 #   4. Scans for secrets before every commit: the BSC URL in /srv/shield/config/shield.env, the
 #      agent's and copilot's keys, private keys and RPC URLs with keys. If it finds any, it stops
 #      without pushing anything.
-#   5. Commits with your name and pushes, with a version tag.
+#   5. Commits with your name and the notes since the last published version, from CHANGELOG.md, and
+#      pushes with a version tag. On GitHub, the push runs the tests and the tag publishes the version's notes.
 #
 # Run again with a new version, it pushes only what changed.
 set -euo pipefail
@@ -34,6 +35,7 @@ VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$AQUI/Cargo.toml" | head -1)
 case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v$VERSION)" ;; esac
 [ "$(id -u)" = 0 ] || fallo "run it as root"
 command -v git >/dev/null || fallo "git is missing: apt install git"
+bash "$AQUI/deploy/notas.sh" "$VERSION" >/dev/null || fallo "CHANGELOG.md has no notes for $VERSION"
 echo "Shield $VERSION from $AQUI"
 
 # For local tests: PRUEBA_REMOTO=<local git repository> skips GitHub and SSH
@@ -151,15 +153,18 @@ fi
 echo "  nothing suspicious"
 
 paso "5/5 commit and push"
+# what changed since the last version on GitHub
+ANTERIOR=$(git -C "$COPIA" describe --tags --abbrev=0 --match 'v*' --exclude "v$VERSION" 2>/dev/null || true)
+NOTAS=$(bash "$AQUI/deploy/notas.sh" "$VERSION" "${ANTERIOR#v}")
 if git -C "$COPIA" diff --cached --quiet && git -C "$COPIA" rev-parse -q --verify HEAD >/dev/null; then
   echo "  no changes from what is already on GitHub"
 else
   git -C "$COPIA" diff --cached --stat | tail -1 | sed 's/^/  /'
-  git -C "$COPIA" commit -q -m "Shield $VERSION"
+  git -C "$COPIA" commit -q -m "Shield $VERSION" -m "$NOTAS"
   echo "  commit $(git -C "$COPIA" rev-parse --short HEAD): Shield $VERSION"
 fi
 if ! git -C "$COPIA" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
-  git -C "$COPIA" tag -a "v$VERSION" -m "Shield $VERSION"
+  git -C "$COPIA" tag -a "v$VERSION" --cleanup=whitespace -m "Shield $VERSION" -m "$NOTAS"
 fi
 if ! SALIDA=$(git -C "$COPIA" push -u origin main --follow-tags 2>&1); then
   printf '%s\n' "$SALIDA" | sed 's/^/  /'
@@ -169,4 +174,5 @@ fi
 printf '%s\n' "$SALIDA" | sed -n '/->/s/^/  /p'
 
 paso "Done: Shield $VERSION at https://github.com/$REPO"
+echo "  tests on GitHub: https://github.com/$REPO/actions"
 echo "  last commit: $(git -C "$COPIA" log -1 --format='%h %an %ad' --date=format:'%Y-%m-%d %H:%M')"

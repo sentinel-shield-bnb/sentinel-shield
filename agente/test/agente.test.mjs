@@ -11,6 +11,8 @@ import { leerFirma, leerRegistro } from "../src/dueno.mjs";
 import { aAtomico, construirPolitica, deAtomico } from "../src/politica.mjs";
 import { sellar } from "../src/sello.mjs";
 import { AAD_AUDITOR, descifrarPanel, nuevaClavePanel, nuevoAuditor, quitarAuditor } from "../src/panel.mjs";
+import { NOTA } from "../src/decision.mjs";
+import { referenciaDe } from "../src/recibo.mjs";
 import { getAddress, keccak256 } from "ethers";
 import * as web from "../../web/webauthn.js";
 import { ApiFalsa, Autenticador, USDC_BASE, datosDeEnlace, firmarEnlace, registrar } from "./falso.mjs";
@@ -406,7 +408,7 @@ test("in simulation it computes and logs without paying, and the public data doe
   const texto = readFileSync(join(webDir, "defensa.json"), "utf8");
   const pub = JSON.parse(texto);
   assert.equal(pub.mode, "simulation");
-  assert.equal(pub.sealedLoans, 1);
+  assert.deepEqual(Object.keys(pub).sort(), ["factory", "generatedAt", "loans", "mode", "version"], "not even how many loans are protected");
   assert.deepEqual(pub.loans, []);
   for (const secreto of [p.vault, p.vault.toLowerCase(), MERCADO, PRESTATARIO, p.sello, p.nonce]) assert.ok(!texto.includes(secreto), `does not publish ${secreto}`);
   assert.ok(!texto.toLowerCase().includes("balance") && !texto.includes("saldo"), "does not publish the reserve");
@@ -434,8 +436,9 @@ test("off-hours the plan asks for the 24/7 market (Hyperliquid's xyz) and the re
   const ultimo = pedidos.at(-1);
   assert.equal(ultimo[ultimo.indexOf("--signal") + 1], "xyz", "the cycle asks for the xyz dex by default");
   assert.deepEqual(e.plan.senal, { mercado: "xyz:NVDA", precio: 171.2, diferencia: -4.89, usada: true });
-  assert.match(falsa.retiradas[0].note, /from the 24\/7 price of xyz:NVDA, 4.89% below Lista/);
-  assert.ok(salida.some((l) => l.includes("RESCUE") && l.includes("xyz:NVDA")));
+  assert.ok(salida.some((l) => l.includes("RESCUE") && l.includes("from the 24/7 price of xyz:NVDA, 4.89% below Lista")), "this server's log says why");
+  assert.equal(falsa.retiradas[0].note, NOTA, "NEAR is not told");
+  assert.deepEqual(JSON.parse(e.ultima.decision).read.lower24hPrice, { market: "xyz:NVDA", usd: 171.2, factor: 0.9511 });
   // turned off, the plan is asked for without it
   const otra = await conDefensa({ plan: (args) => (pedidos.push(args), plan(args)) });
   otra.d.senal = "off";
@@ -455,7 +458,10 @@ test("in live mode it pays the sealed address what is missing and the keeper dep
   assert.equal(falsa.retiradas.length, 1);
   assert.equal(falsa.retiradas[0].amount_out, (20_000n * E18).toString(), "only what is missing");
   assert.equal(falsa.retiradas[0].recipient, p.vault.toLowerCase());
-  assert.match(falsa.retiradas[0].note, /Forecast LTV 70.3% \(drop 10%, stock switched off on Lista\)/);
+  assert.ok(salida.some((l) => /Forecast LTV 70.3% \(drop 10%, stock switched off on Lista\)/.test(l)));
+  // NEAR gets the hash of the decision, not the forecast or the rules
+  assert.equal(falsa.retiradas[0].reference, referenciaDe(e.ultima.decision));
+  assert.equal(falsa.retiradas[0].note, NOTA);
   const [, rescate] = keeper.llamadas.find((x) => x[0] === "crearYDefender");
   assert.deepEqual([rescate.mercado, rescate.prestatario, rescate.dueno, rescate.sello, rescate.maximo], [MERCADO, p.prestatario, p.dueno, p.sello, 22_000n * E18]);
   assert.equal(e.ultima.pagado, "20000");
@@ -472,11 +478,10 @@ test("in live mode it pays the sealed address what is missing and the keeper dep
   assert.equal(l.lastRescue.rescueTx, "0x" + "ef".repeat(32));
   assert.equal(l.lastRescue.nearOperation, e.ultima.op);
   assert.equal(l.lastRescue.submission, "private", "the website says the rescue was sent privately");
-  // and the loan has moved to its first reserve vault: still sealed, so the public data counts one
-  // sealed loan again without saying which, and the spent vault says nothing about the next one
-  assert.equal(l.spent, true);
-  assert.equal(l.ltvPct, null);
-  assert.equal(pub.sealedLoans, 1);
+  // and the loan has moved to its first reserve vault. The public data does not say so: the entry holds
+  // only what proves this rescue
+  const forma = Object.keys(l).sort();
+  assert.deepEqual(forma, ["borrower", "factory", "lastRescue", "market", "nonce", "owner", "pair", "revealTx", "revealedAt", "seal", "strategy", "vault"]);
   const [x1] = d.prestamos();
   assert.equal(x1.revelado, null);
   assert.equal(x1.vault, p.reserva[0].vault);
@@ -500,7 +505,7 @@ test("in live mode it pays the sealed address what is missing and the keeper dep
   assert.equal(falsa.retiradas[1].recipient, p.reserva[0].vault.toLowerCase(), "the second rescue pays the reserve vault");
   assert.equal(e.ultima.vault_creada, true, "a new vault, deployed by its own rescue");
   pub = JSON.parse(readFileSync(join(webDir, "defensa.json"), "utf8"));
-  assert.deepEqual(pub.loans.map((y) => [y.vault, y.spent]), [[p.vault, true], [p.reserva[0].vault, true]]);
+  assert.deepEqual(pub.loans.map((y) => y.vault), [p.vault, p.reserva[0].vault]);
   // a third rescue takes the last reserve vault; a fourth reuses it, already public, and says so
   avanzar(11 * 60_000);
   await d.ciclo();
@@ -513,8 +518,9 @@ test("in live mode it pays the sealed address what is missing and the keeper dep
   assert.equal(e.ultima.vault_creada, false, "the same vault: no reserve left");
   assert.ok(d.prestamos()[0].revelado);
   pub = JSON.parse(readFileSync(join(webDir, "defensa.json"), "utf8"));
-  assert.equal(pub.sealedLoans, 0);
-  assert.deepEqual(pub.loans.map((y) => y.spent), [true, true, false]);
+  assert.deepEqual(Object.keys(pub).sort(), ["factory", "generatedAt", "loans", "mode", "version"]);
+  assert.equal(pub.loans.length, 3);
+  for (const y of pub.loans) assert.deepEqual(Object.keys(y).sort(), forma, "with no vault left behind it, an entry looks the same as with one");
 });
 
 test("protect seals reserve vaults with rules moved toward an earlier defense; reseal adds more and moves a spent loan on", async () => {
@@ -642,8 +648,7 @@ test("a loan protected before reserve vaults (one vault, already rescued) can be
   assert.match(x.estrategia, /"disparo":(5|5\.5|6),/);
   await d.ciclo();
   const pub = JSON.parse(readFileSync(join(webDir, "defensa.json"), "utf8"));
-  assert.deepEqual(pub.loans.map((l) => [l.vault, l.spent, l.lastRescue.repaid]), [[viejo.vault, true, "2"]]);
-  assert.equal(pub.sealedLoans, 1);
+  assert.deepEqual(pub.loans.map((l) => [l.vault, l.lastRescue.repaid]), [[viejo.vault, "2"]]);
 });
 
 test("protecting a rescued loan again keeps its rescues on the website, verifiable", async () => {
@@ -657,9 +662,8 @@ test("protecting a rescued loan again keeps its rescues on the website, verifiab
   await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, disparo: 30, objetivo: 33, vaults: 2 });
   await d.ciclo();
   const pub = JSON.parse(readFileSync(join(webDir, "defensa.json"), "utf8"));
-  assert.deepEqual(pub.loans.map((l) => [l.vault, l.spent, l.lastRescue?.repaid]), [[p.vault, true, "2"], [p.reserva[0].vault, true, "3"]]);
+  assert.deepEqual(pub.loans.map((l) => [l.vault, l.lastRescue?.repaid]), [[p.vault, "2"], [p.reserva[0].vault, "3"]]);
   for (const l of pub.loans) assert.equal(sellar(l.nonce, l.strategy), l.seal);
-  assert.equal(pub.sealedLoans, 1);
 });
 
 test("rescues go through a private RPC by default; shield.env can change it or turn it off", () => {

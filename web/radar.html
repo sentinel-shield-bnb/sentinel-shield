@@ -3,13 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shield · Lista radar and check a loan</title>
-<meta name="description" content="Every bStock loan on Lista Lending (BNB Chain), read on-chain: how many a weekend gap would liquidate. Check any loan in your browser and see what Shield would do.">
+<title>Shield: check a stock-backed loan on Lista</title>
+<meta name="description" content="Paste an address and your browser reads its stock-backed loans on Lista straight from BNB Chain: what a fall would do to them, and what Shield would. Plus a live radar of Lista's stock lending.">
 <meta name="theme-color" content="#060807">
+<link rel="canonical" href="https://shield.h10xindex.xyz/radar.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Shield">
+<meta property="og:url" content="https://shield.h10xindex.xyz/radar.html">
+<meta property="og:title" content="Would your stock-backed loan survive the weekend?">
+<meta property="og:description" content="Paste an address: your browser reads its loans on Lista straight from BNB Chain and shows what a fall would do, and what Shield would. Nothing to sign.">
+<meta property="og:image" content="https://shield.h10xindex.xyz/previa.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The same loan after NVIDIA falls 17%: on its own it is liquidated, with Shield it stands at 60.7% loan-to-value.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%2366df9c' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23eef3ef' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/archivo@5.3.0/wdth.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter-tight@5.3.0/wght.css">
+<link rel="preload" href="fuentes/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="estilo.css">
 <script src="keccak.js" defer></script>
 <script src="comprobar.js" defer></script>
@@ -18,50 +27,63 @@
 </head>
 <body>
 <header class="top">
-  <a class="marca" href="index.html">
+  <a class="marca" href="./">
     <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="m23 32 6.5 6.5L42 26" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span>Shield</span>
   </a>
-  <nav>
-    <a href="#radar">Lista radar</a>
-    <a href="#check">Check a loan</a>
-    <a href="index.html#how">How it works</a>
+  <nav class="ancha" aria-label="Main">
+    <a href="radar.html#check">Check a loan</a>
+    <a href="radar.html#radar">Lista radar</a>
+    <a href="verificar.html">Verify a rescue</a>
+    <a href="data.html">Live data</a>
+    <a href="judges.html">For judges</a>
+    <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">GitHub</a>
   </nav>
+  <details class="menu">
+    <summary>Menu</summary>
+    <nav aria-label="Main">
+      <a href="radar.html#check">Check a loan</a>
+      <a href="radar.html#radar">Lista radar</a>
+      <a href="verificar.html">Verify a rescue</a>
+      <a href="data.html">Live data</a>
+      <a href="judges.html">For judges</a>
+      <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">GitHub</a>
+    </nav>
+  </details>
 </header>
 
 <main>
-  <section id="check">
-    <p class="eyebrow">Try it with any loan · nothing to install, nothing to sign</p>
-    <h1>Check a loan</h1>
-    <p class="intro">Paste a BNB Chain address that borrows on Lista against bStocks. Your browser reads its loans straight from a public BNB Chain node, computes the weekend risk and what Shield would do, and seals an invisible vault for it, right here. Shield's server never sees the address.</p>
+  <section id="check" class="hero corta">
+    <h1>Would your loan survive the weekend?</h1>
+    <p class="lead">Paste an address that borrows on Lista against tokenized stocks. Your browser reads its loans straight from a public BNB Chain node and works out what a fall would do, and what Shield would. Nothing to install or sign, and Shield's server never sees the address.</p>
     <form class="buscar" id="formulario">
       <label class="sr" for="direccion">Borrower address</label>
-      <input id="direccion" class="direccion" type="text" inputmode="latin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x… borrower address">
+      <input id="direccion" class="direccion" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x… borrower address">
       <button class="boton" type="submit">Check</button>
-      <button class="boton secundario" type="button" id="demo">Try Shield's demo loan</button>
+      <button class="boton secundario" type="button" id="demo">Try our demo loan</button>
     </form>
     <div id="resultado"></div>
   </section>
 
   <section id="radar">
-    <p class="eyebrow">Every bStock loan on Lista Lending, read from BNB Chain</p>
     <h2>Lista radar</h2>
-    <p class="intro">Shield's watcher reads Lista's own events to find every market backed by a bStock and every account that uses one, then reads each position, price and total on-chain. It publishes only totals: no borrower addresses. The question it answers is the one Lista's 24/7 lending asks every weekend: <strong>how much would a gap at Monday's open liquidate?</strong></p>
-    <div class="pills" id="cobertura"><span class="pill tenue">Loading the radar…</span></div>
-    <ol class="pasos cifras" id="cifras"></ol>
-    <h3>Loans a gap would make liquidatable</h3>
-    <p class="nota">Each row: if every bStock fell this much at once (as on a Monday open after bad weekend news), these loans would cross their liquidation LTV. Cumulative.</p>
+    <p class="intro">How much of Lista's stock lending would a bad Monday liquidate? The radar reads Lista's own events to find the markets backed by a tokenized stock and the accounts that borrow there, then reads each loan on BNB Chain. It publishes totals only, never an address.</p>
+    <div class="pills" id="cobertura"><span class="pill tenue">Loading the radar</span></div>
+    <ul class="cifras-p radar-n" id="cifras"></ul>
+    <h3 class="sub-h">If every stock fell at once</h3>
+    <p class="intro">The loans that would cross their limit, as on a Monday open after bad weekend news. Each row includes the ones above it.</p>
     <div id="exposicion"></div>
-    <h3>By stock</h3>
+    <p class="nota" id="cortos"></p>
+    <h3 class="sub-h">By stock</h3>
     <div class="tabla" id="acciones"></div>
-    <h3>Liquidations seen</h3>
+    <h3 class="sub-h">Latest liquidations</h3>
     <div id="liquidaciones"></div>
   </section>
 </main>
 
 <footer>
-  <p>Shield · every number here is read from BNB Smart Chain mainnet (and Hyperliquid's public prices for the 24/7 market) · the watcher signs and sends nothing · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">code on GitHub</a></p>
-  <p>A project by <a href="https://h10xindex.xyz">H10X</a> for the BNB Chain Privacy Hackathon · not financial advice</p>
+  <p>Shield, a project by <a href="https://h10xindex.xyz">H10X</a> for the BNB Chain Privacy Hackathon, NEAR Intents track, Confidential DeFi.</p>
+  <p><a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Code on GitHub</a>. Not financial advice.</p>
 </footer>
 </body>
 </html>

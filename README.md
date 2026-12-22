@@ -1,252 +1,142 @@
 # Shield
 
-**A private, verifiable autopilot that keeps tokenized-stock loans on BNB Chain alive while Wall Street sleeps.**
+[![Tests](https://github.com/sentinel-shield-bnb/sentinel-shield/actions/workflows/ci.yml/badge.svg)](https://github.com/sentinel-shield-bnb/sentinel-shield/actions/workflows/ci.yml)
 
-Shield watches loans backed by bStocks (Binance's tokenized US shares) on [Lista Lending](https://lista.org). When a loan heads towards liquidation, an agent repays just enough. The money comes from a reserve in a **NEAR Intents confidential balance** and goes through an **invisible vault**, which appears on-chain only in the transaction that rescues the loan. Until then, nobody can tell which loans are defended, with how much, or by which rules. After the rescue, anyone can verify it in their browser. *Private before, provable after.*
+**Wall Street sleeps. Your loan doesn't.** Shield pays a stock-backed loan down before it gets liquidated, from a reserve the market can't see.
 
-Built for the BNB Chain Privacy Hackathon, NEAR Intents track (Confidential Intents).
+![The same loan after NVIDIA falls 17%: on its own it is liquidated, with Shield it stands at 60.7% loan-to-value](web/previa.png)
 
-| | |
+People borrow against tokenized stocks on [Lista Lending](https://lista.org), on BNB Chain. New York trades 32.5 hours a week; Lista can liquidate them in any of the 168. Shield watches the loan every minute and, when liquidation gets close, repays just enough. The money waits in a **NEAR Intents confidential balance** and reaches the loan through an **invisible vault**, which appears on BNB Chain only in the transaction that rescues the loan. Until then nobody can tell that the loan is defended, with how much, or when. Afterwards anyone can verify it in their browser.
+
+Live at **https://shield.h10xindex.xyz**. Built for the BNB Chain Privacy Hackathon: NEAR Intents track, Confidential DeFi.
+
+## Do this, see that
+
+No wallet and no sign-up. The first checks, with buttons, are at [shield.h10xindex.xyz/judges.html](https://shield.h10xindex.xyz/judges.html).
+
+| Do this | You'll see |
 | --- | --- |
-| Live app | https://shield.h10xindex.xyz |
-| First mainnet rescue (19 Dec 2026) | [Rescue transaction](https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae) · [verify it in your browser](https://shield.h10xindex.xyz/verificar.html#vault=0x3A2BdDFDdc03D4340D93D636412B90d53B611a70) |
-| Contract (verified) | [`ShieldVaultFactory` on BscScan](https://bscscan.com/address/0x93c4565ebb6996bc030525e4a87787a46addefed#code) · [Sourcify](https://repo.sourcify.dev/56/0x93c4565ebb6996bc030525e4a87787a46addefed) |
-| Read next | [Problem and data](docs/PROBLEM.md) · [Threat model](docs/THREAT_MODEL.md) · [Architecture](docs/ARCHITECTURE.md) · [Evidence](docs/EVIDENCE.md) · [Business and roadmap](docs/BUSINESS.md) |
+| Open [the verifier](https://shield.h10xindex.xyz/verificar.html#vault=0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D) | The checks turn green. Your browser recomputes the vault's address from the published seal and rules, checks NEAR's receipt of the payment with NEAR's own code, and reads the rescue from a public BNB Chain node |
+| Open [the payment](https://bscscan.com/tx/0x050d25691100229698c95fda381a77b3d4949a83b2e0b10d9ce40bd8685d1a98), then [the rescue](https://bscscan.com/tx/0x3968b94e4cca0be5adbd4f357aa9f51b61fd7ed3d182a7f244e1d07688b0615b) | 1.61 USDC reaches an address with no code. Then one transaction deploys a contract there and repays 1.61 USDC of a loan on Lista |
+| Check [our demo loan](https://shield.h10xindex.xyz/radar.html#a=0xFcC4343f766Af57a157BCe775631eaC1736a3b38) and press "Seal an invisible vault" | The fall that would liquidate it, what Shield would do, and a vault address that shows nothing on BscScan |
+| Open [the panel's demo](https://shield.h10xindex.xyz/panel.html) | What the owner sees on the phone, with sample data. The server only publishes the real one encrypted |
+| Open [the ZEC page](https://shield.h10xindex.xyz/zec.html) | How the reserve fills up from a shielded Zcash balance, and who can see what at each step |
+| Open [the Lista radar](https://shield.h10xindex.xyz/radar.html#radar) | How much is borrowed against stocks on Lista now, and how many loans a 10% fall would put within a liquidator's reach |
+| Run `cd agente && npm ci && npm test` (Node 24) | 107 tests: the agent, the keeper, the owner's signature checks and the website |
 
-## The problem
+## Each claim, and the code behind it
 
-- **The regular US session is 32.5 hours a week; bStocks never stop.** Even with the 23-hour weekday trading that Nasdaq and NYSE Arca started on 6 December 2026, US stocks stop for 49 hours every weekend (73 over New Year's), while bStocks keep trading, get repriced and back loans on Lista. Most of their activity happens outside the regular session.
-- **Lista lends against them 24/7.** Its oracle has a market switch per stock, but Shield's watcher has never seen it closed, not even after Friday's close. A loan can be liquidated at any hour, on a thin off-hours market, while its owner sleeps.
-- **Off-hours prices gap.** Nvidia fell about 17 % on the Monday after the DeepSeek weekend of January 2025. A loan 10 points under a 75 % LLTV is liquidatable after a 13.3 % drop, and the borrower pays an 8.11 % incentive in Lista's NVDAB/USDC market.
-- **A visible defense is a target.** A public backstop tells a liquidator who is defended, with how much, and when it fires.
+| Claim | Code | Test |
+| --- | --- | --- |
+| A vault can only repay its loan or refund its owner. No admin, no upgrade | [`ShieldVault.sol`](contracts/src/ShieldVault.sol): `defend`, `withdraw` | [`ShieldVault.test.cjs`](contracts/test/ShieldVault.test.cjs), against Lista's real Moolah code |
+| The vault is invisible until the rescue: a secret seal goes into its CREATE2 address, and one transaction deploys it and repays | [`ShieldVaultFactory.sol`](contracts/src/ShieldVaultFactory.sol): `vaultAddress`, `createAndDefend`; [`sello.mjs`](agente/src/sello.mjs): `nuevoSello` | Same file, "invisible vault"; [`integracion-keeper.mjs`](contracts/scripts/integracion-keeper.mjs) runs a whole rescue on a local chain |
+| The reserve sits in a NEAR Intents confidential balance, and the owner's passkey signs what the agent may do | [`politica.mjs`](agente/src/politica.mjs): `construirPolitica`; [`agente.mjs`](agente/src/agente.mjs) | [`agente.test.mjs`](agente/test/agente.test.mjs) |
+| The owner's phone recomputes what it signs: the challenge, the policy and every vault's address | [`reto.js`](web/reto.js) | [`dueno-web.test.mjs`](agente/test/dueno-web.test.mjs), against NEAR's own SDK |
+| The defense runs on its own every minute | [`defensa.mjs`](agente/src/defensa.mjs): `ciclo`, `rescate` | [`agente.test.mjs`](agente/test/agente.test.mjs): four rescues through a reserve of three vaults |
+| It repays just enough: R = D − T × V | [`plan.rs`](bin/shield/src/plan.rs): `calcular`; [`defensa.rs`](crates/lista/src/defensa.rs): `repago` | `cargo test`; [`radar-web.test.mjs`](agente/test/radar-web.test.mjs) holds the browser's copy to the same numbers |
+| Each payment carries the hash of the decision behind it, written before. NEAR's receipt proves both, and the browser computes the decision again | [`decision.mjs`](agente/src/decision.mjs): `escribirDecision`; [`recibo.mjs`](agente/src/recibo.mjs): `comprobarPrueba`; [`comprobar.js`](web/comprobar.js): `revisarPago` | [`recibo.test.mjs`](agente/test/recibo.test.mjs), from the payment to the website; [`decision.test.mjs`](agente/test/decision.test.mjs) and `cargo test`, on the same 240 plans |
+| The reserve can be filled from a shielded Zcash balance, which leaves no sender to follow | [`depositos.mjs`](agente/src/depositos.mjs); [`zec.js`](web/zec.js) | [`depositos.test.mjs`](agente/test/depositos.test.mjs) |
+| Rescues skip the public mempool | [`keeper.mjs`](agente/src/keeper.mjs): `enviar` | [`keeper-privado.test.mjs`](agente/test/keeper-privado.test.mjs) |
+| Off-hours follow NYSE's calendar, holidays included | [`horario.rs`](crates/lista/src/horario.rs): `sesion_nueva_york` | `cargo test` |
+| The copilot's answers come from an attested enclave | [`copiloto.mjs`](agente/src/copiloto.mjs): `verificar` | [`copiloto.test.mjs`](agente/test/copiloto.test.mjs) |
+| The public data says nothing about which loans are protected, nor how many | [`defensa.mjs`](agente/src/defensa.mjs): `publicar` | [`agente.test.mjs`](agente/test/agente.test.mjs) |
 
-Data and sources: [docs/PROBLEM.md](docs/PROBLEM.md).
+Code and file names are in Spanish; [docs/GLOSSARY.md](docs/GLOSSARY.md) maps them.
 
-## What Shield does
+## What is real, and what isn't yet
 
-1. **Hidden reserve.** The owner funds the agent's NEAR Intents confidential balance (Confidential Intents) with USDT or USDC.
-2. **Owner-signed agent.** The owner signs the agent's policy with a passkey (Face ID). It allows withdrawing USDT or USDC only, within a daily budget and a per-payment maximum, and only to the sealed addresses of the owner's vaults. The server can act inside those rules, never change them.
-3. **Invisible vaults.** `protect` seals the loan's rules with a random nonce and derives the vault's CREATE2 address from that seal. It does the same for reserve vaults, one for after each rescue, with rules moved toward an earlier defense. The owner signs them all as destinations with one Face ID, and nothing is written to BNB Chain.
-4. **Rescue.** Every minute the watcher plans the loan. When a defense is due, the agent pays the sealed address from the confidential balance. A keeper then calls `createAndDefend`, which deploys the vault and repays the debt in one transaction: R = D − T × V, no collateral sold, no liquidation incentive.
-5. **Prove, then move on.** The rescue emits the seal. Shield publishes the nonce and rules, and [`verificar.html`](web/verificar.html) recomputes everything in the visitor's browser from a public RPC. The loan then moves to its next sealed vault, so the published vault and rules are spent: nobody can tell whether the loan is still defended, from where, or exactly when.
-6. **Risk copilot.** A model on NEAR AI private inference rates the loan's risk and proposes rules. Every answer is checked against a fresh TEE attestation (Intel TDX and NVIDIA GPU) before the owner can apply it.
-7. **A 24/7 forecast.** While Wall Street is closed, Hyperliquid's stock perpetuals (trade[XYZ]'s `xyz` dex) keep trading on a deep order book. Off-hours, if one trades below Lista's oracle, Shield's forecast starts from that price, so it defends before the move reaches Lista. A higher price changes nothing: a bad print can only make Shield repay the owner's own debt early, never hold a defense back.
-8. **Lista radar and «Check a loan».** [`radar.html`](https://shield.h10xindex.xyz/radar.html) shows every bStock loan on Lista, read on-chain, and how many a Monday gap would make liquidatable (totals only, no addresses). Anyone can paste a borrower address: their browser reads its loans from a public node, shows what Shield would do, and seals an invisible vault for it on the spot. Shield's server never sees the address.
-9. **An auditor's link.** Selective disclosure: the owner can give an auditor, a fund's risk team or a judge a separate, expiring link that shows which loans are protected, every rescue and the signed limits, with the reserve only as a range. It never shows the rules, the forecast, the exact reserve or unspent vaults.
+- **On mainnet:** two rescues of our own demo loan (the [first](https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae) started by hand, the [second](https://bscscan.com/tx/0x3968b94e4cca0be5adbd4f357aa9f51b61fd7ed3d182a7f244e1d07688b0615b) automatic, with New York closed and nobody touching it), the confidential payments behind them, the factory, the watcher, the radar and the verifier. [docs/EVIDENCE.md](docs/EVIDENCE.md) has each claim with its transaction.
+- **A calculation:** the crash simulator on the home page.
+- **Sample data:** the demo of the owner's panel.
+- **Built, not yet used on mainnet:** a top-up of the reserve in ZEC, and a rescue whose payment carries its decision's hash (both new in v0.15).
+- **Not done yet:** the agent inside an attested enclave (planned for January 2027), an external review of the contracts, loans that aren't ours.
+
+## How it works
+
+```mermaid
+flowchart LR
+  Owner["Owner<br/>passkey (Face ID)"] -- "signs the policy" --> API["NEAR Intents Agent API"]
+  API --> Conf["Confidential balance"]
+  subgraph Server["Shield's server (hardened, isolated)"]
+    Watcher["Watcher (Rust)<br/>Lista every minute"]
+    Agent["Agent and keeper (Node)"]
+  end
+  Watcher -- "plan" --> Agent
+  Agent -- "withdraw, within the policy" --> API
+  Conf -- "pays the sealed address" --> Vault["ShieldVault<br/>(invisible until the rescue)"]
+  Agent -- "createAndDefend, sent privately" --> Factory["ShieldVaultFactory"]
+  Factory -- "CREATE2" --> Vault
+  Vault -- "repays only" --> Lista["Lista Moolah (BNB Chain)"]
+  Watcher -- "reads" --> Lista
+  Web["shield.h10xindex.xyz<br/>live data, signing, verifier"] -. "public data" .- Watcher
+```
+
+1. **Fund a private reserve.** USDT or USDC in the agent's NEAR Intents confidential balance, sent from BNB Chain, from another network or, with no sender to follow, from [shielded ZEC](docs/ZEC.md).
+2. **Sign the rules.** The owner's passkey allows one action (withdraw), a daily budget, and only the sealed addresses of the loan's own vaults. The server can act inside that policy, never change it.
+3. **Seal the vaults.** Each loan gets an invisible vault and reserves for later: the rules are sealed with a random number into each address. Nothing is written to BNB Chain.
+4. **Rescue.** When a defense is due, the agent pays the sealed address, and one transaction deploys the vault and repays the debt. No collateral is sold and there is no liquidation penalty.
+5. **Prove and move on.** Shield publishes the seal, the rules, the decision and NEAR's receipt of the payment. Anyone can check them, and the loan moves to its next sealed vault.
+
+While New York is closed Shield plans as if the price were already 10% lower, and starts from Hyperliquid's 24/7 stock perpetual when that trades below Lista's price. That way it pays before a gap, not after it. The details, diagrams and every command: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## What stays private, and from whom
 
-| Information | Chain observer, liquidator | After a rescue | NEAR Intents operators |
+| | Anyone reading BNB Chain | After a rescue | NEAR Intents' operators |
 | --- | --- | --- | --- |
-| Which loans are protected | **Hidden** | That it was defended: public. Whether it still is: **hidden** (it moved to a new sealed vault) | Visible (policy destinations) |
-| Reserve size | **Hidden** | **Still hidden** | Visible |
-| Rules (drop, trigger, target) | **Hidden** | The spent vault's rules: public; the next vault's differ | Not stored there |
-| Copilot inputs | **Hidden** | **Hidden** | Not sent there; NEAR AI's host sees only ciphertext |
+| Which loans are protected | **Hidden** | That it was. Whether it still is: **hidden** | Visible: the policy's destinations |
+| The reserve's size | **Hidden** | **Hidden** | Visible |
+| The rules | **Hidden** | The used vault's are public; the next one's differ | Not stored there: only a salted hash of each decision |
 
-The owner's passkey signs only a 32-byte challenge, so Shield's signing page does not trust the server's summary: on the phone, before the button works, it recomputes the challenge, the policy hash and every new vault's address, and words the policy itself ([`web/reto.js`](web/reto.js)).
+What we don't hide from you: Confidential Intents is access control, not cryptography, so NEAR Intents' operators can read the reserve. A deposit and a payment close in time and size can be matched. Until the enclave is live, whoever runs the server can read the rules, though they can't redirect the money. And if a price jumps past the limit in a single update, nobody can act in time. All of it, with what each attacker gains: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
-Seen from the attacker's side, next to an undefended loan and a public backstop, with our first rescue step by step: **[What a liquidator sees](https://shield.h10xindex.xyz/#liquidator)**.
-
-Shield is honest about its limits:
-- Confidential Intents is access control, not cryptography: NEAR Intents' operators can read it.
-- Deposits and payouts on public chains can be matched by amount and time.
-- A compromised server leaks secrets but cannot redirect money.
-- The BSC RPC provider never gets a seal before a rescue, and reads each protected loan only inside every bStock loan the radar knows; until the radar has seen a borrower, that loan's reads still name it (R14).
-
-All of it, with mitigations and residual risks: **[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)**.
-
-## Architecture
-
-```mermaid
-flowchart LR
-  Owner["Owner<br/>passkey (Face ID)"] -- "signs policy" --> API["NEAR Intents Agent API"]
-  API --> Conf["Confidential balance<br/>(Confidential Intents)"]
-  subgraph Server["Shield server (hardened, isolated)"]
-    Watcher["Watcher (Rust)<br/>Lista every minute"]
-    Agent["Agent + keeper (Node)"]
-    Copilot["Copilot client"]
-  end
-  Watcher -- "plan" --> Agent
-  Agent -- "withdraw within policy" --> API
-  Conf -- "pay sealed address" --> Vault["ShieldVault<br/>(invisible until rescue)"]
-  Agent -- "createAndDefend" --> Factory["ShieldVaultFactory"]
-  Factory -- "CREATE2" --> Vault
-  Vault -- "repay only" --> Lista["Lista Moolah (BNB Chain)"]
-  Watcher -- "read" --> Lista
-  Copilot -- "numbers only" --> TEE["NEAR AI model in TEE"]
-  Web["shield.h10xindex.xyz<br/>live data · signing · verifier"] -. "public data" .- Watcher
-```
-
-Full diagrams (components, a rescue step by step, where each piece of data lives) and every command: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
-
-## User journey
-
-```mermaid
-flowchart LR
-  A["Borrow on Lista<br/>against bStocks"] --> B["Fund the<br/>confidential reserve"]
-  B --> C["Ask the copilot<br/>(optional)"]
-  C --> D["protect:<br/>seal a vault, Face ID"]
-  D --> E{"Every minute:<br/>defense due?"}
-  E -- "no" --> E
-  E -- "yes" --> F["Rescue: pay, deploy<br/>and repay in one tx"]
-  F --> G["Anyone verifies<br/>in the browser"]
-  G --> H["Next sealed vault<br/>takes over"]
-  H --> E
-```
-
-## What works today
-
-All of this ran on mainnet with real funds. Each claim, with links, is in [docs/EVIDENCE.md](docs/EVIDENCE.md).
-
-| | |
-| --- | --- |
-| Watcher of Lista on BNB Chain, every minute | Live at https://shield.h10xindex.xyz |
-| Agent created by the owner with Face ID; payment outside the policy refused; confidential payment with its proof verified (7 events, tree of 17,056) | Agent `9ae293f5…575e` |
-| Invisible-vault factory deployed, source verified | BscScan (Pass), Sourcify (exact match) |
-| **First rescue**: sealed vault signed with Face ID; 2 USDC paid from the confidential balance; vault deployed and debt repaid in one transaction (19.00 → 17.00 USDC) | [Payment](https://bscscan.com/tx/0x0786281e0436695c6df2fa4f58abc7c22834ea33619fe283b303063325de1262) · [rescue](https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae) |
-| The owner's phone checks every signature, and loans hold reserve vaults: the first real signature recomputed the challenge, the policy (`target_id`) and two new vault addresses on the phone, and moved the demo loan off its public vault | Policy revision 5, 19 Dec 2026 |
-| **An automatic rescue**: with New York closed, the service applied the off-hours rule, paid a sealed vault from the confidential balance, sent the rescue privately to block builders and moved the loan to its reserve vault, with nobody touching anything | [Rescue transaction](https://bscscan.com/tx/0x3968b94e4cca0be5adbd4f357aa9f51b61fd7ed3d182a7f244e1d07688b0615b) · [verify it](https://shield.h10xindex.xyz/verificar.html#vault=0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D) |
-| The keeper replaced by one funded from Base through 1Click: BNB from NEAR Intents' shared wallets, so nothing on BNB Chain ties the rescuer to the owner | [Funding transaction](https://bscscan.com/tx/0x94e6c69229d675dba84ef01d67ac8de08b34beab12960be5d236ab9d59c026de) |
-| Off-hours mode: NYSE's trading calendar (2026–2028, holidays and early closes) decides when the forecast drop applies; the watcher measures every off-hours window, from the close to the next open | `shield report` and the website's "Off-hours moves" |
-| Risk copilot answers verified against a fresh TEE attestation | Intel TDX UpToDate + 8 NVIDIA GH100 via NRAS, with Shield's nonce |
-| Lista radar: every bStock market and borrower found from Moolah's own events, positions read on-chain, exposure to a gap published as totals | [radar.html](https://shield.h10xindex.xyz/radar.html) (v0.13.0) |
-| «Check a loan» in any browser: loans read from a public BNB Chain node, Shield's plan and a freshly sealed invisible vault computed on the page | [radar.html#check](https://shield.h10xindex.xyz/radar.html#check) · same math as the watcher, tested against it |
-| Off-hours forecast from Hyperliquid's 24/7 stock perpetuals, recorded every minute next to Lista's price | `shield position --signal xyz`, the website's stock table |
-| Tests | 59 Rust, 87 agent, 14 contract (against Lista's real Moolah code), plus a local-chain integration test |
-
-## Quick start
+## Run it
 
 ```bash
-# Watcher (Rust 1.83+)
-cargo build --release --locked && cargo test --release --locked
-
-# Agent (Node 24)
-cd agente && npm ci && npm test
-
-# Contracts (solc 0.8.34 from npm) and the local-chain integration test
-cd contracts && npm ci && npm run moolah && npm test && npm run integracion
+# each line from the repository's root
+cargo test --locked                                                                      # the watcher, the radar and the plan (Rust)
+(cd agente && npm ci && npm test)                                                        # the agent and the website (Node 24)
+(cd contracts && npm ci && npm run moolah && npm test && npm run integracion)            # the contracts against Lista's real code, and a whole rescue on a local chain
 ```
 
-## Deploy
+The [public checks](https://github.com/sentinel-shield-bnb/sentinel-shield/actions) run all of these on every change.
 
-One command installs everything on a Linux server with systemd, isolated from anything else on the host. It creates a dedicated user, builds and tests, installs the watcher and the defense services with a strict sandbox, and checks Lista's contracts on-chain:
+On a Linux server with systemd, each installer builds, tests and installs with its own user and a strict sandbox:
 
 ```bash
-bash deploy/instalar.sh          # watcher, agent, defense service
-bash deploy/instalar_web.sh      # the public website behind Caddy
-bash deploy/verificar.sh         # publish the contracts' source on Sourcify and BscScan
+bash deploy/instalar.sh          # watcher, agent and defense service
+bash deploy/instalar_web.sh      # the website, behind Caddy
 ```
 
-Configuration lives outside the code, in `/srv/shield/config/` (root:shield 640). Secrets are typed at hidden prompts and never stored in the repository. Examples:
-
-| File | Variables | Example |
-| --- | --- | --- |
-| `shield.env` | `BSC_RPC_URL`, optional `BSC_LOGS_RPC_URL` | [`deploy/config-examples/shield.env.example`](deploy/config-examples/shield.env.example) |
-| `agente.env` | `NEAR_INTENTS_AGENT_API_KEY` | [`deploy/config-examples/agente.env.example`](deploy/config-examples/agente.env.example) |
-| `copiloto.env` | `NEAR_AI_API_KEY` (optional) | [`deploy/config-examples/copiloto.env.example`](deploy/config-examples/copiloto.env.example) |
-
-## Main commands
+Configuration lives outside the code, in `/srv/shield/config/`, and secrets are typed at hidden prompts: [`shield.env`](deploy/config-examples/shield.env.example) (BNB Chain RPC), [`agente.env`](deploy/config-examples/agente.env.example) (Agent API key) and [`copiloto.env`](deploy/config-examples/copiloto.env.example) (optional). The first commands an owner uses:
 
 | Command | What it does |
 | --- | --- |
-| `shield status` | Checks Lista's contracts on-chain and shows the switch and prices |
-| `shield position --market <id> --borrower <addr> [--drop 15] [--signal xyz]` | Loan health and the repayment back to target; with `--signal`, off-hours the forecast starts from Hyperliquid's 24/7 price when it is lower |
-| `shield radar` | The Lista radar: scans Moolah's events for every bStock market and borrower, reads their positions and writes `datos/radar.json` (a timer runs it) |
-| `shield-agente protect --market <id> --borrower <addr> [--vaults 3]` | Seals an invisible vault and reserve vaults; the owner signs them with one Face ID |
-| `shield-agente reseal --market <id> --borrower <addr> [--vaults 2]` | Seals more reserve vaults for a protected loan |
-| `shield-agente key-grant`, `revoke-token` | The agent gets its own key (the owner signs it on the phone); then the old bearer token is revoked and deleted |
-| `shield-agente check-signing [grant]` | Asks NEAR for a signing request and shows, field by field, what the passkey would sign; signs nothing |
-| `shield-agente deposit --from usdc --chain base --amount 5` | Funds the reserve from another network: it lands as BSC USDC, with no link to the loan on BNB Chain |
-| `shield-agente keeper fund --chain base --amount 2 --refund <addr>` | Gas from another network: 1Click turns USDC on Base into BNB at the keeper, paid from NEAR Intents' shared wallets |
-| `shield-agente panel` | The link to the owner's private panel on the phone (loans, reserve, keeper, warnings): the server publishes it only encrypted, with a key only that link carries. [Demo](https://shield.h10xindex.xyz/panel.html) |
-| `shield-agente auditor [new\|off] [--days 30] [--label "..."]` | A separate, expiring read-only link for an auditor: protected loans, rescues, signed limits, the reserve as a range; never the rules, the exact reserve or unspent vaults |
-| `shield-agente prefund on --market <id> --borrower <addr>` | Sets money aside in the invisible vault at a random moment within a day, so a rescue needs no NEAR Intents payment right before it |
-| `shield-agente keeper new`, `keeper retire --to <addr>` | A new keeper that has never touched the owner's wallets; it takes over once it has gas, and the old one's BNB goes back to the owner |
-| `shield-agente rescue --market <id> --borrower <addr> [--amount N]` | Pays the sealed address and deploys + repays in one transaction |
-| `shield-agente copilot --market <id> --borrower <addr> [--apply]` | Verified risk analysis and proposed rules |
-| `shield-agente balance`, `policy`, `proof <op>`, `freeze` | Reserve, signed rules, execution proofs, emergency stop |
-| `shield-agente enclave-measure --url <enclave> [--out FILE]` | Drafts [`deploy/enclave/tee-app.json`](deploy/enclave/README.md), what the owner's phone pins for the agent's TEE: compose hash, key provider and the OS measurements (MRTD, RTMR0-2), from a checked attestation |
+| `shield-agente deposit --from usdc --chain base --amount 5` | Funds the reserve from another network, with no link to the loan on BNB Chain |
+| `shield-agente deposit --from zec` | Funds it from a shielded Zcash balance, with a page that has the QR code and follows the money |
+| `shield-agente protect --market <id> --borrower <addr>` | Seals the loan's vaults; one Face ID signs them |
+| `shield-agente mode live` | Lets the defense pay. In simulation, the default, it only computes and logs |
+| `shield-agente panel`, `auditor` | The owner's private panel, and an expiring link for an auditor that shows no rules and no exact balance |
+| `shield position --market <id> --borrower <addr>` | The loan's health and what Shield would repay |
 
-Every command, with its options: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-## Contracts
-
-[`contracts/`](contracts/README.md) holds `ShieldVault` and its factory, tested against Lista's real Moolah code.
-- A vault can only repay its borrower's debt in its market, or send its balance back to its owner.
-- It has no admin and cannot be upgraded.
-
-| Contract | BNB Smart Chain |
-| --- | --- |
-| `ShieldVaultFactory` v2 (invisible vaults) | [`0x93C4565eBB6996BC030525E4a87787A46AdDefED`](https://bscscan.com/address/0x93c4565ebb6996bc030525e4a87787a46addefed#code), verified on BscScan and [Sourcify](https://repo.sourcify.dev/56/0x93c4565ebb6996bc030525e4a87787a46addefed) |
-| First vault (rescued 19 Dec 2026) | [`0x3A2BdDFDdc03D4340D93D636412B90d53B611a70`](https://bscscan.com/address/0x3A2BdDFDdc03D4340D93D636412B90d53B611a70) |
-| `ShieldVaultFactory` v1 (superseded) | [`0x17920D91FebF729B55Dce74F8fFf92F2e1f0e9c3`](https://repo.sourcify.dev/56/0x17920d91febf729b55dce74f8fff92f2e1f0e9c3), verified on Sourcify |
-
-[`contracts/verificacion/entrada-estandar.json`](contracts/verificacion/) is the solc standard JSON input: solc 0.8.34, via-IR, 20 runs, Cancun. `npm test` recompiles it and fails unless the bytecode is identical, byte for byte, to the one the agent deploys.
-
-## Dependencies
-
-| Part | Dependencies |
-| --- | --- |
-| Watcher (`bin/shield`, `crates/lista`), Rust 1.83+ | `alloy` 1.x (RPC, ABI, multicall), `tokio`, `clap`, `rusqlite` (bundled SQLite), `serde_json`, `anyhow`, `futures`, `tracing` |
-| Agent (`agente/`), Node 24 | `@near-intents-agent-api/sdk` 0.9.8 (official SDK), `ethers` 6.17, `@phala/dcap-qvl` 0.7.5 (Intel TDX quote verification); tests: `@simplewebauthn/server` 13.2 |
-| Contracts (`contracts/`) | `solc` 0.8.34, `hardhat` 2.30, `@openzeppelin/contracts` 5.2, `ethers` 6.17, `chai`; Lista's Moolah (MIT) fetched at a pinned commit by `npm run moolah` |
-| Website (`web/`) | None: plain HTML, CSS and JavaScript (its own Keccak-256), fonts from jsDelivr |
-| Server | Linux with systemd, Caddy; the installer adds Rust and Node 24 for the `shield` user only |
-| External services | A BNB Chain RPC, the NEAR Intents Agent API, NEAR AI Cloud (copilot), NVIDIA NRAS (GPU attestation), Intel PCS (TDX collateral) |
-
-## Repository layout
+## Repository
 
 ```
-bin/shield/        watcher CLI and services (Rust)
-crates/lista/      Lista Lending reads, schedule, defense maths, SQLite record (Rust)
+contracts/         ShieldVault and its factory (Solidity), tests against Lista's Moolah, verification input
 agente/            NEAR Intents agent, keeper, invisible vaults, defense loop, copilot (Node)
-contracts/         ShieldVault, ShieldVaultFactory, tests against Lista's Moolah, verification input
-web/               public page, owner signing page, rescue verifier
-deploy/            installers, systemd units, Caddy site, verification and publishing scripts, config examples
-docs/              problem, threat model, architecture, evidence, business and roadmap
+bin/shield/        the watcher's commands and services (Rust)
+crates/lista/      Lista's contracts, NYSE's calendar, defense maths, the radar and its history (Rust)
+web/               the website: plain HTML, CSS and JavaScript, nothing from third parties
+deploy/            installers, systemd units, Caddy site, verification and publishing scripts
+docs/              problem, threat model, architecture, evidence, ZEC top-ups, business and roadmap, glossary
 ```
 
-## Business model and roadmap
+| Contract | On BNB Smart Chain |
+| --- | --- |
+| `ShieldVaultFactory` | [`0x93C4565eBB6996BC030525E4a87787A46AdDefED`](https://bscscan.com/address/0x93c4565ebb6996bc030525e4a87787a46addefed#code), verified on BscScan and [Sourcify](https://repo.sourcify.dev/56/0x93c4565ebb6996bc030525e4a87787a46addefed). `npm test` recompiles it and fails unless the bytecode is the same, byte for byte |
+| Vaults used so far | [`0x3A2B…1a70`](https://bscscan.com/address/0x3A2BdDFDdc03D4340D93D636412B90d53B611a70), [`0x5b78…Fb5D`](https://bscscan.com/address/0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D) |
 
-- **No token.** Revenue comes from a small success fee on rescues, subscriptions for funds, and integrations with lenders.
-- **Shield never takes custody:** the reserve stays in the owner's own agent, under the owner's signed policy.
+Main dependencies: [`alloy`](https://github.com/alloy-rs/alloy) and SQLite in Rust; NEAR's official [Agent API SDK](https://www.npmjs.com/package/@near-intents-agent-api/sdk) 0.9.8, `ethers` 6.17 and Phala's `dcap-qvl` in Node; solc 0.8.34 and Hardhat for the contracts. Outside services: a BNB Chain RPC, the Agent API, SQD's public archive (the radar's history), Hyperliquid's public prices and, for the optional copilot, NEAR AI Cloud and NVIDIA's attestation service.
 
-Next:
-- **The agent inside an attested TEE**, so even the server's operator cannot read the rules or use the agent's key.
-- **Hosted mode** for Lista borrowers, and more markets as Lista lists them.
-- **An external contract review** before larger amounts.
+## More
 
-Details: [docs/BUSINESS.md](docs/BUSINESS.md).
-
-## Glossary
-
-Shield was written in Spanish. Everything a user sees is now in English, but code identifiers, file names, JSON fields and database columns stay in Spanish so that the deployed services and their data keep working. This table maps them.
-
-| Spanish | English | Where |
-| --- | --- | --- |
-| `agente` | agent | The NEAR Intents agent ([`agente/`](agente/)) |
-| `vigia`, `vigilar` | watcher, watch | The Rust service that records the switch and prices |
-| `defensa`, `defender` | defense, defend / pay | The loop that rescues loans; `defender` is the old name of `pay` |
-| `proteger`, `rescatar`, `desproteger`, `prestamos` | protect, rescue, unprotect, loans | Loan commands |
-| `prestamo(s)`, `prestatario`, `mercado` | loan(s), borrower, market | |
-| `deuda`, `repago`, `colateral` | debt, repayment, collateral | |
-| `caida`, `disparo`, `objetivo` | drop, trigger, target | A loan's rules: assumed price drop off-hours (New York closed or the stock switched off), and points below the LLTV |
-| `sello`, `sellado`, `armado`, `pendiente` | seal, sealed, armed, pending | Invisible vaults; a loan is `armado` once the owner has signed |
-| `fabrica` | factory | `ShieldVaultFactory` |
-| `dueno` | owner | The passkey holder; [`web/dueno.html`](web/dueno.html) is the owner's signing page |
-| `politica`, `presupuesto`, `maximo` | policy, budget, max | The rules the owner signs |
-| `saldo`, `reserva` | balance, reserve | The confidential balance |
-| `deposito`, `destino`, `cantidad` | deposit, destination, amount | |
-| `copiloto`, `informe`, `propuesta`, `riesgo` | copilot, report, proposal, risk | |
-| `verificar`, `comprobar`, `prueba` | verify, check, proof | |
-| `modo real`, `simulacion` | live mode, simulation | |
-| `congelar`, `descongelar` | freeze, unfreeze | |
-| `estado`, `red`, `ayuda` | status, network, help | |
-| `interruptor`, `posicion`, `mercados`, `informe` | switch, position, markets, report | Watcher commands |
-| `instalar`, `publicar`, `verificar` | install, publish, verify | The scripts in [`deploy/`](deploy/) |
-| `datos` | data | `datos/shield.json`, `datos/defensa.json` on the website |
-| `aviso` | warning | `Aviso` is an error shown to the user without a stack trace |
-
-## License
-
-[MIT](LICENSE).
+[The problem, with sources](docs/PROBLEM.md) · [Top-ups in ZEC](docs/ZEC.md) · [Business model and roadmap](docs/BUSINESS.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

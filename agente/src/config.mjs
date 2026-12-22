@@ -10,6 +10,9 @@ export const CADENA = "bsc";
 /** BNB Smart Chain USDC on NEAR Intents (18 decimals, as on BSC). */
 export const USDC_BSC = "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near";
 
+/** Native ZEC on NEAR Intents (blockchain "zec", 8 decimals): a way to top up the reserve. */
+export const ZEC_ASSET = "nep141:zec.omft.near";
+
 /** Currencies the agent can pay: their BSC token and their NEAR Intents asset. Lista's bStock markets
  *  lend USDT, USD1, U and USDC; NEAR Intents has BSC USDT and USDC. */
 export const MONEDAS = {
@@ -31,10 +34,9 @@ export const RP_ID = "shield.h10xindex.xyz";
 export const ORIGEN = "https://shield.h10xindex.xyz";
 export const PAGINA_DUENO = `${ORIGEN}/dueno.html`;
 
-/** The Agent API transparency log and the witness key, pinned here rather than read from the API. */
-export const LOG_ORIGEN = "api.agentsonintents.com/log";
-export const TESTIGO_CLAVE = "598165a18b588f504e159c0e2573d73983ae22bf15cf80d36902276d63a11101";
-export const API_URL = "https://api.agentsonintents.com";
+/** The Agent API, its transparency log and the key of the log's witness (pinned in recibo.mjs, which
+ * the website bundles too). */
+export { API_URL, LOG_ORIGEN, LOG_URL, TESTIGO_CLAVE } from "./recibo.mjs";
 
 export const rutas = () => ({
   env: process.env.SHIELD_AGENTE_ENV ?? "/srv/shield/config/agente.env",

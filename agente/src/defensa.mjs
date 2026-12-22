@@ -5,9 +5,10 @@
 // Private before, provable after:
 //   - Protecting a loan leaves nothing on BNB Chain. Its vault's address depends on a secret seal
 //     (sello.mjs), known only to this server and to the policy the owner signs.
-//   - The public data (datos/defensa.json) does not say which loans are protected, only how many.
+//   - The public data (datos/defensa.json) does not say which loans are protected, nor how many.
 //   - After a rescue the vault exists and its transaction reveals the seal. Then everything needed to
-//     check it is published: seal, nonce, rules, transactions and the NEAR Intents operation.
+//     check it is published: seal, nonce, rules, transactions, NEAR's receipt of the payment and the
+//     decision behind it, whose hash the payment carried (recibo.mjs, decision.mjs).
 //   - Each loan can hold reserve vaults, sealed and signed together with the first. After a rescue the
 //     loan moves to the next one, so the published vault and rules are spent: the next defense comes
 //     from an address nobody knows, with rules that are not exactly the published ones.
@@ -16,11 +17,13 @@
 // («mode live»). In both modes the owner's signed policy rules: the Agent API, not this code, enforces
 // the destinations, the per-payment limit and the daily budget.
 import { randomInt } from "node:crypto";
-import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { formatEther, getAddress } from "ethers";
 import { monedaDeToken } from "./config.mjs";
 import { Aviso, describirError } from "./agente.mjs";
+import { escribirDecision } from "./decision.mjs";
+import { actualizarDeposito, archivoDePagina, completarDeposito, conPagina, guardarDepositos, leerDepositos, terminado, vistaDePagina } from "./depositos.mjs";
 import { aAtomico, deAtomico, direccion } from "./politica.mjs";
 import { nuevoSello, reglasDeReserva } from "./sello.mjs";
 import { AAD_AUDITOR, cifrarPanel, datosAuditor, datosPanel, leerAuditor, leerClavePanel } from "./panel.mjs";
@@ -37,6 +40,10 @@ const ADELANTO_MAX_MS = 24 * 3600_000;
 const ADELANTO_REINTENTO_MS = 60 * 60_000;
 /** The owner's panel asks NEAR Intents for the confidential balance at most this often. */
 const SALDOS_CADA_MS = 5 * 60_000;
+/** A receipt NEAR's log does not cover yet is asked for again on the next pass; after a failure, later. */
+const RECIBO_REINTENTO_MS = 10 * 60_000;
+/** A NEAR Intents operation id, before it becomes part of a file's name. */
+const OPERACION = /^[A-Za-z0-9_-]{4,100}$/;
 
 /**
  * How much to set aside in the vault ahead of time, in the loan token's units. Unless the owner
@@ -58,7 +65,7 @@ export function cantidadAdelanto(p, { cantidad = null } = {}, azar = 0.5, decima
   if (x > tope) x = tope;
   return (x / centimo) * centimo;
 }
-const VERSION = "0.13.3";
+const VERSION = "0.15.0";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -274,14 +281,18 @@ export class Defensa {
     return fuera.length;
   }
 
-  /** Pays whatever the sealed address is missing, then deploys and repays in one transaction. Returns the record. */
-  async rescate(x, { repago, token, m, motivo, todo = false, adelanto = null }) {
+  /** Pays whatever the sealed address is missing, then deploys and repays in one transaction. Returns
+   * the record. `p` is the plan it follows; `que`, "rescue" or, with an amount the owner gave, "manual". */
+  async rescate(x, { repago, token, m, motivo, p, que = "rescue", todo = false, adelanto = null }) {
     // a rescue is due: the first time the vault's balance is asked, and to the private RPC first
     const saldo = await this.keeper.saldoEn(x.vault, token, { privado: true });
     const falta = repago > saldo ? repago - saldo : 0n;
     let pago = null;
+    let decision = null;
     if (falta > 0n) {
-      pago = await this.agente.defender({ destino: x.vault, cantidad: deAtomico(falta, m.decimales), moneda: m.clave, motivo });
+      // written before the payment is requested, which carries its hash
+      decision = escribirDecision({ que, x, p, paga: falta, repago, simbolo: m.simbolo, ahora: this.ahora() });
+      pago = await this.agente.defender({ destino: x.vault, cantidad: deAtomico(falta, m.decimales), moneda: m.clave, motivo, decision });
       if (pago?.status !== "SUCCESS") throw new Error(`the payment ended in ${pago?.status ?? "?"}${pago?.failure_code ? ` (${pago.failure_code})` : ""}`);
       const llegado = await this.keeper.esperarSaldoEn(x.vault, token, repago);
       if (llegado < repago) this.agente.decir(`WARNING: the sealed address holds ${deAtomico(llegado, m.decimales)} ${m.simbolo}, less than expected; the rescue uses what is there.`);
@@ -316,6 +327,7 @@ export class Defensa {
       vault_creada: d.creada,
       tx_pago: pago?.details?.destination_tx_hash ?? null,
       op: pago?.correlation_id ?? null,
+      decision: decision?.texto ?? null,
       adelanto: adelanto ?? null,
       resto: resto > 0n ? deAtomico(resto, m.decimales) : null,
     };
@@ -365,9 +377,10 @@ export class Defensa {
       }
       const motivo = `Prefund of ${x.simbolo}: ${cantidad} ${m.simbolo} set aside in the invisible vault, ahead of any rescue`;
       this.agente.decir(`[${x.simbolo}] ${motivo}`);
-      const pago = await this.agente.defender({ destino: x.vault, cantidad, moneda: m.clave, motivo });
+      const decision = escribirDecision({ que: "prefund", x, p, paga: objetivo, simbolo: m.simbolo, ahora: this.ahora() });
+      const pago = await this.agente.defender({ destino: x.vault, cantidad, moneda: m.clave, motivo, decision });
       if (pago?.status !== "SUCCESS") throw new Error(`the payment ended in ${pago?.status ?? "?"}${pago?.failure_code ? ` (${pago.failure_code})` : ""}`);
-      a.pagado = { cuando: new Date(this.ahora()).toISOString(), cantidad, moneda: m.simbolo, op: pago?.correlation_id ?? null, tx: pago?.details?.destination_tx_hash ?? null };
+      a.pagado = { cuando: new Date(this.ahora()).toISOString(), cantidad, moneda: m.simbolo, op: pago?.correlation_id ?? null, tx: pago?.details?.destination_tx_hash ?? null, decision: decision.texto };
       a.error = null;
     } catch (err) {
       a.error = describirError(err);
@@ -406,7 +419,7 @@ export class Defensa {
     const estado = leer(this.ruta("defensa-estado.json"), {});
     const e = (estado[claveDe(x)] ??= {});
     const adelanto = e.adelanto?.vault === x.vault && e.adelanto.pagado && !e.adelanto.pagado.ya_estaba ? e.adelanto.pagado : null;
-    e.ultima = await this.rescate(x, { repago, token: p.prestado.token, m, motivo, todo: !cantidad, adelanto });
+    e.ultima = await this.rescate(x, { repago, token: p.prestado.token, m, motivo, p, que: cantidad ? "manual" : "rescue", todo: !cantidad, adelanto });
     e.enfriamiento = new Date(this.ahora() + ENFRIAMIENTO_MS).toISOString();
     this.rotar(x, e.ultima);
     guardar(this.ruta("defensa-estado.json"), estado);
@@ -481,7 +494,7 @@ export class Defensa {
         }
         this.agente.decir(`[${x.simbolo}] RESCUE: ${motivo}`);
         const adelanto = e.adelanto?.vault === x.vault && e.adelanto.pagado && !e.adelanto.pagado.ya_estaba ? e.adelanto.pagado : null;
-        e.ultima = await this.rescate(x, { repago, token: p.prestado.token, m, motivo, todo: true, adelanto });
+        e.ultima = await this.rescate(x, { repago, token: p.prestado.token, m, motivo, p, todo: true, adelanto });
         e.enfriamiento = new Date(this.ahora() + ENFRIAMIENTO_MS).toISOString();
         this.rotar(x, e.ultima);
       } catch (err) {
@@ -533,7 +546,7 @@ export class Defensa {
       if (!clave) return null;
       const datos = datosPanel({
         version: VERSION, modo, ahora: this.ahora(), prestamos: this.prestamos(), estado, saldos,
-        gas: leer(this.ruta("keeper-gas.json"), null), credencial,
+        gas: leer(this.ruta("keeper-gas.json"), null), credencial, depositos: leerDepositos(this.ruta("depositos.json")),
       });
       guardar(join(this.web, "panel.enc"), cifrarPanel(datos, clave), 0o640);
       return datos;
@@ -566,13 +579,145 @@ export class Defensa {
     return a;
   }
 
-  /** The public data. Before a rescue, only how many loans are protected: not which, nor their vaults.
-   * After it, everything needed to check the rescue. Never the reserve's balance, never keys. */
+  /** Every NEAR Intents payment this server recorded: for rescues, set aside, and top-ups that landed. */
+  pagos(estado) {
+    const ops = new Set(leerDepositos(this.ruta("depositos.json")).filter((d) => d.estado === "SUCCESS" && OPERACION.test(d.op)).map((d) => d.op));
+    const de = (u) => [u?.op, u?.adelanto?.op];
+    for (const x of [...this.prestamos(), ...leer(this.ruta("prestamos-anteriores.json"), [])]) {
+      const e = estado[claveDe(x)];
+      for (const op of [...de(e?.ultima), e?.adelanto?.pagado?.op, ...de(x.ultima_retirada), ...(x.gastados ?? []).flatMap((v) => de(v.ultima))]) {
+        if (typeof op === "string" && OPERACION.test(op)) ops.add(op);
+      }
+    }
+    return [...ops];
+  }
+
+  /** What goes next to the passes, one run at a time and never awaited: no rescue waits for it. */
+  async alLado() {
+    if (this._alLado) return;
+    this._alLado = true;
+    try {
+      await this.recogerRecibos();
+      await this.revisarDepositos();
+    } finally {
+      this._alLado = false;
+    }
+  }
+
+  /**
+   * Keeps NEAR's receipt of every payment in recibos/, checked against the live log: NEAR deletes a
+   * receipt's terms after 90 days, and money set aside may wait longer than that. They stay private;
+   * `publicar` shows a payment's receipt only once its rescue has made the vault public. It never throws.
+   */
+  async recogerRecibos() {
+    this._recibosTras ??= new Map();
+    let nuevos = 0;
+    try {
+      for (const op of this.pagos(leer(this.ruta("defensa-estado.json"), {}))) {
+        const ruta = this.ruta(join("recibos", `${op}.json`));
+        if (existsSync(ruta) || this.ahora() < (this._recibosTras.get(op) ?? 0)) continue;
+        try {
+          const r = await this.agente.recibo(op);
+          if (r.estado === "PENDING") continue;
+          mkdirSync(this.ruta("recibos"), { recursive: true, mode: 0o700 });
+          guardar(ruta, r.estado === "PROVEN" ? r.prueba : { status: r.estado });
+          completarDeposito(this.ruta("depositos.json"), op, r.detalles);
+          nuevos += 1;
+          this.agente.decir(r.estado === "PROVEN" ? `NEAR's receipt for ${op} checked against its log and kept.` : `NEAR has no receipt for ${op} (${r.estado}).`);
+        } catch (err) {
+          if (!this._recibosTras.has(op)) this.agente.decir(`NEAR's receipt for ${op} could not be read, trying again later: ${describirError(err)}`);
+          this._recibosTras.set(op, this.ahora() + RECIBO_REINTENTO_MS);
+        }
+      }
+    } catch (err) {
+      this.agente.decir(`Receipts: ${describirError(err)}`);
+    }
+    return nuevos;
+  }
+
+  /**
+   * Follows the reserve's top-ups until they land: asks NEAR about the ones on the way, keeps their
+   * receipts, and writes the file each ZEC top-up's page reads (removed a week after it ends). Like the
+   * receipts, next to the passes and never inside one. It never throws.
+   */
+  async revisarDepositos() {
+    const ruta = this.ruta("depositos.json");
+    try {
+      for (const { id } of leerDepositos(ruta).filter((d) => !terminado(d))) {
+        try {
+          const op = leerDepositos(ruta).find((d) => d.id === id).op;
+          const s = await this.agente.api.getStatus(op);
+          // read again: the terminal may have added a top-up while NEAR answered
+          const lista = leerDepositos(ruta);
+          const d = lista.find((x) => x.id === id);
+          if (!actualizarDeposito(d, s, this.ahora())) continue;
+          guardarDepositos(ruta, lista);
+          if (d.estado === "SUCCESS") this.agente.decir(`Top-up: ${d.recibido ?? "the"} ${d.moneda} arrived and ${d.abonado ?? "its value in"} ${d.llega} is in the confidential reserve.`);
+          else if (terminado(d)) this.agente.decir(`Top-up in ${d.moneda} ended without money in the reserve: ${d.estado}${d.fallo ? ` (${d.fallo})` : ""}.`);
+        } catch (err) {
+          if (!this._deposito) this.agente.decir(`A top-up could not be checked, trying again on each pass: ${describirError(err)}`);
+          this._deposito = true;
+        }
+      }
+      if (!this.web) return;
+      for (const d of leerDepositos(ruta).filter((x) => x.red === "zec")) {
+        const archivo = join(this.web, archivoDePagina(d));
+        if (conPagina(d, this.ahora())) guardar(archivo, vistaDePagina(d, this.ahora()), 0o640);
+        else if (existsSync(archivo)) unlinkSync(archivo);
+      }
+      this.publicarRecarga();
+    } catch (err) {
+      this.agente.decir(`Top-ups: ${describirError(err)}`);
+    }
+  }
+
+  /**
+   * The ZEC page's own example: a top-up the owner chose to show («deposit show»), with NEAR's receipt.
+   * Nothing is published about any other.
+   */
+  publicarRecarga() {
+    const d = leerDepositos(this.ruta("depositos.json")).filter((x) => x.publico && x.estado === "SUCCESS").at(-1);
+    const archivo = join(this.web, "zec.json");
+    if (!d) {
+      if (existsSync(archivo)) unlinkSync(archivo);
+      return;
+    }
+    const { receipt, witness, tiles } = leer(this.ruta(join("recibos", `${d.op}.json`)), {});
+    guardar(archivo, { asset: d.moneda, received: d.recibido ?? null, credited: d.abonado ?? null, lands: d.llega, at: d.terminado, zcashTx: d.publico.tx ?? null, nearOperation: d.op, proof: receipt ? { receipt, witness, tiles } : null }, 0o640);
+  }
+
+  /**
+   * Puts on the website the receipt of a published rescue's payment, with the decision whose hash it
+   * carries, and returns the file's name; null while there is no receipt.
+   */
+  publicarRecibo(op, decision = null) {
+    if (typeof op !== "string" || !OPERACION.test(op)) return null;
+    const nombre = `recibo-${op}.json`;
+    const ruta = join(this.web, nombre);
+    try {
+      const { receipt, witness, tiles } = leer(this.ruta(join("recibos", `${op}.json`)), {});
+      if (!receipt) return null;
+      const texto = JSON.stringify({ receipt, witness, tiles, decision: decision ?? null });
+      if (!existsSync(ruta) || readFileSync(ruta, "utf8") !== texto) {
+        writeFileSync(`${ruta}.tmp`, texto, { mode: 0o640 });
+        renameSync(`${ruta}.tmp`, ruta);
+      }
+    } catch {
+      // from the terminal the website's folder is out of reach: the service writes it on its next pass.
+      // The rescue is published all the same
+      return null;
+    }
+    return nombre;
+  }
+
+  /** The public data: every rescue, with all that is needed to check it, and nothing else. It does not
+   * say how many loans are protected, nor whether a rescued loan still is: an entry looks the same
+   * with and without another sealed vault behind it. Never the reserve's balance, never keys. */
   publicar(estado, modo, { desdeCli = false } = {}) {
     if (!this.web) return;
     const lista = this.prestamos();
-    const ultimaDe = (u) => (u ? { at: u.cuando, asset: u.moneda ?? null, paid: u.pagado ?? null, repaid: u.repagado, debtBefore: u.deuda_antes, debtAfter: u.deuda_despues, rescueTx: u.tx_rescate ?? u.tx_defend ?? null, submission: u.envio ?? null, paymentTx: u.tx_pago, nearOperation: u.op ?? null, prefunded: u.adelanto ? { at: u.adelanto.cuando, amount: u.adelanto.cantidad, paymentTx: u.adelanto.tx ?? null, nearOperation: u.adelanto.op ?? null } : null } : null);
-    const entrada = (x, v, e, ultima, actual) => ({
+    const ultimaDe = (u) => (u ? { at: u.cuando, asset: u.moneda ?? null, paid: u.pagado ?? null, repaid: u.repagado, debtBefore: u.deuda_antes, debtAfter: u.deuda_despues, rescueTx: u.tx_rescate ?? u.tx_defend ?? null, submission: u.envio ?? null, paymentTx: u.tx_pago, nearOperation: u.op ?? null, proof: this.publicarRecibo(u.op, u.decision), prefunded: u.adelanto ? { at: u.adelanto.cuando, amount: u.adelanto.cantidad, paymentTx: u.adelanto.tx ?? null, nearOperation: u.adelanto.op ?? null, proof: this.publicarRecibo(u.adelanto.op, u.adelanto.decision) } : null } : null);
+    const entrada = (x, v, ultima) => ({
       pair: x.simbolo,
       market: x.mercado,
       borrower: x.prestatario,
@@ -582,40 +727,27 @@ export class Defensa {
       seal: v.sello,
       nonce: v.nonce,
       strategy: v.estrategia,
-      protectedSince: x.armado ?? x.desde,
       revealedAt: v.revelado.cuando,
       revealTx: v.revelado.tx,
-      // a spent vault: the loan has moved on to another sealed vault, and nothing says whether it has one
-      spent: !actual,
-      checkedAt: actual ? e.revisado ?? null : null,
-      stockOpen: actual ? e.plan?.abierta ?? null : null,
-      ltvPct: actual ? e.plan?.ltv ?? null : null,
-      forecastLtvPct: actual ? e.plan?.ltv_previsto ?? null : null,
-      triggerPct: actual ? e.plan?.disparo ?? null : null,
-      targetPct: actual ? e.plan?.objetivo ?? null : null,
-      decision: actual ? e.plan?.decision ?? null : null,
       lastRescue: ultimaDe(ultima),
-      error: actual && e.error ? "check failed" : null,
     });
     const actuales = lista.flatMap((x) => {
-      const e = estado[claveDe(x)] ?? {};
-      const out = (x.gastados ?? []).map((v) => entrada(x, v, e, v.ultima, false));
-      if (x.revelado) out.push(entrada(x, x, e, e.ultima, true));
+      const out = (x.gastados ?? []).map((v) => entrada(x, v, v.ultima));
+      if (x.revelado) out.push(entrada(x, x, estado[claveDe(x)]?.ultima));
       return out;
     });
     // loans protected again keep their rescues on the website: their vaults stay deployed and verifiable
     const retirados = leer(this.ruta("prestamos-anteriores.json"), []).flatMap((x) => {
-      const out = (x.gastados ?? []).map((v) => entrada(x, v, {}, v.ultima, false));
-      if (x.revelado) out.push(entrada(x, x, {}, x.ultima_retirada ?? null, false));
+      const out = (x.gastados ?? []).map((v) => entrada(x, v, v.ultima));
+      if (x.revelado) out.push(entrada(x, x, x.ultima_retirada));
       return out;
     });
     const vistos = new Set(actuales.map((y) => y.vault.toLowerCase()));
     const rescatados = [...retirados.filter((y) => !vistos.has(y.vault.toLowerCase()) && vistos.add(y.vault.toLowerCase())), ...actuales]
       .sort((a, b) => String(a.revealedAt).localeCompare(String(b.revealedAt)));
-    const sellados = lista.filter((x) => x.estado === "armado" && !x.revelado).length;
     const fabrica = this.keeper?.contratos?.().fabrica ?? lista.find((x) => x.fabrica)?.fabrica ?? null;
     try {
-      guardar(join(this.web, "defensa.json"), { version: VERSION, generatedAt: new Date(this.ahora()).toISOString(), mode: modo === "real" ? "live" : "simulation", factory: fabrica, sealedLoans: sellados, loans: rescatados }, 0o640);
+      guardar(join(this.web, "defensa.json"), { version: VERSION, generatedAt: new Date(this.ahora()).toISOString(), mode: modo === "real" ? "live" : "simulation", factory: fabrica, loans: rescatados }, 0o640);
     } catch (e) {
       if (desdeCli && e.code === "EACCES") this.agente.decir("The website shows this within a minute: the shield-defensa service publishes it on its next pass.");
       else this.agente.decir(`WARNING: cannot write ${this.web}/defensa.json (${e.code ?? e.message}); the defense keeps running`);
@@ -631,6 +763,7 @@ export class Defensa {
       } catch (err) {
         this.agente.decir(`ERROR in the pass: ${describirError(err)}`);
       }
+      this.alLado();
       const espera = Math.max(1000, cadaMs - (this.ahora() - t0));
       await new Promise((r) => setTimeout(r, espera));
     }

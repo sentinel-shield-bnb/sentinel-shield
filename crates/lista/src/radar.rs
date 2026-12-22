@@ -1,13 +1,15 @@
 //! Lista radar: every loan backed by a bStock on Lista Lending, and how many a weekend gap would
 //! make liquidatable. Read-only.
 //!
-//! Moolah's events say which markets exist (`CreateMarket`) and which accounts use them (`Borrow`,
-//! `Repay`, `SupplyCollateral`, `WithdrawCollateral`), plus the liquidations (`Liquidate`). A market
-//! counts when its oracle is Lista's stock oracle or its collateral is listed on the market switch.
+//! Moolah's events say which markets exist (`CreateMarket`), which accounts have borrowed there
+//! (`Borrow`: no debt exists without one) and which were liquidated (`Liquidate`); the market
+//! switch's say which bStocks Lista has listed. A market counts when its collateral is a bStock. The other way round, markets that lend the bStock itself
+//! against stablecoins (a short: a rise liquidates it, not a fall), are counted apart.
 //! Positions, prices and totals are then read on-chain with Multicall3: the radar trusts no API.
 //!
-//! What is scanned is kept in SQLite (`radar.db`), so each run only reads new blocks and walks a bit
-//! further back, as far as the node keeps logs. The published coverage says how far it got.
+//! What is scanned is kept in SQLite (`radar.db`), with the ranges of blocks still to be read: each
+//! run reads the new blocks and fills in some more of the history from a public archive
+//! (`historial`). The published coverage says how much is left.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -26,7 +28,7 @@ use serde_json::{json, Value};
 use crate::bindings::{IERC20Meta, IMoolah, IMoolahEventos as E, IStockOracle, IStockSwitch};
 use crate::cadena::{Dir, DECIMALES_PRECIO};
 use crate::defensa::{self, a_f64};
-use crate::horario::{bolsa_abierta, dias_desde_civil};
+use crate::horario::{bolsa_abierta, dias_desde_civil, ventanas_fuera_de_horario};
 use crate::lectura::{corta, dec, enc, logs_del_tramo, multicall};
 
 /// Lista added bStocks as collateral on 18 June 2026: nothing older matters.
@@ -77,20 +79,24 @@ pub enum Evento {
     Liquidacion(Liquidacion),
 }
 
-/// The events the radar asks Moolah for.
+/// The events the radar asks for: three of Moolah's, and the two that list a bStock on the switch.
 pub fn temas() -> Vec<B256> {
     vec![
         E::CreateMarket::SIGNATURE_HASH,
         E::Borrow::SIGNATURE_HASH,
-        E::Repay::SIGNATURE_HASH,
-        E::SupplyCollateral::SIGNATURE_HASH,
-        E::WithdrawCollateral::SIGNATURE_HASH,
         E::Liquidate::SIGNATURE_HASH,
+        IStockSwitch::StockSet::SIGNATURE_HASH,
+        IStockSwitch::StockEnable::SIGNATURE_HASH,
     ]
 }
 
-pub fn filtro(moolah: Address) -> Filter {
-    Filter::new().address(moolah).event_signature(temas())
+/// The contracts they come from.
+pub fn contratos(d: &Dir) -> Vec<Address> {
+    vec![d.moolah, d.interruptor]
+}
+
+pub fn filtro(d: &Dir) -> Filter {
+    Filter::new().address(contratos(d)).event_signature(temas())
 }
 
 pub fn decodificar(l: &Log) -> Option<Evento> {
@@ -193,11 +199,21 @@ pub async fn recorrer<P: Provider>(p: &P, f: &Filter, desde: u64, hasta: u64, tr
 pub struct Mercado {
     pub id: B256,
     pub params: Params,
+    /// The collateral is a bStock: a fall in its price can liquidate the loan.
     pub accion: bool,
+    /// The borrowed token is a bStock (a short): only a rise can liquidate it.
+    pub corto: bool,
     pub simbolo: String,
     pub simbolo_prestado: String,
     pub dec_colateral: u8,
     pub dec_prestado: u8,
+}
+
+/// Which side of a market is a bStock: (the collateral, the borrowed token). The market switch lists
+/// Lista's bStocks; the stock oracle also tells, for one the switch does not list yet.
+fn lado(oraculo_de_acciones: bool, colateral_listado: bool, prestado_listado: bool, simbolo_colateral: &str) -> (bool, bool) {
+    let accion = colateral_listado || (oraculo_de_acciones && !prestado_listado && !ESTABLES.contains(&simbolo_colateral));
+    (accion, !accion && (prestado_listado || oraculo_de_acciones))
 }
 
 /// Classifies markets: reads the parameters of those that come without them, whether the
@@ -239,9 +255,10 @@ pub async fn clasificar<P: Provider>(p: &P, d: &Dir, ids: &[(B256, Option<Params
         .zip(params)
         .filter_map(|((id, _), m)| {
             let m = m?;
-            let (sc, dc, reg) = info.get(&m.colateral).cloned()?;
-            let (sp, dp, _) = info.get(&m.prestado).cloned()?;
-            Some(Mercado { id: *id, params: m, accion: m.oraculo == d.oraculo || reg, simbolo: sc, simbolo_prestado: sp, dec_colateral: dc, dec_prestado: dp })
+            let (sc, dc, col) = info.get(&m.colateral).cloned()?;
+            let (sp, dp, pres) = info.get(&m.prestado).cloned()?;
+            let (accion, corto) = lado(m.oraculo == d.oraculo, col, pres, &sc);
+            Some(Mercado { id: *id, params: m, accion, corto, simbolo: sc, simbolo_prestado: sp, dec_colateral: dc, dec_prestado: dp })
         })
         .collect())
 }
@@ -346,6 +363,11 @@ fn r2(x: f64) -> f64 {
     (x * 100.0).round() / 100.0 + 0.0
 }
 
+/// Whether New York was closed for longer than a night at that time: a weekend or a holiday.
+fn cierre_largo(t_s: i64) -> bool {
+    ventanas_fuera_de_horario(t_s - 6 * 86_400, t_s + 6 * 86_400).into_iter().any(|(a, b)| a <= t_s && t_s < b && b - a > 86_400)
+}
+
 fn mediana(mut v: Vec<f64>) -> Option<f64> {
     v.sort_by(|a, b| a.total_cmp(b));
     let n = v.len();
@@ -360,7 +382,10 @@ fn mediana(mut v: Vec<f64>) -> Option<f64> {
 /// the markets (for the browser to read any address's loans). No account addresses.
 pub fn resumen(mercados: &[Mercado], estados: &HashMap<B256, EstadoMercado>, prestamos: &[Prestamo], liquidaciones: &[Liquidacion]) -> Value {
     let por_id: HashMap<B256, &Mercado> = mercados.iter().map(|m| (m.id, m)).collect();
-    let vivos: Vec<&Prestamo> = prestamos.iter().filter(|p| p.deuda_usd >= POLVO_USD).collect();
+    let de = |corto: bool| -> Vec<&Prestamo> {
+        prestamos.iter().filter(|p| p.deuda_usd >= POLVO_USD && por_id.get(&p.mercado).is_some_and(|m| if corto { m.corto } else { m.accion })).collect()
+    };
+    let (vivos, cortos) = (de(false), de(true));
     let deuda: f64 = vivos.iter().map(|p| p.deuda_usd).sum();
     let colateral: f64 = vivos.iter().map(|p| p.colateral_usd).sum();
     let caidas: Vec<(f64, f64)> = vivos.iter().filter_map(|p| Some((p.caida_liquidacion_pct()?, p.deuda_usd))).collect();
@@ -391,7 +416,7 @@ pub fn resumen(mercados: &[Mercado], estados: &HashMap<B256, EstadoMercado>, pre
         .collect();
     por_accion.sort_by(|a, b| b["debtUsd"].as_f64().unwrap_or(0.0).total_cmp(&a["debtUsd"].as_f64().unwrap_or(0.0)));
 
-    let mut liqs: Vec<&Liquidacion> = liquidaciones.iter().filter(|l| por_id.contains_key(&l.mercado)).collect();
+    let mut liqs: Vec<&Liquidacion> = liquidaciones.iter().filter(|l| por_id.get(&l.mercado).is_some_and(|m| m.accion)).collect();
     liqs.sort_by_key(|l| std::cmp::Reverse((l.bloque, l.indice)));
     let usd_liq = |l: &Liquidacion| {
         let m = por_id[&l.mercado];
@@ -399,7 +424,12 @@ pub fn resumen(mercados: &[Mercado], estados: &HashMap<B256, EstadoMercado>, pre
         (a_f64(l.repagado, m.dec_prestado as u32) * u, a_f64(l.deuda_mala, m.dec_prestado as u32) * u)
     };
     let fechadas: Vec<&&Liquidacion> = liqs.iter().filter(|l| l.t_s.is_some()).collect();
-    let fuera = fechadas.iter().filter(|l| !bolsa_abierta(l.t_s.unwrap_or(0))).count();
+    let cerrada: Vec<&&&Liquidacion> = fechadas.iter().filter(|l| !bolsa_abierta(l.t_s.unwrap_or(0))).collect();
+    let fuera = cerrada.len();
+    let finde: Vec<&&&&Liquidacion> = cerrada.iter().filter(|l| cierre_largo(l.t_s.unwrap_or(0))).collect();
+    // what the borrowers paid on top of their debt: Moolah's incentive, all of it the liquidator's
+    let castigo = |l: &Liquidacion| usd_liq(l).0 * (a_f64(defensa::factor_incentivo(por_id[&l.mercado].params.lltv), 18) - 1.0);
+    let afectados: HashSet<Address> = liqs.iter().map(|l| l.prestatario).collect();
     let ultimas: Vec<Value> = liqs
         .iter()
         .take(25)
@@ -430,6 +460,7 @@ pub fn resumen(mercados: &[Mercado], estados: &HashMap<B256, EstadoMercado>, pre
         "loans": { "count": vivos.len(), "debtUsd": r2(deuda), "collateralUsd": r2(colateral),
                    "medianLtvPct": mediana(vivos.iter().filter_map(|p| p.ltv_pct).collect()).map(r2),
                    "liquidatableNow": caidas.iter().filter(|(c, _)| *c == 0.0).count() },
+        "shorts": { "loans": cortos.len(), "debtUsd": r2(cortos.iter().map(|p| p.deuda_usd).sum()) },
         "exposure": exposicion,
         "stocks": por_accion,
         "liquidations": {
@@ -438,6 +469,11 @@ pub fn resumen(mercados: &[Mercado], estados: &HashMap<B256, EstadoMercado>, pre
             "badDebtUsd": r2(liqs.iter().map(|l| usd_liq(l).1).sum()),
             "dated": fechadas.len(),
             "offHours": fuera,
+            "offHoursRepaidUsd": r2(cerrada.iter().map(|l| usd_liq(l).0).sum()),
+            "weekend": finde.len(),
+            "weekendRepaidUsd": r2(finde.iter().map(|l| usd_liq(l).0).sum()),
+            "penaltyUsd": r2(liqs.iter().map(|l| castigo(l)).sum()),
+            "borrowers": afectados.len(),
             "offHoursPct": (!fechadas.is_empty()).then(|| r2(fuera as f64 / fechadas.len() as f64 * 100.0)),
             "latest": ultimas,
         },
@@ -450,7 +486,7 @@ CREATE TABLE IF NOT EXISTS radar_estado (clave TEXT PRIMARY KEY, valor TEXT NOT 
 CREATE TABLE IF NOT EXISTS radar_mercados (
   id TEXT PRIMARY KEY, prestado TEXT NOT NULL, colateral TEXT NOT NULL, oraculo TEXT NOT NULL,
   irm TEXT NOT NULL, lltv TEXT NOT NULL,
-  accion INTEGER NOT NULL,   -- 1: collateral is a bStock
+  accion INTEGER NOT NULL,   -- 1: the collateral is a bStock; 2: the borrowed token is
   simbolo TEXT NOT NULL, simbolo_prestado TEXT NOT NULL,
   dec_colateral INTEGER NOT NULL, dec_prestado INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS radar_cuentas (mercado TEXT NOT NULL, cuenta TEXT NOT NULL, PRIMARY KEY (mercado, cuenta));
@@ -459,6 +495,10 @@ CREATE TABLE IF NOT EXISTS radar_liquidaciones (
   mercado TEXT NOT NULL, prestatario TEXT NOT NULL,
   repagado TEXT NOT NULL, incautado TEXT NOT NULL, deuda_mala TEXT NOT NULL,
   PRIMARY KEY (tx, indice));
+-- blocks the node no longer had when they were asked for; the archive fills them in
+CREATE TABLE IF NOT EXISTS radar_huecos (desde INTEGER PRIMARY KEY, hasta INTEGER NOT NULL);
+-- every bStock the market switch has ever listed
+CREATE TABLE IF NOT EXISTS radar_acciones (token TEXT PRIMARY KEY, simbolo TEXT NOT NULL);
 "#;
 
 /// The radar's database (`/srv/shield/data/radar.db`).
@@ -530,6 +570,7 @@ impl RadarDb {
                 id,
                 params: Params { prestado: pr, colateral: co, oraculo: or, irm, lltv: u256(&lltv) },
                 accion: accion == 1,
+                corto: accion == 2,
                 simbolo: s,
                 simbolo_prestado: sp,
                 dec_colateral: dc as u8,
@@ -549,7 +590,7 @@ impl RadarDb {
                 m.params.oraculo.to_string(),
                 m.params.irm.to_string(),
                 m.params.lltv.to_string(),
-                i64::from(m.accion),
+                if m.accion { 1i64 } else { 2 * i64::from(m.corto) },
                 m.simbolo,
                 m.simbolo_prestado,
                 m.dec_colateral,
@@ -618,11 +659,91 @@ impl RadarDb {
         Ok(())
     }
 
+    /// Block ranges still to be read, newest first.
+    pub fn huecos(&self) -> Result<Vec<(u64, u64)>> {
+        let mut st = self.conn.prepare("SELECT desde, hasta FROM radar_huecos ORDER BY desde DESC")?;
+        let filas = st.query_map([], |r| Ok((r.get::<_, i64>(0)? as u64, r.get::<_, i64>(1)? as u64)))?;
+        Ok(filas.filter_map(|f| f.ok()).collect())
+    }
+
+    pub fn guardar_hueco(&self, desde: u64, hasta: u64) -> Result<()> {
+        if desde <= hasta {
+            self.conn.execute("INSERT INTO radar_huecos VALUES (?1, ?2) ON CONFLICT(desde) DO UPDATE SET hasta = max(hasta, excluded.hasta)", [desde as i64, hasta as i64])?;
+        }
+        Ok(())
+    }
+
+    pub fn vaciar_huecos(&self) -> Result<()> {
+        self.conn.execute("DELETE FROM radar_huecos", [])?;
+        Ok(())
+    }
+
+    /// Takes the blocks from `x` to `y` out of what is still to be read.
+    pub fn leido(&self, x: u64, y: u64) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        for (a, b) in self.huecos()? {
+            if b < x || a > y {
+                continue;
+            }
+            self.conn.execute("DELETE FROM radar_huecos WHERE desde = ?1", [a as i64])?;
+            if a < x {
+                self.guardar_hueco(a, x - 1)?;
+            }
+            self.guardar_hueco(y + 1, b)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// How many blocks are still to be read.
+    pub fn pendientes(&self) -> Result<u64> {
+        Ok(self.huecos()?.iter().map(|(a, b)| b + 1 - a).sum())
+    }
+
+    /// Blocks with a stored liquidation whose time is not known yet.
+    pub fn bloques_sin_hora(&self, tope: usize) -> Result<Vec<u64>> {
+        let mut st = self.conn.prepare("SELECT DISTINCT bloque FROM radar_liquidaciones WHERE t_s IS NULL ORDER BY bloque DESC LIMIT ?1")?;
+        let filas = st.query_map([tope as i64], |r| r.get::<_, i64>(0))?;
+        Ok(filas.filter_map(|f| f.ok()).map(|b| b as u64).collect())
+    }
+
+    pub fn poner_hora(&self, bloque: u64, t_s: i64) -> Result<()> {
+        self.conn.execute("UPDATE radar_liquidaciones SET t_s = ?2 WHERE bloque = ?1 AND t_s IS NULL", [bloque as i64, t_s])?;
+        Ok(())
+    }
+
+    /// Every bStock known: the switch's list and the collaterals of the bStock markets.
+    pub fn acciones(&self) -> Result<Vec<(String, Address)>> {
+        let mut st = self.conn.prepare("SELECT simbolo, token FROM radar_acciones UNION SELECT simbolo, colateral FROM radar_mercados WHERE accion = 1 UNION SELECT simbolo_prestado, prestado FROM radar_mercados WHERE accion = 2")?;
+        let filas = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        let mut vistas = HashSet::new();
+        Ok(filas.filter_map(|f| f.ok()).filter_map(|(s, t)| Some((s, dir(&t)?))).filter(|(_, t)| vistas.insert(*t)).collect())
+    }
+
+    pub fn guardar_accion(&self, simbolo: &str, token: Address) -> Result<()> {
+        self.conn.execute("INSERT OR REPLACE INTO radar_acciones VALUES (?1, ?2)", [token.to_string(), simbolo.to_string()])?;
+        Ok(())
+    }
+
+    /// Classifies again every market already stored (a newer version may tell them apart better).
+    pub async fn reclasificar<P: Provider>(&self, p: &P, d: &Dir) -> Result<usize> {
+        let viejos = self.mercados()?;
+        let ids: Vec<_> = viejos.iter().map(|m| (m.id, Some(m.params))).collect();
+        let mut n = 0;
+        for m in clasificar(p, d, &ids).await? {
+            if viejos.iter().any(|v| v.id == m.id && (v.accion, v.corto) != (m.accion, m.corto)) {
+                n += 1;
+            }
+            self.guardar_mercado(&m)?;
+        }
+        Ok(n)
+    }
+
     /// Stores what a scan found: new markets are classified first (one Multicall3 round), then
-    /// the accounts and liquidations of bStock markets are kept. Returns (markets, accounts,
+    /// the accounts and liquidations of markets with a bStock on either side are kept. Returns (markets, accounts,
     /// liquidations) added.
     pub async fn guardar_eventos<P: Provider>(&self, p: &P, d: &Dir, eventos: &[Evento], horas: &HashMap<u64, i64>) -> Result<(usize, usize, usize)> {
-        let conocidos: HashMap<B256, bool> = self.mercados()?.into_iter().map(|m| (m.id, m.accion)).collect();
+        let conocidos: HashMap<B256, bool> = self.mercados()?.into_iter().map(|m| (m.id, m.accion || m.corto)).collect();
         let mut nuevos: BTreeMap<B256, Option<Params>> = BTreeMap::new();
         for e in eventos {
             let (id, params) = match e {
@@ -642,7 +763,7 @@ impl RadarDb {
         let mut accion: HashMap<B256, bool> = conocidos;
         for m in &clasificados {
             self.guardar_mercado(m)?;
-            accion.insert(m.id, m.accion);
+            accion.insert(m.id, m.accion || m.corto);
         }
         let (mut c, mut l) = (0, 0);
         for e in eventos {
@@ -660,7 +781,7 @@ impl RadarDb {
             }
         }
         tx.commit()?;
-        Ok((clasificados.iter().filter(|m| m.accion).count(), c, l))
+        Ok((clasificados.iter().filter(|m| m.accion || m.corto).count(), c, l))
     }
 }
 
@@ -707,8 +828,15 @@ mod tests {
         };
         let Some(Evento::Liquidacion(x)) = decodificar(&log_de(&l, 5)) else { panic!() };
         assert_eq!((x.prestatario, x.repagado, x.bloque, x.indice, x.t_s), (quien, U256::from(15_000_000u64), 5, 3, Some(1_781_740_805)));
-        // the filter asks for the six events
-        assert_eq!(temas().len(), 6);
+        // what it asks for: who has borrowed where, the liquidations, and the bStocks Lista lists
+        assert_eq!(
+            temas(),
+            [E::CreateMarket::SIGNATURE_HASH, E::Borrow::SIGNATURE_HASH, E::Liquidate::SIGNATURE_HASH, IStockSwitch::StockSet::SIGNATURE_HASH, IStockSwitch::StockEnable::SIGNATURE_HASH]
+        );
+        let d = Dir::default();
+        let f = filtro(&d);
+        assert!([d.moolah, d.interruptor].iter().all(|a| f.address.matches(a)) && !f.address.matches(&USDC));
+        assert!(temas().iter().all(|t| f.topics[0].matches(t)) && !f.topics[0].matches(&E::Repay::SIGNATURE_HASH));
     }
 
     fn prestamo(ltv: f64, deuda: f64) -> Prestamo {
@@ -720,6 +848,7 @@ mod tests {
             id: ID,
             params: Params { prestado: USDC, colateral: NVDAB, oraculo: crate::cadena::STOCK_ORACLE, irm: Address::ZERO, lltv: U256::from(75u64) * U256::from(10u64).pow(U256::from(16u64)) },
             accion: true,
+            corto: false,
             simbolo: "NVDAB".into(),
             simbolo_prestado: "USDC".into(),
             dec_colateral: 18,
@@ -764,6 +893,10 @@ mod tests {
         assert_eq!(j["liquidations"]["count"], 1);
         assert_eq!(j["liquidations"]["repaidUsd"], 20.0);
         assert_eq!(j["liquidations"]["offHoursPct"], 100.0);
+        assert_eq!((j["liquidations"]["weekend"].as_u64(), j["liquidations"]["borrowers"].as_u64()), (Some(1), Some(1)));
+        // 20 USD repaid at an 8.11 % incentive (LLTV 75 %)
+        assert_eq!(j["liquidations"]["penaltyUsd"], 1.62);
+        assert_eq!(j["shorts"], json!({ "loans": 0, "debtUsd": 0.0 }));
         assert_eq!(j["markets"][0]["symbol"], "NVDAB");
         assert_eq!(j["markets"][0]["lltv"], "750000000000000000");
         assert!(!j.to_string().to_lowercase().contains("fcc4343f"), "no borrower addresses in the summary");
@@ -803,7 +936,7 @@ mod tests {
             log_de(&E::SupplyCollateral { id: otro, caller: Address::ZERO, onBehalf: address!("00000000000000000000000000000000000000b2"), assets: e18 }, 120),
             log_de(&E::Liquidate { id: ID, caller: Address::ZERO, borrower: liquidado, repaidAssets: U256::from(20u64) * e18, repaidShares: U256::ZERO, seizedAssets: e16, badDebtAssets: U256::ZERO, badDebtShares: U256::ZERO }, 130),
         ]);
-        let r = recorrer(&p, &filtro(d.moolah), 100, 199, 50, 1, Instant::now() + std::time::Duration::from_secs(60)).await;
+        let r = recorrer(&p, &filtro(&d), 100, 199, 50, 1, Instant::now() + std::time::Duration::from_secs(60)).await;
         assert_eq!((r.desde, r.logs.len(), r.cortado.is_none()), (100, 4, true));
         let eventos: Vec<Evento> = r.logs.iter().filter_map(decodificar).collect();
         assert_eq!(eventos.len(), 4);
@@ -867,6 +1000,58 @@ mod tests {
     }
 
     #[test]
+    fn a_loan_of_shares_is_not_a_loan_against_shares() {
+        // the switch lists the collateral: a bStock loan
+        assert_eq!(lado(true, true, false, "NVDAB"), (true, false));
+        assert_eq!(lado(false, true, false, "NVDAB"), (true, false));
+        // USDT as collateral, the bStock borrowed: a short, whichever sign gives it away
+        assert_eq!(lado(true, false, true, "USDT"), (false, true));
+        assert_eq!(lado(true, false, false, "USDT"), (false, true));
+        // a bStock the switch does not list yet, and a market with no bStock at all
+        assert_eq!(lado(true, false, false, "NEWB"), (true, false));
+        assert_eq!(lado(false, false, false, "WBNB"), (false, false));
+
+        // the summary keeps them apart: a fall never liquidates the short
+        let corto = Mercado { id: B256::repeat_byte(5), accion: false, corto: true, simbolo: "USDT".into(), simbolo_prestado: "NVDAB".into(), ..mercado() };
+        let ps = vec![prestamo(60.0, 100.0), Prestamo { mercado: corto.id, ..prestamo(49.0, 6786.63) }];
+        let j = resumen(&[mercado(), corto], &HashMap::new(), &ps, &[]);
+        assert_eq!((j["loans"]["count"].as_u64(), j["loans"]["debtUsd"].as_f64()), (Some(1), Some(100.0)));
+        assert_eq!(j["shorts"], json!({ "loans": 1, "debtUsd": 6786.63 }));
+        assert_eq!(j["exposure"][5]["loans"], 1);
+        assert_eq!((j["stocks"].as_array().unwrap().len(), j["markets"].as_array().unwrap().len()), (1, 1));
+    }
+
+    #[test]
+    fn what_is_read_comes_out_of_what_is_left() {
+        let db = RadarDb::en_memoria().unwrap();
+        db.guardar_hueco(100, 1_000).unwrap();
+        // from the bottom, from the top, and from the middle
+        db.leido(100, 199).unwrap();
+        db.leido(901, 1_000).unwrap();
+        assert_eq!((db.huecos().unwrap(), db.pendientes().unwrap()), (vec![(200, 900)], 701));
+        db.leido(400, 500).unwrap();
+        assert_eq!(db.huecos().unwrap(), vec![(501, 900), (200, 399)]);
+        // more than one at once, past their ends, and blocks nobody was waiting for
+        db.leido(350, 600).unwrap();
+        db.leido(2_000, 3_000).unwrap();
+        assert_eq!(db.huecos().unwrap(), vec![(601, 900), (200, 349)]);
+        db.leido(1, 5_000).unwrap();
+        assert_eq!((db.huecos().unwrap().len(), db.pendientes().unwrap()), (0, 0));
+        db.guardar_hueco(9, 8).unwrap();
+        assert!(db.huecos().unwrap().is_empty(), "an empty range is not stored");
+    }
+
+    #[test]
+    fn a_weekend_is_a_long_closure() {
+        let dia = |d: u32, h: i64| dias_desde_civil(2026, 12, d) * 86_400 + h * 3600;
+        assert!(cierre_largo(dia(19, 12)), "Saturday noon");
+        assert!(cierre_largo(dia(18, 22)), "Friday after the close");
+        assert!(cierre_largo(dia(25, 15)), "Christmas Day, a Friday");
+        assert!(!cierre_largo(dia(16, 3)), "a weeknight");
+        assert!(!cierre_largo(dia(16, 16)), "a session");
+    }
+
+    #[test]
     fn the_database_keeps_markets_accounts_and_liquidations() {
         let db = RadarDb::en_memoria().unwrap();
         db.guardar_mercado(&mercado()).unwrap();
@@ -879,10 +1064,33 @@ mod tests {
         db.guardar_liquidacion(&l).unwrap();
         db.guardar_liquidacion(&l).unwrap();
         assert_eq!(db.liquidaciones().unwrap(), vec![l]);
+        // its time, when it comes later; a known one is not changed
+        assert_eq!(db.bloques_sin_hora(10).unwrap(), vec![7]);
+        db.poner_hora(7, 1_781_740_800).unwrap();
+        db.poner_hora(7, 1).unwrap();
+        assert_eq!((db.liquidaciones().unwrap()[0].t_s, db.bloques_sin_hora(10).unwrap().len()), (Some(1_781_740_800), 0));
         db.poner("primero", "100").unwrap();
         db.poner("primero", "90").unwrap();
         assert_eq!(db.numero("primero").unwrap(), Some(90));
         db.quitar("primero").unwrap();
         assert_eq!(db.numero("primero").unwrap(), None);
+        // blocks to read later, newest first; a wider range replaces a shorter one
+        db.guardar_hueco(10, 20).unwrap();
+        db.guardar_hueco(50, 60).unwrap();
+        db.guardar_hueco(10, 25).unwrap();
+        db.guardar_hueco(9, 8).unwrap();
+        assert_eq!(db.huecos().unwrap(), vec![(50, 60), (10, 25)]);
+        db.leido(50, 60).unwrap();
+        assert_eq!(db.huecos().unwrap(), vec![(10, 25)]);
+        // every bStock known: listed on the switch, or on either side of a market
+        let otra = address!("5b1910eAaD6450E50f816082Aa078C41F10C292f");
+        let prestada = address!("00000000000000000000000000000000000000c3");
+        db.guardar_accion("TSLAB", otra).unwrap();
+        db.guardar_accion("NVDAB", NVDAB).unwrap();
+        db.guardar_mercado(&Mercado { id: B256::repeat_byte(5), accion: false, corto: true, simbolo: "USDT".into(), simbolo_prestado: "SPYB".into(), params: Params { prestado: prestada, colateral: USDC, ..mercado().params }, ..mercado() }).unwrap();
+        let mut a = db.acciones().unwrap();
+        a.sort();
+        assert_eq!(a, vec![("NVDAB".to_string(), NVDAB), ("SPYB".to_string(), prestada), ("TSLAB".to_string(), otra)]);
+        assert!(db.mercados().unwrap().iter().any(|m| m.corto && !m.accion && m.simbolo_prestado == "SPYB"));
     }
 }

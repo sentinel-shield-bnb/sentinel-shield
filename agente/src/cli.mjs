@@ -6,11 +6,14 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { createAgentApi } from "@near-intents-agent-api/sdk";
 import { Agente, Aviso, describirError } from "./agente.mjs";
-import { claveApi, claveCopiloto, monedaDeToken, rpcBsc, rpcEnvio, rutas } from "./config.mjs";
+import { ZEC_ASSET, claveApi, claveCopiloto, monedaDeAsset, monedaDeToken, rpcBsc, rpcEnvio, rutas } from "./config.mjs";
 import { Copiloto, analizar, aplicarPropuesta, mostrar } from "./copiloto.mjs";
 import { Defensa } from "./defensa.mjs";
+import { guardarDepositos, leerDepositos } from "./depositos.mjs";
 import { FABRICA_VERSION, Keeper, bnbTexto, importeTexto } from "./keeper.mjs";
+import { deAtomico } from "./politica.mjs";
 import { ErrorRecarga, Recarga, lineaRecarga } from "./recarga.mjs";
+import { comprobarPrueba, referenciaDe, reunirPrueba } from "./recibo.mjs";
 import { enlaceAuditor, enlacePanel, leerAuditor, leerClavePanel, nuevaClavePanel, nuevoAuditor, quitarAuditor } from "./panel.mjs";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,6 +29,11 @@ Money:
   deposit [--amount 20] [--from usdc] [--chain base] [--to usdc]
                               address to move USDT (or USDC) into the confidential balance; with --chain, from
                               another network: it lands as BSC USDT/USDC (--to), with no link to the loan on BNB Chain
+  deposit --from zec [--amount 0.05]
+                              a top-up in ZEC, from a shielded balance: it also prints the link to its page, with the
+                              QR code and each step until the money is in the reserve
+  deposit show <op_...> [--tx <Zcash transaction>] | deposit hide <op_...>
+                              shows a finished ZEC top-up of yours on the public ZEC page, with NEAR's receipt
   balance                     the agent's confidential balance
   plan --market 0x.. --borrower 0x.. [--drop 15]
                               what the watcher computes should be repaid
@@ -40,6 +48,9 @@ Control:
   change --destination 0x.. --budget 50 --max 100
                               new rules; the owner signs them
   status <op_...>             status of an operation
+  receipt <op_...|address or file of a published receipt> [--out receipt.json]
+                              NEAR's receipt of a payment or a top-up, checked against its public log. A published one
+                              (https://shield.h10xindex.xyz/datos/recibo-op_....json) needs no key: anyone can run this
   proof <op_...>              verifies an operation's cryptographic proof
   freeze | unfreeze           the owner stops or resumes the agent (passkey signature)
   key-grant                   gives the agent a key that never leaves this server: the owner signs a grant bound
@@ -106,7 +117,7 @@ const COMANDOS = {
   "test-destination": "probar-destino", policy: "politica", change: "cambiar", status: "estado", proof: "prueba",
   freeze: "congelar", unfreeze: "descongelar", factory: "fabrica", copilot: "copiloto", "copilot-tee": "copiloto-tee",
   protect: "proteger", reseal: "resellar", rescue: "rescatar", prefund: "adelanto", panel: "panel", seal: "sello", unprotect: "desproteger", loans: "prestamos", mode: "modo",
-  check: "revisar", watch: "vigilar", help: "ayuda", "check-signing": "comprobar-firma", "key-grant": "grant-clave", "revoke-token": "revocar-token",
+  check: "revisar", watch: "vigilar", help: "ayuda", "check-signing": "comprobar-firma", "key-grant": "grant-clave", "revoke-token": "revocar-token", receipt: "recibo",
   "enclave-measure": "enclave-medidas",
 };
 const OPCIONES_EN = {
@@ -147,6 +158,7 @@ const base = {
   dias: { type: "string" },
   etiqueta: { type: "string" },
   url: { type: "string" },
+  tx: { type: "string" },
   salida: { type: "string" },
   ayuda: { type: "boolean", short: "h" },
 };
@@ -169,7 +181,23 @@ function leer(argv) {
   return { o, cmd: COMANDOS[c] ?? c, arg, arg2 };
 }
 
-export async function main(argv, { io, api, keeper, copiloto, recarga } = {}) {
+/** What a checked receipt says, line by line. */
+export function textoRecibo(v) {
+  const t = v.terminos;
+  const m = (asset) => monedaDeAsset(asset) ?? (asset === ZEC_ASSET ? { simbolo: "ZEC", decimales: 8 } : null);
+  const cuanto = (raw, asset) => (raw == null ? "?" : m(asset) ? `${deAtomico(raw, m(asset).decimales)} ${m(asset).simbolo}` : `${raw} units of ${asset}`);
+  const que = t.type === "withdraw" ? `payment of ${cuanto(t.amount_out ?? t.amount, t.asset)} to ${t.recipient} on ${t.chain}`
+    : t.type === "deposit" ? `deposit${t.deposited_amount ? ` of ${cuanto(t.deposited_amount, t.origin_asset)}` : ""}${t.amount_out ? `, credited as ${cuanto(t.amount_out, t.destination_asset ?? t.origin_asset)}` : ""}`
+    : t.type;
+  return [
+    `Receipt checked: ${que}, ${t.type === "deposit" ? "to" : "from"} a ${t.confidential ? "confidential" : "public"} balance, settled ${v.liquidado}.`,
+    `  Operation ${v.id} · leaf ${v.hoja} of ${v.hojas} in NEAR's log, under a head signed by its witness. It names no account.`,
+    ...(t.reference ? [`  Reference: ${t.reference}`] : []),
+    ...["destination_tx_hash", "tx_hash", "settlement_tx_hash", "intent_hash"].filter((k) => t[k]).map((k) => `  ${k}: ${t[k]}`),
+  ];
+}
+
+export async function main(argv, { io, api, keeper, copiloto, recarga, registro } = {}) {
   const { o, cmd, arg, arg2 } = leer(argv);
   const decir = (...l) => l.forEach((x) => io.decir(x));
   if (!cmd || o.ayuda || cmd === "ayuda") {
@@ -193,6 +221,31 @@ export async function main(argv, { io, api, keeper, copiloto, recarga } = {}) {
       "Before publishing it, compare MRTD and RTMR0-2 with Phala's verification of this app (its OS image): this is the machine's word on first use.",
       ...(app.tcb[0] !== "UpToDate" ? [`WARNING: the TCB is ${app.tcb[0]}; the phone will accept it only because it is listed here. Say so in docs/THREAT_MODEL.md, or move the app to an UpToDate machine.`] : []),
     );
+    return 0;
+  }
+  if (cmd === "recibo" && /^https:\/\/|\.json$/.test(arg ?? "")) {
+    // a published receipt: it needs no key, so anyone can check one from a clone of the repository
+    let texto;
+    if (arg.startsWith("https://")) {
+      const r = await fetch(arg);
+      if (!r.ok) throw new Aviso(`${arg}: HTTP ${r.status}`);
+      texto = await r.text();
+    } else {
+      if (!existsSync(arg)) throw new Aviso(`there is no ${arg}`);
+      texto = readFileSync(arg, "utf8");
+    }
+    const p = JSON.parse(texto);
+    const v = await comprobarPrueba(p.proof ?? p, registro);
+    decir(...textoRecibo(v));
+    if (p.decision) decir(referenciaDe(p.decision) === v.terminos.reference ? "The decision published with it is the one whose hash the payment carried." : "WARNING: the decision published with it is NOT the one whose hash the payment carried.");
+    try {
+      await reunirPrueba((p.proof ?? p).receipt, registro);
+      decir("Asked now, NEAR's log still holds it: checked again under the head its witness has just signed.");
+    } catch (e) {
+      // the check above needs nobody; only a log that contradicts it is an error
+      if (["NoteError", "ProofError"].includes(e?.name)) throw e;
+      decir(`NEAR's log could not be asked now (${describirError(e)}). The check above stands without it.`);
+    }
     return 0;
   }
   api ??= createAgentApi({ apiKey: claveApi() });
@@ -219,7 +272,26 @@ export async function main(argv, { io, api, keeper, copiloto, recarga } = {}) {
       if (!o.destino?.length || !o.presupuesto || !o.maximo) throw new Aviso("change needs --destination, --budget and --max (the whole policy)");
       await ag.cambiar({ destinos: o.destino, presupuesto: o.presupuesto, maximo: o.maximo, porHora: o["por-hora"] ? Number(o["por-hora"]) : undefined, monedas: o.moneda });
       break;
-    case "deposito": await ag.deposito({ cantidad: o.cantidad, origen: o.origen, red: o.red, destino: o.hacia }); break;
+    case "deposito": {
+      if (!arg) {
+        await ag.deposito({ cantidad: o.cantidad, origen: o.origen, red: o.red, destino: o.hacia });
+        break;
+      }
+      // the public ZEC page's example: only what the owner chooses to show
+      if (!["show", "hide"].includes(arg) || !arg2) throw new Aviso("deposit show <op_...> [--tx <Zcash transaction>], or deposit hide <op_...>");
+      const ruta = join(rutas().datos, "depositos.json");
+      const lista = leerDepositos(ruta);
+      const d = lista.find((x) => x.op === arg2);
+      if (!d) throw new Aviso(`no top-up of this server has the operation ${arg2}`);
+      if (arg === "show" && (d.red !== "zec" || d.estado !== "SUCCESS")) throw new Aviso("only a ZEC top-up that is already in the reserve can be shown");
+      if (o.tx && !/^[0-9a-f]{64}$/i.test(o.tx)) throw new Aviso("--tx: a Zcash transaction id has 64 hex characters");
+      d.publico = arg === "show" ? { tx: o.tx?.toLowerCase() ?? null } : null;
+      guardarDepositos(ruta, lista);
+      decir(arg === "show"
+        ? `Within a minute the ZEC page shows this top-up: ${d.recibido ?? "?"} ZEC in, ${d.abonado ?? "?"} ${d.llega} credited, its time and NEAR's receipt${d.publico.tx ? ", with the Zcash transaction. That transaction shows the one-time address, and NEAR Intents' public status ties it to the agent's account (never to its balance)" : ""}. Not the reserve, and not who sent it.`
+        : "Within a minute the ZEC page stops showing it.");
+      break;
+    }
     case "saldo": await ag.saldo(); break;
     case "plan":
       if (!o.mercado || !o.prestatario) throw new Aviso("plan needs --market and --borrower");
@@ -492,6 +564,20 @@ export async function main(argv, { io, api, keeper, copiloto, recarga } = {}) {
       if (!arg) throw new Aviso("status needs the operation id");
       await ag.estado(arg);
       break;
+    case "recibo": {
+      if (!arg) throw new Aviso("receipt needs an operation id, or the address or file of a published receipt");
+      const r = await ag.recibo(arg, registro);
+      if (r.estado !== "PROVEN") {
+        decir(r.estado === "PENDING" ? "NEAR's log does not cover that operation yet: try again in a minute." : `NEAR has no receipt for it (${r.estado}): it is older than its log.`);
+        break;
+      }
+      decir(...textoRecibo(await comprobarPrueba(r.prueba, registro)));
+      if (o.salida) {
+        writeFileSync(o.salida, `${JSON.stringify(r.prueba)}\n`, { mode: 0o600 });
+        decir(`Written: ${o.salida}. Anyone can check it with «receipt ${o.salida}», without a key.`);
+      }
+      break;
+    }
     case "prueba":
       if (!arg) throw new Aviso("proof needs the operation id");
       await ag.prueba(arg);

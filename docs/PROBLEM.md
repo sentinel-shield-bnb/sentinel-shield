@@ -19,7 +19,7 @@ Lista's oracle has a market switch per stock. When a stock is switched off, borr
 
 So **a bStocks loan on Lista can be liquidated at any minute of the week**, including the weekend's 49 hours when nothing trades in New York, the nights when only thin extended sessions do, and whenever the borrower is asleep.
 
-That is why Shield's off-hours mode follows NYSE's own calendar rather than Lista's switch: the stricter rules apply outside the regular session, on nights (now thinly traded), weekends and holidays, and the watcher records each off-hours window, how far the price fell below the close and where it stood at the next open (`shield report`, and the "Off-hours moves" section of the website).
+That is why Shield's off-hours mode follows NYSE's own calendar rather than Lista's switch: the stricter rules apply outside the regular session, on nights (now thinly traded), weekends and holidays, and the watcher records each off-hours window, how far the price fell below the close and where it stood at the next open (`shield report`, and the [live data](https://shield.h10xindex.xyz/data.html#offhours) page).
 
 ## 3. Off-hours prices gap
 
@@ -31,6 +31,8 @@ What that does to a loan, with the parameters of the NVDAB/USDC market Shield us
 | Loan before the move | After a 13.3 % drop | After a 17 % drop |
 | --- | --- | --- |
 | LTV 65 %, 10 points of margin | LTV 75 %: liquidatable | LTV 78.3 %: liquidated, and the borrower pays an 8.11 % incentive on the liquidated amount |
+
+Lista has named the same problem. Its proposal LIP 024 makes holding LISTA a way to qualify for "delayed liquidation", so borrowers have more time to react [9]. Time helps someone who is awake.
 
 ## 4. Why the defense has to be private
 
@@ -63,5 +65,7 @@ After the rescue, everything becomes provable. See [THREAT_MODEL.md](THREAT_MODE
 6. TechFlow, "US Stock Markets Are Closed, On-Chain Lending Never Stops: How to Hedge Against the Weekend Liquidation Risk of Stock Tokens?", 2 December 2026: https://www.techflowpost.com/en-US/article/35881/good-tailpricer (Friday close). Nvidia's 17 % drop on Monday 27 January 2025 was widely reported.
 7. NYSE, "Holidays & Trading Hours" (core session 9:30 a.m. to 4 p.m. ET; NYSE Arca overnight session 9 p.m. to 4 a.m., Sunday night through Thursday night): https://www.nyse.com/trade/hours-calendars
 8. Fast Company, "Nasdaq, NYSE Arca will start trading stocks 23 hours a day this Sunday", 5 December 2026: https://www.fastcompany.com/91653336/
+
+9. Lista DAO, "LIP 024 - Proposal for LISTA Tokenomics 2.0": https://gl.app/dao/listavote.eth/proposals/0x1a15347f6b452049212bdf51ff1a46c0a7edf7ca8efe1004b32c15c2965f0f3b
 
 Shield's own observations come from its watcher on BNB Smart Chain mainnet: the live data is at https://shield.h10xindex.xyz, and `shield report` prints the recorded history.

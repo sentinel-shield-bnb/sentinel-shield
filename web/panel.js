@@ -122,6 +122,14 @@
     return el('article', { class: 'tarjeta' }, cab, cuerpo);
   }
 
+  function recarga(x) {
+    const dia = String(x.cuando).slice(0, 10);
+    if (x.estado === 'SUCCESS') return `${dia}: ${x.recibido ? importe(x.recibido) + ' ' : ''}${x.moneda} in, ${x.abonado ? cifra(x.abonado) + ' ' : ''}${x.llega} in the reserve.`;
+    if (x.estado === 'PENDING_DEPOSIT' && !x.visto) return `${dia}: waiting for ${x.minimo ? 'at least ' + importe(x.minimo) + ' ' : ''}${x.moneda}${x.caduca ? `, open until ${fecha(x.caduca)}` : ''}.`;
+    if (x.estado === 'REFUNDED' || x.estado === 'FAILED') return `${dia}: ${x.moneda}, ended without money in the reserve.`;
+    return `${dia}: ${x.recibido ? importe(x.recibido) + ' ' : ''}${x.moneda} arrived, on its way to the reserve.`;
+  }
+
   function tarjetasResto(d, demo) {
     const out = [];
     const s = d.saldos;
@@ -136,6 +144,12 @@
         el('li', {}, el('span', {}, 'Rescues it pays for'), el('b', {}, g.rescates == null ? '-' : '≈ ' + g.rescates))),
         el('p', { class: 'det' }, demo ? 'Only pays gas; funded from another network through NEAR Intents.' : ['Only pays gas · ', enlaceDir(g.keeper), ` · checked ${hace(g.revisado)}`, g.siguiente ? ` · a new keeper is waiting for gas (${g.siguiente.saldo_bnb} BNB)` : ''])]
         : el('p', { class: 'det' }, 'Checked once an hour by the service; not yet.')));
+    const r = d.recargas || [];
+    if (r.length) {
+      out.push(el('article', { class: 'tarjeta' }, el('h3', {}, 'Top-ups'),
+        el('ul', { class: 'lineas' }, r.map((x) => el('li', {}, recarga(x), x.pagina ? [' ', el('a', { href: x.pagina }, 'Open its page')] : ''))),
+        el('p', { class: 'det' }, 'Deposits asked for with «shield-agente deposit», the latest first.')));
+    }
     const c = d.credencial;
     if (c) {
       out.push(el('article', { class: 'tarjeta' }, el('h3', {}, 'Agent credential'),
@@ -150,7 +164,7 @@
     $('estado').replaceChildren(
       el('span', { class: 'pill ' + (viejo ? 'mal' : 'ok') }, viejo ? `Service silent since ${hace(d.generado)}` : `Updated ${hace(d.generado)}`),
       el('span', { class: 'pill ' + (d.modo === 'live' ? 'ok' : 'aviso') }, d.modo === 'live' ? 'Live mode: pays and rescues' : 'Simulation mode: logs only'),
-      el('span', { class: 'pill tenue' }, 'v' + d.version));
+      ...(d.version ? [el('span', { class: 'pill tenue' }, 'v' + d.version)] : []));
     const avisos = (d.avisos || []).filter((a) => a.nivel === 'aviso' || a.nivel === 'info');
     $('avisos').replaceChildren(...(avisos.length ? avisos.map((a) => el('li', { class: a.nivel }, a.texto)) : [el('li', { class: 'bien' }, 'Nothing needs your attention.')]));
     $('prestamos').replaceChildren(...(d.prestamos.length ? d.prestamos.map((x) => tarjetaPrestamo(x, demo)) : [el('p', { class: 'vacio' }, 'No protected loans. «protect» seals the first one.')]));
@@ -182,7 +196,7 @@
     const previsto = abierta ? ltv : (deuda / (colateral * base * (1 - caida / 100))) * 100;
     const ahora = Date.now();
     pintar({
-      v: 1, generado: new Date(ahora - 20_000).toISOString(), version: '0.12.0', modo: 'live',
+      v: 1, generado: new Date(ahora - 20_000).toISOString(), modo: 'live',
       prestamos: [{
         simbolo: 'TSLAB/USDT', estado: 'armado', revelado: false, vault: null, caida, reserva: 2, gastados: [{}],
         revisado: new Date(ahora - 20_000).toISOString(),
@@ -194,6 +208,7 @@
       saldos: { consultado: new Date(ahora - 3 * 60_000).toISOString(), disponible: { usdt: '25.00', usdc: '10.00' }, error: null },
       gas: { revisado: new Date(ahora - 40 * 60_000).toISOString(), keeper: null, saldo_bnb: '0.00417', rescates: 69, siguiente: null },
       credencial: { tipo: 'key', huella: 'demo-key-fingerprint', caduca: '2027-03-19T00:00:00Z' },
+      recargas: [{ cuando: new Date(ahora - 4 * 86400_000).toISOString(), moneda: 'ZEC', red: 'zec', estado: 'SUCCESS', recibido: '0.05', abonado: '30.4', llega: 'USDC' }],
       avisos: [{ nivel: 'info', texto: 'Demo: warnings appear here, such as low keeper gas, a reserve with no sealed vault left, or a key about to expire.' }],
     }, true);
     $('pie').textContent = '';
@@ -229,8 +244,9 @@
     await leer();
     setInterval(leer, CADA_MS);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) leer(); });
-    $('pie').replaceChildren(el('span', {}, 'This device keeps the key, so the Home Screen app opens without the link.'), el('button', { class: 'boton secundario', type: 'button', id: 'olvidar' }, 'Forget the key on this device'));
-    $('olvidar').addEventListener('click', olvidar);
+    const boton = el('button', { class: 'boton secundario', type: 'button' }, 'Forget the key on this device');
+    boton.addEventListener('click', olvidar);
+    $('pie').replaceChildren(el('span', {}, 'This device keeps the key, so the Home Screen app opens without the link.'), boton);
   }
 
   // ----- the auditor's view: selective disclosure, under its own key (#a=...), never kept on the device

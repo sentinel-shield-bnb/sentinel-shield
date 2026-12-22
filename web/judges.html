@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shield for judges: five checks in two minutes</title>
+<meta name="description" content="Verify a real rescue in your browser, see what a liquidator saw, check a loan, and read what is real, what isn't yet and the limits we know about.">
+<meta name="theme-color" content="#060807">
+<link rel="canonical" href="https://shield.h10xindex.xyz/judges.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Shield">
+<meta property="og:url" content="https://shield.h10xindex.xyz/judges.html">
+<meta property="og:title" content="Judges: five checks in two minutes">
+<meta property="og:description" content="Verify a real rescue in your browser, see what a liquidator saw, and read what is real and what isn't yet.">
+<meta property="og:image" content="https://shield.h10xindex.xyz/previa.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The same loan after NVIDIA falls 17%: on its own it is liquidated, with Shield it stands at 60.7% loan-to-value.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%2366df9c' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23eef3ef' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preload" href="fuentes/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+
+</head>
+<body>
+<header class="top">
+  <a class="marca" href="./">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="m23 32 6.5 6.5L42 26" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Shield</span>
+  </a>
+  <nav class="ancha" aria-label="Main">
+    <a href="radar.html#check">Check a loan</a>
+    <a href="radar.html#radar">Lista radar</a>
+    <a href="verificar.html">Verify a rescue</a>
+    <a href="data.html">Live data</a>
+    <a href="judges.html" aria-current="page">For judges</a>
+    <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">GitHub</a>
+  </nav>
+  <details class="menu">
+    <summary>Menu</summary>
+    <nav aria-label="Main">
+      <a href="radar.html#check">Check a loan</a>
+      <a href="radar.html#radar">Lista radar</a>
+      <a href="verificar.html">Verify a rescue</a>
+      <a href="data.html">Live data</a>
+      <a href="judges.html" aria-current="page">For judges</a>
+      <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">GitHub</a>
+    </nav>
+  </details>
+</header>
+
+<main class="jurado">
+  <section class="hero corta">
+    <h1>Five checks in two minutes</h1>
+    <p class="lead">Do each one and see what it says you'll see. No wallet, no sign-up, and nothing of ours to trust: the proofs run in your browser, against BNB Chain and NEAR's public log.</p>
+  </section>
+
+  <section class="pegada">
+    <ol class="pruebas">
+      <li>
+        <h2>Verify a real rescue</h2>
+        <p><a class="boton" href="verificar.html#vault=0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D">Open the verifier</a></p>
+        <p>Your browser recomputes the vault's address from the published seal and rules, checks NEAR's receipt of the payment, and reads the rescue from a public BNB Chain node. The checks turn green.</p>
+      </li>
+      <li>
+        <h2>See what a liquidator saw</h2>
+        <p><a href="https://bscscan.com/tx/0x050d25691100229698c95fda381a77b3d4949a83b2e0b10d9ce40bd8685d1a98" target="_blank" rel="noopener">The payment</a>, then <a href="https://bscscan.com/tx/0x3968b94e4cca0be5adbd4f357aa9f51b61fd7ed3d182a7f244e1d07688b0615b" target="_blank" rel="noopener">the rescue</a></p>
+        <p>First, 1.61 USDC from NEAR Intents reaches an address with no code and no history. Nothing there names a loan. Then one transaction deploys a contract at that address and repays 1.61 USDC of a loan on Lista.</p>
+      </li>
+      <li>
+        <h2>Seal a vault for a loan</h2>
+        <p><a class="boton secundario" href="radar.html#a=0xFcC4343f766Af57a157BCe775631eaC1736a3b38">Check our demo loan</a></p>
+        <p>You'll see its loan-to-value, the fall that would liquidate it and what Shield would do. Press the button to seal an invisible vault, and open its address on BscScan: there is nothing to find.</p>
+      </li>
+      <li>
+        <h2>Look at the owner's side</h2>
+        <p><a class="boton secundario" href="panel.html">Open the panel's demo</a></p>
+        <p>Sample data in the owner's real panel. Shield's server only publishes the owner's panel encrypted; the key travels in the owner's link and never reaches a server.</p>
+      </li>
+      <li>
+        <h2>Ask who needs this</h2>
+        <p><a class="boton secundario" href="radar.html#radar">Open the Lista radar</a></p>
+        <p>You'll see how much is borrowed against stocks on Lista right now, how many of those loans a 10% fall would put within a liquidator's reach, and the liquidations so far.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>NEAR Intents track, Confidential DeFi</h2>
+    <div class="tabla">
+      <table class="vista criterios">
+        <tbody>
+          <tr><th scope="row">Originality</th><td>The defense can't be seen until it acts. A vault's address commits to the loan and to secret rules, gets paid while it is empty, and is deployed and used in the same transaction that rescues the loan. <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/ARCHITECTURE.md">How it works</a></td></tr>
+          <tr><th scope="row">Real use</th><td>For people who borrow against tokenized stocks instead of selling them, and can be liquidated on a Sunday while New York is shut. <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/PROBLEM.md">The problem, with sources</a></td></tr>
+          <tr><th scope="row">Production readiness</th><td>It has rescued a loan on mainnet with nobody touching it. Contracts verified on BscScan and Sourcify and tested against Lista's real code, a hardened service, and every test run in public on each change. <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/EVIDENCE.md">The evidence, claim by claim</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>What NEAR Intents does here</h2>
+    <ul class="lineas grandes">
+      <li><strong>Hides the reserve.</strong> The money waits in a confidential balance, not in a contract or a labeled wallet.</li>
+      <li><strong>Holds the agent to its rules.</strong> The owner signs the policy with a passkey: withdrawals only, a daily budget, and the loan's own sealed vaults as the only destinations. The phone recomputes what it signs before Face ID appears.</li>
+      <li><strong>Funds it from anywhere.</strong> The reserve and the keeper's gas can both come from another network. We've done both from Base, and neither left a link to the owner on BNB Chain. From <a href="zec.html">shielded ZEC</a> there isn't even a sender to look for.</li>
+      <li><strong>Proves each payment, and that its decision came first.</strong> The payment carries the hash of the decision behind it, and NEAR's public log keeps both. After the rescue your browser checks NEAR's receipt with NEAR's own code, then computes the decision again.</li>
+    </ul>
+  </section>
+
+  <section id="zec">
+    <h2>ZEC track</h2>
+    <p class="intro">A private reserve is only as private as the deposit that filled it. Shielded ZEC gives a borrower on BNB Chain what BNB Chain can't: money with no sender, that only shows up when it repays the loan. One command gives a one-time address and a page with its QR code, a button for NoirWallet and every step until the reserve has it.</p>
+    <p><a class="boton secundario" href="zec.html">Open the ZEC page</a></p>
+    <p class="nota">The flow, how to run it and its limits: <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/ZEC.md">docs/ZEC.md</a>.</p>
+  </section>
+
+  <section>
+    <h2>What is real, and what isn't yet</h2>
+    <div class="tabla">
+      <table class="vista criterios">
+        <tbody>
+          <tr><th scope="row">On mainnet</th><td>Two rescues of our own demo loan, one started by hand and one automatic. The confidential payments behind them, the vault factory, the watcher, the radar and the verifier.</td></tr>
+          <tr><th scope="row">A calculation</th><td>The crash simulator on the home page. It runs the agent's plan on an example loan.</td></tr>
+          <tr><th scope="row">Sample data</th><td>The demo of the owner's panel.</td></tr>
+          <tr><th scope="row">Built, not yet used</th><td>A top-up in ZEC, and a rescue whose payment carries its decision's hash. Both are new and tested; the next ones on mainnet will use them.</td></tr>
+          <tr><th scope="row">Not done</th><td>The agent inside an attested enclave, planned for January. An external review of the contracts. Loans that aren't ours.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="nota">Whether the automatic defense is paying or only simulating at this moment is on the <a href="data.html#rescues">live data</a> page.</p>
+  </section>
+
+  <section>
+    <h2>Limits we know about</h2>
+    <ul class="lineas grandes">
+      <li>NEAR Intents' operators can read the reserve. Confidential Intents controls access; it isn't cryptography that hides the balance from everyone.</li>
+      <li>A deposit and a payment that are close in time and size can be matched. Shield can pay the vault hours ahead, at a random moment, to break that link. Our own first deposit came from the borrower's wallet, which links this demo's reserve to its loan.</li>
+      <li>Until the enclave is live, whoever runs Shield's server can read the rules. They can't redirect the money: the owner's signed policy and the contracts prevent it.</li>
+      <li>If a price jumps past the limit in a single update, nobody can act in time. That's why Shield plans for a 10% fall while New York is closed, and pays before it.</li>
+    </ul>
+    <p class="intro"><a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md">The full threat model</a> has the rest, with what each attacker gains.</p>
+  </section>
+
+  <section>
+    <h2>Reading the code</h2>
+    <p class="intro">Start with the <a href="https://github.com/sentinel-shield-bnb/sentinel-shield#readme">README</a>. The parts that matter most are the <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/contracts/src/ShieldVault.sol">vault</a>, the <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/agente/src/defensa.mjs">defense loop</a>, the <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/bin/shield/src/plan.rs">plan</a> it follows, and <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/web/reto.js">what the owner's phone checks</a> before signing.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Shield, a project by <a href="https://h10xindex.xyz">H10X</a> for the BNB Chain Privacy Hackathon, NEAR Intents track, Confidential DeFi.</p>
+  <p><a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Code on GitHub</a>. Not financial advice.</p>
+</footer>
+</body>
+</html>

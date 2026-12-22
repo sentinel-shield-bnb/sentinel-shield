@@ -1,0 +1,33 @@
+# Glossary
+
+Shield was written in Spanish. Everything a user sees is in English, but code identifiers, file names, JSON fields and database columns stay in Spanish so that the deployed services and their data keep working. This table maps them.
+
+| Spanish | English | Where |
+| --- | --- | --- |
+| `agente` | agent | The NEAR Intents agent ([`agente/`](../agente/)) |
+| `vigia`, `vigilar` | watcher, watch | The Rust service that records the switch and prices |
+| `defensa`, `defender` | defense, defend / pay | The loop that rescues loans; `defender` is the old name of `pay` |
+| `ciclo`, `rescate` | pass, rescue | One minute of the defense loop, and what it does when a loan needs it |
+| `proteger`, `rescatar`, `desproteger`, `prestamos` | protect, rescue, unprotect, loans | Loan commands |
+| `prestamo(s)`, `prestatario`, `mercado` | loan(s), borrower, market | |
+| `deuda`, `repago`, `colateral` | debt, repayment, collateral | |
+| `caida`, `disparo`, `objetivo` | drop, trigger, target | A loan's rules: assumed price drop off-hours (New York closed or the stock switched off), and points below the liquidation limit |
+| `sello`, `sellado`, `armado`, `pendiente` | seal, sealed, armed, pending | Invisible vaults; a loan is `armado` once the owner has signed |
+| `fabrica` | factory | `ShieldVaultFactory` |
+| `dueno` | owner | The passkey holder; [`web/dueno.html`](../web/dueno.html) is the owner's signing page |
+| `politica`, `presupuesto`, `maximo` | policy, budget, max | The rules the owner signs |
+| `saldo`, `reserva` | balance, reserve | The confidential balance |
+| `deposito`, `destino`, `cantidad` | deposit, destination, amount | |
+| `recarga` | top-up | Of the reserve ([`agente/src/depositos.mjs`](../agente/src/depositos.mjs)) or of the keeper's gas ([`agente/src/recarga.mjs`](../agente/src/recarga.mjs)) |
+| `recibo`, `testigo`, `hoja`, `cabeza` | receipt, witness, leaf, head | NEAR's receipts and its transparency log ([`agente/src/recibo.mjs`](../agente/src/recibo.mjs)) |
+| `copiloto`, `informe`, `propuesta`, `riesgo` | copilot, report, proposal, risk | |
+| `verificar`, `comprobar`, `prueba` | verify, check, proof | |
+| `modo real`, `simulacion` | live mode, simulation | |
+| `congelar`, `descongelar` | freeze, unfreeze | |
+| `estado`, `red`, `ayuda` | status, network, help | |
+| `interruptor`, `posicion`, `mercados`, `informe` | switch, position, markets, report | Watcher commands |
+| `horario`, `sesion`, `cierre`, `hueco` | schedule, session, closure, gap | New York's calendar, and blocks the radar still has to read |
+| `historial`, `archivo` | history, archive | Old logs, read from a public archive ([`crates/lista/src/historial.rs`](../crates/lista/src/historial.rs)) |
+| `portada`, `datos`, `simulador` | home page, data, simulator | Files of the website |
+| `instalar`, `publicar`, `verificar` | install, publish, verify | The scripts in [`deploy/`](../deploy/) |
+| `aviso` | warning | `Aviso` is an error shown to the user without a stack trace |

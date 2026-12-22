@@ -2,11 +2,12 @@
 // computed here, and a rescue is simulated and its gas estimated only on the private RPC.
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { AbiCoder, Interface, Wallet, getAddress } from "ethers";
-import { FABRICA, GAS_ENVIO_PRIVADO, Keeper } from "../src/keeper.mjs";
+import { FABRICA, GAS_ENVIO_PRIVADO, Keeper, motivo } from "../src/keeper.mjs";
 
 const FAB = "0x93C4565eBB6996BC030525E4a87787A46AdDefED";
 const USDT = "0x55d398326f99059fF775485246999027B3197955";
@@ -80,6 +81,57 @@ test("a rescue is simulated and its gas estimated only on the private RPC", asyn
   rpcCompartido.call = async () => (compartido.push("call"), "0x" + "00".repeat(64));
   assert.equal(await k.simular(f, "createAndDefend", args), true);
   assert.deepEqual(compartido, ["call"]);
+});
+
+test("a private RPC that only sends does not stop a rescue: only the contract's own answer does", async () => {
+  // a real HTTP server, because ethers turns any error of these two methods into the same exception
+  let respuesta = {};
+  let estado = 200;
+  const vistos = [];
+  const servidor = createServer((req, res) => {
+    let cuerpo = "";
+    req.on("data", (c) => (cuerpo += c)).on("end", () => {
+      const j = JSON.parse(cuerpo);
+      vistos.push(j.method);
+      res.statusCode = estado;
+      res.setHeader("content-type", "application/json");
+      res.end(estado === 200 ? JSON.stringify({ jsonrpc: "2.0", id: j.id, ...respuesta }) : "no");
+    });
+  });
+  await new Promise((r) => servidor.listen(0, "127.0.0.1", r));
+  const datos = mkdtempSync(join(tmpdir(), "shield-keeper-"));
+  writeFileSync(join(datos, "contratos.json"), JSON.stringify({ fabrica: FAB, fabrica_version: 2 }));
+  const w = Wallet.createRandom();
+  writeFileSync(join(datos, "keeper.json"), JSON.stringify({ address: w.address, clave: w.privateKey }));
+  const k = new Keeper({ rpc: "http://127.0.0.1:9", datos, envio: `http://127.0.0.1:${servidor.address().port}` });
+  const f = k.fabrica();
+  const args = [REAL.mercado, getAddress(REAL.prestatario), getAddress(REAL.dueno), REAL.sello, 10n];
+  const pet = await f.createAndDefend.populateTransaction(...args);
+  try {
+    for (const error of [
+      { code: -32601, message: "the method eth_estimateGas does not exist/is not available" },
+      { code: -32005, message: "limit exceeded" },
+      { code: -32000, message: "header not found" },
+    ]) {
+      respuesta = { error };
+      assert.equal(await k.simular(f, "createAndDefend", args), null, error.message);
+      assert.equal(await k.gasPrivado(pet, w.address), GAS_ENVIO_PRIVADO, error.message);
+    }
+    estado = 403;
+    assert.equal(await k.simular(f, "createAndDefend", args), null, "HTTP 403");
+    assert.equal(await k.gasPrivado(pet, w.address), GAS_ENVIO_PRIVADO, "HTTP 403");
+    estado = 200;
+    const sinFondos = iF.getError("NoFunds") ? iF.encodeErrorResult("NoFunds", []) : new Interface(["error NoFunds()"]).encodeErrorResult("NoFunds", []);
+    for (const error of [{ code: 3, message: "execution reverted", data: sinFondos }, { code: -32000, message: "execution reverted" }]) {
+      respuesta = { error };
+      await assert.rejects(k.simular(f, "createAndDefend", args), (e) => !error.data || /NoFunds/.test(motivo(e)));
+      await assert.rejects(k.gasPrivado(pet, w.address));
+    }
+    assert.ok(vistos.includes("eth_call") && vistos.includes("eth_estimateGas"));
+  } finally {
+    k.cerrar();
+    servidor.close();
+  }
 });
 
 test("a sealed vault's balance at rescue time is asked to the private RPC first", async () => {

@@ -4,6 +4,7 @@
 // noise. The page decrypts it on the phone, and with no key it shows made-up demo data instead.
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { enlaceRecarga, terminado } from "./depositos.mjs";
 import { resumir } from "./politica.mjs";
 
 export const AAD_PANEL = "shield-panel-v1";
@@ -57,7 +58,7 @@ const DIA = 24 * 3600_000;
  * confidential balance, the keeper's gas and the agent's credential. Warnings are worked out here,
  * so the page only displays them.
  */
-export function datosPanel({ version, modo, ahora, prestamos, estado, saldos = null, gas = null, credencial = null }) {
+export function datosPanel({ version, modo, ahora, prestamos, estado, saldos = null, gas = null, credencial = null, depositos = [] }) {
   const avisos = [];
   const aviso = (nivel, texto) => avisos.push({ nivel, texto });
   if (modo !== "real") aviso("info", "Simulation mode: rescues are computed and logged, not paid. «mode live» turns them on.");
@@ -104,6 +105,11 @@ export function datosPanel({ version, modo, ahora, prestamos, estado, saldos = n
     saldos,
     gas,
     credencial,
+    // the latest top-ups of the reserve; a ZEC one still open links to its page
+    recargas: depositos.slice(-5).reverse().map((d) => ({
+      cuando: d.creado, moneda: d.moneda, red: d.red, estado: d.estado, visto: d.visto ?? null, recibido: d.recibido ?? null, abonado: d.abonado ?? null, llega: d.llega,
+      minimo: d.minimo, caduca: d.caduca, pagina: d.red === "zec" && !terminado(d) ? enlaceRecarga(d) : null,
+    })),
     avisos,
   };
 }

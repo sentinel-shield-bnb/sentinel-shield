@@ -46,6 +46,20 @@ export function motivo(e) {
   return e?.reason ?? e?.shortMessage ?? e?.message ?? String(e);
 }
 
+/**
+ * Whether an error is the contract's answer (it would revert) or only an RPC that cannot say. ethers
+ * reports every failed eth_call and eth_estimateGas as a CALL_EXCEPTION, even when the RPC does not
+ * offer the method or limits it: a revert brings revert data, code 3 or a message that says so.
+ */
+export function revierte(e) {
+  if (e?.code !== "CALL_EXCEPTION") return false;
+  const datos = e.data ?? e.info?.error?.data;
+  if (typeof datos === "string" && datos.length >= 10) return true;
+  const rpc = e.info?.error;
+  if (rpc) return rpc.code === 3 || /revert/i.test(String(rpc.message ?? ""));
+  return !/missing revert data/i.test(String(e.message));
+}
+
 export class Keeper {
   /** @param {{rpc: string, datos: string, cadena?: bigint, moolah?: string, confirmaciones?: number}} o */
   constructor(o) {
@@ -147,7 +161,7 @@ export class Keeper {
       await c[metodo].staticCall(...args, { from: this.cartera().signer.address });
       return true;
     } catch (e) {
-      if (e?.code === "CALL_EXCEPTION") throw e;
+      if (revierte(e)) throw e;
       return null;
     }
   }
@@ -158,7 +172,7 @@ export class Keeper {
     try {
       return ((await this.envio.estimateGas({ ...pet, from: desde })) * 12n) / 10n;
     } catch (e) {
-      if (e?.code === "CALL_EXCEPTION") throw e;
+      if (revierte(e)) throw e;
       return GAS_ENVIO_PRIVADO;
     }
   }

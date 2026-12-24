@@ -234,10 +234,23 @@ export class Agente {
     return otras.map((x) => x.grant_id);
   }
 
+  /** Follows an operation until it ends. An answer that does not come is asked for again: the operation
+   * goes on at NEAR whether or not the question got there. */
   async esperar(id) {
     const fin = Date.now() + this.esperaMaxMs;
-    let s = await this.api.getStatus(id);
-    while (EN_CURSO.has(s.status) && Date.now() < fin) s = await this.api.getStatus(id, { waitMs: 30_000 });
+    let s = null;
+    let fallo = null;
+    do {
+      try {
+        s = await this.api.getStatus(id, s ? { waitMs: 30_000 } : {});
+        fallo = null;
+      } catch (e) {
+        if (e instanceof AgentApiError && e.status < 500 && e.status !== 429) throw e;
+        fallo = e;
+        await new Promise((ok) => setTimeout(ok, Math.min(2000, Math.max(0, fin - Date.now()))));
+      }
+    } while ((fallo || EN_CURSO.has(s.status)) && Date.now() < fin);
+    if (!s) throw fallo;
     return s;
   }
 
@@ -621,10 +634,19 @@ export class Agente {
     const clave = createIdempotencyKey();
     const op = this.ruta(join("ops", `${clave}.json`));
     escribirJson(op, { clave, peticion, ...guardada, estado: "enviando", creado: new Date().toISOString() });
-    const r = await asistente.withdraw(agent_id, peticion, { idempotencyKey: clave });
-    escribirJson(op, { clave, peticion, ...guardada, correlation_id: r.correlation_id, estado: r.status, creado: new Date().toISOString() });
-    this.decir(`Sent: ${r.correlation_id} (${r.status}). Waiting for it to reach BSC...`);
-    const s = await this.esperar(r.correlation_id);
+    let r;
+    let s;
+    try {
+      r = await asistente.withdraw(agent_id, peticion, { idempotencyKey: clave });
+      escribirJson(op, { clave, peticion, ...guardada, correlation_id: r.correlation_id, estado: r.status, creado: new Date().toISOString() });
+      this.decir(`Sent: ${r.correlation_id} (${r.status}). Waiting for it to reach BSC...`);
+      s = await this.esperar(r.correlation_id);
+    } catch (e) {
+      // refused by NEAR: nothing has moved. After any other failure the payment may be on its way, and
+      // whoever tries again has to give it time
+      e.pagoDudoso = Boolean(r) || !(e instanceof AgentApiError && e.status < 500);
+      throw e;
+    }
     escribirJson(op, { clave, peticion, ...guardada, correlation_id: r.correlation_id, estado: s.status, fallo: s.failure_code, detalles: s.details, actualizado: new Date().toISOString() });
     const d = s.details ?? {};
     this.decir(

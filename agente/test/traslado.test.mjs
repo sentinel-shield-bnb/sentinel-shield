@@ -69,7 +69,7 @@ test("the cover list crosses the website encrypted, and only a well-formed one i
   assert.equal(await traerCubierta({ datos: enc, destino, fetch: pedir }), 2);
   assert.deepEqual(JSON.parse(readFileSync(destino, "utf8")).cuentas.map((x) => x[1].toLowerCase()), [A("b"), A("c")]);
   const antes = readFileSync(destino, "utf8");
-  await assert.rejects(traerCubierta({ datos: enc, destino, fetch: async () => new Response(publicada.replace(/"ct":"./, '"ct":"A')) }));
+  await assert.rejects(traerCubierta({ datos: enc, destino, fetch: async () => new Response(publicada.replace(/(?<="ct":")./, (c) => (c === "A" ? "B" : "A"))) }));
   await assert.rejects(traerCubierta({ datos: enc, destino, fetch: async () => new Response("", { status: 502 }) }), /HTTP 502/);
   assert.equal(readFileSync(destino, "utf8"), antes, "a list that does not open changes nothing");
 });

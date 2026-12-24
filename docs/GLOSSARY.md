@@ -32,6 +32,6 @@ Shield was written in Spanish. Everything a user sees is in English, but code id
 | `atestacion`, `medidas`, `cita` | attestation, measurements, quote | What the enclave's processor signs ([`agente/src/tee.mjs`](../agente/src/tee.mjs)) |
 | `traslado`, `espejo`, `relevo`, `cubierta` | move, mirror, take-over, cover (list) | Moving the defense in, bringing the enclave's files to the website, who defends, and the loans the radar knows |
 | `despliegue`, `secreto`, `huella` | deployment, secret, fingerprint | |
-| `portada`, `datos`, `simulador` | home page, data, simulator | Files of the website |
+| `finde`, `mundo`, `cielo`, `datos` | weekend, world, sky, data | Files of the website |
 | `instalar`, `publicar`, `verificar` | install, publish, verify | The scripts in [`deploy/`](../deploy/) |
 | `aviso` | warning | `Aviso` is an error shown to the user without a stack trace |

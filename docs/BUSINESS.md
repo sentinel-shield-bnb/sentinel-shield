@@ -12,7 +12,7 @@ Lista's bStocks market is young and growing. Borrowing utilization went from 5.5
 
 ## The value, in numbers
 
-The example of the home page's simulator: $10,000 of NVDAB, $6,500 borrowed (65 % LTV) in a market with a 75 % LLTV and an 8.11 % liquidation incentive, and a 17 % fall while New York is closed, the size of Nvidia's on Monday 27 January 2025.
+An example, worked out with the agent's own plan: $10,000 of NVDAB, $6,500 borrowed (65 % LTV) in a market with a 75 % LLTV and an 8.11 % liquidation incentive, and a 17 % fall while New York is closed, the size of Nvidia's on Monday 27 January 2025.
 
 | | Without Shield | With Shield |
 | --- | --- | --- |

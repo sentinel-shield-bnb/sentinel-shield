@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shield: check a stock-backed loan on Lista</title>
 <meta name="description" content="Paste an address and your browser reads its stock-backed loans on Lista straight from BNB Chain: what a fall would do to them, and what Shield would. Plus a live radar of Lista's stock lending.">
-<meta name="theme-color" content="#060807">
+<meta name="theme-color" content="#a5d0f5">
 <link rel="canonical" href="https://shield.h10xindex.xyz/radar.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Shield">
@@ -15,25 +15,25 @@
 <meta property="og:image" content="https://shield.h10xindex.xyz/previa.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The same loan after NVIDIA falls 17%: on its own it is liquidated, with Shield it stands at 60.7% loan-to-value.">
+<meta property="og:image:alt" content="A weekend on Shield's home page: NVIDIA has fallen 14%, the loan without Shield is liquidated, and the one with it is safe down to $97.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%2366df9c' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23eef3ef' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="preload" href="fuentes/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2314112f'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%23f4f3ff' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23ffd02e' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="estilo.css">
+<script src="cielo.js"></script>
 <script src="keccak.js" defer></script>
 <script src="comprobar.js" defer></script>
 <script src="abi.js" defer></script>
 <script src="radar.js" defer></script>
 </head>
 <body>
-<header class="top">
+<header class="cab-sitio">
   <a class="marca" href="./">
-    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="m23 32 6.5 6.5L42 26" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 54 14v16c0 14-9.4 24.4-22 28-12.6-3.6-22-14-22-28V14z" fill="currentColor"/><path d="m21.5 31.5 7.5 7.5L43 25" fill="none" stroke="#ffd02e" stroke-width="6" stroke-linecap="square"/></svg>
     <span>Shield</span>
   </a>
-  <nav class="ancha" aria-label="Main">
-    <a href="radar.html#check">Check a loan</a>
-    <a href="radar.html#radar">Lista radar</a>
+  <nav aria-label="Main">
+    <a href="./">Try it</a>
+    <a href="radar.html" aria-current="page">Check a real loan</a>
     <a href="verificar.html">Verify a rescue</a>
     <a href="data.html">Live data</a>
     <a href="judges.html">For judges</a>
@@ -42,8 +42,8 @@
   <details class="menu">
     <summary>Menu</summary>
     <nav aria-label="Main">
-      <a href="radar.html#check">Check a loan</a>
-      <a href="radar.html#radar">Lista radar</a>
+      <a href="./">Try it</a>
+      <a href="radar.html" aria-current="page">Check a real loan</a>
       <a href="verificar.html">Verify a rescue</a>
       <a href="data.html">Live data</a>
       <a href="judges.html">For judges</a>
@@ -55,7 +55,7 @@
 <main>
   <section id="check" class="hero corta">
     <h1>Would your loan survive the weekend?</h1>
-    <p class="lead">Paste an address that borrows on Lista against tokenized stocks. Your browser reads its loans straight from a public BNB Chain node and works out what a fall would do, and what Shield would. Nothing to install or sign, and Shield's server never sees the address.</p>
+    <p class="lead">Paste an address that borrows against stocks on Lista. Your browser asks BNB Chain directly, and we never see it.</p>
     <form class="buscar" id="formulario">
       <label class="sr" for="direccion">Borrower address</label>
       <input id="direccion" class="direccion" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x… borrower address">
@@ -66,12 +66,11 @@
   </section>
 
   <section id="radar">
-    <h2>Lista radar</h2>
-    <p class="intro">How much of Lista's stock lending would a bad Monday liquidate? The radar reads Lista's own events to find the markets backed by a tokenized stock and the accounts that borrow there, then reads each loan on BNB Chain. It publishes totals only, never an address.</p>
+    <h2>What would a bad Monday liquidate?</h2>
+    <p class="intro">Every loan against a stock on Lista, read from the chain. Totals only, never an address.</p>
     <div class="pills" id="cobertura"><span class="pill tenue">Loading the radar</span></div>
     <ul class="cifras-p radar-n" id="cifras"></ul>
     <h3 class="sub-h">If every stock fell at once</h3>
-    <p class="intro">The loans that would cross their limit, as on a Monday open after bad weekend news. Each row includes the ones above it.</p>
     <div id="exposicion"></div>
     <p class="nota" id="cortos"></p>
     <h3 class="sub-h">By stock</h3>
@@ -81,9 +80,10 @@
   </section>
 </main>
 
-<footer>
-  <p>Shield, a project by <a href="https://h10xindex.xyz">H10X</a> for the BNB Chain Privacy Hackathon, NEAR Intents track, Confidential DeFi.</p>
-  <p><a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Code on GitHub</a>. Not financial advice.</p>
+<footer class="pie">
+  <p id="hora-ny"></p>
+  <p><a href="enclave.html">The enclave</a> · <a href="zec.html">Top-ups in ZEC</a> · <a href="panel.html">The owner's panel</a></p>
+  <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
 </footer>
 </body>
 </html>

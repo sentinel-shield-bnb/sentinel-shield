@@ -29,6 +29,8 @@ import { nuevoSello, reglasDeReserva } from "./sello.mjs";
 import { AAD_AUDITOR, cifrarPanel, datosAuditor, datosPanel, leerAuditor, leerClavePanel } from "./panel.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
+/** After a rescue that failed with nothing on its way: the next pass, and twice as long each time. */
+const REINTENTO_MS = 55_000;
 /** How often the keeper's gas is checked, and below how many rescues' worth it warns. */
 const GAS_CADA_MS = 60 * 60_000;
 /** While gas is short, or a top-up is on its way, it looks again this often. */
@@ -67,7 +69,7 @@ export function cantidadAdelanto(p, { cantidad = null } = {}, azar = 0.5, decima
   if (x > tope) x = tope;
   return (x / centimo) * centimo;
 }
-const VERSION = "0.16.0";
+const VERSION = "0.16.2";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -330,7 +332,7 @@ export class Defensa {
       // written before the payment is requested, which carries its hash
       decision = escribirDecision({ que, x, p, paga: falta, repago, simbolo: m.simbolo, ahora: this.ahora() });
       pago = await this.agente.defender({ destino: x.vault, cantidad: deAtomico(falta, m.decimales), moneda: m.clave, motivo, decision });
-      if (pago?.status !== "SUCCESS") throw new Error(`the payment ended in ${pago?.status ?? "?"}${pago?.failure_code ? ` (${pago.failure_code})` : ""}`);
+      if (pago?.status !== "SUCCESS") throw Object.assign(new Error(`the payment ended in ${pago?.status ?? "?"}${pago?.failure_code ? ` (${pago.failure_code})` : ""}`), { pagoDudoso: pago?.status !== "FAILED" });
       const llegado = await this.keeper.esperarSaldoEn(x.vault, token, repago);
       if (llegado < repago) this.agente.decir(`WARNING: the sealed address holds ${deAtomico(llegado, m.decimales)} ${m.simbolo}, less than expected; the rescue uses what is there.`);
     }
@@ -507,11 +509,14 @@ export class Defensa {
         e.error = x.sello ? null : "no seal: protect it again with «protect»";
         continue; // awaiting the owner's signature: nothing is paid
       }
+      // only a failure once a rescue has begun makes the next try wait
+      let enJuego = false;
       try {
         const p = await this.agente.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, senal: this.senal, callado: true });
         e.plan = { abierta: p.accion_abierta, fuera_de_horario: p.fuera_de_horario ?? null, ltv: p.ltv_pct, ltv_previsto: p.ltv_previsto_pct, caida: p.caida_pct, disparo: p.disparo_pct, objetivo: p.objetivo_pct, decision: p.decision, repago: p.repago, bloque: p.bloque, lltv: p.lltv_pct ?? null, deuda: p.deuda ?? null, moneda: p.prestado?.simbolo ?? null, senal: p.senal ? { mercado: p.senal.mercado, precio: p.senal.precio_usd, diferencia: p.senal.diferencia_pct, usada: Boolean(p.senal.usada) } : null };
         e.error = null;
         if (p.decision !== "defender") {
+          delete e.fallos;
           await this.adelantar(x, e, p, modo);
           continue;
         }
@@ -538,13 +543,20 @@ export class Defensa {
         }
         this.agente.decir(`[${x.simbolo}] RESCUE: ${motivo}`);
         const adelanto = e.adelanto?.vault === x.vault && e.adelanto.pagado && !e.adelanto.pagado.ya_estaba ? e.adelanto.pagado : null;
+        enJuego = true;
         e.ultima = await this.rescate(x, { repago, token: p.prestado.token, m, motivo, p, todo: true, adelanto });
         e.enfriamiento = new Date(this.ahora() + ENFRIAMIENTO_MS).toISOString();
+        delete e.fallos;
         this.rotar(x, e.ultima);
       } catch (err) {
         e.error = describirError(err);
-        // after a failure with money at stake, do not retry straight away
-        e.enfriamiento = new Date(this.ahora() + ENFRIAMIENTO_MS).toISOString();
+        // a payment that may be on its way has to be given time, or it would be paid twice. If nothing
+        // is, or the money is already in the vault, the next pass tries again, and each new failure
+        // waits twice as long. A read that failed holds nothing back
+        if (enJuego) {
+          e.fallos = (e.fallos ?? 0) + 1;
+          e.enfriamiento = new Date(this.ahora() + (err.pagoDudoso ? ENFRIAMIENTO_MS : Math.min(ENFRIAMIENTO_MS, REINTENTO_MS * 2 ** (e.fallos - 1)))).toISOString();
+        }
         this.agente.decir(`[${x.simbolo}] ERROR: ${e.error}`);
       }
     }

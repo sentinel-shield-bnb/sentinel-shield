@@ -20,7 +20,7 @@ flowchart LR
 ```
 
 1. `shield-agente deposit --from zec` asks NEAR Intents' Agent API for a deposit address: ZEC in, BNB Chain USDC out, credited to the agent's confidential balance. It prints the address, the minimum, the deadline and a link to the top-up's page.
-2. The page shows the address as a QR code ([ZIP 321](https://zips.z.cash/zip-0321): `zcash:t1…?amount=0.02`), with buttons to copy the address and the amount. With NoirWallet in the browser, a button pays straight from the shielded balance.
+2. The page shows the address as a QR code ([ZIP 321](https://zips.z.cash/zip-0321): `zcash:t1…?amount=0.025`), with buttons to copy the address and the amount. With NoirWallet in the browser, a button pays straight from the shielded balance.
 3. The page follows the money: the ZEC arrives, NEAR Intents turns it into USDC, the reserve has it.
 4. From there it is Shield's usual defense: when the loan needs it, the agent pays the loan's invisible vault, and one transaction deploys it and repays the debt on Lista. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -67,14 +67,14 @@ The page needs the site too (`deploy/instalar_web.sh`). Without it the command s
 
 ## State
 
+- **Used on mainnet on 23 December 2026.** 0.025 ZEC, paid from Zodl's shielded balance, became 17.73 USDC in our demo loan's reserve three minutes later. The [Zcash transaction](https://mainnet.zcashexplorer.app/transactions/d33b9b93dec0a3f5ef8a2a85e2922547533bf4ecf3c0ebd767da05341922de32) shows an amount reaching a one-time address, and no sender. NEAR's receipt is on the [ZEC page](https://shield.h10xindex.xyz/zec.html), where your browser checks it.
 - Built and tested in v0.15.0: the command, the page, the receipts.
-- The deposit address comes from NEAR Intents on mainnet. The first top-up in ZEC goes on the [ZEC page](https://shield.h10xindex.xyz/zec.html), with its Zcash transaction and NEAR's receipt, as soon as it is made.
 - The NoirWallet button has been tried against a stand-in for the extension, not with the extension itself.
 
 ## Limits
 
 - The ZEC leaves the shielded pool to reach the one-time address, so its amount and time are public on Zcash. NEAR Intents gives transparent addresses for ZEC.
-- ZEC sent from a transparent address brings that address's history with it. Shield it first.
+- ZEC sent from a transparent address brings that address's history with it. Shield it first, and let it rest: ZEC that enters the shielded pool and leaves it minutes later, in a similar amount, can be paired by the clock. Our first top-up, made for the recording, waited only minutes. A real one should wait days.
 - A top-up and a rescue close in time and size can be matched. Fill the reserve early, with more than one rescue takes. `prefund` moves the payment to the vault away from the rescue, too.
 - NEAR Intents' operators can read the deposit and the reserve: Confidential Intents controls access, it isn't cryptography.
 - Between the ZEC and the USDC there is a swap, with its fee and the price of that moment.

@@ -5,22 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shield · owner's panel</title>
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#060807">
+<meta name="theme-color" content="#a5d0f5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Shield">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%2366df9c' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23eef3ef' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2314112f'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%23f4f3ff' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23ffd02e' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="estilo.css">
+<script src="cielo.js"></script>
 <script src="panel.js" defer></script>
 </head>
 <body class="panel">
-<header class="top">
-  <a class="marca" href="index.html">
-    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="m23 32 6.5 6.5L42 26" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<header class="cab-sitio">
+  <a class="marca" href="./">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 54 14v16c0 14-9.4 24.4-22 28-12.6-3.6-22-14-22-28V14z" fill="currentColor"/><path d="m21.5 31.5 7.5 7.5L43 25" fill="none" stroke="#ffd02e" stroke-width="6" stroke-linecap="square"/></svg>
     <span>Shield</span>
   </a>
-  <span class="pill tenue" id="tipo">Owner's panel</span>
+  <span class="de"><span id="tipo">Owner</span></span>
 </header>
 
 <main>
@@ -36,9 +37,9 @@
   </section>
 </main>
 
-<footer>
-  <p>Shield · the server publishes this panel only encrypted (AES-256-GCM); it is decrypted on this device with the key in the owner's link, after the #, which a browser never sends to any server.</p>
-  <p><a href="index.html">Public site</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">code on GitHub</a></p>
+<footer class="pie">
+  <p>Our server only publishes this panel encrypted. The key is in the owner's link, after the #, and no browser sends that part.</p>
+  <p id="hora-ny"></p>
 </footer>
 </body>
 </html>

@@ -19,7 +19,7 @@ import { main } from "../src/cli.mjs";
 import { RP_ID } from "../src/config.mjs";
 import { Ordenes, Servicio, atencion, servidorEnclave } from "../src/enclave.mjs";
 import { leerTraslado } from "../src/traslado.mjs";
-import { ApiFalsa, Autenticador, firmarEnlace, registrar } from "./falso.mjs";
+import { ApiFalsa, Autenticador, CLAVE_LARGA, firmarEnlace, registrar } from "./falso.mjs";
 
 const CLI = fileURLToPath(new URL("../src/cli.mjs", import.meta.url));
 const b64u = (b) => Buffer.from(b).toString("base64url");
@@ -234,9 +234,15 @@ test("the whole move, from the phone: secrets, the server's block, the agent's k
     assert.deepEqual([e.agente, e.clave, e.secretos, e.defensa], [null, false, { "agent-api": false, "bsc-rpc": false, "near-ai": false }, "waiting for the Agent API key, the BNB Chain RPC URL, the agent (import)"]);
     // the secrets: asked as such (the console hides them), saved in there, never said back
     let secreta = null;
-    let r = await orden(["secret", "set", "agent-api"], async (_l, p) => ((secreta = p.secreto), "clave-de-prueba"));
+    assert.equal(CLAVE_LARGA.length, 522);
+    for (const [mala, motivo] of [["shield-enclave: abcdefghijkl", /a space or a quote inside/], ["abc", /too short/], ["a".repeat(9000), /too long/]]) {
+      const n = await orden(["secret", "set", "agent-api"], async () => mala);
+      assert.equal(n.codigo, 1);
+      assert.match(n.texto, motivo);
+    }
+    let r = await orden(["secret", "set", "agent-api"], async (_l, p) => ((secreta = p.secreto), CLAVE_LARGA));
     assert.deepEqual([r.codigo, secreta], [0, true]);
-    assert.ok(!r.texto.includes("clave-de-prueba"));
+    assert.ok(!r.texto.includes(CLAVE_LARGA.slice(0, 20)));
     assert.equal((await orden(["secret", "set", "bsc-rpc"], async () => "http://sin-tls.example")).codigo, 1);
     assert.equal((await orden(["secret", "set", "bsc-rpc"], async () => "https://bsc.example/v1/abc")).codigo, 0);
     // the server's block; anything else is refused

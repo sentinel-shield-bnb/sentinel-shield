@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shield: verify a rescue in your browser</title>
 <meta name="description" content="Recompute a Shield vault's address from its published seal and rules, and read the rescue straight from BNB Chain. It all runs in your browser.">
-<meta name="theme-color" content="#060807">
+<meta name="theme-color" content="#a5d0f5">
 <link rel="canonical" href="https://shield.h10xindex.xyz/verificar.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Shield">
@@ -15,11 +15,11 @@
 <meta property="og:image" content="https://shield.h10xindex.xyz/previa.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The same loan after NVIDIA falls 17%: on its own it is liquidated, with Shield it stands at 60.7% loan-to-value.">
+<meta property="og:image:alt" content="A weekend on Shield's home page: NVIDIA has fallen 14%, the loan without Shield is liquidated, and the one with it is safe down to $97.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%2366df9c' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23eef3ef' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="preload" href="fuentes/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2314112f'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%23f4f3ff' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23ffd02e' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="estilo.css">
+<script src="cielo.js"></script>
 <script src="keccak.js" defer></script>
 <script src="comprobar.js" defer></script>
 <script src="abi.js" defer></script>
@@ -27,14 +27,14 @@
 <script src="verificar.js" defer></script>
 </head>
 <body>
-<header class="top">
+<header class="cab-sitio">
   <a class="marca" href="./">
-    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="m23 32 6.5 6.5L42 26" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 54 14v16c0 14-9.4 24.4-22 28-12.6-3.6-22-14-22-28V14z" fill="currentColor"/><path d="m21.5 31.5 7.5 7.5L43 25" fill="none" stroke="#ffd02e" stroke-width="6" stroke-linecap="square"/></svg>
     <span>Shield</span>
   </a>
-  <nav class="ancha" aria-label="Main">
-    <a href="radar.html#check">Check a loan</a>
-    <a href="radar.html#radar">Lista radar</a>
+  <nav aria-label="Main">
+    <a href="./">Try it</a>
+    <a href="radar.html">Check a real loan</a>
     <a href="verificar.html" aria-current="page">Verify a rescue</a>
     <a href="data.html">Live data</a>
     <a href="judges.html">For judges</a>
@@ -43,8 +43,8 @@
   <details class="menu">
     <summary>Menu</summary>
     <nav aria-label="Main">
-      <a href="radar.html#check">Check a loan</a>
-      <a href="radar.html#radar">Lista radar</a>
+      <a href="./">Try it</a>
+      <a href="radar.html">Check a real loan</a>
       <a href="verificar.html" aria-current="page">Verify a rescue</a>
       <a href="data.html">Live data</a>
       <a href="judges.html">For judges</a>
@@ -56,15 +56,16 @@
 <main>
   <section id="verify" class="hero corta">
     <h1>Verify a rescue</h1>
-    <p class="lead">Until a rescue, a protected loan leaves no trace on BNB Chain: its vault's address depends on a secret seal. Afterwards Shield publishes the seal, the decision and NEAR's receipt of the payment, and this page checks them all in your browser. It reads BNB Chain from a public node.</p>
+    <p class="lead">Before a rescue there is nothing to see. Afterwards Shield publishes the seal, the decision and NEAR's receipt, and your browser checks them.</p>
     <div class="pills" id="rescates"></div>
     <div id="resultado"></div>
   </section>
 </main>
 
-<footer>
-  <p>Shield, a project by <a href="https://h10xindex.xyz">H10X</a> for the BNB Chain Privacy Hackathon, NEAR Intents track, Confidential DeFi.</p>
-  <p><a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Code on GitHub</a>. Not financial advice.</p>
+<footer class="pie">
+  <p id="hora-ny"></p>
+  <p><a href="enclave.html">The enclave</a> · <a href="zec.html">Top-ups in ZEC</a> · <a href="panel.html">The owner's panel</a></p>
+  <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
 </footer>
 </body>
 </html>

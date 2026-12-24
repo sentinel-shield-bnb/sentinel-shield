@@ -5,18 +5,22 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname } from "node:path";
 import { deEnv, rutas } from "./config.mjs";
 
+/** What is wrong with a key as it was typed, or null. NEAR asks not to assume their shape: the Agent API's
+ * have more than 500 characters. Only what could not be a key, or would break the file, is refused. */
+const claveMal = (x) => (/[\s"]/.test(x) ? "that does not look like a key: it has a space or a quote inside" : x.length < 12 ? "that does not look like a key: it is too short" : x.length > 8000 ? "that does not look like a key: it is too long" : null);
+
 export const SECRETOS = {
   "agent-api": {
     variable: "NEAR_INTENTS_AGENT_API_KEY", ruta: () => rutas().env, que: "NEAR Intents Agent API key",
-    vale: (x) => /^[^\s"]{12,512}$/.test(x),
+    mal: claveMal,
   },
   "near-ai": {
     variable: "NEAR_AI_API_KEY", ruta: () => rutas().envCopiloto, que: "NEAR AI Cloud key, for the risk copilot",
-    vale: (x) => /^[^\s"]{12,512}$/.test(x),
+    mal: claveMal,
   },
   "bsc-rpc": {
     variable: "BSC_RPC_URL", ruta: () => rutas().envBsc, que: "BNB Smart Chain RPC URL",
-    vale: (x) => /^https:\/\/[^\s"]{4,500}$/.test(x),
+    mal: (x) => (/^https:\/\/[^\s"]{4,2000}$/.test(x) ? null : "the URL must start with https:// and hold no spaces"),
   },
 };
 
@@ -34,7 +38,8 @@ export function guardarSecreto(nombre, valor) {
   const s = SECRETOS[nombre];
   if (!s) throw new Error(`unknown secret: ${nombre} (${Object.keys(SECRETOS).join(", ")})`);
   const v = String(valor ?? "").trim();
-  if (!s.vale(v)) throw new Error(nombre === "bsc-rpc" ? "the URL must start with https:// and hold no spaces" : "that does not look like a key: it has spaces or is too short");
+  const mal = s.mal(v);
+  if (mal) throw new Error(mal);
   const ruta = s.ruta();
   const otras = (existsSync(ruta) ? readFileSync(ruta, "utf8").split("\n") : []).filter((l) => l.trim() && !new RegExp(`^\\s*${s.variable}\\s*=`).test(l));
   mkdirSync(dirname(ruta), { recursive: true, mode: 0o700 });

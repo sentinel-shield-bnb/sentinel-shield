@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-hora="dia" data-campana>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shield: private liquidation defense for stock-backed loans on BNB Chain</title>
+<title>Shield: Wall Street sleeps. Your loan doesn't.</title>
 <meta name="description" content="Shield pays your stock-backed loan down before it gets liquidated, from a reserve the market can't see. For loans against tokenized stocks on Lista Lending, on BNB Chain.">
-<meta name="theme-color" content="#060807">
+<meta name="theme-color" content="#a5d0f5">
 <link rel="canonical" href="https://shield.h10xindex.xyz/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Shield">
@@ -15,25 +15,27 @@
 <meta property="og:image" content="https://shield.h10xindex.xyz/previa.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The same loan after NVIDIA falls 17%: on its own it is liquidated, with Shield it stands at 60.7% loan-to-value.">
+<meta property="og:image:alt" content="A weekend on Shield's home page: NVIDIA has fallen 14%, the loan without Shield is liquidated, and the one with it is safe down to $97.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%2366df9c' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23eef3ef' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="preload" href="fuentes/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2314112f'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%23f4f3ff' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23ffd02e' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preload" href="fuentes/libre-franklin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fuentes/doto.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="finde.css">
 <script src="keccak.js" defer></script>
 <script src="abi.js" defer></script>
-<script src="simulador.js" defer></script>
-<script src="portada.js" defer></script>
+<script src="mundo.js" defer></script>
+<script src="finde.js" defer></script>
 </head>
 <body>
-<header class="top">
-  <a class="marca" href="./" aria-current="page">
-    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="m23 32 6.5 6.5L42 26" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<header class="cab-sitio">
+  <a class="marca" href="./">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 54 14v16c0 14-9.4 24.4-22 28-12.6-3.6-22-14-22-28V14z" fill="currentColor"/><path d="m21.5 31.5 7.5 7.5L43 25" fill="none" stroke="#ffd02e" stroke-width="6" stroke-linecap="square"/></svg>
     <span>Shield</span>
   </a>
-  <nav class="ancha" aria-label="Main">
-    <a href="radar.html#check">Check a loan</a>
-    <a href="radar.html#radar">Lista radar</a>
+  <nav aria-label="Main">
+    <a href="./" aria-current="page">Try it</a>
+    <a href="radar.html">Check a real loan</a>
     <a href="verificar.html">Verify a rescue</a>
     <a href="data.html">Live data</a>
     <a href="judges.html">For judges</a>
@@ -42,8 +44,8 @@
   <details class="menu">
     <summary>Menu</summary>
     <nav aria-label="Main">
-      <a href="radar.html#check">Check a loan</a>
-      <a href="radar.html#radar">Lista radar</a>
+      <a href="./" aria-current="page">Try it</a>
+      <a href="radar.html">Check a real loan</a>
       <a href="verificar.html">Verify a rescue</a>
       <a href="data.html">Live data</a>
       <a href="judges.html">For judges</a>
@@ -53,140 +55,135 @@
 </header>
 
 <main class="portada">
-  <section class="hero">
-    <div class="gancho">
-      <h1>Wall Street sleeps. <br>Your loan doesn't.</h1>
-      <p class="lead">Shield pays your stock-backed loan down before it gets liquidated, from a reserve the market can't see.</p>
-      <p class="donde">For loans against tokenized stocks on Lista Lending, on BNB Chain.</p>
+  <section class="prueba" id="try" aria-label="Try it">
+    <div class="titulo">
+      <h1>Wall Street sleeps. Your loan doesn't.</h1>
+      <p class="lead">Borrow against NVIDIA, ring the closing bell and see who keeps their shares.</p>
     </div>
 
-    <div class="sim">
-      <label for="caida"><span>NVIDIA falls after Friday's close</span><output id="caida-valor" for="caida">−17%</output></label>
-      <input type="range" id="caida" min="0" max="30" step="1" value="17" aria-describedby="sim-nota">
-      <div class="atajos">
-        <button type="button" data-caida="17">DeepSeek Monday, −17%</button>
-        <button type="button" data-caida="8">A bad weekend, −8%</button>
-      </div>
-      <div class="pareja">
-        <div class="lado">
-          <p class="cab"><span>On its own</span> <b class="ltv-n baja" id="ltv-solo">Liquidated</b> <span class="limite">75% limit</span></p>
-          <div class="pista"><i id="barra-solo" class="mal"></i></div>
-          <p class="que" id="texto-solo">The shares are seized at the low, plus up to $527 in penalty.</p>
-        </div>
-        <div class="lado nuestro">
-          <p class="cab"><span>With Shield</span> <b class="ltv-n" id="ltv-shield">60.7% LTV</b></p>
-          <div class="pista"><i id="barra-shield"></i></div>
-          <p class="que" id="texto-shield">$1,463 moved from the owner's reserve into their own debt, in 3 rescues. Penalty: $0.</p>
-        </div>
-      </div>
-      <p class="nota" id="sim-nota">$10,000 of tokenized NVIDIA, $6,500 borrowed, Shield's default rules, and the whole fall while New York is closed. Off-hours, Shield plans for a further 10% drop: its first payment comes at the close, before any fall.</p>
-      <p class="sr" id="sim-voz" aria-live="polite"></p>
-    </div>
-
-    <div class="siguiente">
-      <a class="boton" href="radar.html#check">Check my loan</a>
-      <a class="boton secundario" href="verificar.html#vault=0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D">Verify a real rescue</a>
-      <p><a href="judges.html">Judges: five checks in two minutes</a></p>
-    </div>
-  </section>
-
-  <section class="semana">
-    <h2>New York trades 32.5 hours a week. Your loan is exposed for all 168.</h2>
-    <div class="tira" id="tira">
-      <p class="fila"><b>New York's regular session</b> <span>nights are thin, weekends stop for 49 hours</span></p>
-      <div class="franja"><svg viewBox="0 0 1008 30" preserveAspectRatio="none" role="img" aria-label="The week from Monday to Sunday in New York time. Five regular sessions from 9:30 to 16:00, thin extended trading around them, and nothing from Friday 20:00 to Sunday 21:00.">
-        <rect class="noche" width="1008" height="30"/>
-        <path class="extendida" d="M0 0h120v30H0zM126 0h138v30H126zM270 0h138v30H270zM414 0h138v30H414zM558 0h138v30H558zM990 0h18v30H990z"/>
-        <path class="sesion" d="M57 0h39v30H57zM201 0h39v30H201zM345 0h39v30H345zM489 0h39v30H489zM633 0h39v30H633z"/>
-      </svg></div>
-      <p class="fila"><b>Lista can liquidate your loan</b> <span>at any hour, every day</span></p>
-      <div class="franja baja"></div>
-      <p class="dias" id="dias" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></p>
-    </div>
-    <p class="intro"><span id="bolsa"></span> Tokenized stocks never stop trading, and Lista never stops lending against them, repricing them or liquidating them. <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/PROBLEM.md">Sources and data</a></p>
-    <div class="vivo" id="vivo" hidden>
-      <p><b id="radar-n"></b> <span id="radar-t"></span></p>
-      <p id="caen" hidden><b id="caen-n"></b> <span id="caen-t"></span></p>
-      <p id="liq" hidden><b id="liq-n"></b> <span id="liq-t"></span></p>
-      <p class="nota">Read from BNB Chain by <a href="radar.html#radar">our radar</a><span id="radar-hace"></span>.</p>
-    </div>
-  </section>
-
-  <section id="how">
-    <h2>Three steps, and you go to sleep</h2>
-    <ol class="tres">
-      <li>
-        <h3>Set money aside in private</h3>
-        <p>Deposit USDT or USDC, or send another asset from another network, into a NEAR Intents confidential balance. Its size never appears on BNB Chain. From <a href="zec.html">shielded ZEC</a>, there isn't even a sender to follow.</p>
-      </li>
-      <li>
-        <h3>Sign the rules with Face ID</h3>
-        <p>When to act, how much a day at most, and the only addresses the agent may pay: your loan's own sealed vaults. Shield's server can act inside those rules, never change them.</p>
-      </li>
-      <li>
-        <h3>Shield repays just enough</h3>
-        <p>It reads the loan every minute. If liquidation gets close, it pays part of your debt in one transaction. No shares are sold and there is no penalty.</p>
-      </li>
-    </ol>
-  </section>
-
-  <section id="liquidator">
-    <h2>What a liquidator can find out</h2>
-    <p class="intro">Liquidators read BNB Chain looking for loans close to their limit. Every loan on Lista is public. Its defense doesn't have to be.</p>
-    <div class="tabla">
-      <table class="vista">
-        <thead><tr><th scope="col">They ask</th><th scope="col">No defense</th><th scope="col">Public backstop</th><th scope="col">Shield</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">Is it defended?</th><td data-l="No defense">No, and it shows</td><td data-l="Public backstop">Yes, and it shows</td><td data-l="Shield" class="priv">They can't tell</td></tr>
-          <tr><th scope="row">With how much?</th><td data-l="No defense">Nothing</td><td data-l="Public backstop">The backstop's balance</td><td data-l="Shield" class="priv">They can't tell</td></tr>
-          <tr><th scope="row">When does it act?</th><td data-l="No defense">Never</td><td data-l="Public backstop">At the trigger in its contract</td><td data-l="Shield" class="priv">They can't tell</td></tr>
-          <tr><th scope="row">What can they do?</th><td data-l="No defense">Wait for the limit</td><td data-l="Public backstop">Push the price past the reserve</td><td data-l="Shield" class="priv">Nothing to plan against</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section id="rescue" class="dos">
-    <div>
-      <h2>It has already happened, on mainnet</h2>
-      <p class="intro">Private before, provable after. A vault leaves no trace until the transaction that rescues its loan. Then Shield publishes the seal, the rules and NEAR's receipt of the payment, and anyone can check them.</p>
-    </div>
-    <div class="papel">
-      <p class="titulo">Rescue confirmation <span>Saturday 19 December 2026</span></p>
-      <dl>
-        <div><dt>New York</dt><dd>Closed. It was 6:37 in the morning</dd></div>
-        <div><dt>Loan</dt><dd>17.00 USDC against 0.2878 NVDAB, at 41.8% loan-to-value</dd></div>
-        <div><dt>Forecast</dt><dd>46.4% after a 10% drop, over the loan's 45% trigger</dd></div>
-        <div><dt>Paid</dt><dd>1.61 USDC from the confidential balance, to an address with no code and no history</dd></div>
-        <div><dt>Rescued</dt><dd>One transaction, sent privately to block builders, deployed the vault and repaid the debt: 15.39 USDC left, at 37.8%</dd></div>
-        <div><dt>Pressed by a person</dt><dd>Nothing</dd></div>
-        <div><dt>Shares sold, penalty paid</dt><dd>None</dd></div>
+    <div class="cartera" id="cartera">
+      <h2 class="chico"><span>Your wallet</span><span class="dir" id="d-tu"></span></h2>
+      <dl class="saldos">
+        <div><dt>NVIDIA</dt><dd id="s-acciones">74</dd></div>
+        <div><dt>Dollars</dt><dd id="s-dolares">0</dd></div>
+        <div><dt>You owe</dt><dd id="s-deuda">0</dd></div>
+        <div class="oculta" id="f-reserva" hidden><dt>Hidden</dt><dd id="s-reserva"></dd></div>
       </dl>
-      <p class="enlaces"><a href="verificar.html#vault=0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D">Verify it in your browser</a> <a href="https://bscscan.com/tx/0x3968b94e4cca0be5adbd4f357aa9f51b61fd7ed3d182a7f244e1d07688b0615b" target="_blank" rel="noopener">See the rescue on BscScan</a></p>
-      <p class="letra">Our own small demo loan, with its trigger set 30 points below the limit so that a defense was due that morning.</p>
+      <div class="mando" id="mando">
+        <form id="p-prestar">
+          <label class="cifra" for="deuda"><span>Borrow against your shares</span><output id="deuda-n" class="n"></output></label>
+          <input id="deuda" type="range" min="2000" max="7400" step="100" value="6500">
+          <p class="pista" id="deuda-t"></p>
+          <button class="boton" type="submit" id="b-prestar">Borrow</button>
+        </form>
+        <form id="p-guardar" hidden>
+          <label class="cifra" for="reserva"><span>Hide money behind the loan</span><output id="reserva-n" class="n"></output></label>
+          <input id="reserva" type="range" min="0" max="4000" step="100" value="2000">
+          <p class="pista" id="reserva-t">In a confidential NEAR Intents balance. It's yours, and it can only pay your own debt.</p>
+          <button class="boton" type="submit" id="b-guardar">Hide it</button>
+        </form>
+        <form id="p-campana" hidden>
+          <fieldset class="semanas">
+            <legend>How far does NVIDIA fall over the weekend?</legend>
+            <label><input type="radio" name="caida" value="8"><b>−8%</b>A bad one</label>
+            <label><input type="radio" name="caida" value="17" checked><b>−17%</b>As on DeepSeek Monday</label>
+            <label><input type="radio" name="caida" value="30"><b>−30%</b>A crash</label>
+          </fieldset>
+          <button class="boton" type="submit" id="b-campana">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a1.6 1.6 0 0 1 1.6 1.6v.5A6 6 0 0 1 18 11v4l2 3H4l2-3v-4a6 6 0 0 1 4.4-5.9v-.5A1.6 1.6 0 0 1 12 3zM9.6 19.4h4.8a2.4 2.4 0 0 1-4.8 0z" fill="currentColor"/></svg>
+            Ring the closing bell</button>
+        </form>
+        <div id="p-noche" hidden>
+          <div aria-live="polite">
+            <p class="suceso" id="suceso" tabindex="-1"></p>
+            <p class="pista" id="suceso-t"></p>
+          </div>
+          <button class="texto" type="button" id="b-saltar">Skip to Monday</button>
+        </div>
+        <div id="p-lunes" hidden>
+          <p class="suceso" id="final" tabindex="-1"></p>
+          <table class="resultado">
+            <thead><tr><th scope="col"><span class="sr">What</span></th><th scope="col">You</th><th scope="col">Without Shield</th></tr></thead>
+            <tbody id="tabla-final"></tbody>
+          </table>
+          <div class="dos-botones">
+            <a class="boton" href="#real">See it with real money</a>
+            <button class="boton secundario" type="button" id="b-otra">Another weekend</button>
+          </div>
+        </div>
+        <p class="pista" id="fallo" hidden></p>
+        <noscript><p class="pista">The chain runs in your browser, so this needs JavaScript.</p></noscript>
+      </div>
+    </div>
+
+    <div class="escena" id="escena">
+      <div class="tablero" aria-hidden="true"><span id="t-hora">FRI 15:45</span><span id="t-precio">NVDA 135.00</span><span id="t-caida"></span></div>
+      <div class="grafico" id="grafico" role="img" aria-label="NVIDIA's price over the weekend, and the price at which each loan can be liquidated">
+        <canvas id="lienzo"></canvas>
+        <span class="raya suya" id="r-suya" hidden></span>
+        <span class="raya mia" id="r-mia" hidden></span>
+      </div>
+    </div>
+
+    <section class="registro" id="registro">
+      <h2 class="chico">What everyone else sees</h2>
+      <dl>
+        <div><dt>Your loan</dt><dd id="v-prestamo">None yet</dd></div>
+        <div><dt>Behind it</dt><dd id="v-detras">Nothing</dd></div>
+        <div id="f-cuando" hidden><dt>Pays when</dt><dd><span class="tachado" id="v-cuando"></span></dd></div>
+        <div id="f-quien" hidden><dt>Pays from</dt><dd id="v-quien"></dd></div>
+      </dl>
+      <div class="intento" id="intento" hidden>
+        <button type="button" id="b-liquidar">Try to liquidate it</button>
+        <button type="button" id="b-abrir" hidden>Open the seals</button>
+        <p id="v-intento" aria-live="polite"></p>
+      </div>
+    </section>
+  </section>
+  <details class="dentro" id="dentro">
+    <summary>No video: a copy of BNB Chain runs in this page, with Lista's own lending contract. <span id="dentro-n"></span></summary>
+    <ol id="lista-txs"></ol>
+  </details>
+
+  <section class="tramo" id="real">
+    <h2>It has already happened, with real money</h2>
+    <div class="recibos">
+      <article class="papel">
+        <p class="titulo">On its own <span>19 December 2026</span></p>
+        <dl>
+          <div><dt>When</dt><dd>Saturday, 6:37 in New York</dd></div>
+          <div><dt>Loan</dt><dd>17.00 USDC against 0.2878 NVDAB</dd></div>
+          <div><dt>Shield paid</dt><dd>1.61 USDC, from an address with no history</dd></div>
+          <div><dt>Shares sold</dt><dd>None</dd></div>
+        </dl>
+        <p class="enlaces"><a class="boton" href="verificar.html#vault=0x5b78817F3D0569F95261c38F0cAfC5EC9EaFFb5D">Verify it in your browser</a><a href="https://bscscan.com/tx/0x3968b94e4cca0be5adbd4f357aa9f51b61fd7ed3d182a7f244e1d07688b0615b" target="_blank" rel="noopener">BscScan</a></p>
+      </article>
+      <article class="papel">
+        <p class="titulo">Started by hand <span>19 December 2026</span></p>
+        <dl>
+          <div><dt>When</dt><dd>Earlier that day, as a first try</dd></div>
+          <div><dt>Loan</dt><dd>19.00 USDC against 0.2878 NVDAB</dd></div>
+          <div><dt>Shield paid</dt><dd>2.00 USDC, from another address</dd></div>
+          <div><dt>Shares sold</dt><dd>None</dd></div>
+        </dl>
+        <p class="enlaces"><a class="boton secundario" href="verificar.html#vault=0x3A2BdDFDdc03D4340D93D636412B90d53B611a70">Verify it</a><a href="https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae" target="_blank" rel="noopener">BscScan</a></p>
+      </article>
     </div>
   </section>
 
-  <section id="privacy" class="dos">
-    <h2>What stays in the open</h2>
-    <p class="intro">Your loan on Lista, and each rescue once it has happened. NEAR Intents' operators can read the reserve. And a deposit and a payment that are close in time and size can be matched, so fund the reserve early, from a source unrelated to the loan. The <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md">threat model</a> says what stays private, from whom, and what doesn't.</p>
-  </section>
-
-  <section id="next" class="dos">
-    <h2>What works today, and what comes next</h2>
-    <ul class="hitos">
-      <li class="hecho"><span class="ver">Today</span><span>Automatic rescues from a confidential reserve, sent privately to block builders. <a href="data.html#rescues">See them</a></span></li>
-      <li class="hecho"><span class="ver">Today</span><span>The Lista radar, and a check of any loan that runs in your browser. <a href="radar.html">Open it</a></span></li>
-      <li class="hecho"><span class="ver">Today</span><span>A private panel for the owner, and an expiring link for an auditor that shows no exact balance. <a href="panel.html">See the demo</a></span></li>
-      <li class="curso"><span class="ver">Next</span><span>The agent inside an attested enclave, so not even the server's operator can read the rules or use its key. It's built, and <a href="enclave.html">this page</a> checks it in your browser the day it opens</span></li>
-      <li><span class="ver">Then</span><span>An open beta for Lista borrowers, after an external review of the contracts</span></li>
+  <section class="tramo" id="how">
+    <h2>What keeps it quiet</h2>
+    <ul class="piezas">
+      <li><b>NEAR Intents</b><span>The reserve is a confidential balance, and your Face ID signs what it may pay for. <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Your rules</a></span></li>
+      <li><b>BNB Chain</b><span>The money reaches an address that nobody has seen, and one transaction, sent straight to block builders, repays the loan with it. <a href="verificar.html">See one</a></span></li>
+      <li><b>Zcash</b><span>Fill the reserve from a shielded balance, and there is no sender to follow. <a href="zec.html">How</a></span></li>
+      <li><b>Intel TDX</b><span>It runs in an enclave that proves its own code. Not even we can read your rules. <a href="enclave.html">Check it</a></span></li>
     </ul>
   </section>
 </main>
-
-<footer>
-  <p>Shield <span id="version"></span>, a project by <a href="https://h10xindex.xyz">H10X</a> for the BNB Chain Privacy Hackathon, NEAR Intents track, Confidential DeFi.</p>
-  <p><a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Code on GitHub</a>. Not financial advice.</p>
+<footer class="pie">
+  <p><a href="enclave.html">The enclave</a> · <a href="zec.html">Top-ups in ZEC</a> · <a href="panel.html">The owner's panel</a></p>
+  <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
 </footer>
 </body>
 </html>

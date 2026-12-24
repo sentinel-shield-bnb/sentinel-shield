@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shield: live data from BNB Chain</title>
 <meta name="description" content="Every rescue Shield has made, the price Lista uses for each tokenized stock, and what those prices did while New York was closed.">
-<meta name="theme-color" content="#060807">
+<meta name="theme-color" content="#a5d0f5">
 <link rel="canonical" href="https://shield.h10xindex.xyz/data.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Shield">
@@ -15,22 +15,22 @@
 <meta property="og:image" content="https://shield.h10xindex.xyz/previa.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The same loan after NVIDIA falls 17%: on its own it is liquidated, with Shield it stands at 60.7% loan-to-value.">
+<meta property="og:image:alt" content="A weekend on Shield's home page: NVIDIA has fallen 14%, the loan without Shield is liquidated, and the one with it is safe down to $97.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%2366df9c' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23eef3ef' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="preload" href="fuentes/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2314112f'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%23f4f3ff' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23ffd02e' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="estilo.css">
+<script src="cielo.js"></script>
 <script src="datos.js" defer></script>
 </head>
 <body>
-<header class="top">
+<header class="cab-sitio">
   <a class="marca" href="./">
-    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="m23 32 6.5 6.5L42 26" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 54 14v16c0 14-9.4 24.4-22 28-12.6-3.6-22-14-22-28V14z" fill="currentColor"/><path d="m21.5 31.5 7.5 7.5L43 25" fill="none" stroke="#ffd02e" stroke-width="6" stroke-linecap="square"/></svg>
     <span>Shield</span>
   </a>
-  <nav class="ancha" aria-label="Main">
-    <a href="radar.html#check">Check a loan</a>
-    <a href="radar.html#radar">Lista radar</a>
+  <nav aria-label="Main">
+    <a href="./">Try it</a>
+    <a href="radar.html">Check a real loan</a>
     <a href="verificar.html">Verify a rescue</a>
     <a href="data.html" aria-current="page">Live data</a>
     <a href="judges.html">For judges</a>
@@ -39,8 +39,8 @@
   <details class="menu">
     <summary>Menu</summary>
     <nav aria-label="Main">
-      <a href="radar.html#check">Check a loan</a>
-      <a href="radar.html#radar">Lista radar</a>
+      <a href="./">Try it</a>
+      <a href="radar.html">Check a real loan</a>
       <a href="verificar.html">Verify a rescue</a>
       <a href="data.html" aria-current="page">Live data</a>
       <a href="judges.html">For judges</a>
@@ -58,7 +58,7 @@
 
   <section id="rescues">
     <h2>Rescues</h2>
-    <p class="intro">A protected loan leaves no trace on BNB Chain. Its vault appears only in the transaction that rescues it, and then Shield publishes the seal and the rules so that anyone can recompute the vault's address. Afterwards the loan moves to its next sealed vault, signed beforehand. How many loans Shield protects, and which, is never published.</p>
+    <p class="intro">How many loans Shield protects, and which, is never published.</p>
     <div class="tabla">
       <table id="prestamos" class="fichas">
         <thead><tr><th>Loan</th><th>Repaid</th><th>Debt</th><th>Rules revealed</th><th>Proof</th></tr></thead>
@@ -71,7 +71,7 @@
 
   <section id="oracle">
     <h2>The price Lista uses for each stock</h2>
-    <p class="intro">Lista can switch a stock off. Then nobody can borrow, withdraw collateral or liquidate, and repaying still works, so Shield can defend a loan at any hour.</p>
+    <p class="intro">When Lista switches a stock off, nobody can borrow or liquidate. Repaying still works, so Shield does too.</p>
     <div class="global" id="bolsa" hidden></div>
     <div class="global" id="global" hidden></div>
     <div class="tabla">
@@ -86,7 +86,7 @@
 
   <section id="offhours">
     <h2>What prices did while New York was closed</h2>
-    <p class="intro">Nights, weekends and holidays, measured on Lista's own price against the last close. A loan can be liquidated at any of these prices, and this is what Shield's off-hours rules are sized for.</p>
+    <p class="intro">Nights, weekends and holidays, against the last close. A loan can be liquidated at any of these prices.</p>
     <div class="tabla">
       <table id="fuera" class="estrecha">
         <thead><tr><th>Stock</th><th class="num">Deepest fall</th><th class="num">At the open after it</th><th class="num">Latest closure</th></tr></thead>
@@ -113,9 +113,10 @@
   </section>
 </main>
 
-<footer>
-  <p>Shield, a project by <a href="https://h10xindex.xyz">H10X</a> for the BNB Chain Privacy Hackathon, NEAR Intents track, Confidential DeFi.</p>
-  <p><a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Code on GitHub</a>. Not financial advice.</p>
+<footer class="pie">
+  <p id="hora-ny"></p>
+  <p><a href="enclave.html">The enclave</a> · <a href="zec.html">Top-ups in ZEC</a> · <a href="panel.html">The owner's panel</a></p>
+  <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
 </footer>
 </body>
 </html>

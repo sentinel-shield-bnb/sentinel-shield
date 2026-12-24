@@ -1,6 +1,6 @@
 # Shield threat model
 
-This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.16.0. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). [The enclave's page](https://shield.h10xindex.xyz/enclave.html) says which one is true now.
+This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.16.2. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). [The enclave's page](https://shield.h10xindex.xyz/enclave.html) says which one is true now.
 
 Short version: **Shield hides who is defended, with how much and by which rules, until the moment it defends. It never puts the owner's money in a place where anyone but the owner's own loan can use it.** What it does not hide, and what still has to be trusted, is listed in [Residual risks](#7-residual-risks) without softening.
 
@@ -83,7 +83,7 @@ flowchart LR
 | ID | Adversary | Capability |
 | --- | --- | --- |
 | A1 | **Chain observer** (analytics, curious public) | Reads every BNB Chain transaction, the website and the GitHub repository |
-| A2 | **Liquidator or price pusher** | A1, plus capital to move a thin off-hours market and bots to liquidate the moment a loan crosses its LLTV |
+| A2 | **Liquidator or price pusher** | A1, plus capital to move a thin off-hours market and bots to liquidate the moment a loan crosses its LLTV. Lista chooses who may liquidate our demo loan's market, three addresses today; pushing the price takes no permission |
 | A3 | **Mempool searcher** | Sees pending BNB Chain transactions and can order its own around them |
 | A4 | **Server attacker** | Full control of the `shield` user, or of the whole host |
 | A5 | **Keeper key thief** | Only the keeper's private key |
@@ -113,7 +113,7 @@ The website says nothing about sealed loans, not even how many there are.
 1. a NEAR Intents withdrawal paid 2 USDC to `0x3A2B…1a70`, an address with no code and no history ([transaction](https://bscscan.com/tx/0x0786281e0436695c6df2fa4f58abc7c22834ea33619fe283b303063325de1262));
 2. one keeper transaction deployed the vault there and repaid 2 USDC: debt 19.00 → 17.00 ([transaction](https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae)). It was triggered by hand for the demo; the loan was well below its trigger.
 
-The website's [liquidator's view](https://shield.h10xindex.xyz/#liquidator) sets this next to an undefended loan and a public backstop.
+The website's [home page](https://shield.h10xindex.xyz) lets anyone play it, with what everyone else can see next to it.
 
 **After a rescue.** Shield publishes that loan's seal, nonce and rules in `datos/defensa.json`, so anyone can check that the vault and its rules were fixed before the owner signed. Since v0.15 it also publishes NEAR's receipt of the payment and the decision behind it, whose hash the payment carried: see R15. The **reserve's remaining size is never published**. The file holds only what proves each rescue: an entry looks the same whether or not the loan has another sealed vault, so it does not say if the loan is still defended.
 

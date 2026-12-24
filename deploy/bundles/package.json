@@ -1,9 +1,16 @@
 {
   "name": "shield-web-bundles",
   "private": true,
-  "description": "What web/near.js, web/dcap.js and web/qr.js are built from (deploy/construir_web.sh)",
+  "description": "What web/near.js, web/dcap.js, web/qr.js and web/evm.js are built from (deploy/construir_web.sh)",
   "license": "MIT",
   "dependencies": {
+    "@ethereumjs/block": "10.2.0",
+    "@ethereumjs/common": "10.2.0",
+    "@ethereumjs/evm": "10.2.0",
+    "@ethereumjs/statemanager": "10.2.0",
+    "@ethereumjs/tx": "10.2.0",
+    "@ethereumjs/util": "10.2.0",
+    "@ethereumjs/vm": "10.2.0",
     "@near-intents-agent-api/sdk": "0.9.8",
     "@noble/curves": "2.5.1",
     "@noble/hashes": "2.5.1",

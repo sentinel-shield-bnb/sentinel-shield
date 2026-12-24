@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { AgentCreateVerificationError, createAgentApi } from "@near-intents-agent-api/sdk";
+import { AgentApiError, AgentCreateVerificationError, createAgentApi } from "@near-intents-agent-api/sdk";
 import { Agente, Aviso } from "../src/agente.mjs";
 import { Defensa, cantidadAdelanto } from "../src/defensa.mjs";
 import { ENVIO_PRIVADO, ORIGEN, USDC_BSC, USDT_BSC, rpcEnvio } from "../src/config.mjs";
@@ -577,6 +577,91 @@ test("if the sealed address already holds enough, it only deploys and repays; if
   avanzar(11 * 60_000);
   e = Object.values(await d.ciclo())[0];
   assert.match(e.error, /RPC down/);
+});
+
+test("a read that fails does not hold back the rescue on the next pass; a transaction that fails does, for a minute", async () => {
+  let romper = true;
+  const plan = planDe();
+  const { d, falsa, keeper, avanzar } = await conDefensa({ plan: (args) => { if (romper) throw new Error("RPC down"); return plan(args); } });
+  romper = false;
+  falsa.saldo = 100_000n * E18;
+  await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO });
+  d.ponerModo("real");
+  romper = true;
+  let e = Object.values(await d.ciclo())[0];
+  assert.match(e.error, /RPC down/);
+  assert.equal(e.enfriamiento, undefined, "nothing was at stake");
+  romper = false;
+  avanzar(60_000);
+  e = Object.values(await d.ciclo())[0];
+  assert.equal(e.error, null);
+  assert.equal(falsa.retiradas.length, 1);
+  assert.deepEqual(keeper.llamadas.map((x) => x[0]), ["esperar", "crearYDefender"]);
+  // now the money is in the vault and the transaction fails: the next pass tries again, without paying
+  // again, and each failure waits twice as long as the one before
+  const otra = await conDefensa();
+  otra.falsa.saldo = 100_000n * E18;
+  const v = await otra.d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO });
+  otra.d.ponerModo("real");
+  const bien = otra.keeper.crearYDefender;
+  otra.keeper.crearYDefender = async () => { throw new Error("no gas"); };
+  const esperas = [];
+  for (let i = 0; i < 6; i++) {
+    const t = otra.d.ahora();
+    e = Object.values(await otra.d.ciclo())[0];
+    assert.match(e.error, /no gas/);
+    esperas.push((Date.parse(e.enfriamiento) - t) / 1000);
+    if (i === 0) otra.keeper.saldos.set(v.vault.toLowerCase(), 22_000n * E18);
+    otra.avanzar(esperas.at(-1) * 1000);
+  }
+  assert.deepEqual(esperas, [55, 110, 220, 440, 600, 600]);
+  assert.equal(otra.falsa.retiradas.length, 1, "it paid once");
+  otra.keeper.crearYDefender = bien;
+  e = Object.values(await otra.d.ciclo())[0];
+  assert.deepEqual([e.error, e.fallos, otra.falsa.retiradas.length], [null, undefined, 1]);
+});
+
+test("a payment that never left is tried again on the next pass; one that may be on its way is given ten minutes", async () => {
+  const { d, falsa, ag, avanzar } = await conDefensa();
+  falsa.saldo = 100_000n * E18;
+  await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO });
+  d.ponerModo("real");
+  const asistente = ag.asistente.bind(ag);
+  let fallo = null, tras = false;
+  ag.asistente = () => {
+    const a = asistente();
+    return { ...a, withdraw: async (id, q, o) => { if (q.dry || !fallo) return a.withdraw(id, q, o); if (tras) await a.withdraw(id, q, o); throw fallo; } };
+  };
+  const espera = async () => {
+    const t = d.ahora();
+    const e = Object.values(await d.ciclo())[0];
+    return [e.error, (Date.parse(e.enfriamiento) - t) / 1000];
+  };
+  fallo = new AgentApiError(409, { errors: [{ code: "refused", detail: "refused" }] });
+  const [dicho, segundos] = await espera();
+  assert.match(dicho, /refused/);
+  assert.equal(segundos, 55);
+  // the answer is lost after NEAR took the request: it may be paying
+  fallo = new TypeError("fetch failed");
+  tras = true;
+  avanzar(60_000);
+  assert.deepEqual(await espera(), ["fetch failed", 600]);
+  assert.equal(falsa.retiradas.length, 1);
+});
+
+test("an answer that is lost while a payment is on its way is asked for again", async () => {
+  const { d, falsa, ag } = await conDefensa();
+  falsa.saldo = 100_000n * E18;
+  await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO });
+  d.ponerModo("real");
+  const api = ag.api;
+  let n = 0;
+  ag.api = new Proxy(api, { get: (o, k) => (k === "getStatus" ? async (...a) => { if (n++ === 0) throw new TypeError("fetch failed"); return api.getStatus(...a); } : typeof o[k] === "function" ? o[k].bind(o) : o[k]) });
+  ag.esperaMaxMs = 5000;
+  const e = Object.values(await d.ciclo())[0];
+  assert.equal(e.error, null);
+  assert.ok(n >= 2);
+  assert.equal(falsa.retiradas.length, 1);
 });
 
 test("with the «watch» decision it does nothing", async () => {

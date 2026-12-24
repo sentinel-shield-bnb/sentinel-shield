@@ -1,0 +1,29 @@
+# What Shield's enclave runs. deploy/enclave/enclave.sh fills in the two values and deploys it; the
+# deployed file is published as deploy/enclave/docker-compose.yml, and its hash is in every
+# attestation of the enclave.
+services:
+  shield:
+    image: ghcr.io/sentinel-shield-bnb/sentinel-shield@sha256:b41e7a8b9ad80d0c0802ad0e6a892405edc580dd6a048cbaa3ee0ab16035efdb
+    init: true
+    restart: always
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      # the only passkey it takes orders from: SHA-256 of its public key
+      SHIELD_OWNER: "57236f9565857a2fe087ac9963cacfccf86e289a93512a87b4a06c92ec2701d7"
+    ports:
+      - "8080:8080"
+    tmpfs:
+      - /tmp
+    volumes:
+      # on the machine's encrypted disk, whose key only this app is given
+      - config:/srv/shield/config
+      - data:/srv/shield/data
+      - web:/srv/shield-web/datos
+      # how it asks the machine for an attestation
+      - /var/run/dstack.sock:/var/run/dstack.sock
+volumes:
+  config: {}
+  data: {}
+  web: {}

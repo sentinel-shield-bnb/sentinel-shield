@@ -87,6 +87,9 @@ export function registrar(autenticador, conGetPublicKey = true) {
 
 const err = (status, code, layer, detail, meta) => ({ status, cuerpo: { errors: [{ status: String(status), code, layer, title: code, detail, ...(meta ? { meta } : {}) }], meta: {} } });
 
+/** A key as long as NEAR's own: the ones its portal gives have had 522 characters. */
+export const CLAVE_LARGA = `eyJ${"Ab9-_".repeat(103)}.end`;
+
 export class ApiFalsa {
   constructor({ trampa = null } = {}) {
     this.tenant = "t".repeat(64);
@@ -113,7 +116,7 @@ export class ApiFalsa {
     h.__metodo = init.method ?? "GET";
     this.peticiones.push({ metodo: init.method ?? "GET", ruta: u.pathname, h, cuerpo });
     const publicas = ["/v1/network", "/v1/tokens"];
-    if (!publicas.includes(u.pathname) && h["x-api-key"] !== "clave-de-prueba") return this.resp(err(401, "invalid_api_key", "auth", "bad key"));
+    if (!publicas.includes(u.pathname) && !["clave-de-prueba", CLAVE_LARGA].includes(h["x-api-key"])) return this.resp(err(401, "invalid_api_key", "auth", "bad key"));
     const r = await this.ruta(init.method ?? "GET", u, h, cuerpo);
     return this.resp(r);
   };

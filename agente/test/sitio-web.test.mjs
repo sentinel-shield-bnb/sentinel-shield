@@ -1,61 +1,97 @@
-// The website as a whole: the crash simulator against the agent's own plan, the numbers written into
-// the pages, and pages that link only to what exists and load nothing from anyone else.
+// The website as a whole: the home page's weekend, played on Lista's real contract; pages that link
+// only to what exists and load nothing from anyone else; and the installer that publishes them.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import vm from "node:vm";
 
 const WEB = new URL("../../web/", import.meta.url);
 const leer = (f) => readFileSync(new URL(f, WEB), "utf8");
 const PAGINAS = readdirSync(WEB).filter((f) => f.endsWith(".html"));
 
-const ctx = { TextEncoder };
-vm.createContext(ctx);
-for (const f of ["keccak.js", "abi.js", "simulador.js"]) vm.runInContext(leer(f), ctx);
-const S = ctx.shieldSimulador;
+// the sandbox's scripts as the page loads them: they leave what they do on the global object
+for (const f of ["keccak.js", "abi.js", "evm.js", "mundo.js", "cielo.js"]) (0, eval)(leer(f));
+const { shieldMundo, shieldAbi, shieldCielo } = globalThis;
+const base = JSON.parse(leer("mundo.json"));
 
-test("the crash simulator: a 17% fall liquidates the loan on its own, and not with Shield", () => {
-  const r = S.simular({ caida: 17 });
-  assert.equal(r.solo.liquidado, true);
-  assert.equal(r.solo.ltv.toFixed(1), "78.3"); // 6,500 / 8,300
-  assert.equal(Math.round(r.solo.castigo), 527); // 6,500 at Moolah's 8.11 % incentive for a 75 % limit
-  assert.equal(r.shield.liquidado, false);
-  // by hand: the forecast reaches the 70 % trigger at the close (6,500 / 9,000) and again each time
-  // the price has fallen by 65/70 since the last rescue; each one leaves 65 % of the price less 10 %
-  let [d, movido, n] = [6500, 0, 0];
-  for (let i = 0; i <= 170; i++) {
-    const v = 10_000 * (1 - i / 1000) * 0.9;
-    if (d / v >= 0.7) {
-      movido += d - 0.65 * v;
-      d = 0.65 * v;
-      n += 1;
-    }
+/** A weekend: a loan of 6,500 against 74 shares at $135, a reserve, and the fall in half-point steps. */
+async function finde({ caida, reserva }) {
+  const m = await shieldMundo.crear(base, { acciones: 74, precio: 135 });
+  await m.pedir(6500);
+  await m.guardar(reserva);
+  m.cerrar(true);
+  await m.vigilar();
+  for (let c = 0.5; c <= caida; c += 0.5) {
+    await m.fijar(135 * (1 - c / 100));
+    await m.vigilar();
+    for (const x of ["vecino", "tu"]) if (!m.ventas.some((v) => v.victima === x)) await m.liquidar(x);
   }
-  assert.equal(r.shield.rescates, n);
-  assert.ok(Math.abs(r.shield.movido - movido) < 0.01 && Math.abs(r.shield.deuda - d) < 0.01);
+  return { m, tu: await m.prestamo("tu"), vecino: await m.prestamo("vecino") };
+}
+
+test("the home page's weekend: on Lista's own contract, a 17% fall liquidates the loan on its own, and not with Shield", async () => {
+  const { m, tu, vecino } = await finde({ caida: 17, reserva: 2000 });
+  assert.deepEqual(m.ventas.map((v) => v.victima), ["vecino"]);
+  // by hand: 6,500 owed over 75 % of 74 shares is a limit of $117.12, reached at −13.5 %
+  assert.equal(m.ventas[0].precio, 135 * 0.865);
+  assert.equal(Math.round(m.ventas[0].castigo), 527); // Moolah's incentive for a 75 % limit, 8.11 % of the debt
+  assert.equal(vecino.debe, 0);
+  assert.deepEqual([tu.acciones, tu.ltv < 75], [74, true]);
+  // and by hand too: each payment is due when the forecast (10 % lower) reaches 70 %, and leaves 65 %
+  let [d, pagado, n] = [6500, 0, 0];
+  for (let c = 0; c <= 17; c += 0.5) {
+    const v = 74 * 135 * (1 - c / 100) * 0.9;
+    if (d / v >= 0.7) [pagado, d, n] = [pagado + d - 0.65 * v, 0.65 * v, n + 1];
+  }
+  assert.equal(m.rescates.length, n);
+  assert.ok(Math.abs(tu.debe - d) < 0.01 && Math.abs(2000 - m.reserva - pagado) < 0.01, `${tu.debe} ${d}`);
 });
 
-test("the crash simulator: at the close, before any fall, Shield has already paid; it holds down to −30%", () => {
-  const cero = S.simular({ caida: 0 });
-  assert.deepEqual([cero.solo.liquidado, cero.shield.rescates, Math.round(cero.shield.movido)], [false, 1, 650]);
-  // even if the whole 17 % came in one price update, that first payment would be enough
-  assert.ok(cero.shield.deuda / 8300 < 0.75);
-  for (let c = 0; c <= 30; c++) {
-    const r = S.simular({ caida: c });
-    assert.ok(r.shield.ltv < 70, `−${c}%: ${r.shield.ltv}`);
-    assert.equal(r.solo.liquidado, 6500 / (100 * (100 - c)) >= 0.75, `−${c}%`);
-  }
+test("hiding a reserve leaves no trace: its addresses are born in the transaction that uses them, and end empty", async () => {
+  const m = await shieldMundo.crear(base, { acciones: 74, precio: 135 });
+  await m.pedir(6500);
+  const antes = await m.cuentas(), txs = m.txs.length;
+  await m.guardar(2000);
+  assert.deepEqual([await m.cuentas(), m.txs.length], [antes, txs]);
+  const sellados = m.w.sellos.map((s) => s.vault);
+  assert.equal(new Set(sellados).size, 6);
+  for (const v of sellados) assert.ok(!antes.some((c) => c.direccion === v));
+  m.cerrar(true);
+  const r = await m.vigilar();
+  assert.equal(r.vault, sellados[0]);
+  const v = (await m.cuentas()).find((c) => c.direccion === r.vault);
+  assert.deepEqual([v.codigo, v.usdc], [true, 0]);
+  assert.equal(await m.comprobar(), 0, "its address comes out again from the loan, the owner and the seal");
 });
 
-test("without JavaScript the home page shows the same numbers the simulator computes", () => {
-  const html = leer("index.html");
-  const r = S.simular({ caida: 17 });
-  const usd = (n) => "$" + Math.round(n).toLocaleString("en-US");
-  assert.ok(html.includes(`${r.shield.ltv.toFixed(1)}% LTV`));
-  assert.ok(html.includes(`plus up to ${usd(r.solo.castigo)} in penalty`));
-  assert.ok(html.includes(`${usd(r.shield.movido)} moved from the owner's reserve into their own debt, in ${r.shield.rescates} rescues`));
-  assert.ok(leer("estilo.css").includes(`#barra-solo { width: ${r.solo.ltv.toFixed(1)}%; }`));
-  assert.ok(leer("estilo.css").includes(`#barra-shield { width: ${r.shield.ltv.toFixed(1)}%; }`));
+test("Lista's contract refuses to liquidate a loan that Shield has just paid down", async () => {
+  const { m } = await finde({ caida: 17, reserva: 2000 });
+  assert.deepEqual(await m.liquidar("tu"), { ok: false, error: "position is healthy" });
+});
+
+test("a reserve that runs out pays what it has, and then the loan is on its own", async () => {
+  const { m, tu } = await finde({ caida: 30, reserva: 500 });
+  assert.deepEqual([m.rescates.length, m.rescates[0].pagado, m.rescates[0].corto, m.reserva], [1, 500, true, 0]);
+  assert.deepEqual(m.ventas.map((v) => v.victima), ["vecino", "tu"]);
+  assert.equal(tu.debe, 0);
+});
+
+test("the copy keeps BNB Chain's addresses and market, and signs for a chain that is not BNB Chain", () => {
+  assert.equal(base.mercado, "0x0f0b5f3b7b57e54b0cc23cff602a83ae1eb6080a0c6d7fb58e9523888b0fc17a"); // our demo loan's market
+  assert.equal(base.direcciones.moolah, JSON.parse(leer("shieldvault.json")).moolah);
+  assert.notEqual(base.cadena, 56);
+  assert.ok(!/"clave|private/i.test(leer("mundo.json")));
+});
+
+test("the site's sky and the watcher keep the same New York calendar", () => {
+  const rust = readFileSync(new URL("../../crates/lista/src/horario.rs", import.meta.url), "utf8");
+  const lista = (n) => [...rust.slice(rust.indexOf(`const ${n}`)).split("];")[0].matchAll(/\((202[67]), (\d+), (\d+)\)/g)].map(([, a, m, d]) => `${a}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`).filter((d) => d >= "2026-12-23");
+  const [fiestas, medias] = [lista("FESTIVOS"), lista("CIERRES_TEMPRANOS")];
+  assert.ok(fiestas.length > 8 && medias.length > 1);
+  // 10:00 and 14:00 in New York
+  const a = (dia, hora) => shieldCielo.abierta(Date.parse(`${dia}T${hora}:00:00${dia > "2027-03-14" && dia < "2027-11-07" ? "-04:00" : "-05:00"}`));
+  for (const d of fiestas) assert.equal(a(d, "10"), false, d);
+  for (const d of medias) assert.deepEqual([a(d, "10"), a(d, "14")], [true, false], d);
+  for (const d of ["2026-12-23", "2026-12-28", "2027-07-06"]) assert.deepEqual([a(d, "09"), a(d, "10"), a(d, "15"), a(d, "16")], [false, true, true, false], d);
 });
 
 test("every page loads only this site's files, and links to pages and sections that exist", () => {
@@ -73,11 +109,11 @@ test("every page loads only this site's files, and links to pages and sections t
       if (ancla && !/^(vault|a)=/.test(ancla)) assert.ok(ids[destino].has(ancla), `${p}: ${href}`);
     }
   }
-  for (const [, f] of leer("estilo.css").matchAll(/url\(([^)]+)\)/g)) assert.ok(existsSync(new URL(f, WEB)), f);
+  for (const [, f] of (leer("estilo.css") + leer("finde.css")).matchAll(/url\(([^)]+)\)/g)) assert.ok(existsSync(new URL(f, WEB)), f);
 });
 
 test("each script finds the elements it asks its page for", () => {
-  for (const [pagina, js] of [["index.html", "portada.js"], ["data.html", "datos.js"], ["radar.html", "radar.js"], ["verificar.html", "verificar.js"], ["zec.html", "zec.js"], ["panel.html", "panel.js"], ["enclave.html", "enclave.js"], ["console.html", "console.js"], ["dueno.html", "dueno.js"]]) {
+  for (const [pagina, js] of [["index.html", "finde.js"], ["data.html", "datos.js"], ["radar.html", "radar.js"], ["verificar.html", "verificar.js"], ["zec.html", "zec.js"], ["panel.html", "panel.js"], ["enclave.html", "enclave.js"], ["console.html", "console.js"], ["dueno.html", "dueno.js"]]) {
     const html = leer(pagina), codigo = leer(js);
     assert.ok(html.includes(`src="${js}"`), `${pagina} loads ${js}`);
     for (const [, id] of codigo.matchAll(/\$\(['"]([\w-]+)['"]\)/g)) assert.ok(html.includes(`id="${id}"`), `${js} asks for #${id}`);
@@ -88,7 +124,7 @@ test("the installer publishes every file of the website", () => {
   const sh = readFileSync(new URL("../../deploy/instalar_web.sh", import.meta.url), "utf8");
   const caddy = readFileSync(new URL("../../deploy/shield.caddy", import.meta.url), "utf8");
   for (const f of readdirSync(WEB, { recursive: true, withFileTypes: true })) {
-    if (!f.isFile() || f.name.endsWith("-entrada.js")) continue; // what near.js, dcap.js and qr.js are built from
+    if (!f.isFile() || f.name.endsWith("-entrada.js")) continue; // what near.js, dcap.js, qr.js and evm.js are built from
     const ruta = `${f.parentPath ?? f.path}/${f.name}`.split("/web/").at(-1).replace(/^\/+/, "");
     assert.ok(sh.includes(ruta), `deploy/instalar_web.sh does not copy web/${ruta}`);
   }

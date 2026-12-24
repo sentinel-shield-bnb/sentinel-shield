@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shield's agent in its enclave (Intel TDX, on Phala Cloud), from the server. As root:
 #
-#   bash /root/shield-v0.16.0/deploy/enclave/enclave.sh deploy
+#   bash /root/shield-v0.16.2/deploy/enclave/enclave.sh deploy
 #
 #   deploy     creates the machine with this version's image, waits for it, checks what it attests and
 #              publishes it on the website, where the owner's phone will compare it. It asks for a Phala
@@ -116,7 +116,7 @@ buscar_imagen() {
     [ "$c" != 0 ] || break
     sed 's/^/  /' "$SECRETOS/digest.err"
     case "$c" in
-      3) echo "  Make it public, once: https://github.com/${REPO%/*}?tab=packages > ${REPO#*/} > Package settings > Change visibility > Public" ;;
+      3) echo "  Make it public, once: https://github.com/$REPO/pkgs/container/${REPO#*/} > Package settings > Change visibility > Public" ;;
       4) echo "  GitHub builds it when a version is published (10 to 20 minutes): https://github.com/$REPO/actions" ;;
       *) fallo "the image cannot be found" ;;
     esac

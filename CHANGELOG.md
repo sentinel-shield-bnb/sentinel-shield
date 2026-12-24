@@ -2,6 +2,17 @@
 
 What changed in each version of Shield.
 
+## 0.16.2 (24 Dec 2026)
+
+- The home page is a weekend to play. A wallet with NVIDIA shares, a loan, a reserve to hide, the closing bell and a crash, on a copy of BNB Chain that runs in the page with Lista's lending contract and Shield's vaults. Next to it is what everyone else can see, with the rest crossed out, and a button that tries to liquidate the loan.
+- The website has a new look and far less text. It keeps New York's hours: light while Wall Street is open, dark while it is closed.
+- The judges' page is a list of things to try, each with its button.
+- The reserve has had its first top-up in ZEC on mainnet: 0.025 ZEC from a shielded balance became 17.73 USDC in three minutes. [The evidence and its limits](docs/ZEC.md#state).
+- Fixed: the enclave refused NEAR's Agent API keys as too long. They have 522 characters and the limit was 512. When it refuses a key, it now says why.
+- Fixed: after a read that failed, or a rescue that failed with nothing on its way, the defense waited ten minutes. The next pass tries again now, and each new failure waits twice as long, up to those ten minutes.
+- Fixed: one lost answer while a payment was on its way made the rescue fail. It is asked for again.
+- Fixed: one of the public tests failed one time in 64.
+
 ## 0.16.0 (22 Dec 2026)
 
 - Shield's agent can live in an attested enclave (Intel TDX, on Phala Cloud). Its keys, a loan's rules and the sealed vaults are made there, and whoever runs the server can't read them. How it works and what it doesn't prove: [docs/ENCLAVE.md](docs/ENCLAVE.md).

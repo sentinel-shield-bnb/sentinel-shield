@@ -3,7 +3,7 @@
 # attestation of the enclave.
 services:
   shield:
-    image: ghcr.io/sentinel-shield-bnb/sentinel-shield@sha256:b41e7a8b9ad80d0c0802ad0e6a892405edc580dd6a048cbaa3ee0ab16035efdb
+    image: ghcr.io/sentinel-shield-bnb/sentinel-shield@sha256:11fa31746f9297b6a4f54ec7e72854ef34462fe52b9feded65a0df8ce6f3b10f
     init: true
     restart: always
     read_only: true

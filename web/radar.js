@@ -5,12 +5,10 @@
   'use strict';
   const A = window.shieldAbi;
   const C = window.shieldComprobar;
+  const P = window.shieldPrestamos;
   const $ = (id) => document.getElementById(id);
   const RPCS = ['https://bsc-dataseed.bnbchain.org', 'https://bsc-rpc.publicnode.com'];
-  const MULTICALL = '0xcA11bde05977b3631167028862bE2a173976CA11';
   const FABRICA = '0x93C4565eBB6996BC030525E4a87787A46AdDefED';
-  // the contracts, in case shield.json does not load (the same ones the watcher checks)
-  const LISTA = { moolah: '0x8F73b65B4caAf64FBA2aF91cC5D4a2A1318E5D8C', marketSwitch: '0xb4678C3E8B49d2b95Da48458f98805da193A8498', priceOracle: '0xf3afD82A4071f272F403dC176916141f44E6c750' };
   const DEMO = '0xFcC4343f766Af57a157BCe775631eaC1736a3b38';
   // Shield's default rules: a 10 % drop forecast off-hours, trigger 5 points and target 10 points below the LLTV
   const REGLAS = { caida: 10, disparo: 5, objetivo: 10 };
@@ -71,21 +69,6 @@
     throw ultimo || new Error('no public RPC answered');
   }
 
-  /** Calls through Multicall3, 100 at a time: [{to, data}] -> [{ok, data}]. */
-  async function agregado(llamadas) {
-    const out = [];
-    let nodo = null;
-    for (let i = 0; i < llamadas.length; i += 100) {
-      const { resultado, url } = await rpc('eth_call', [{ to: MULTICALL, data: A.codificarAgregado(llamadas.slice(i, i + 100)) }, 'latest']);
-      out.push(...A.decodificarAgregado(resultado));
-      nodo = url;
-    }
-    return { r: out, nodo };
-  }
-
-  const contratos = () => ({ ...LISTA, ...((shield && shield.contracts) || {}) });
-  const paramsDe = (m) => [m.loan, m.collateral, m.oracle, m.irm, BigInt(m.lltv)];
-
   // ----- the radar
   const cifra = (nombre, valor, detalle, clase) => el('li', {}, el('span', {}, nombre), el('b', { class: clase }, valor), el('span', { class: 'bajo' }, detalle));
 
@@ -109,7 +92,7 @@
       cifra('Borrowed against stocks', usd(L.debtUsd), `${uno(L.count, 'loan')}, half of them over ${pct(L.medianLtvPct)} LTV`),
       cifra('Shares behind them', usd(L.collateralUsd), radar.stocksListed ? `Lista prices ${uno(radar.stocksListed, 'stock')}` : ''),
       cifra('Within reach of a 10% fall', uno(diez.loans, 'loan'), `${usd(diez.debtUsd)} of debt${L.liquidatableNow ? `; ${L.liquidatableNow} over the limit already` : ''}`, diez.loans ? 'alta' : ''),
-      cifra('Liquidations', Number(q.count || 0).toLocaleString('en-US'), q.dated ? `${q.offHours} with New York closed, ${q.weekend || 0} of those on a weekend or holiday` : 'none in the blocks read so far'),
+      cifra('Liquidations', Number(q.count || 0).toLocaleString('en-US'), q.dated ? `${q.offHours} outside New York's regular hours, ${q.weekend || 0} of those on a weekend or holiday` : 'none in the blocks read so far'),
       q.count ? cifra('Lost in penalties', usd(q.penaltyUsd), `by ${uno(q.borrowers, 'borrower')}, on ${usd(q.repaidUsd)} liquidated`) : null,
       fuera ? cifra('Deepest off-hours fall', `−${pct(Math.abs(fuera.lowPct), 2)}`, `${fuera.symbol}, after ${dia(fuera.closedAt)}'s close`) : null,
     ].filter(Boolean));
@@ -138,7 +121,7 @@
     $('liquidaciones').replaceChildren(ult.length
       ? el('div', { class: 'tabla' }, el('table', { class: 'estrecha' }, el('thead', {}, el('tr', {}, el('th', {}, 'When'), el('th', {}, 'Stock'), el('th', { class: 'num' }, 'Debt repaid by the liquidator'))),
         el('tbody', {}, ult.map((x) => el('tr', {},
-          el('td', {}, x.t_ms ? fecha(x.t_ms) : '', x.offHours == null ? '' : el('span', { class: 'bajo' }, x.offHours ? 'New York closed' : 'New York open')),
+          el('td', {}, x.t_ms ? fecha(x.t_ms) : '', x.offHours == null ? '' : el('span', { class: 'bajo' }, x.offHours ? 'off-hours' : 'regular hours')),
           el('td', { class: 'simbolo' }, x.symbol),
           el('td', { class: 'num' }, usd(x.repaidUsd), el('span', { class: 'bajo' }, enlaceTx(x.tx, 'transaction'))))))))
       : el('p', { class: 'nota' }, 'No liquidation of a stock-backed loan in the blocks read so far.'));
@@ -209,7 +192,7 @@
     const repago = unidades(ahora.repago, m.decLoan);
     const decision = ahora.decision === 'defender'
       ? el('p', { class: 'shield-dice alta' }, el('strong', {}, `Shield would act now: `), `repay ${repago.toLocaleString('en-US', { maximumFractionDigits: 4 })} ${m.loanSymbol} from its hidden reserve${ahora.total ? ' (the whole debt: the rest would fall below Lista\'s minimum loan)' : `, back to a ${pct(objetivo)} LTV`}. No collateral sold, no ${pct((1 / (1 - 0.3 * (1 - lltv / 100)) - 1) * 100, 2)} liquidation incentive.`)
-      : el('p', { class: 'shield-dice' }, el('strong', {}, 'Shield would watch: '), `${fueraAhora ? 'off-hours' : 'once New York closes'}, its forecast (a ${REGLAS.caida}% drop${factor != null ? ', from the lower 24/7 price' : ''}) puts this loan at ${pct(p.previsto)}, under its ${pct(disparo)} trigger. It would repay just enough if ${m.symbol} fell to about ${usd(precioDisparo)} off-hours${e.usdColateral ? ` (${pct((precioDisparo / e.usdColateral - 1) * 100)} from ${usd(e.usdColateral)})` : ''}.`);
+      : el('p', { class: 'shield-dice' }, el('strong', {}, 'Shield would watch: '), `${fueraAhora ? 'off-hours' : "outside New York's regular hours"}, its forecast (a ${REGLAS.caida}% drop${factor != null ? ', from the lower 24/7 price' : ''}) puts this loan at ${pct(p.previsto)}, under its ${pct(disparo)} trigger. It would repay just enough if ${m.symbol} fell to about ${usd(precioDisparo)} off-hours${e.usdColateral ? ` (${pct((precioDisparo / e.usdColateral - 1) * 100)} from ${usd(e.usdColateral)})` : ''}.`);
     return el('div', { class: 'tarjeta' },
       el('div', { class: 'cab' },
         el('h2', {}, `${m.symbol}/${m.loanSymbol}`),
@@ -231,7 +214,7 @@
 
   async function comprobar(quien) {
     const res = $('resultado');
-    if (!/^0x[0-9a-fA-F]{40}$/.test(quien)) {
+    if (!P.esDireccion(quien)) {
       res.replaceChildren(el('p', { class: 'error' }, 'That is not a BNB Chain address (0x and 40 hex characters).'));
       return;
     }
@@ -241,49 +224,20 @@
       return;
     }
     res.replaceChildren(el('p', { class: 'nota' }, `Reading ${mercados.length} bStock markets on Lista for ${corta(quien)} from a public BNB Chain node…`));
-    const k = contratos();
     try {
-      const { r, nodo } = await agregado(mercados.map((m) => ({ to: k.moolah, data: A.llamada('position(bytes32,address)', m.id, quien) })));
-      const usados = [];
-      r.forEach((x, i) => {
-        if (!x.ok) return;
-        const [, prestado, colateral] = A.palabras(x.data);
-        if (prestado > 0n || colateral > 0n) usados.push({ m: mercados[i], participaciones: prestado, colateral });
-      });
-      if (!usados.length) {
+      let nodo = null;
+      const pedir = async (params) => {
+        const { resultado, url } = await rpc('eth_call', params);
+        nodo = url;
+        return resultado;
+      };
+      const loans = await P.leer({ quien, mercados, contratos: { ...P.LISTA, ...((shield && shield.contracts) || {}) }, pedir });
+      if (!loans.length) {
         res.replaceChildren(el('p', { class: 'nota' }, `${corta(quien)} has no bStock loan on Lista (read from ${new URL(nodo).host}).`));
         return;
       }
-      const llamadas = [];
-      for (const { m } of usados) {
-        const params = paramsDe(m);
-        llamadas.push(
-          { to: k.moolah, data: A.llamada('market(bytes32)', m.id) },
-          { to: k.moolah, data: A.llamada('getPrice((address,address,address,address,uint256))', params) },
-          { to: k.priceOracle, data: A.llamada('peek(address)', m.collateral) },
-          { to: k.priceOracle, data: A.llamada('peek(address)', m.loan) },
-          { to: k.marketSwitch, data: A.llamada('isEnabled(address)', m.collateral) },
-          { to: k.moolah, data: A.llamada('minLoan((address,address,address,address,uint256))', params) });
-      }
-      const { r: s } = await agregado(llamadas);
-      const tarjetas = usados.map(({ m, participaciones, colateral }, i) => {
-        const [mk, gp, pc, pl, on, ml] = s.slice(6 * i, 6 * i + 6);
-        const w = (x) => (x.ok ? A.palabras(x.data) : null);
-        const tot = w(mk);
-        const peekC = w(pc) ? w(pc)[0] : null;
-        const peekL = w(pl) ? w(pl)[0] : null;
-        const precio = w(gp) ? w(gp)[0] : peekC && peekL ? A.precioMercado(peekC, peekL, m.decCollateral, m.decLoan) : null;
-        const estado = {
-          precio: precio || 0n,
-          usdColateral: peekC ? Number(peekC) / 1e8 : null,
-          usdPrestado: peekL ? Number(peekL) / 1e8 : null,
-          abierta: w(on) ? w(on)[0] !== 0n : null,
-          minimo: w(ml) ? w(ml)[0] : 0n,
-        };
-        const deuda = tot ? A.deudaDe(participaciones, tot[2], tot[3]) : 0n;
-        return tarjeta(m, { colateral, deuda, estado }, quien);
-      });
-      res.replaceChildren(el('p', { class: 'nota' }, `${usados.length} bStock loan${usados.length === 1 ? '' : 's'} for ${corta(quien)}, read from ${new URL(nodo).host} at the latest block. Shield's server was not asked.`), ...tarjetas);
+      const tarjetas = loans.map((x) => tarjeta(x.m, x, quien));
+      res.replaceChildren(el('p', { class: 'nota' }, `${loans.length} bStock loan${loans.length === 1 ? '' : 's'} for ${corta(quien)}, read from ${new URL(nodo).host} at the latest block. Shield's server was not asked.`), ...tarjetas);
     } catch (e) {
       res.replaceChildren(el('p', { class: 'error' }, `No public BNB Chain node answered (${e.message}). Try again in a moment.`));
     }

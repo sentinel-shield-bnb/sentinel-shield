@@ -3,14 +3,17 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { AgentApiError, AgentCreateVerificationError, createAgentApi } from "@near-intents-agent-api/sdk";
+import { AgentCreateVerificationError, createAgentApi } from "@near-intents-agent-api/sdk";
 import { Agente, Aviso } from "../src/agente.mjs";
 import { Defensa, cantidadAdelanto } from "../src/defensa.mjs";
 import { ENVIO_PRIVADO, ORIGEN, USDC_BSC, USDT_BSC, rpcEnvio } from "../src/config.mjs";
 import { leerFirma, leerRegistro } from "../src/dueno.mjs";
+import { deInvitado, servidorEnclave } from "../src/enclave.mjs";
+import { CODIGO, anotarAbierto, desinvitar, guardarPedido, invitar, pedidos } from "../src/invitados.mjs";
+import { main } from "../src/cli.mjs";
 import { aAtomico, construirPolitica, deAtomico } from "../src/politica.mjs";
-import { sellar } from "../src/sello.mjs";
-import { AAD_AUDITOR, descifrarPanel, nuevaClavePanel, nuevoAuditor, quitarAuditor } from "../src/panel.mjs";
+import { estrategiaTexto, reglasDeReserva, sellar } from "../src/sello.mjs";
+import { AAD_AUDITOR, datosPanel, descifrarPanel, nuevaClavePanel, nuevoAuditor, quitarAuditor } from "../src/panel.mjs";
 import { NOTA } from "../src/decision.mjs";
 import { referenciaDe } from "../src/recibo.mjs";
 import { getAddress, keccak256 } from "ethers";
@@ -447,6 +450,61 @@ test("off-hours the plan asks for the 24/7 market (Hyperliquid's xyz) and the re
   assert.ok(!pedidos.at(-1).includes("--signal"));
 });
 
+test("when the reserve holds less than a rescue needs, it pays what is left, says so, and the decision tells it", async () => {
+  const keeper = keeperFalso();
+  const { d, falsa, avanzar, webDir, salida } = await conDefensa({ keeper });
+  falsa.saldo = 5_000n * E18;
+  const p = await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO });
+  keeper.saldos.set(p.vault.toLowerCase(), 2_000n * E18);
+  d.ponerModo("real");
+  let e = Object.values(await d.ciclo())[0];
+  // 22,000 to repay, 2,000 already there, 5,000 in the reserve: all of it but the fee and the 1 % of room
+  const [pago] = falsa.retiradas;
+  assert.equal(falsa.retiradas.length, 1);
+  assert.equal(pago.amount_out, (491_049n * E18 / 100n).toString(), "5,000 / 1.01 - 40 of fee, in whole cents");
+  assert.ok(BigInt(pago.max_amount_in) <= 5_000n * E18, "it never asks for more than there is");
+  assert.deepEqual([e.error, e.ultima.pagado, e.ultima.corto], [null, "4910.49", "15089.51"]);
+  assert.equal(keeper.llamadas.find((x) => x[0] === "esperar")[1], 691_049n * E18 / 100n, "it waits for what it paid, not for the whole amount");
+  const t = JSON.parse(e.ultima.decision);
+  assert.deepEqual([t.plan.repay, t.vaultHeld, t.pay], [(22_000n * E18).toString(), (2_000n * E18).toString(), pago.amount_out]);
+  assert.equal(pago.reference, referenciaDe(e.ultima.decision), "the hash NEAR got is of what was paid");
+  assert.ok(salida.some((l) => l.includes("the reserve holds less than this rescue needs: paying 4910.49 of 20000 USDT")));
+  // the owner is told until the reserve is back; the website never says it
+  const panel = (disponible) => datosPanel({ version: "0", modo: "real", ahora: Date.now(), prestamos: d.prestamos(), estado: { x: 0, [`${p.mercado}:${p.prestatario.toLowerCase()}`]: e }, saldos: { disponible } }).avisos.map((v) => v.texto).join();
+  assert.match(panel({ usdt: "49.5" }), /took what was left of the reserve and was 15089.51 USDT short/);
+  assert.doesNotMatch(panel({ usdt: "20000" }), /short/);
+  assert.doesNotMatch(readFileSync(join(webDir, "defensa.json"), "utf8"), /corto|short|15089/);
+  // less than a dollar is not worth a vault
+  falsa.saldo = E18;
+  avanzar(11 * 60_000);
+  e = Object.values(await d.ciclo())[0];
+  assert.match(e.error, /insufficient_balance/);
+  assert.equal(falsa.retiradas.length, 1);
+  // an amount that the owner gives is paid whole or not at all
+  falsa.saldo = 500n * E18;
+  await assert.rejects(d.rescatar({ mercado: MERCADO, prestatario: PRESTATARIO, cantidad: "1000" }), /insufficient_balance/);
+  assert.equal(falsa.retiradas.length, 1);
+});
+
+test("what is left never takes the debt under Lista's minimum loan", async () => {
+  const plan = (deuda) => (args) => ({ ...planDe()(args), deuda_raw: (deuda * E18 / 10n).toString(), repago_raw: (deuda * E18 / 10n).toString() });
+  // it owes 18.5 and all of it is due, because the rest would be under the minimum of 15. With 10 left, 3.49 can go
+  const uno = await conDefensa({ keeper: keeperFalso(), plan: plan(185n) });
+  uno.falsa.saldo = 10n * E18;
+  await uno.d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO });
+  uno.d.ponerModo("real");
+  await uno.d.ciclo();
+  assert.equal(BigInt(uno.falsa.retiradas[0].amount_out), 35n * E18 / 10n - 2n);
+  // it owes 15.9: under a dollar of room, so nothing is paid
+  const dos = await conDefensa({ keeper: keeperFalso(), plan: plan(159n) });
+  dos.falsa.saldo = 10n * E18;
+  await dos.d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO });
+  dos.d.ponerModo("real");
+  const e = Object.values(await dos.d.ciclo())[0];
+  assert.match(e.error, /insufficient_balance/);
+  assert.equal(dos.falsa.retiradas.length, 0);
+});
+
 test("in live mode it pays the sealed address what is missing and the keeper deploys and repays in one transaction; then the seal is published and the loan moves to a reserve vault", async () => {
   const keeper = keeperFalso();
   const { d, falsa, avanzar, webDir, salida } = await conDefensa({ keeper });
@@ -492,7 +550,8 @@ test("in live mode it pays the sealed address what is missing and the keeper dep
   // in the next 10 minutes it does not repeat even if the plan still says defend
   e = Object.values(await d.ciclo())[0];
   assert.equal(falsa.retiradas.length, 1);
-  // after the cooldown it pays again; without enough balance it does not pay and records it
+  // after the cooldown it pays again; with nothing left in the reserve it does not pay and records it
+  falsa.saldo = E18;
   avanzar(11 * 60_000);
   e = Object.values(await d.ciclo())[0];
   assert.equal(falsa.retiradas.length, 1);
@@ -558,7 +617,24 @@ test("protect seals reserve vaults with rules moved toward an earlier defense; r
   assert.equal(x.gastados.at(-1).ultima.repagado, "1", "the spent vault keeps its last rescue");
   assert.equal(x.reserva.filter((v) => v.estado === "armado").length, 1);
   assert.ok(politicaDe(falsa).destinations.list.some((y) => y.address === x.vault.toLowerCase()));
+  const reglas = [...x.gastados, x, ...x.reserva].map((v) => v.estrategia);
+  assert.equal(new Set(reglas).size, 6, "no vault takes the rules of another vault of the loan");
   await assert.rejects(d.resellar({ mercado: MERCADO, prestatario: "0x" + "12".repeat(20) }), /not protected/);
+});
+
+test("a reserve vault never takes the owner's exact rules, nor any that the loan has had", () => {
+  const base = { caida: 10, disparo: 31, objetivo: 34 };
+  const usadas = [];
+  for (let i = 0; i < 24; i++) {
+    const r = reglasDeReserva(base, { usadas });
+    const texto = estrategiaTexto(r);
+    assert.ok(r.disparo >= 31 && r.disparo <= 32 && r.objetivo - r.disparo === 3 && r.caida >= 10 && r.caida <= 12, texto);
+    assert.ok(texto !== estrategiaTexto(base) && !usadas.includes(texto), `${texto} again`);
+    usadas.push(texto);
+  }
+  // all the steps are taken: from here on, only the last one is left out
+  for (let i = 0; i < 200; i++) assert.notEqual(estrategiaTexto(reglasDeReserva(base, { usadas })), usadas.at(-1));
+  assert.ok(estrategiaTexto(reglasDeReserva({ caida: 89, disparo: 5, objetivo: 10 })) !== estrategiaTexto({ caida: 89, disparo: 5, objetivo: 10 }), "at the cap too");
 });
 
 test("if the sealed address already holds enough, it only deploys and repays; if the plan fails, it records it and goes on", async () => {
@@ -622,6 +698,7 @@ test("a read that fails does not hold back the rescue on the next pass; a transa
 });
 
 test("a payment that never left is tried again on the next pass; one that may be on its way is given ten minutes", async () => {
+  const puerta = (codigo) => Object.assign(new TypeError("fetch failed"), { cause: new Error(`Proxy response (${codigo}) !== 200 when HTTP Tunneling`) });
   const { d, falsa, ag, avanzar } = await conDefensa();
   falsa.saldo = 100_000n * E18;
   await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO });
@@ -637,10 +714,8 @@ test("a payment that never left is tried again on the next pass; one that may be
     const e = Object.values(await d.ciclo())[0];
     return [e.error, (Date.parse(e.enfriamiento) - t) / 1000];
   };
-  fallo = new AgentApiError(409, { errors: [{ code: "refused", detail: "refused" }] });
-  const [dicho, segundos] = await espera();
-  assert.match(dicho, /refused/);
-  assert.equal(segundos, 55);
+  fallo = puerta(502);
+  assert.deepEqual(await espera(), ["it could not be reached through the Nym mixnet", 55]);
   // the answer is lost after NEAR took the request: it may be paying
   fallo = new TypeError("fetch failed");
   tras = true;
@@ -730,7 +805,7 @@ test("a loan protected before reserve vaults (one vault, already rescued) can be
   assert.notEqual(x.vault, viejo.vault);
   assert.deepEqual(x.gastados.map((v) => [v.vault, v.ultima.repagado]), [[viejo.vault, "2"]]);
   assert.equal(x.reserva.length, 1);
-  assert.match(x.estrategia, /"disparo":(5|5\.5|6),/);
+  assert.match(x.estrategia, /"disparo":(5|5\.25|5\.5|5\.75|6),/);
   await d.ciclo();
   const pub = JSON.parse(readFileSync(join(webDir, "defensa.json"), "utf8"));
   assert.deepEqual(pub.loans.map((l) => [l.vault, l.lastRescue.repaid]), [[viejo.vault, "2"]]);
@@ -743,8 +818,12 @@ test("protecting a rescued loan again keeps its rescues on the website, verifiab
   d.ponerModo("real");
   await d.rescatar({ mercado: MERCADO, prestatario: PRESTATARIO, cantidad: "2" });
   await d.rescatar({ mercado: MERCADO, prestatario: PRESTATARIO, cantidad: "3" });
+  // the same rules again: they are public now, so not even the first vault takes them
+  const q = await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vaults: 2 });
+  assert.equal(new Set([p, ...p.reserva, q, ...q.reserva].map((v) => v.estrategia)).size, 4);
   // new rules: a new protection replaces the record; its two deployed vaults stay published
-  await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, disparo: 30, objetivo: 33, vaults: 2 });
+  const r = await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, disparo: 30, objetivo: 33, vaults: 2 });
+  assert.equal(r.estrategia, estrategiaTexto({ caida: 10, disparo: 30, objetivo: 33 }), "new rules open with the owner's own");
   await d.ciclo();
   const pub = JSON.parse(readFileSync(join(webDir, "defensa.json"), "utf8"));
   assert.deepEqual(pub.loans.map((l) => [l.vault, l.lastRescue?.repaid]), [[p.vault, "2"], [p.reserva[0].vault, "3"]]);
@@ -1095,4 +1174,152 @@ test("a watcher that prints a warning before its answer does not stop the defens
   assert.deepEqual(await ag.historial(), { huecos: [{ a: 1 }], fuera: [], bolsaAbierta: false });
   // something that is not JSON at all is still an error
   await assert.rejects(new Agente({ api: null, io: { decir: () => {}, preguntar: async () => "" }, datos: mkdtempSync(join(tmpdir(), "shield-aviso-")), shield: "/no", ejecutar: async () => ({ stdout: aviso }) }).plan({ mercado: MERCADO, prestatario: PRESTATARIO, callado: true }), SyntaxError);
+});
+
+// --- guests' links: small, real rescues from a browser ---------------------------------------------------
+const SANO = { decision: "esperar" };
+async function conInvitado({ usos = 3, vaults = 4, plan = SANO } = {}) {
+  const keeper = keeperFalso();
+  const x = await conDefensa({ keeper, plan: planDe(plan) });
+  x.falsa.saldo = 100n * E18;
+  await x.d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vaults });
+  x.d.ponerModo("real");
+  const { codigo } = invitar({ datos: x.datos, nombre: "The judges", usos, mercado: MERCADO, prestatario: PRESTATARIO, ahora: x.d.ahora() });
+  await x.d.ciclo();
+  const pregunta = (m = {}) => deInvitado({ datos: x.datos, m: { code: codigo, ...m }, ahora: x.d.ahora() });
+  const directo = () => JSON.parse(readFileSync(join(x.webDir, "live.json"), "utf8"));
+  return { ...x, keeper, codigo, pregunta, directo };
+}
+
+test("a guest's link launches a real rescue, tells each step, and names no vault before it exists", async () => {
+  const { d, falsa, keeper, webDir, datos, pregunta, directo, salida } = await conInvitado({ usos: 2 });
+  assert.equal(existsSync(join(webDir, "live.json")), false, "no order, nothing to show");
+  assert.equal(await d.atenderInvitado(), false);
+  assert.deepEqual(pregunta(), { valid: true, name: "The judges", amount: "1", left: 2, reason: null, wait: 0, run: null });
+  const vault = d.prestamos()[0].vault;
+  const r = pregunta({ launch: true });
+  assert.deepEqual([r.left, r.reason, r.run.state], [1, null, "asked"]);
+  assert.deepEqual([pregunta({ launch: true }).reason, pregunta().left], ["busy", 1], "one at a time");
+  // while it runs, the public file says how far it is and nothing that points to the vault
+  const vistos = [];
+  const mirar = (f) => async (...a) => { vistos.push(directo().run); return f(...a); };
+  keeper.esperarSaldoEn = mirar(keeper.esperarSaldoEn);
+  keeper.crearYDefender = mirar(keeper.crearYDefender);
+  assert.equal(await d.atenderInvitado(), true);
+  assert.deepEqual(vistos.map((v) => v.state), ["paying", "paid"]);
+  for (const v of vistos) assert.deepEqual([v.vault, v.paymentTx, v.nearOperation, v.asset], [undefined, undefined, undefined, "USDT"]);
+  const [pago] = falsa.retiradas;
+  assert.deepEqual([falsa.retiradas.length, pago.amount_out, pago.recipient.toLowerCase()], [1, E18.toString(), vault.toLowerCase()]);
+  const fin = directo().run;
+  assert.deepEqual([fin.id, fin.state, fin.vault, fin.debtBefore, fin.debtAfter, fin.repaid], [r.run.id, "done", vault, "85000", "84999", "1"]);
+  assert.deepEqual(Object.keys(fin.steps), ["reading", "paying", "paid", "done"]);
+  // it is published like any rescue, with a decision that says who asked; the loan has moved on
+  const e = Object.values(JSON.parse(readFileSync(join(datos, "defensa-estado.json"), "utf8")))[0];
+  assert.equal(JSON.parse(e.ultima.decision).what, "guest");
+  assert.equal(e.enfriamiento, undefined, "it holds back no real rescue");
+  assert.notEqual(d.prestamos()[0].vault, vault);
+  const publico = readFileSync(join(webDir, "defensa.json"), "utf8");
+  assert.ok(publico.includes(vault));
+  for (const t of [publico, JSON.stringify(directo())]) assert.doesNotMatch(t, /judges/i, "the link's name stays with the owner");
+  assert.ok(salida.some((l) => l.includes("Guest's rescue of NVDAB/USDT, from «The judges»: repay 1 USDT")));
+});
+
+test("guests' limits: by link, by hour, and never what the loan needs", async () => {
+  const { d, falsa, keeper, datos, avanzar, pregunta } = await conInvitado({ usos: 4, vaults: 7 });
+  const lanzar = async () => {
+    const r = pregunta({ launch: true });
+    if (r.run) await d.atenderInvitado();
+    await d.ciclo();
+    return r.reason;
+  };
+  assert.deepEqual([await lanzar(), await lanzar(), await lanzar(), await lanzar()], [null, null, null, "wait"]);
+  assert.equal(pregunta().wait, 60);
+  avanzar(61 * 60_000);
+  await d.ciclo();
+  assert.deepEqual([await lanzar(), await lanzar()], [null, "used"]);
+  assert.equal(falsa.retiradas.length, 4);
+  // the same «closed» for every reason that would tell something, and it takes no turn away
+  const casos = {
+    "the last sealed vaults": async (y) => { const x = y.d.prestamos()[0]; x.reserva = x.reserva.slice(0, 1); y.d.guardarPrestamo(x, { mismo: true }); },
+    "the last of the reserve": async (y) => { y.falsa.saldo = 5n * E18; },
+    simulation: async (y) => { y.d.ponerModo("simulacion"); },
+  };
+  for (const [nombre, cambiar] of Object.entries(casos)) {
+    const y = await conInvitado();
+    await cambiar(y);
+    // the change came after the last pass: the order is taken, and then turned down with nothing paid
+    y.pregunta({ launch: true });
+    await y.d.atenderInvitado();
+    assert.deepEqual([y.falsa.retiradas.length, y.directo().run.state, y.pregunta().left], [0, "failed", 3], nombre);
+    assert.deepEqual(Object.keys(y.directo().run).sort(), ["amount", "asked", "asset", "id", "state", "steps"], "the public file gives no reason");
+    if (nombre !== "the last of the reserve") {
+      await y.d.ciclo();
+      assert.equal(y.pregunta({ launch: true }).reason, "closed", nombre);
+    }
+  }
+  // a defense that is due comes first
+  const z = await conInvitado({ plan: {} });
+  assert.equal(z.pregunta({ launch: true }).reason, "closed");
+  // a stale answer of the defense opens nothing
+  const w = await conInvitado();
+  w.avanzar(11 * 60_000);
+  assert.equal(w.pregunta().reason, "closed");
+  assert.equal(keeper.llamadas.filter((x) => x[0] === "crearYDefender").length, 4);
+  assert.equal(existsSync(join(datos, "directo")), true);
+});
+
+test("a guest's code: only its hash is kept, and a link taken back, expired or made up opens nothing", async () => {
+  const { d, datos, codigo, avanzar, pregunta } = await conInvitado();
+  assert.match(codigo, CODIGO);
+  assert.ok(!readFileSync(join(datos, "invitados.json"), "utf8").includes(codigo));
+  for (const code of ["", "x".repeat(22), `${codigo}x`, null, { a: 1 }]) assert.deepEqual(deInvitado({ datos, m: { code, launch: true }, ahora: d.ahora() }), { valid: false });
+  assert.throws(() => invitar({ datos, nombre: "The judges", mercado: MERCADO, prestatario: PRESTATARIO }), /already a link/);
+  for (const mal of [{ usos: 21 }, { cantidad: "6" }, { cantidad: "0.1" }, { dias: 0 }, { nombre: " " }]) assert.throws(() => invitar({ datos, nombre: "b", mercado: MERCADO, prestatario: PRESTATARIO, ...mal }));
+  avanzar(46 * 24 * 3600_000);
+  assert.deepEqual(pregunta({ launch: true }), { valid: false });
+  avanzar(-46 * 24 * 3600_000);
+  assert.equal(pregunta().valid, true);
+  assert.equal(desinvitar({ datos }), 1);
+  assert.deepEqual(pregunta({ launch: true }), { valid: false });
+  // an order that was running when the process stopped is closed at the next start, and keeps its turn
+  const { d: d2, datos: otros, pregunta: p2 } = await conInvitado();
+  p2({ launch: true });
+  const [orden] = pedidos(otros);
+  guardarPedido(otros, { ...orden, estado: "paying", movido: orden.pedido });
+  d2.cerrarPerdidos();
+  assert.deepEqual([pedidos(otros)[0].estado, p2().left], ["failed", 2]);
+});
+
+test("the enclave's server takes a guest's order, and «guest» makes and takes back the links", async (t) => {
+  const { d, datos, webDir, codigo, pregunta } = await conInvitado();
+  // the server has the real clock
+  anotarAbierto(datos, true);
+  const srv = servidorEnclave({ dstack: {}, datos, web: webDir, canal: {}, atender: async () => ({}) });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  t.after(() => srv.close());
+  const u = `http://127.0.0.1:${srv.address().port}`;
+  const post = async (m) => { const r = await fetch(`${u}/live`, { method: "POST", body: JSON.stringify(m) }); return [r.status, r.headers.get("access-control-allow-origin"), await r.json()]; };
+  assert.deepEqual(await post({ code: "nope" }), [200, ORIGEN, { valid: false }]);
+  const [, , r] = await post({ code: codigo, launch: true });
+  assert.equal(r.run.state, "asked");
+  await d.atenderInvitado();
+  assert.equal((await (await fetch(`${u}/datos/live.json`)).json()).run.state, "done");
+  for (let i = 0; i < 58; i++) await post({ code: "nope" });
+  assert.equal((await post({ code: codigo }))[0], 429);
+  assert.equal(pregunta().left, 2);
+
+  const antes = { ...process.env };
+  try {
+    process.env.SHIELD_AGENTE_DATOS = datos;
+    const correr = async (...a) => { const l = []; await main(a, { io: { decir: (...x) => l.push(...x), preguntar: async () => "" }, api: {}, keeper: () => ({}) }); return l.join("\n"); };
+    await assert.rejects(correr("guest", "new", "--name", "NEAR"), /this agent isn't in one/);
+    process.env.SHIELD_ENCLAVE = "1";
+    const dicho = await correr("guest", "new", "--name", "NEAR", "--uses", "2");
+    assert.match(dicho, /2 rescues of 1 USDT each, until \d{4}-\d\d-\d\d:\n {2}https:\/\/shield\.h10xindex\.xyz\/live\.html#[A-Za-z0-9_-]{22}\n/);
+    assert.match(await correr("guest"), /The judges · until .* · 1 of 3 rescues of 1\n.*done https:\/\/bscscan\.com\/tx\/0x.*\nNEAR · until/s);
+    assert.match(await correr("guest", "off", "--name", "NEAR"), /1 link taken back/);
+    assert.match(await correr("guest"), /NEAR · taken back/);
+  } finally {
+    for (const k of ["SHIELD_AGENTE_DATOS", "SHIELD_ENCLAVE"]) if (antes[k] === undefined) delete process.env[k]; else process.env[k] = antes[k];
+  }
 });

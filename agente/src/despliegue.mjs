@@ -45,7 +45,7 @@ export async function procedencia(repo, digest, pedir = fetch) {
 export function rellenarCompose(plantilla, { imagen, dueno }) {
   if (!/^ghcr\.io\/[a-z0-9_./-]+@sha256:[0-9a-f]{64}$/.test(imagen)) throw new Error(`the image must be pinned by digest: ${imagen}`);
   if (!/^[0-9a-f]{64}$/.test(dueno)) throw new Error("the owner's hash must be 64 hex characters");
-  const t = plantilla.replace("__IMAGEN__", imagen).replace("__DUENO__", dueno);
+  const t = plantilla.replaceAll("__IMAGEN__", imagen).replaceAll("__DUENO__", dueno);
   if (/__[A-Z]+__/.test(t)) throw new Error("the compose still has a value to fill in");
   return t;
 }

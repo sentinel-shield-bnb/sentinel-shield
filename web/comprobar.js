@@ -106,8 +106,10 @@
     });
     if (hecho.decision !== 'defender') fallos.push('those readings call for no rescue');
     else if (hecho.repago !== BigInt(p.repay)) fallos.push(`those readings call for repaying ${resumida(unidades(hecho.repago))}, not ${resumida(unidades(BigInt(p.repay)))}`);
-    if (BigInt(d.pay) > BigInt(p.repay)) fallos.push('it pays more than it repays');
-    return { fallos, plan: hecho };
+    // what the vault already held (money set aside) counts; a payment smaller than the rest is a reserve that fell short
+    const habia = BigInt(d.vaultHeld || 0), falto = BigInt(p.repay) - habia - BigInt(d.pay);
+    if (falto < 0n) fallos.push('it pays more than it repays');
+    return { fallos, plan: hecho, habia, falto: d.vaultHeld == null ? 0n : falto };
   }
 
   /**
@@ -157,14 +159,18 @@
       pasos.push({ ok: null, titulo: 'Asked for by the owner', detalle: `The owner gave the amount in the server's terminal; the rules did not call for it. Loan-to-value then: ${d.plan.ltvPct}%.` });
       return pasos;
     }
-    const { fallos, plan: hecho } = rehacerDecision(d, JSON.parse(L.strategy), plan);
+    if (d.what === 'guest') {
+      pasos.push({ ok: null, titulo: 'Ordered by a guest', detalle: `Somebody with a link from the owner pressed the button. The owner had fixed the loan and the amount, and the rules did not call for it. Loan-to-value then: ${d.plan.ltvPct}%.` });
+      return pasos;
+    }
+    const { fallos, plan: hecho, habia, falto } = rehacerDecision(d, JSON.parse(L.strategy), plan);
     const deuda = resumida(unidades(BigInt(d.read.debt)), 2);
     pasos.push({
       ok: !fallos.length,
       titulo: 'The decision follows the sealed rules',
       detalle: fallos.length
         ? `Computed again here, it does not hold: ${fallos.join('; ')}.`
-        : `At block ${d.read.block.toLocaleString('en-US')} the loan owed ${deuda} ${simbolo}, ${aPct(hecho.ltv).toFixed(1)}% of its collateral.${d.read.lower24hPrice ? ` The 24/7 market ${d.read.lower24hPrice.market} already traded lower.` : ''}${d.plan.assumedDropPct ? ` With the ${d.plan.assumedDropPct}% drop the rules assume, that is ${aPct(hecho.ltvPrevisto).toFixed(1)}%` : ' That is'}, over the ${aPct(hecho.disparo).toFixed(1)}% trigger. Computed again here, the repayment is the same: ${resumida(unidades(hecho.repago))} ${simbolo}.`,
+        : `At block ${d.read.block.toLocaleString('en-US')} the loan owed ${deuda} ${simbolo}, ${aPct(hecho.ltv).toFixed(1)}% of its collateral.${d.read.lower24hPrice ? ` The 24/7 market ${d.read.lower24hPrice.market} already traded lower.` : ''}${d.plan.assumedDropPct ? ` With the ${d.plan.assumedDropPct}% drop the rules assume, that is ${aPct(hecho.ltvPrevisto).toFixed(1)}%` : ' That is'}, over the ${aPct(hecho.disparo).toFixed(1)}% trigger. Computed again here, the repayment is the same: ${resumida(unidades(hecho.repago))} ${simbolo}.${habia > 0n ? ` The vault already held ${resumida(unidades(habia))}.` : ''}${falto > 0n ? ` The reserve held less, so it paid what was left: ${resumida(unidades(BigInt(d.pay)))}.` : ''}`,
     });
     return pasos;
   }

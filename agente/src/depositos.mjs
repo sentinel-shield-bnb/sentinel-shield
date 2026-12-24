@@ -71,6 +71,20 @@ export function completarDeposito(ruta, op, detalles) {
   guardarDepositos(ruta, lista);
 }
 
+const EN_PALABRAS = { PENDING_DEPOSIT: "waiting for the money", SUCCESS: "in the reserve", REFUNDED: "sent back", FAILED: "failed" };
+
+/** One line for `deposit list`. */
+export function lineaDeposito(d) {
+  const que = d.recibido ?? d.cantidad;
+  return [
+    `${d.creado.slice(0, 16).replace("T", " ")} UTC`,
+    `${que ? `${que} ` : ""}${d.moneda} from ${d.red}`,
+    d.abonado ? `${d.abonado} ${d.llega} ${EN_PALABRAS.SUCCESS}` : d.fallo === "deposit_expired" ? "expired: nothing arrived" : (EN_PALABRAS[d.estado] ?? "on its way"),
+    ...(d.publico ? ["shown on the ZEC page"] : []),
+    d.op,
+  ].join(" · ");
+}
+
 /** Whether a top-up has a page of its own (only ZEC does), and whether it is still up. */
 export const conPagina = (d, ahora = Date.now()) => d.red === "zec" && !(d.terminado && ahora - Date.parse(d.terminado) > DIAS_PAGINA * 86_400_000);
 export const archivoDePagina = (d) => `recarga-${d.id}.json`;

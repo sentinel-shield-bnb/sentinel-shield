@@ -1,4 +1,4 @@
-// This site keeps New York's hours: day while Wall Street is open, night while it is closed.
+// This site keeps the hours of New York's regular session: day while it is open, night while it isn't.
 (() => {
   'use strict';
   // NYSE's holidays, and the days it closes at 13:00
@@ -18,7 +18,7 @@
       document.documentElement.dataset.hora = si ? 'dia' : 'noche';
       const m = document.querySelector('meta[name="theme-color"]');
       if (m) m.content = si ? '#a5d0f5' : '#17143d';
-      if (p) p.textContent = si ? 'It’s day here because New York is open.' : 'It’s night here because New York is closed.';
+      if (p) p.textContent = si ? 'It’s day here: New York’s regular session is open.' : 'It’s night here: New York’s regular session is closed.';
     }
   }
   mirar();

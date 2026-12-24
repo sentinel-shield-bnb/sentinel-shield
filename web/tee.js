@@ -153,9 +153,29 @@
   /** The container images a docker-compose.yml runs, in order (the same as agente/src/tee.mjs). */
   const imagenesDe = (yaml) => [...String(yaml ?? '').matchAll(/^\s*(?:-\s+)?image:\s*["']?([^\s"'#]+)["']?\s*(?:#.*)?$/gm)].map((m) => m[1]);
 
+  /** The lines of one service of a docker-compose.yml written like ours (two spaces a level), or null. */
+  function servicioDe(yaml, nombre) {
+    const lineas = String(yaml ?? '').split('\n');
+    const i = lineas.findIndex((l) => l.trimEnd() === `  ${nombre}:`);
+    if (i < 0) return null;
+    const fin = lineas.findIndex((l, j) => j > i && /^ {0,2}[^\s#]/.test(l));
+    return lineas.slice(i + 1, fin < 0 ? undefined : fin);
+  }
+
+  /**
+   * Whether the agent's container has no network and leaves only through the door (puerta/): what the
+   * compose says of it, not what we say. False for a compose without a door.
+   */
+  function tienePuerta(yaml) {
+    const agente = servicioDe(yaml, 'shield');
+    const puerta = servicioDe(yaml, 'door');
+    return Boolean(agente && puerta && agente.some((l) => /^ {4}network_mode: ["']?none["']?\s*$/.test(l)) && !agente.some((l) => /^ {4}(ports|networks|links|extra_hosts|privileged|cap_add|devices|pid|ipc):/.test(l)));
+  }
+
   /**
    * What the measured compose lets run, read from its own text (the caller has checked its hash).
-   * Returns {imagen, fallos}: one image pinned by digest, and nothing a host or an account could add.
+   * Returns {imagen, puerta, fallos}: one image pinned by digest, and nothing a host or an account
+   * could add; `puerta`, whether the agent has no network of its own.
    */
   function revisarCompose(texto, app) {
     const fallos = [];
@@ -163,9 +183,10 @@
     try {
       c = JSON.parse(texto);
     } catch {
-      return { imagen: null, fallos: ['The compose the enclave shows is not JSON.'] };
+      return { imagen: null, puerta: false, fallos: ['The compose the enclave shows is not JSON.'] };
     }
-    const imagenes = imagenesDe(c.docker_compose_file);
+    // the agent and its door are two services of one image
+    const imagenes = [...new Set(imagenesDe(c.docker_compose_file))];
     const imagen = imagenes.length === 1 ? imagenes[0] : null;
     if (!imagen) fallos.push(`The compose runs ${imagenes.length || 'no'} images, not Shield's alone.`);
     else if (!/@sha256:[0-9a-f]{64}$/.test(imagen)) fallos.push(`The compose does not pin its image by digest: ${imagen}.`);
@@ -173,7 +194,7 @@
     if (c.public_logs !== false) fallos.push("The compose publishes the enclave's logs.");
     if (String(c.pre_launch_script ?? '').trim() || (c.init_scripts ?? []).length) fallos.push('The compose runs a script of its own before Shield.');
     if ((c.allowed_envs ?? []).length) fallos.push(`The compose lets its host set variables: ${c.allowed_envs.join(', ')}.`);
-    return { imagen, fallos };
+    return { imagen, puerta: tienePuerta(c.docker_compose_file), fallos };
   }
 
   /**
@@ -184,12 +205,12 @@
    * key, or none yet: what counts then is the channel and what runs inside.
    * `verificarCita(quoteHex, collateral)` must return {status, advisory_ids, reportData, rtMr3, mrTd,
    * rtMr0, rtMr1, rtMr2} from an Intel-rooted verifier (dcap-qvl). Returns
-   * {ok, hechos, fallos, compose, appId, estado, medidas, proveedor, imagen, os}.
+   * {ok, hechos, fallos, compose, appId, estado, medidas, proveedor, imagen, puerta, os}.
    */
   async function comprobarAtestacion({ atestacion: a, jwk = null, nonce, app = null, verificarCita, leerCadena = leerCadenaRpc }) {
     const hechos = [];
     const fallos = [];
-    const r = { ok: false, hechos, fallos, compose: null, appId: null, estado: null, medidas: null, proveedor: null, imagen: null, os: null };
+    const r = { ok: false, hechos, fallos, compose: null, appId: null, estado: null, medidas: null, proveedor: null, imagen: null, puerta: false, os: null };
     if (!a || !a.quote || !a.event_log) {
       fallos.push('The enclave sent no attestation.');
       return r;
@@ -266,8 +287,10 @@
       if (a.compose && hex(await sha('SHA-256', utf8(a.compose))) === r.compose) {
         const c = revisarCompose(a.compose, app);
         r.imagen = c.imagen;
+        r.puerta = c.puerta;
         fallos.push(...c.fallos);
         if (!c.fallos.length) hechos.push(`It runs one program, Shield's published image ${c.imagen.split('@sha256:')[1].slice(0, 12)}…, with its logs closed and nothing its host can change.`);
+        if (c.puerta) hechos.push('The agent in there has no network. It leaves only through its door, a second container of the same image that sends what it asks for through the Nym mixnet.');
       } else if (a.compose) fallos.push('The compose the enclave shows is not the one it was measured with.');
       else hechos.push(`It runs exactly the app published in Shield's repository: compose hash ${r.compose.slice(0, 16)}….`);
     }
@@ -318,5 +341,5 @@
     return hex(b);
   }
 
-  global.shieldTee = { DSTACK_EVENT_TYPE, ETIQUETA, ESTADOS_OK, ESTADOS_POSIBLES, MEDIDAS, SELECTOR_COMPOSE, jwkCanonico, datosInforme, digestEvento, reproducirRtmr3, deArranque, eventoUnico, proveedorClaves, medidasDe, imagenesDe, revisarCompose, permitidoEnCadena, comprobarAtestacion, comprobarPublicado, nonceNuevo };
+  global.shieldTee = { DSTACK_EVENT_TYPE, ETIQUETA, ESTADOS_OK, ESTADOS_POSIBLES, MEDIDAS, SELECTOR_COMPOSE, jwkCanonico, datosInforme, digestEvento, reproducirRtmr3, deArranque, eventoUnico, proveedorClaves, medidasDe, imagenesDe, tienePuerta, revisarCompose, permitidoEnCadena, comprobarAtestacion, comprobarPublicado, nonceNuevo };
 })(typeof window !== 'undefined' ? window : globalThis);

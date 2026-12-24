@@ -97,7 +97,8 @@ test("deposit show: only a finished ZEC top-up, by choice, with NEAR's receipt; 
   await cli("deposit", "--from", "zec");
   const [{ op }] = JSON.parse(readFileSync(join(datos, "depositos.json"), "utf8"));
   await assert.rejects(cli("deposit", "show", op), /already in the reserve/);
-  await assert.rejects(cli("deposit", "show", "op_otra"), /no top-up of this server/);
+  await assert.rejects(cli("deposit", "show", "op_otra"), /no top-up of this agent/);
+  await assert.rejects(cli("deposit", "show", "last"), /no ZEC top-up to show/);
   await assert.rejects(cli("deposit", "publish", op), /deposit show/);
   falsa.abonar(op, { recibido: "2130000", abonado: "12931204000000000000" });
   falsa.registro.crecer(5);
@@ -121,6 +122,18 @@ test("deposit show: only a finished ZEC top-up, by choice, with NEAR's receipt; 
   await cli("deposit", "hide", op);
   await d.revisarDepositos();
   assert.ok(!existsSync(archivo));
+  // the operation's code is on the list, and «last» saves typing it
+  salida.length = 0;
+  await cli("deposit", "list");
+  assert.match(salida.at(-1), new RegExp(`^20\\d\\d-.* UTC · 0\\.0213 ZEC from zec · 12\\.931204 USDC in the reserve · ${op}$`));
+  await cli("deposit", "show", "last");
+  await cli("deposit", "list");
+  assert.match(salida.at(-1), /in the reserve · shown on the ZEC page · op_/);
+  await cli("deposit", "hide", "last");
+  await cli("deposit", "--from", "zec");
+  salida.length = 0;
+  await cli("deposit", "list");
+  assert.match(salida.at(-1), /ZEC from zec · waiting for the money · op_/);
 });
 
 test("an unpaid address, a failed swap and NEAR not answering: said once, never a wrong step, never an error in the defense", async () => {

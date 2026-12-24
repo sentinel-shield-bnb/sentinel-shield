@@ -33,7 +33,33 @@ const EN_CURSO = new Set(["PROCESSING", "QUEUED"]);
 /** An error for the user: its message is shown without a stack trace. */
 export class Aviso extends Error {}
 
+/**
+ * The most that can reach its destination out of what is left, in whole cents: at this quote's fee, and
+ * with the 1 % of room that every payment asks for.
+ */
+const loQueCabe = (disponible, sale, entra, decimales) => {
+  const centimo = 10n ** BigInt(Math.max(0, decimales - 2));
+  const x = (BigInt(disponible ?? 0) * 100n) / 101n - (entra - sale);
+  return x > 0n ? (x / centimo) * centimo : 0n;
+};
+
+/** What the door (puerta/) answered, when it is the door that did not open. */
+const PUERTA = {
+  403: "the door does not let this destination through: it is not in puerta/flujos.json",
+  502: "it could not be reached through the Nym mixnet",
+  503: "the door (shield-door) is not running, and there is no other way out",
+};
+function dePuerta(e) {
+  for (let x = e, i = 0; x && i < 5; x = x.cause, i++) {
+    const m = /Proxy response \((\d{3})\)|Failed to establish tunnel .* HTTP\/1\.\d (\d{3})/s.exec(String(x.message ?? ""));
+    if (m) return PUERTA[m[1] ?? m[2]] ?? `the door answered ${m[1] ?? m[2]}`;
+  }
+  return null;
+}
+
 export function describirError(e) {
+  const puerta = dePuerta(e);
+  if (puerta) return puerta;
   if (e instanceof AgentApiError) {
     const extra = [e.layer && `layer ${e.layer}`, e.availableAmount && `available ${deAtomico(e.availableAmount)}`, e.minAmount && `minimum ${deAtomico(e.minAmount)}`]
       .filter(Boolean)
@@ -619,7 +645,7 @@ export class Agente {
     for (const w of q.warnings ?? []) this.decir(`  warning ${w.code}: ${w.detail}`);
     const bloqueo = (q.warnings ?? []).find((w) => w.code.startsWith("policy_") || w.code.startsWith("spend_") || w.code === "insufficient_balance");
     if (simular) return { vistaPrevia: q };
-    if (bloqueo) throw new Aviso(`not paying: ${bloqueo.code}`);
+    if (bloqueo) throw Object.assign(new Aviso(`not paying: ${bloqueo.code}`), { codigo: bloqueo.code, cabe: bloqueo.code === "insufficient_balance" ? loQueCabe(bloqueo.available_amount, importe, entra, m.decimales) : 0n });
 
     const peticion = {
       ...base,
@@ -642,9 +668,9 @@ export class Agente {
       this.decir(`Sent: ${r.correlation_id} (${r.status}). Waiting for it to reach BSC...`);
       s = await this.esperar(r.correlation_id);
     } catch (e) {
-      // refused by NEAR: nothing has moved. After any other failure the payment may be on its way, and
-      // whoever tries again has to give it time
-      e.pagoDudoso = Boolean(r) || !(e instanceof AgentApiError && e.status < 500);
+      // refused by NEAR, or never out of here: nothing has moved. After any other failure the payment
+      // may be on its way, and whoever tries again has to give it time
+      e.pagoDudoso = Boolean(r) || !((e instanceof AgentApiError && e.status < 500) || dePuerta(e));
       throw e;
     }
     escribirJson(op, { clave, peticion, ...guardada, correlation_id: r.correlation_id, estado: s.status, fallo: s.failure_code, detalles: s.details, actualizado: new Date().toISOString() });

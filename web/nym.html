@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shield: ask BNB Chain without being seen</title>
+<meta name="description" content="Shield's agent has no network of its own: every question it asks leaves through the Nym mixnet. Try it here: your browser reads a loan on BNB Chain and the node never learns who asked.">
+<meta name="theme-color" content="#a5d0f5">
+<link rel="canonical" href="https://shield.h10xindex.xyz/nym.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Shield">
+<meta property="og:url" content="https://shield.h10xindex.xyz/nym.html">
+<meta property="og:title" content="Ask BNB Chain without being seen">
+<meta property="og:description" content="Your browser reads a loan on BNB Chain through the Nym mixnet, and the node never learns who asked. Shield's agent has no other way out.">
+<meta property="og:image" content="https://shield.h10xindex.xyz/previa.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A weekend on Shield's home page: NVIDIA has fallen 14%, the loan without Shield is liquidated, and the one with it is safe down to $97.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2314112f'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%23f4f3ff' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23ffd02e' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="estilo.css">
+<script src="cielo.js"></script>
+<script src="keccak.js" defer></script>
+<script src="comprobar.js" defer></script>
+<script src="abi.js" defer></script>
+<script src="prestamos.js" defer></script>
+<script src="nym.js" defer></script>
+</head>
+<body>
+<header class="cab-sitio">
+  <a class="marca" href="./">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 54 14v16c0 14-9.4 24.4-22 28-12.6-3.6-22-14-22-28V14z" fill="currentColor"/><path d="m21.5 31.5 7.5 7.5L43 25" fill="none" stroke="#ffd02e" stroke-width="6" stroke-linecap="square"/></svg>
+    <span>Shield</span>
+  </a>
+  <nav aria-label="Main">
+    <a href="./">Try it</a>
+    <a href="radar.html">Check a real loan</a>
+    <a href="verificar.html">Verify a rescue</a>
+    <a href="data.html">Live data</a>
+    <a href="judges.html">For judges</a>
+    <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">GitHub</a>
+  </nav>
+  <details class="menu">
+    <summary>Menu</summary>
+    <nav aria-label="Main">
+      <a href="./">Try it</a>
+      <a href="radar.html">Check a real loan</a>
+      <a href="verificar.html">Verify a rescue</a>
+      <a href="data.html">Live data</a>
+      <a href="judges.html">For judges</a>
+      <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">GitHub</a>
+    </nav>
+  </details>
+</header>
+
+<main>
+  <section id="try" class="hero corta">
+    <h1>Ask BNB Chain without being seen</h1>
+    <p class="lead">Something has to ask about a loan every minute, and whoever answers sees who asks. Shield's agent asks through the Nym mixnet. So can your browser, here.</p>
+    <form class="buscar" id="formulario">
+      <label class="sr" for="direccion">Borrower address</label>
+      <input id="direccion" class="direccion" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="0xFcC4343f766Af57a157BCe775631eaC1736a3b38">
+      <button class="boton" type="submit" id="preguntar">Ask through the mixnet</button>
+    </form>
+    <p class="nota" id="aviso">That's our demo loan; any borrower on Lista will do. It downloads Nym's client, 6.5 MB, and its cover traffic uses some 14 MB a minute while it's open.</p>
+    <ul class="comprobaciones" id="pasos" aria-live="polite"></ul>
+    <div id="prestamos"></div>
+  </section>
+
+  <section id="who">
+    <h2>What each one learns</h2>
+    <ul class="lineas grandes">
+      <li><strong>The BNB Chain node</strong><span>That someone asks about a loan. Not which machine, nor since when.</span></li>
+      <li><strong>Whoever watches the agent</strong><span>A steady stream to a Nym gateway, whether it pays or sleeps.</span></li>
+      <li><strong>The exit gateway</strong><span>Which services someone calls, and when. Not who, nor what they say.</span></li>
+    </ul>
+  </section>
+
+  <section id="how">
+    <h2>The agent has no other way out</h2>
+    <ul class="lineas grandes">
+      <li><strong>No network</strong><span>Its container has no network card. <a href="enclave.html">The enclave's attestation</a> measures that, and every hour the agent tries to get out and has to fail.</span></li>
+      <li><strong>One door</strong><span>A second program, with no key in it, opens its connections through the mixnet to <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/puerta/flujos.json">a public list of hosts</a> and refuses any other.</span></li>
+      <li><strong>The loan comes first</strong><span>With the mixnet down, what saves a loan goes straight to its destination. Everything else waits, and each time is counted.</span></li>
+    </ul>
+  </section>
+
+  <section id="account" hidden>
+    <h2>Which road each connection took</h2>
+    <p class="intro" id="resumen"></p>
+    <ul class="comprobaciones" id="vigilancia"></ul>
+    <details class="detalle">
+      <summary>Service by service</summary>
+      <div class="tabla" id="flujos"></div>
+      <div id="directas"></div>
+    </details>
+    <p class="nota">Whole days, rounded: a clock here would say when the agent pays.</p>
+  </section>
+
+  <section id="limits">
+    <h2>What still leaves in the open</h2>
+    <ul class="lineas grandes">
+      <li>The way in: whoever watches this machine sees that it uses Nym, and nothing else.</li>
+      <li>What this website reads for its radar. It is the whole market, about no one in particular.</li>
+      <li>What happens on BNB Chain. A rescue is a public transaction.</li>
+    </ul>
+    <p class="intro">Every flow, its times and how to repeat the tests: <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/NYM.md">the routing report</a>.</p>
+  </section>
+</main>
+
+<footer class="pie">
+  <p id="hora-ny"></p>
+  <p><a href="enclave.html">The enclave</a> · <a href="nym.html">The mixnet</a> · <a href="zec.html">Top-ups in ZEC</a> · <a href="panel.html">The owner's panel</a></p>
+  <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
+</footer>
+</body>
+</html>

@@ -96,7 +96,7 @@
       cuerpo.push(barra(p));
       cuerpo.push(el('ul', { class: 'cifras-p' },
         el('li', {}, el('span', {}, 'LTV now'), el('b', {}, pct(p.ltv))),
-        el('li', {}, el('span', {}, p.fuera_de_horario || p.abierta === false ? 'Forecast, New York closed' : 'Forecast'), el('b', { class: Number(p.ltv_previsto) >= Number(p.disparo) ? 'alta' : '' }, pct(p.ltv_previsto))),
+        el('li', {}, el('span', {}, p.fuera_de_horario || p.abierta === false ? 'Forecast, off-hours' : 'Forecast'), el('b', { class: Number(p.ltv_previsto) >= Number(p.disparo) ? 'alta' : '' }, pct(p.ltv_previsto))),
         el('li', {}, el('span', {}, 'Trigger → target'), el('b', {}, Number(p.disparo).toFixed(1) + ' → ' + pct(p.objetivo))),
         el('li', {}, el('span', {}, 'Debt'), el('b', {}, p.deuda != null ? cifra(p.deuda) + ' ' + (p.moneda || '') : '-'))));
       if (p.senal) {
@@ -234,7 +234,7 @@
         d = await descifrar(await r.json(), k);
       } catch (e) {
         $('estado').replaceChildren(el('span', { class: 'pill mal' }, "This link's key does not open the panel"));
-        $('avisos').replaceChildren(el('li', { class: 'aviso' }, 'The key may have been replaced with «panel new». Open the new link, or forget this one on this device.'));
+        $('avisos').replaceChildren(el('li', { class: 'aviso' }, 'If you have just moved the defense, wait for «activate»: until then the other side writes this panel, with its own key. If not, the key may have been replaced with «panel new»: open the new link, or forget this one on this device.'));
         $('prestamos').replaceChildren();
         $('resto').replaceChildren();
         return;

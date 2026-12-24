@@ -1,0 +1,97 @@
+[
+  {
+    "id": "bnb",
+    "name": "BNB Chain nodes",
+    "hosts": [
+      "bsc-rpc.publicnode.com",
+      "bsc-dataseed.bnbchain.org",
+      "bsc-dataseed1.defibit.io"
+    ],
+    "why": "Read the loan, its market and its vaults on every pass, and send the rescue if the private relay does not take it",
+    "critical": true,
+    "steady": true
+  },
+  {
+    "id": "relay",
+    "name": "Private relay (BlockRazor)",
+    "hosts": [
+      "bsc.blockrazor.xyz"
+    ],
+    "why": "Hand the rescue straight to block builders",
+    "critical": true,
+    "steady": false
+  },
+  {
+    "id": "near",
+    "name": "NEAR Intents Agent API",
+    "hosts": [
+      "api.agentsonintents.com"
+    ],
+    "why": "The signed rules, the confidential balance and every payment out of it",
+    "critical": true,
+    "steady": true
+  },
+  {
+    "id": "log",
+    "name": "NEAR's transparency log",
+    "hosts": [
+      "log.agentsonintents.com"
+    ],
+    "why": "The receipt of each payment, checked before it is published",
+    "critical": false,
+    "steady": false
+  },
+  {
+    "id": "swap",
+    "name": "1Click",
+    "hosts": [
+      "1click.chaindefuser.com"
+    ],
+    "why": "Gas for the keeper and top-ups from other networks",
+    "critical": false,
+    "steady": false
+  },
+  {
+    "id": "price",
+    "name": "Hyperliquid",
+    "hosts": [
+      "api.hyperliquid.xyz"
+    ],
+    "why": "What the stock trades at while New York is closed",
+    "critical": false,
+    "steady": true
+  },
+  {
+    "id": "copilot",
+    "name": "NEAR AI and NVIDIA",
+    "hosts": [
+      "cloud-api.near.ai",
+      "nras.attestation.nvidia.com"
+    ],
+    "why": "The private copilot and the proof of the GPU that answers",
+    "critical": false,
+    "steady": false
+  },
+  {
+    "id": "intel",
+    "name": "Intel's certificates (Phala's cache)",
+    "hosts": [
+      "pccs.phala.network",
+      "api.trustedservices.intel.com",
+      "certificates.trustedservices.intel.com"
+    ],
+    "why": "What a browser needs to check the enclave's signature",
+    "critical": false,
+    "steady": true
+  },
+  {
+    "id": "site",
+    "name": "Shield's website",
+    "hosts": [
+      "shield.h10xindex.xyz"
+    ],
+    "why": "The public list of borrowers that the loan's reads hide in",
+    "critical": false,
+    "steady": true
+  }
+]

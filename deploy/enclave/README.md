@@ -38,8 +38,8 @@ Then `enclave.sh delete` on the server.
 
 | File | What it is |
 | --- | --- |
-| [`Dockerfile`](Dockerfile) | The image: the watcher, the agent, Node and nothing else. No shell tools beyond the base's, no npm, everything owned by root |
-| [`docker-compose.plantilla.yml`](docker-compose.plantilla.yml) | The compose, before the image's digest and the owner's passkey are written in |
+| [`Dockerfile`](Dockerfile) | The image: the watcher, the door, the agent, Node and nothing else. No shell tools beyond the base's, no npm, everything owned by root |
+| [`docker-compose.plantilla.yml`](docker-compose.plantilla.yml) | The compose, before the image's digest and the owner's passkey are written in: the agent without a network, and its door ([docs/NYM.md](../../docs/NYM.md)) |
 | [`medidas.json`](medidas.json) | What dstack's published operating system measures, computed from its image |
 | [`phala/`](phala/) | Phala's command line, pinned with its lockfile |
 | `tee-app.json`, `app-compose.json`, `docker-compose.yml` | What the deployed enclave runs and what the website pins. They appear once there is one |

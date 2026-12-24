@@ -68,13 +68,14 @@ The page needs the site too (`deploy/instalar_web.sh`). Without it the command s
 ## State
 
 - **Used on mainnet on 23 December 2026.** 0.025 ZEC, paid from Zodl's shielded balance, became 17.73 USDC in our demo loan's reserve three minutes later. The [Zcash transaction](https://mainnet.zcashexplorer.app/transactions/d33b9b93dec0a3f5ef8a2a85e2922547533bf4ecf3c0ebd767da05341922de32) shows an amount reaching a one-time address, and no sender. NEAR's receipt is on the [ZEC page](https://shield.h10xindex.xyz/zec.html), where your browser checks it.
+- **Again on 24 December 2026, with NoirWallet, and all the way to a rescue.** 0.0015 ZEC left its shielded balance at 08:55:32 UTC and was 1.0885 USDC in the reserve 2 minutes 50 seconds later. The [Zcash transaction](https://mainnet.zcashexplorer.app/transactions/452eb1977083ad1d60703f654bf4d4268b0bd09b049e2a40dc658cdc5cdbc875) has no transparent input: 0.001536 ZEC leaves the shielded pool, 0.0015 of it for the one-time address and the rest for the fee. Three hours later that reserve paid [a rescue of our loan](https://bscscan.com/tx/0xb7949de7e60b0eac6eb872c4e12a706e9589684aa49a8471881aa7754b6e7634) on BNB Chain, on its own and from inside the enclave.
+- That payment was sent from NoirWallet's own *Shielded Send*, to the address our page had given. The page's button had connected with the extension and asked it for the payment, with the right address, amount and shielded source, but the extension stopped at a *Retry* with no message while its node caught up with the network. The page now says what to do then.
 - Built and tested in v0.15.0: the command, the page, the receipts.
-- The NoirWallet button has been tried against a stand-in for the extension, not with the extension itself.
 
 ## Limits
 
 - The ZEC leaves the shielded pool to reach the one-time address, so its amount and time are public on Zcash. NEAR Intents gives transparent addresses for ZEC.
-- ZEC sent from a transparent address brings that address's history with it. Shield it first, and let it rest: ZEC that enters the shielded pool and leaves it minutes later, in a similar amount, can be paired by the clock. Our first top-up, made for the recording, waited only minutes. A real one should wait days.
+- ZEC sent from a transparent address brings that address's history with it. Shield it first, and let it rest: ZEC that enters the shielded pool and leaves it minutes later, in a similar amount, can be paired by the clock. Ours, made to be recorded, waited minutes or hours. A real one should wait days.
 - A top-up and a rescue close in time and size can be matched. Fill the reserve early, with more than one rescue takes. `prefund` moves the payment to the vault away from the rescue, too.
 - NEAR Intents' operators can read the deposit and the reserve: Confidential Intents controls access, it isn't cryptography.
 - Between the ZEC and the USDC there is a swap, with its fee and the price of that moment.

@@ -1,0 +1,37 @@
+[package]
+name = "shield-door"
+version = "0.17.0"
+edition = "2021"
+rust-version = "1.87"
+license = "MIT"
+publish = false
+description = "The only way out of Shield's agent: every connection leaves through the Nym mixnet"
+
+# On its own, apart from the watcher's workspace: Nym's client brings some 600 crates, and none of
+# them runs in the same process as a key.
+[workspace]
+exclude = ["banco"]
+
+[features]
+default = ["nym"]
+nym = ["dep:nym-sdk", "dep:nym-http-api-client", "dep:nym-ip-packet-requests", "dep:nym-lp-data", "dep:nym-smol-core", "dep:bytes", "dep:futures", "dep:tracing-subscriber"]
+# a tunnel that is not one, for the tests and the rehearsals: never in a build that is published
+standin = []
+
+[dependencies]
+anyhow = "1"
+# the mixnet client and the TCP/IP stack are Nym's; what joins them is ours (src/cruce.rs)
+nym-sdk = { version = "=4.0.0", optional = true, default-features = false, features = ["ipr", "tls-ring"] }
+nym-http-api-client = { version = "=4.0.0", optional = true, default-features = false, features = ["tunneling", "tls-ring"] }
+nym-ip-packet-requests = { version = "=4.0.0", optional = true }
+nym-lp-data = { version = "=4.0.0", optional = true }
+nym-smol-core = { version = "=4.0.0", optional = true }
+bytes = { version = "1", optional = true }
+futures = { version = "0.3", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.47", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "signal", "sync"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"], optional = true }
+
+[profile.release]
+strip = "symbols"

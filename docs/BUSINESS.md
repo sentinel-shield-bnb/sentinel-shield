@@ -12,7 +12,7 @@ Lista's bStocks market is young and growing. Borrowing utilization went from 5.5
 
 ## The value, in numbers
 
-An example, worked out with the agent's own plan: $10,000 of NVDAB, $6,500 borrowed (65 % LTV) in a market with a 75 % LLTV and an 8.11 % liquidation incentive, and a 17 % fall while New York is closed, the size of Nvidia's on Monday 27 January 2025.
+An example, worked out with the agent's own plan: $10,000 of NVDAB, $6,500 borrowed (65 % LTV) in a market with a 75 % LLTV and an 8.11 % liquidation incentive, and a 17 % fall over a weekend, the size of Nvidia's on Monday 27 January 2025.
 
 | | Without Shield | With Shield |
 | --- | --- | --- |
@@ -38,11 +38,12 @@ No token. Three simple sources of revenue, all cheaper for the user than the liq
 
 ## Roadmap
 
-What is done, version by version, is in the [changelog](../CHANGELOG.md): the watcher, the confidential reserve, invisible vaults, two mainnet rescues (one automatic), the owner's phone checks, private submission, funding from another network, the owner's panel, the auditor's link, the Lista radar, NEAR's receipts in the public verifier and top-ups from shielded ZEC, all in December 2026.
+What is done, version by version, is in the [changelog](../CHANGELOG.md): the watcher, the confidential reserve, invisible vaults, three mainnet rescues (two of them automatic, the last from inside the enclave), the owner's phone checks, private submission, funding from another network, the owner's panel, the auditor's link, the Lista radar, NEAR's receipts in the public verifier and top-ups from shielded ZEC, all in December 2026.
 
 | Milestone | Date | Content | Status |
 | --- | --- | --- | --- |
-| Agent in an attested TEE | Dec 2026 – Jan 2027 | The agent's keys and the rules live only inside an enclave that the owner's phone, and anyone's browser, can check | Built in v0.16 and rehearsed; [its page](https://shield.h10xindex.xyz/enclave.html) says whether it is live |
+| Agent in an attested TEE | Dec 2026 – Jan 2027 | The agent's keys and the rules live only inside an enclave that the owner's phone, and anyone's browser, can check | [Live](https://shield.h10xindex.xyz/enclave.html) since 24 December 2026 |
+| The agent behind the Nym mixnet, and rescues a guest can launch | Dec 2026 | Whoever answers the agent can't tell where it runs; anyone with a link sees a real rescue happen | [Live](https://shield.h10xindex.xyz/nym.html) with v0.17 |
 | v1.0: hackathon submission | Jan 2027 | Demo and pitch videos, final evidence | Planned |
 | Owner dashboard and hosted mode | Q1 2027 | Loan health, forecasts and proofs per owner; multi-owner service; second keeper on a separate host; external contract review | Planned |
 | Lending-partner pilot | Q2 2027 | "Protect this loan" inside a lender's interface; alerts | Planned |

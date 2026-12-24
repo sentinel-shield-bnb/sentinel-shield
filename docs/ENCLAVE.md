@@ -2,7 +2,7 @@
 
 Shield's agent knows a loan's rules, holds the keys that defend it and decides when to pay. On a server, whoever runs that server can read all of it. In an enclave they can't: the agent lives in a machine whose memory and disk are encrypted (Intel TDX, on Phala Cloud) and whose processor signs what it runs. The owner's phone checks that signature before it trusts the machine with anything, and so can anyone else.
 
-**Status.** Built in v0.16.0 and rehearsed from end to end on a test server ([how](#how-it-was-tested)). Whether it is live right now is on its page, which asks the enclave and not us: https://shield.h10xindex.xyz/enclave.html
+**Status.** Live since 24 December 2026. That day, from inside it, the agent [rescued our demo loan](https://bscscan.com/tx/0xb7949de7e60b0eac6eb872c4e12a706e9589684aa49a8471881aa7754b6e7634) on its own. The app's contract on Base is [`0x82A6…Ef07`](https://basescan.org/address/0x82A6C860DC2d8657A2A276750d545C9DED6dEf07). What it is running right now is on its page, which asks the enclave and not us: https://shield.h10xindex.xyz/enclave.html
 
 ## Check it yourself
 
@@ -13,7 +13,7 @@ Shield's agent knows a loan's rules, holds the keys that defend it and decides w
 | Compare [`deploy/enclave/app-compose.json`](../deploy/enclave/) with the page's compose hash (`sha256sum`) | The same number: this is everything the machine was told to run |
 | Open the contract that page links on Basescan | Which compose hashes may have the enclave's keys (`allowedComposeHashes`), and who can add another (`owner`) |
 
-The enclave's files are in [`deploy/enclave/`](../deploy/enclave/) once there is one: `tee-app.json` (what the website pins), `app-compose.json` (what the machine runs, byte for byte) and `docker-compose.yml`.
+The enclave's files are in [`deploy/enclave/`](../deploy/enclave/): `tee-app.json` (what the website pins), `app-compose.json` (what the machine runs, byte for byte) and `docker-compose.yml`.
 
 ## What moves in, and what stays out
 
@@ -22,7 +22,7 @@ The enclave's files are in [`deploy/enclave/`](../deploy/enclave/) once there is
 | The agent's key for NEAR Intents, made there | The website and its public data | The passkey, which signs every change of the rules |
 | The loan's rules and sealed vaults, made there | The Lista radar | The panel's key |
 | The keeper's key, made there | A copy, every minute, of the files the enclave publishes: public, or encrypted for the owner | |
-| The Agent API key and the BNB Chain node's address, typed on the phone | | |
+| The Agent API key, typed on the phone | | |
 
 Nothing secret is copied from the server, because the server has read it. The move takes only what is public or names a loan: the agent's number, the factory, the published rescues and which loans to protect. The enclave then makes a new key, a new keeper, new rules' seals and new vaults, and its first signed policy drops every destination it didn't make.
 
@@ -33,7 +33,7 @@ Each link is checked by the browser, with no help from our server beyond serving
 1. **The processor.** Intel signs a quote for the machine. It must not be a debug machine, and its security level must be the pinned one (`UpToDate`). Phala's `dcap-qvl`, run in the page, checks the signature up to Intel's root.
 2. **Now, and this one.** The quote carries the hash of the page's random number, the agent's public key, the key of the owner's channel and the owner's passkey. An old quote, or another machine's, doesn't match.
 3. **The operating system.** Its firmware, kernel, command line and disk (`MRTD`, `RTMR0` to `RTMR2`) must measure what dstack's published image measures. [`medidas.json`](../deploy/enclave/medidas.json) has those values and the command that computes them from the image: they weren't copied from the machine.
-4. **The code.** The boot log must replay to `RTMR3`, and it names the hash of the compose. The compose the enclave shows must have that hash and run a single image, named by its digest.
+4. **The code.** The boot log must replay to `RTMR3`, and it names the hash of the compose. The compose the enclave shows must have that hash and run a single image, named by its digest, in two containers: the agent, without a network, and its door ([NYM.md](NYM.md)).
 5. **Where the code came from.** GitHub builds that image from this repository for each version ([`image.yml`](../.github/workflows/image.yml)), with every base and dependency pinned, and signs which commit it was.
 6. **Who can change it.** The keys of the machine's disk come from Phala's key service, which gives them only to the compose hashes allowed by the app's own contract on Base. The page reads that contract. Changing the code takes a transaction from its owner, in public, and gives the page a different hash.
 
@@ -61,14 +61,15 @@ One agent defends at a time, wherever it is. If the enclave fails, `enclave.sh f
 - **That the machine stays on.** Phala or we can switch it off, and the loan loses its guard until the server takes over. The money doesn't move: it is in the owner's confidential balance or in vaults that only repay the loan.
 - **That NEAR Intents' operators can't read the reserve.** They can: Confidential Intents controls who gets access, it isn't cryptography.
 - **That nobody can open the hardware.** Researchers with physical access to a server have taken secrets out of this kind of processor. Phala's data centre is part of what has to be trusted, and `UpToDate` doesn't speak about that.
-- **What its traffic says.** The BNB Chain node it asks sees its requests, as before ([R14](THREAT_MODEL.md#7-residual-risks)). So does whoever watches the network: when it talks, not what it says.
+- **What its requests look like.** Since v0.17 the agent has no network and asks through the Nym mixnet: whoever watches the machine sees a constant stream to a gateway, and whoever answers doesn't see the machine. The BNB Chain node still sees that somebody reads a list of loans every minute ([R14](THREAT_MODEL.md#7-residual-risks), [NYM.md](NYM.md)).
 - **That our server's key can't allow another version.** Until the contract is handed to the owner (`enclave.sh owner`) or to nobody (`enclave.sh freeze`), it can. It takes a public transaction, and this page and the owner's phone stop trusting the enclave until the website pins the new version, which the repository shows too.
 
 ## How it was tested
 
 - `cd agente && npm test`: the attestation and its forgeries, the owner's channel (another passkey, a used number, an altered message, an expired session), the whole move driven from a phone with real processes, and going back to the server.
 - A rehearsal on a test server, 22 Dec 2026: the published scripts, the image itself, a browser with a virtual passkey, Phala's real command line and its real contracts on a local chain, and Lista's real Moolah code on another. The enclave made its keys, sealed the loan's vaults, paid and rescued on its own when the price fell, was updated to another version, and gave the defense back to the server. What couldn't be real there: Intel's signature, NEAR's API and Phala's data centre.
-- That rehearsal found two bugs the tests had missed: the image had no root certificates, so the watcher couldn't read BNB Chain; and a warning in the watcher's output stopped the defense while Hyperliquid didn't answer. Both are fixed, and GitHub now tries each image against BNB Chain before publishing it.
+- The same rehearsal for v0.17, the same day, with a stand-in for the mixnet: the running enclave moved from one container to two without losing its keys, and rescued the loan three times, through the mixnet, straight with the mixnet down, and with its first BNB Chain node down. The real mixnet is tried by GitHub with every image, and by the agent every time the owner asks for its report.
+- The first rehearsal found two bugs the tests had missed: the image had no root certificates, so the watcher couldn't read BNB Chain; and a warning in the watcher's output stopped the defense while Hyperliquid didn't answer. Both are fixed, and GitHub now tries each image against BNB Chain before publishing it.
 
 ## What it costs
 

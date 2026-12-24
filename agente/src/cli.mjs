@@ -10,12 +10,15 @@ import { Agente, Aviso, describirError } from "./agente.mjs";
 import { ZEC_ASSET, claveApi, claveCopiloto, monedaDeAsset, monedaDeToken, rpcBsc, rpcEnvio, rutas } from "./config.mjs";
 import { Copiloto, analizar, aplicarPropuesta, mostrar } from "./copiloto.mjs";
 import { Defensa } from "./defensa.mjs";
-import { guardarDepositos, leerDepositos } from "./depositos.mjs";
+import { guardarDepositos, leerDepositos, lineaDeposito } from "./depositos.mjs";
 import { FABRICA_VERSION, Keeper, bnbTexto, importeTexto } from "./keeper.mjs";
+import { POR_DIA, POR_HORA, desinvitar, enlaceInvitado, estaAbierto, invitar, leerInvitados, pedidos } from "./invitados.mjs";
 import { deAtomico } from "./politica.mjs";
 import { ErrorRecarga, Recarga, lineaRecarga } from "./recarga.mjs";
 import { comprobarPrueba, referenciaDe, reunirPrueba } from "./recibo.mjs";
+import { ordenPuerta } from "./informe.mjs";
 import { enlaceAuditor, enlacePanel, leerAuditor, leerClavePanel, nuevaClavePanel, nuevoAuditor, quitarAuditor } from "./panel.mjs";
+import { porLaPuerta } from "./puerta.mjs";
 import { SECRETOS, guardarSecreto, hay } from "./secretos.mjs";
 import { empaquetarTraslado, guardarTraslado, leerTraslado, publicarCubierta, reflejar, reunirTraslado } from "./traslado.mjs";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -35,7 +38,8 @@ Money:
   deposit --from zec [--amount 0.05]
                               a top-up in ZEC, from a shielded balance: it also prints the link to its page, with the
                               QR code and each step until the money is in the reserve
-  deposit show <op_...> [--tx <Zcash transaction>] | deposit hide <op_...>
+  deposit list                your top-ups: when, how much, whether the reserve has it, and each one's operation
+  deposit show <op_...|last> [--tx <Zcash transaction>] | deposit hide <op_...|last>
                               shows a finished ZEC top-up of yours on the public ZEC page, with NEAR's receipt
   balance                     the agent's confidential balance
   plan --market 0x.. --borrower 0x.. [--drop 15]
@@ -103,6 +107,8 @@ Automatic defense (invisible vaults):
   loans                       protected loans and their latest state
   panel [new]                 the link to your private panel on the phone: loans, reserve, keeper, warnings.
                               Encrypted on the server with a key only that link carries; «panel new» replaces the key
+  guest [new|off] [--name "Judges"] [--uses 3] [--amount 1] [--days 45]
+                              in the enclave: a link that lets whoever has it launch small, real rescues of your loan
   auditor [new|off] [--days 30] [--label "..."]
                               a read-only link for an auditor (selective disclosure): which loans are protected, every
                               rescue, the signed policy's limits and the reserve as a range. Never the rules, the exact
@@ -119,6 +125,8 @@ Enclave (Intel TDX on Phala Cloud; the owner runs its orders from the phone, on 
   mirror --url https://<app>-8080.<node>.phala.network
                               on the server: copies the enclave's public and encrypted files to the website (every minute)
   enclave                     the enclave's own process: attestation, the owner's channel and the automatic defense
+  door [report]               in the enclave: how what it asks for leaves its machine, and what it tried to do otherwise.
+                              With report, it asks every destination now and writes the whole routing report
   enclave-measure --url https://<app>-8080.<node>.phala.network [--expected medidas.json] [--out tee-app.json]
                               reads the enclave's attestation, checks it (Intel, nonce, boot log, compose) and drafts
                               the app the owner's phone pins. With --expected, says whether the machine booted
@@ -134,13 +142,13 @@ const COMANDOS = {
   freeze: "congelar", unfreeze: "descongelar", factory: "fabrica", copilot: "copiloto", "copilot-tee": "copiloto-tee",
   protect: "proteger", reseal: "resellar", rescue: "rescatar", prefund: "adelanto", panel: "panel", seal: "sello", unprotect: "desproteger", loans: "prestamos", mode: "modo",
   check: "revisar", watch: "vigilar", help: "ayuda", "check-signing": "comprobar-firma", "key-grant": "grant-clave", "revoke-token": "revocar-token", receipt: "recibo",
-  "enclave-measure": "enclave-medidas", "revoke-others": "revocar-otros", "take-over": "relevo", secret: "secreto", export: "exportar", import: "importar", mirror: "espejo",
+  "enclave-measure": "enclave-medidas", "revoke-others": "revocar-otros", "take-over": "relevo", secret: "secreto", export: "exportar", import: "importar", mirror: "espejo", door: "puerta", guest: "invitado",
 };
 const OPCIONES_EN = {
   destination: "destino", budget: "presupuesto", max: "maximo", "per-hour": "por-hora", name: "nombre", amount: "cantidad",
   from: "origen", chain: "red", to: "hacia", asset: "moneda", market: "mercado", borrower: "prestatario", drop: "caida", reason: "motivo",
   "dry-run": "simular", owner: "dueno", trigger: "disparo", target: "objetivo", question: "pregunta", apply: "aplicar",
-  model: "modelo", lang: "idioma", refund: "reembolso", help: "ayuda", days: "dias", label: "etiqueta", out: "salida", expected: "esperadas", all: "todo",
+  model: "modelo", lang: "idioma", refund: "reembolso", help: "ayuda", days: "dias", label: "etiqueta", out: "salida", expected: "esperadas", all: "todo", uses: "usos",
 };
 // --vaults keeps its English name (there was no Spanish one)
 
@@ -172,6 +180,7 @@ const base = {
   idioma: { type: "string" },
   reembolso: { type: "string" },
   dias: { type: "string" },
+  usos: { type: "string" },
   etiqueta: { type: "string" },
   url: { type: "string" },
   tx: { type: "string" },
@@ -319,6 +328,11 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
     }
     return 0;
   }
+  if (cmd === "puerta") {
+    if (arg && arg !== "report") throw new Aviso("it is «door» or «door report»");
+    await ordenPuerta({ informe: arg === "report", decir });
+    return 0;
+  }
   // SHIELD_API only exists to test against a stand-in Agent API
   api ??= createAgentApi({ apiKey: claveApi(), ...(process.env.SHIELD_API ? { baseUrl: process.env.SHIELD_API } : {}) });
   const ag = new Agente({ api, io });
@@ -358,11 +372,15 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
         break;
       }
       // the public ZEC page's example: only what the owner chooses to show
-      if (!["show", "hide"].includes(arg) || !arg2) throw new Aviso("deposit show <op_...> [--tx <Zcash transaction>], or deposit hide <op_...>");
       const ruta = join(rutas().datos, "depositos.json");
       const lista = leerDepositos(ruta);
-      const d = lista.find((x) => x.op === arg2);
-      if (!d) throw new Aviso(`no top-up of this server has the operation ${arg2}`);
+      if (arg === "list") {
+        decir(...(lista.length ? lista.slice(-10).map(lineaDeposito) : ["No top-ups yet: «deposit --from zec»."]));
+        break;
+      }
+      if (!["show", "hide"].includes(arg) || !arg2) throw new Aviso("deposit show <op_...|last> [--tx <Zcash transaction>], deposit hide <op_...|last>, or deposit list");
+      const d = arg2 === "last" ? lista.findLast((x) => x.red === "zec" && (arg === "hide" ? x.publico : x.estado === "SUCCESS")) : lista.find((x) => x.op === arg2);
+      if (!d) throw new Aviso(arg2 === "last" ? "no ZEC top-up to " + arg : `no top-up of this agent has the operation ${arg2}`);
       if (arg === "show" && (d.red !== "zec" || d.estado !== "SUCCESS")) throw new Aviso("only a ZEC top-up that is already in the reserve can be shown");
       if (o.tx && !/^[0-9a-f]{64}$/i.test(o.tx)) throw new Aviso("--tx: a Zcash transaction id has 64 hex characters");
       d.publico = arg === "show" ? { tx: o.tx?.toLowerCase() ?? null } : null;
@@ -526,6 +544,40 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
         "It never shows the rules (drop, trigger, target), the forecast, the exact reserve or the addresses of unspent vaults: what a liquidator would need.",
         "Encrypted like the panel, under its own key: give this link only to the auditor. «auditor off» removes it; «auditor new» replaces it.",
       );
+      break;
+    }
+    case "invitado": {
+      const { datos } = rutas();
+      if (arg === "off") {
+        const n = desinvitar({ datos, nombre: o.nombre ?? null });
+        decir(n ? `${n} link${n === 1 ? "" : "s"} taken back: ${n === 1 ? "it launches" : "they launch"} nothing any more.` : "There was no link to take back.");
+        break;
+      }
+      if (arg && arg !== "new") throw new Aviso("guest, guest new --name \"Judges\", or guest off");
+      if (arg === "new") {
+        if (!process.env.SHIELD_ENCLAVE) throw new Aviso("a guest's browser talks to the enclave, and this agent isn't in one");
+        const mios = defensa().prestamos().filter((x) => x.estado === "armado" && x.sello);
+        const x = o.mercado || o.prestatario ? mios.find((y) => y.mercado.toLowerCase() === String(o.mercado).toLowerCase() && y.prestatario.toLowerCase() === String(o.prestatario).toLowerCase()) : mios.length === 1 ? mios[0] : null;
+        if (!x) throw new Aviso(mios.length ? "say which loan: --market and --borrower" : "there is no protected loan: «protect»");
+        const { codigo, invitado: i } = invitar({ datos, nombre: o.nombre, usos: numero(o.usos, 3), cantidad: o.cantidad ?? "1", dias: numero(o.dias, 45), mercado: x.mercado, prestatario: x.prestatario });
+        const sellados = (x.reserva ?? []).filter((v) => v.estado === "armado").length;
+        decir(
+          `Link for «${i.nombre}»: ${i.usos} rescue${i.usos === 1 ? "" : "s"} of ${i.cantidad} ${x.moneda ? String(x.moneda).toUpperCase() : "USDC"} each, until ${i.hasta.slice(0, 10)}:`,
+          `  ${enlaceInvitado(codigo)}`,
+          "Whoever has it can launch them, for real, and nothing else: the money leaves your reserve and pays your own debt. This is the only time the link is shown. «guest off» takes it back.",
+          `Each rescue uses up a sealed vault, and guests never take the last one in reserve: there ${sellados === 1 ? "is" : "are"} ${sellados} now («reseal --vaults 10» signs more). They stop too when the reserve or the loan has to come first, and at ${POR_HORA} an hour and ${POR_DIA} a day.`,
+        );
+        break;
+      }
+      const lista = leerInvitados(datos);
+      if (!lista.length) decir("No links given out. «guest new --name \"Judges\"» makes one.");
+      const todos = pedidos(datos);
+      for (const i of lista) {
+        const suyos = todos.filter((p) => p.invitado === i.id);
+        decir(`${i.nombre} · ${i.quitado ? "taken back" : Date.now() > Date.parse(i.hasta) ? "expired" : `until ${i.hasta.slice(0, 10)}`} · ${suyos.filter((p) => p.estado === "done").length} of ${i.usos} rescues of ${i.cantidad}`);
+        for (const p of suyos) decir(`  ${p.pedido.slice(0, 16).replace("T", " ")} ${p.estado}${p.tx_rescate ? ` https://bscscan.com/tx/${p.tx_rescate}` : p.error ? `: ${p.error}` : ""}`);
+      }
+      if (lista.some((i) => !i.quitado)) decir(`Taking orders now: ${estaAbierto(datos) ? "yes" : "no (it needs live mode, a healthy loan over Lista's minimum, sealed vaults and enough in the reserve)"}`);
       break;
     }
     case "adelanto": {
@@ -698,7 +750,8 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
     if (/provider destroyed|cancelled request/.test(String(e?.message))) return;
     acabar(1, describirError(e));
   });
-  main(process.argv.slice(2), { io })
+  porLaPuerta()
+    .then(() => main(process.argv.slice(2), { io }))
     .then((c) => acabar(c))
     .catch((e) => acabar(1, describirError(e)));
 }

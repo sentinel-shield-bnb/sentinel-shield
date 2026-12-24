@@ -1,0 +1,78 @@
+diff --git a/common/client-core/src/client/base_client/mod.rs b/common/client-core/src/client/base_client/mod.rs
+index 07d945f..1a85bbe 100644
+--- a/common/client-core/src/client/base_client/mod.rs
++++ b/common/client-core/src/client/base_client/mod.rs
+@@ -968,6 +968,21 @@ where
+     async fn determine_key_rotation_state(
+         client: &nym_http_api_client::Client,
+     ) -> Result<KeyRotationConfig, ClientCoreError> {
++        // bench: there is no directory to ask
++        if std::env::var_os("NYM_BENCH").is_some() {
++            use crate::client::replies::reply_controller::key_rotation_helpers::ReferenceEpoch;
++            return Ok(KeyRotationConfig {
++                epoch_duration: std::time::Duration::from_secs(3600),
++                rotation_state: nym_validator_client::models::KeyRotationState {
++                    validity_epochs: 24,
++                    initial_epoch_id: 0,
++                },
++                reference_epoch: ReferenceEpoch {
++                    absolute_epoch_id: 0,
++                    start_time: time::OffsetDateTime::now_utc(),
++                },
++            });
++        }
+         Ok(client.get_key_rotation_info().await?.into())
+     }
+ 
+diff --git a/sdk/rust/nym-sdk/src/ipr_wrapper/ip_mix_stream.rs b/sdk/rust/nym-sdk/src/ipr_wrapper/ip_mix_stream.rs
+index 5f9adca..0d880ff 100644
+--- a/sdk/rust/nym-sdk/src/ipr_wrapper/ip_mix_stream.rs
++++ b/sdk/rust/nym-sdk/src/ipr_wrapper/ip_mix_stream.rs
+@@ -132,12 +132,25 @@ impl IpMixStream {
+         }
+     }
+ 
++    /// bench: the same, with a client that is already connected.
++    pub async fn connect_with(client: MixnetClient, ipr_address: Recipient) -> Result<Self, Error> {
++        Self::connect_client(client, ipr_address, Some(semver::Version::new(1, 46, 0))).await
++    }
++
+     /// Open the mixnet stream and run the version-gated connect handshake.
+     async fn connect(
+         ipr_address: Recipient,
+         node_version: Option<semver::Version>,
+     ) -> Result<Self, Error> {
+-        let mut client = MixnetClient::connect_new().await?;
++        let client = MixnetClient::connect_new().await?;
++        Self::connect_client(client, ipr_address, node_version).await
++    }
++
++    async fn connect_client(
++        mut client: MixnetClient,
++        ipr_address: Recipient,
++        node_version: Option<semver::Version>,
++    ) -> Result<Self, Error> {
+         let mut stream = client.open_stream(ipr_address, Some(10)).await?;
+ 
+         info!("Connecting to IP packet router at {ipr_address}");
+diff --git a/service-providers/ip-packet-router/src/ip_packet_router.rs b/service-providers/ip-packet-router/src/ip_packet_router.rs
+index 44dc8d4..5099188 100644
+--- a/service-providers/ip-packet-router/src/ip_packet_router.rs
++++ b/service-providers/ip-packet-router/src/ip_packet_router.rs
+@@ -132,6 +132,16 @@ impl IpPacketRouter {
+         self.start(client, None).await
+     }
+ 
++    /// bench: with a gateway in this same process, and without LP.
++    #[cfg(target_os = "linux")]
++    pub async fn run_bench(
++        mut self,
++        gateway: Box<dyn GatewayTransceiver + Send + Sync>,
++    ) -> Result<(), IpPacketRouterError> {
++        let client = self.connect_mixnet_client(Some(gateway)).await?;
++        self.start(client, None).await
++    }
++
+     /// Run inside the nym-node that handed over `setup`.
+     #[cfg(target_os = "linux")]
+     pub async fn run_embedded(mut self, setup: EmbeddedSetup) -> Result<(), IpPacketRouterError> {

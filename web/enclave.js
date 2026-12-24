@@ -50,6 +50,7 @@
     valor('Owner', atestacion.dueno && `SHA-256 ${atestacion.dueno}`);
     valor("The agent's key", atestacion.jwk && `Ed25519 ${atestacion.jwk.x}`);
     valor('App', r.appId, r.appId && `https://trust.phala.com/app/${r.appId}`, "Phala's own report");
+    if (r.puerta) valor('Its way out', 'the Nym mixnet, and no other network', 'nym.html', 'where its traffic goes');
     if (app.kms_onchain) valor('Contract on Base', app.kms_onchain.app, `https://basescan.org/address/${app.kms_onchain.app}`, 'who may change the code');
     $('values').hidden = false;
   }

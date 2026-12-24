@@ -245,6 +245,28 @@ test("the decision is computed again from its own readings: 24/7 price, New York
   }
 });
 
+test("a payment smaller than the plan is explained: the reserve held no more", async () => {
+  const { d, falsa, web, publico, avanzar } = await conDefensa();
+  falsa.saldoUsdc = 12n * E18 / 10n;
+  await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, disparo: 11, objetivo: 14 });
+  d.ponerModo("real");
+  const u = Object.values(await d.ciclo())[0].ultima;
+  assert.equal(u.pagado, "1.18", "all that fits in 1.2 with NEAR's fee");
+  registro.crecer(10);
+  assert.equal(await d.recogerRecibos(), 1);
+  avanzar(60_000);
+  await d.ciclo();
+  const L = publico()[0];
+  const { C, revisar } = herramientas();
+  const prueba = JSON.parse(readFileSync(join(web, L.lastRescue.proof), "utf8"));
+  const pasos = await revisar(L, { nearOperation: L.lastRescue.nearOperation, paymentTx: L.lastRescue.paymentTx }, prueba);
+  assert.deepEqual(pasos.map((p) => p[1]), [true, true, true, true]);
+  assert.match(pasos[3][2], /the repayment is the same: 1\.4\d+ USDC\. The reserve held less, so it paid what was left: 1\.18\.$/);
+  // paying more than what is missing is never right
+  const x = JSON.parse(prueba.decision);
+  assert.match(C.rehacerDecision({ ...x, vaultHeld: E18.toString() }, { caida: 10, disparo: 11, objetivo: 14 }, abi.plan).fallos.join(), /pays more than it repays/);
+});
+
 test("money set aside: its receipt is kept while the vault is invisible and published only with the rescue", async () => {
   const sinPeligro = vigilante({ deuda: 20n * E18 });
   const { d, datos, web, publico, avanzar, cambiar, keeper } = await conDefensa(sinPeligro);

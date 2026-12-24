@@ -8,3 +8,6 @@
 !agente/package-lock.json
 !agente/src
 !agente/contratos
+!puerta
+puerta/target
+puerta/banco

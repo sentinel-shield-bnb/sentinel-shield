@@ -2,6 +2,22 @@
 
 What changed in each version of Shield.
 
+## 0.17.0 (24 Dec 2026)
+
+- The agent has no network. In the enclave, what it asks for leaves through the Nym mixnet, opened by a second container that holds no key and only knows nine services. Whoever answers sees an exit gateway, and whoever watches the machine sees a constant stream. Why, how it is measured and what it costs: [docs/NYM.md](docs/NYM.md).
+- The door has its own tunnel over Nym's client. In the tunnel that Nym publishes, one lost answer holds back all the ones after it: left for ten hours, 122 of them stopped. Side by side for two hours, it answered 252 questions of 339, and ours 396 of 396. Ours hands over what arrives, checks the road every ten seconds and tries a slow connection again beside the first. The bench that shows both, with Nym's real exit behind a mixnet that loses packets, is in [`puerta/banco`](puerta/banco/).
+- With the mixnet down for a minute, what saves a loan goes straight, and the rest waits. Each time is counted.
+- A page reads any loan through the mixnet from your browser, which refuses to go round it, and shows which road each of the agent's connections took. It has whole days, rounded, so that it never says when the agent pays.
+- `door report` asks every destination and writes the routing report. GitHub runs it with each version's image, through the real mixnet.
+- Behind the door the agent asks public BNB Chain nodes, without an account, and changes to another when one stops answering.
+- A guest can launch a real rescue. The owner gives out a link with a code (`guest new`), and whoever opens it orders a small rescue of the owner's loan, follows it for a minute and checks its proof. The amount, the loan and the limits are the owner's, and the loan's own defense always comes first.
+- When the reserve holds less than a rescue needs, Shield pays what is left instead of nothing, and the owner's panel asks for a top-up. The published decision says so, and the verifier explains the smaller payment.
+- Fixed: one time in nine, the vault that took over after a rescue had the same rules as the one just published. Now no vault takes rules that another vault of the same loan has had.
+- Fixed: a node that was down could hold a whole pass until it came back. Now it fails at once.
+- `deposit list` shows every top-up with its operation, and `deposit show last` puts the last one in ZEC on the public page.
+- The texts keep up with the exchanges, which since 6 December trade 23 hours a day on weekdays: «off-hours» means outside New York's regular session.
+- The first rescue from inside the enclave is on the home page: 24 December 2026, 81 seconds after our loan crossed its line, from a reserve topped up that morning with shielded ZEC. [The evidence](docs/EVIDENCE.md).
+
 ## 0.16.2 (24 Dec 2026)
 
 - The home page is a weekend to play. A wallet with NVIDIA shares, a loan, a reserve to hide, the closing bell and a crash, on a copy of BNB Chain that runs in the page with Lista's lending contract and Shield's vaults. Next to it is what everyone else can see, with the rest crossed out, and a button that tries to liquidate the loan.

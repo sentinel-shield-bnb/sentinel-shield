@@ -208,7 +208,8 @@ export async function medirEnclave({ url, fetch: pedir = fetch, verificar = veri
   let imagen = null;
   if (a.compose) {
     if (createHash("sha256").update(a.compose, "utf8").digest("hex") !== compose) throw new Error("the compose the enclave shows is not the one in its boot log");
-    const imagenes = imagenesDe(JSON.parse(a.compose).docker_compose_file);
+    // the agent and its door are two services of one image
+    const imagenes = [...new Set(imagenesDe(JSON.parse(a.compose).docker_compose_file))];
     if (!imagenes.length || imagenes.some((x) => !/@sha256:[0-9a-f]{64}$/.test(x))) throw new Error(`the compose runs images that are not pinned by digest: ${imagenes.join(", ") || "none"}`);
     imagen = imagenes.length === 1 ? imagenes[0] : imagenes;
   }

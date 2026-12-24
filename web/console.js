@@ -16,6 +16,8 @@ let actual = null;
 let pestana = null;
 
 const corta = (a) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : "");
+/** The order as its title: an operation or a transaction id is wider than a phone. */
+export const breve = (x) => (x.length > 26 ? `${x.slice(0, 10)}…${x.slice(-6)}` : x);
 function fallo(e) {
   $("error").textContent = e ? (e.name === "NotAllowedError" ? "Cancelled, or the passkey was not allowed." : e.message) : "";
   $("error").hidden = !e;
@@ -256,7 +258,8 @@ function tareas(e) {
   });
   return [
     { titulo: "NEAR Intents Agent API key", hecha: e.secretos["agent-api"], nota: "Make a new one at NEAR for the enclave: the server's has been on the server.", ...secreto("agent-api", "The key") },
-    { titulo: "BNB Chain node", hecha: e.secretos["bsc-rpc"], nota: "The RPC address the agent reads BNB Chain from.", ...secreto("bsc-rpc", "https://…") },
+    // behind the door it asks public nodes, without an account: there is no address to give
+    ...(e.puerta ? [] : [{ titulo: "BNB Chain node", hecha: e.secretos["bsc-rpc"], nota: "The RPC address the agent reads BNB Chain from.", ...secreto("bsc-rpc", "https://…") }]),
     {
       titulo: "The agent", hecha: Boolean(e.agente), nota: "On the server, shield-agente export prints a block of text. It names the agent and its published rescues, and holds no key.",
       cuerpo: [el("label", {}, "The block", el("textarea", { id: "bloque", rows: "4", autocomplete: "off", autocapitalize: "off", spellcheck: "false" }))],
@@ -290,7 +293,17 @@ function tareas(e) {
   ];
 }
 
+/** Which road its traffic takes, in one line. */
+function trafico(p) {
+  if (!p) return "";
+  if (!p.up) return p.fallback ? "The Nym mixnet is down right now. Only what saves a loan goes straight meanwhile, and the public account says so." : "The Nym mixnet is down right now, and nothing leaves without it.";
+  const fuera = p.directas ? `${p.directas} went straight while it was down` : "none by any other road";
+  return `Its traffic goes through the Nym mixnet: ${p.mixnet} connection${p.mixnet === 1 ? "" : "s"} today, ${fuera}.${p.distinta === false ? " WARNING: the last check saw this machine's own address." : ""}`;
+}
+
 function pintar(e) {
+  $("trafico").textContent = trafico(e.puerta);
+  $("trafico").hidden = !e.puerta;
   const armados = e.prestamos.filter((p) => p.estado === "armado");
   const viva = e.modo === "live";
   const cuales = armados.map((p) => `${p.simbolo} of ${corta(p.prestatario)}, ${p.reserva} vault${p.reserva === 1 ? "" : "s"} in reserve`).join("; ");
@@ -356,7 +369,7 @@ $("otra").addEventListener("click", comprobar);
 $("libre").addEventListener("submit", (ev) => {
   ev.preventDefault();
   const args = palabras($("linea").value);
-  if (args.length) correr(args.join(" "), args);
+  if (args.length) correr(args.map(breve).join(" "), args);
 });
 $("respuesta").addEventListener("submit", (ev) => {
   ev.preventDefault();

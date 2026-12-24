@@ -69,6 +69,7 @@ flowchart TB
 | Copilot | [`agente/src/copiloto.mjs`](../agente/src/copiloto.mjs) | CLI | Ask the model, verify the answer, propose rules | Apply anything without the owner's signature |
 | Contracts | [`contracts/src`](../contracts/src) | BNB Chain | Repay one loan, refund one owner | Anything else: no admin, no upgrade |
 | The enclave (optional) | [`agente/src/enclave.mjs`](../agente/src/enclave.mjs), [`deploy/enclave`](../deploy/enclave/) | The agent, the keeper and a watcher of its own in an attested machine (Intel TDX), instead of `shield-defensa.service` | The same as the agent | Show its keys, rules or vaults to whoever runs it |
+| The door (with the enclave) | [`puerta`](../puerta) | A container of its own next to the agent's | Open connections to nine services' hosts through the Nym mixnet; count them by day | Read them (TLS ends at the agent); hold a key; reach any other host |
 | Website | [`web`](../web) | Caddy, static files owned by root | Show public data; collect a passkey signature; verify a rescue in the browser | Reach the server's keys or data |
 
 ## User journey
@@ -180,12 +181,13 @@ A withdrawal anywhere else is refused by the API with `policy_destination_denied
 | `key-grant`, `revoke-token` | A key of the agent's own, made where it runs and signed by the owner, instead of a bearer token |
 | `take-over` | Makes this agent, on the server or in the enclave, the only one that can pay: its key and its vaults signed, every other key revoked |
 | `export`, `import` | The move into the enclave: only what is public and the names of the loans |
+| `door`, `door report` | How what the agent asks for leaves its machine today; and the whole routing report, asking every destination now ([NYM.md](NYM.md)) |
 
 ## Invisible vaults
 
 1. **Seal.** `protect` draws a random 32-byte nonce and seals the loan's rules with it: `seal = keccak256(abi.encode(nonce, keccak256(rules)))`. The factory puts the seal in the CREATE2 salt, so the vault's address depends on market, borrower, owner and seal. Without the seal nobody can derive it from the loan.
 2. **Sign.** `protect` also seals reserve vaults (two by default), each with its own nonce and rules moved toward an earlier defense: the trigger up to 1 point further below the LLTV, the forecast drop up to 2 points larger. The owner signs all the addresses as destinations with one Face ID, and the phone recomputes each address from its seal before the button works. Nothing exists on BNB Chain yet.
-3. **Rescue.** When a defense is due, the agent pays the sealed address from its confidential balance, and the keeper calls `createAndDefend`, which deploys the vault and repays the loan in one transaction. With no money there, the whole transaction reverts and leaves nothing behind.
+3. **Rescue.** When a defense is due, the agent pays the sealed address from its confidential balance, and the keeper calls `createAndDefend`, which deploys the vault and repays the loan in one transaction. If the reserve holds less than that, it pays what is left (from a dollar up, and never below Lista's minimum loan), and the owner's panel asks for a top-up. With no money there, the whole transaction reverts and leaves nothing behind.
 4. **Prove.** That transaction emits the seal. Shield then publishes the nonce and the rules, so anyone can recompute the seal and the address, and check that the vault and its rules were fixed before the owner signed. With them go NEAR's receipt of the payment and the decision behind it (below).
 5. **Private submission.** The keeper sends the rescue through a private BNB Chain RPC first (BlockRazor *fullprivacy* by default), so it never sits in the public mempool; if it is not included in time, the same signed transaction goes public.
 6. **Move on.** The loan switches to its next reserve vault. The published vault is marked spent, and the next defense comes from an address nobody knows, with rules that are not exactly the published ones. When the reserve runs out, `reseal` signs new ones; until then the last vault keeps working, in the open.
@@ -227,7 +229,7 @@ The keeper is a BNB Chain wallet on the server that only pays gas. Stolen, it ca
 | `mode live \| simulation` | Simulation (the default) computes and logs; live pays |
 
 The `shield-defensa` service runs the loop every minute:
-- it waits 10 minutes after each rescue or failure;
+- it waits 10 minutes after each rescue, and after a failure that may have left a payment on its way. If nothing was paid, or the money is already in the vault, it tries again on the next pass, then after twice as long each time;
 - next to the passes, never inside one, it follows the top-ups and collects NEAR's receipts, so a slow answer never holds back a rescue;
 - it publishes `datos/defensa.json` for the page: each rescue with its seal, nonce, rules, transactions and receipt. It never publishes the reserve's size, how many loans are protected, or whether a rescued loan still is.
 
@@ -241,7 +243,8 @@ flowchart LR
   subgraph Phala["Phala Cloud"]
     GW["Gateway"]
     subgraph TD["Shield's enclave (Intel TDX)"]
-      Agent["Agent, keeper, watcher<br/>keys, rules, vaults"]
+      Agent["Agent, keeper, watcher<br/>keys, rules, vaults<br/>no network"]
+      Door["The door<br/>no keys"]
     end
   end
   subgraph Server["Shield's server"]
@@ -251,12 +254,15 @@ flowchart LR
   Base["App's contract on Base<br/>which code gets the keys"]
   NEAR["NEAR Intents"]
   BNB["BNB Chain"]
-  Phone -- "attestation, then encrypted orders" --> GW --> Agent
+  Phone -- "attestation, then encrypted orders" --> GW --> Door --> Agent
+  Agent -- "everything it asks for" --> Door
   Agent -- "public and encrypted files" --> Mirror --> Site
   Base -. "allows the compose" .-> TD
-  Agent -- "withdraw, within the policy" --> NEAR
-  Agent -- "createAndDefend" --> BNB
+  Door == "Nym mixnet" ==> NEAR
+  Door == "Nym mixnet" ==> BNB
 ```
+
+The enclave runs two containers of one image. **The agent** holds every key and has no network. **The door** holds none: it opens the agent's connections through the Nym mixnet, to the hosts on [a public list](../puerta/flujos.json), and passes on to the agent whoever calls the machine. Their only contact is two Unix sockets in a shared folder. Why, how it is measured and what it costs: [NYM.md](NYM.md).
 
 | Piece | Code |
 | --- | --- |
@@ -264,6 +270,7 @@ flowchart LR
 | The attestation and its checks | [`tee.mjs`](../agente/src/tee.mjs), [`web/tee.js`](../web/tee.js) |
 | The owner's channel | [`canal.mjs`](../agente/src/canal.mjs), [`web/canal.js`](../web/canal.js), [`web/console.html`](../web/console.html) |
 | The move, the mirror and the radar's cover list, encrypted for the enclave | [`traslado.mjs`](../agente/src/traslado.mjs) |
+| The door: the way out through the Nym mixnet, and the way in | [`puerta/`](../puerta/), [`puerta.mjs`](../agente/src/puerta.mjs), [`informe.mjs`](../agente/src/informe.mjs) |
 | The image, the compose and the deployment | [`deploy/enclave/`](../deploy/enclave/), [`image.yml`](../.github/workflows/image.yml), [`despliegue.mjs`](../agente/src/despliegue.mjs) |
 
 ## Risk copilot
@@ -286,13 +293,15 @@ flowchart LR
 
 ## Website
 
-[`web/`](../web/) is the public site: plain HTML, CSS and JavaScript served by Caddy with a strict Content-Security-Policy. It loads nothing from third parties, fonts included; the only other hosts a visitor's browser reads are two public BNB Chain nodes, on the pages that check a loan or a rescue, and, once there is one, the enclave and a public Base node, on the pages that check it.
-- **Pages.** `index.html`, the home, with a weekend to play; `judges.html`; `data.html`, everything the watcher and the defense publish; `radar.html`; `verificar.html`; `zec.html`, a ZEC top-up of the reserve; `enclave.html`, which checks the enclave in the visitor's browser; and the owner's `panel.html`, `dueno.html` and `console.html`.
+[`web/`](../web/) is the public site: plain HTML, CSS and JavaScript served by Caddy with a strict Content-Security-Policy. It loads nothing from third parties, fonts included; the only other hosts a visitor's browser reads are two public BNB Chain nodes, on the pages that check a loan or a rescue; Nym's directory and gateways, on the mixnet page; and, once there is one, the enclave and a public Base node, on the pages that check it.
+- **Pages.** `index.html`, the home, with a weekend to play; `judges.html`; `data.html`, everything the watcher and the defense publish; `radar.html`; `verificar.html`; `zec.html`, a ZEC top-up of the reserve; `enclave.html`, which checks the enclave in the visitor's browser; `nym.html`, which reads a loan through the Nym mixnet from the visitor's browser and shows the door's account; and the owner's `panel.html`, `dueno.html` and `console.html`.
 - **The weekend** ([`finde.js`](../web/finde.js), [`mundo.js`](../web/mundo.js)) happens on a copy of BNB Chain that lives in the page: an Ethereum virtual machine (`evm.js`) that starts from [`mundo.json`](../web/mundo.json). That file holds Lista's lending contract, our demo loan's market and Shield's vault factory, at the addresses they have on BNB Chain; [`mundo.mjs`](../contracts/scripts/mundo.mjs) builds it from the contracts the tests use, and the public checks build it again on every change. The visitor's wallet is made in the page, and every transaction is signed, run and hashed there. The agent decides with the watcher's plan ([`abi.js`](../web/abi.js)). Two things are played: the price, and the payment that NEAR Intents makes. In the copy anyone may liquidate; on BNB Chain this market takes three liquidators, chosen by Lista (`getLiquidationWhitelist`, read on 23 December 2026). Nothing leaves the page, and a signature made there is worth nothing on BNB Chain, because the copy has another chain number.
 - **The sky** ([`cielo.js`](../web/cielo.js)): the site is light while New York is open and dark while it's closed. On the home page it follows the bell.
 - **Bundles.** Four scripts hold code from npm packages: `near.js` (NEAR's SDK, for the receipts), `dcap.js` (Phala's verifier of Intel TDX quotes, for the owner's phone), `qr.js` and `evm.js` (ethereumjs). Their sources are the `*-entrada.js` files next to them, and [`deploy/construir_web.sh`](../deploy/construir_web.sh) builds them again with pinned versions and compares: the public checks run it on every change.
+- **The mixnet page** (`nym.html`, `nym.js`) has a Content-Security-Policy of its own: this site, Nym's directory and its gateways, and no BNB Chain node, so the browser itself keeps its question from going round the mixnet. Nym's client for browsers (`@nymproject/mix-tunnel`, 18 MB) isn't in this repository: `deploy/instalar_web.sh` brings it from npm and checks its SHA-512. The page and `radar.html` read loans with the same code ([`prestamos.js`](../web/prestamos.js)).
 - `shield web` writes `datos/shield.json` from the watcher's database: public on-chain data only (prices, switch state, block numbers). A separate `shield-web` service runs it every minute with no network access.
 - **The owner's panel** (`panel.html`): on every pass the defense service writes `datos/panel.enc`, the panel's data (loans and their forecast, the invisible vault, reserve vaults, prefund, the confidential balance, the keeper's gas, the agent's credential and warnings) encrypted with AES-256-GCM. The key is 32 random bytes in `data/agente/panel.key` (mode 600); `shield-agente panel` prints the link `panel.html#k=<key>`, and `panel new` replaces the key. The page decrypts the file with WebCrypto: the key travels after the `#`, which a browser never sends to a server, and stays in the device's storage so a Home Screen app opens without the link. Without a key the page shows a made-up loan priced with Lista's live TSLAB price.
 - **Lista radar and «Check a loan»** (`radar.html`, `radar.js`, `abi.js`): the radar's totals come from `datos/radar.json`. «Check a loan» reads any address's positions in every bStock market straight from a public BNB Chain node with Multicall3 (encoded by `abi.js`, no libraries), computes the plan with the watcher's math and Shield's default rules, and seals an invisible vault with `comprobar.js`: a random nonce, the seal and the CREATE2 address, all on the page. The address travels after the `#`, never to Shield's server.
 - **The auditor's view** (`panel.html#a=<key>`): `shield-agente auditor` creates `data/agente/auditor.json` (its own key, a label and an expiry), and the defense service writes `datos/auditor.enc`, encrypted under that key with the label `shield-auditor-v1`: protected loans, every rescue, the signed policy's limits without destination addresses, the agent's credential and the reserve as a range. It is removed from the website once the access expires or is removed.
+- **A guest's rescue** (`live.html#<code>`): `guest new` keeps the code's hash in `data/agente/invitados.json` and prints the link. The page asks the enclave (`POST /live`), which checks the code and its limits and writes the order in `data/agente/directo/`. The defense takes it between two passes, so it never runs beside another rescue, reads the loan again and pays only if the loan, its vaults and its reserve can spare it. `datos/live.json` says how far it is, and names the vault and the transactions only once the vault exists.
 - `deploy/instalar_web.sh` installs the page and adds the site to Caddy. It validates the config first and rolls back if the reload fails.

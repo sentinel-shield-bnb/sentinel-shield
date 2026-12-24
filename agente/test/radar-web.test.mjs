@@ -1,5 +1,6 @@
-// The radar page's ABI code and loan math (web/abi.js) against ethers and the watcher's numbers:
-// what a visitor's browser reads and computes must match what Shield computes.
+// The radar page's ABI code and loan math (web/abi.js) against ethers and the watcher's numbers, and
+// how it reads an address's loans (web/prestamos.js, which the mixnet page shares): what a visitor's
+// browser reads and computes must match what Shield computes.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -8,7 +9,7 @@ import { AbiCoder, Interface, Wallet, hexlify, randomBytes } from "ethers";
 
 const ctx = { TextEncoder, crypto: globalThis.crypto };
 vm.createContext(ctx);
-for (const f of ["keccak.js", "abi.js"]) vm.runInContext(readFileSync(new URL(`../../web/${f}`, import.meta.url), "utf8"), ctx);
+for (const f of ["keccak.js", "abi.js", "prestamos.js"]) vm.runInContext(readFileSync(new URL(`../../web/${f}`, import.meta.url), "utf8"), ctx);
 const A = ctx.shieldAbi;
 const abi = AbiCoder.defaultAbiCoder();
 const multicall = new Interface(["function aggregate3((address target, bool allowFailure, bytes callData)[] calls) payable returns ((bool success, bytes returnData)[] returnData)"]);
@@ -16,7 +17,9 @@ const moolah = new Interface([
   "function position(bytes32 id, address user) view returns (uint256 supplyShares, uint128 borrowShares, uint128 collateral)",
   "function getPrice((address loanToken, address collateralToken, address oracle, address irm, uint256 lltv) marketParams) view returns (uint256)",
   "function market(bytes32 id) view returns (uint128, uint128, uint128, uint128, uint128, uint128)",
+  "function minLoan((address loanToken, address collateralToken, address oracle, address irm, uint256 lltv) marketParams) view returns (uint256)",
 ]);
+const otros = new Interface(["function peek(address) view returns (uint256)", "function isEnabled(address) view returns (bool)"]);
 
 test("the browser's calls and Multicall3 encoding are ethers'", () => {
   const id = hexlify(randomBytes(32));
@@ -71,4 +74,43 @@ test("the page's plan gives the watcher's numbers (plan.rs's spec example and th
   assert.equal(t.total, true);
   assert.equal(t.repago, 20n * E18);
   assert.match(A.nonceAleatorio(), /^0x[0-9a-f]{64}$/);
+});
+
+test("an address's loans are read a hundred markets at a time, and a call that fails spoils nothing else", async () => {
+  const E18 = 10n ** 18n;
+  const quien = Wallet.createRandom().address, usdc = Wallet.createRandom().address;
+  const mercados = Array.from({ length: 130 }, (_, i) => ({ id: hexlify(randomBytes(32)), symbol: `S${i}`, loanSymbol: "USDC", loan: usdc, collateral: Wallet.createRandom().address, oracle: Wallet.createRandom().address, irm: Wallet.createRandom().address, lltv: "750000000000000000", decLoan: 18, decCollateral: 18 }));
+  const [conUno, sinPrecio] = [mercados[7], mercados[120]];
+  const L = ctx.shieldPrestamos.LISTA;
+  // a node that answers what the contracts would
+  const responder = (to, data) => {
+    const f = [moolah, otros].map((x) => x.parseTransaction({ data })).find(Boolean);
+    const m = mercados.find((x) => x.id === f.args[0] || x.collateral === f.args[0]?.collateralToken || x.collateral === f.args[0]);
+    if (f.name === "position") {
+      assert.deepEqual([to, f.args[1]], [L.moolah, quien]);
+      const suyo = m === conUno || m === sinPrecio;
+      return abi.encode(["uint256", "uint128", "uint128"], suyo ? [0n, 1539n * 10n ** 22n, 2878n * 10n ** 14n] : [0n, 0n, 0n]);
+    }
+    if (f.name === "market") return abi.encode(Array(6).fill("uint128"), [0n, 0n, 1539n * 10n ** 16n, 1539n * 10n ** 22n, 0n, 0n]);
+    if (f.name === "getPrice") return m === sinPrecio ? null : abi.encode(["uint256"], [1406n * 10n ** 35n]);
+    if (f.name === "peek") return to !== L.priceOracle || m === sinPrecio ? null : abi.encode(["uint256"], [f.args[0] === usdc ? 1_00000000n : 140_60000000n]);
+    if (f.name === "isEnabled") return to === L.marketSwitch ? abi.encode(["bool"], [m !== conUno]) : null;
+    return abi.encode(["uint256"], [15n * E18]);
+  };
+  let preguntas = 0;
+  const pedir = async ([{ to, data }, bloque]) => {
+    preguntas += 1;
+    assert.deepEqual([to, bloque], [ctx.shieldPrestamos.MULTICALL, "latest"]);
+    const [llamadas] = multicall.decodeFunctionData("aggregate3", data);
+    assert.ok(llamadas.length <= 100);
+    return multicall.encodeFunctionResult("aggregate3", [llamadas.map((c) => { const r = responder(c.target, c.callData); return [r !== null, r ?? "0x"]; })]);
+  };
+  const r = await ctx.shieldPrestamos.leer({ quien, mercados, pedir });
+  assert.equal(preguntas, 3); // 130 positions at 100 a time, and everything about the two loans
+  assert.deepEqual([...r].map((x) => x.m.symbol), ["S7", "S120"]);
+  const [a, b] = r;
+  assert.deepEqual([a.colateral, a.deuda, a.estado.precio, a.estado.usdColateral, a.estado.usdPrestado, a.estado.abierta, a.estado.minimo], [2878n * 10n ** 14n, 1539n * 10n ** 16n, 1406n * 10n ** 35n, 140.6, 1, false, 15n * E18]);
+  assert.deepEqual([b.estado.precio, b.estado.usdColateral, b.estado.abierta], [0n, null, true], "without a price, it says so instead of making one up");
+  assert.deepEqual([...await ctx.shieldPrestamos.leer({ quien, mercados: mercados.slice(20, 40), pedir })], []);
+  await assert.rejects(ctx.shieldPrestamos.leer({ quien: "0x123", mercados, pedir }), /not a BNB Chain address/);
 });

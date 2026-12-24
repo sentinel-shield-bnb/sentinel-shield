@@ -2,7 +2,7 @@
 # Installs or updates Shield on the server, isolated from every other project on it.
 #
 # Usage, as root, with the package extracted into a folder of root's:
-#   bash /root/shield-v0.16.2/deploy/instalar.sh
+#   bash /root/shield-v0.17.0/deploy/instalar.sh
 #
 # What it does:
 #   1. Creates the system user `shield`, with no password, no login shell and no extra groups.
@@ -44,7 +44,7 @@ como() { sudo -u "$USR" -H "$@"; }
 
 [ "$(id -u)" -eq 0 ] || fallo "run it as root"
 [ -f "$AQUI/Cargo.toml" ] && [ -f "$AQUI/deploy/$UNIT" ] || fallo "cannot find the package in $AQUI"
-case "$AQUI/" in "$RAIZ"/*) fallo "run it from root's copy (for example /root/shield-v0.16.2), not from $RAIZ" ;; esac
+case "$AQUI/" in "$RAIZ"/*) fallo "run it from root's copy (for example /root/shield-v0.17.0), not from $RAIZ" ;; esac
 [ "$(uname -m)" = x86_64 ] || fallo "this installer is for x86_64"
 NODE=$RAIZ/node
 AENV=$RAIZ/config/agente.env
@@ -79,7 +79,7 @@ stat -c '  %U:%G %a %n' "$RAIZ" "$RAIZ"/home "$RAIZ"/src "$RAIZ"/bin "$RAIZ"/con
 
 paso "3/11 code"
 como find "$RAIZ/src" -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} +
-tar -C "$AQUI" --exclude=./target --exclude='*.db' --exclude='*.env' --exclude=./contracts/node_modules --exclude=./contracts/vendor --exclude=./contracts/artifacts --exclude=./contracts/cache --exclude=./agente/node_modules -cf - . | como tar -C "$RAIZ/src" --no-overwrite-dir -xf -
+tar -C "$AQUI" --exclude=./target --exclude=./puerta/target --exclude=./puerta/banco/nym --exclude=./puerta/banco/target --exclude='*.db' --exclude='*.env' --exclude=./contracts/node_modules --exclude=./contracts/vendor --exclude=./contracts/artifacts --exclude=./contracts/cache --exclude=./agente/node_modules -cf - . | como tar -C "$RAIZ/src" --no-overwrite-dir -xf -
 carpeta "$USR" "$USR" 750 "$RAIZ/src"
 echo "  $(como find "$RAIZ/src" -path "$RAIZ/src/target" -prune -o -type f -print | wc -l) files in $RAIZ/src"
 
@@ -135,7 +135,7 @@ como bash -c "set -uo pipefail; export PATH=$NODE/bin:\$PATH; cd $RAIZ/src/agent
   npm prune --omit=dev --ignore-scripts --no-audit --no-fund >> npm.log 2>&1 || { tail -30 npm.log; exit 1; }" | sed 's/^/  /'
 rm -rf "$RAIZ/agente.nuevo"
 mkdir "$RAIZ/agente.nuevo"
-cp -a "$RAIZ/src/agente/package.json" "$RAIZ/src/agente/src" "$RAIZ/src/agente/contratos" "$RAIZ/src/agente/node_modules" "$RAIZ/agente.nuevo/"
+cp -a "$RAIZ/src/agente/package.json" "$RAIZ/src/agente/src" "$RAIZ/src/agente/contratos" "$RAIZ/src/agente/node_modules" "$RAIZ/src/puerta/flujos.json" "$RAIZ/agente.nuevo/"
 chown -R root:"$USR" "$RAIZ/agente.nuevo"
 chmod -R u+rwX,g+rX,g-w,o-rwx "$RAIZ/agente.nuevo"
 rm -rf "$RAIZ/agente"

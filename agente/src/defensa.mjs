@@ -23,9 +23,11 @@ import { formatEther, getAddress } from "ethers";
 import { monedaDeToken } from "./config.mjs";
 import { Aviso, describirError } from "./agente.mjs";
 import { escribirDecision } from "./decision.mjs";
+import { RESTO_RESERVA, VAULTS_MINIMOS, anotarAbierto, guardarPedido, leerInvitados, pedidoPublico, pedidos } from "./invitados.mjs";
 import { actualizarDeposito, archivoDePagina, completarDeposito, conPagina, guardarDepositos, leerDepositos, terminado, vistaDePagina } from "./depositos.mjs";
 import { aAtomico, deAtomico, destinosDe, direccion } from "./politica.mjs";
-import { nuevoSello, reglasDeReserva } from "./sello.mjs";
+import { cambiarNodo, carpetaPuerta, libroPuerta, redPropia, salidaPublica } from "./puerta.mjs";
+import { estrategiaTexto, nuevoSello, reglasDeReserva } from "./sello.mjs";
 import { AAD_AUDITOR, cifrarPanel, datosAuditor, datosPanel, leerAuditor, leerClavePanel } from "./panel.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
@@ -46,6 +48,10 @@ const ADELANTO_REINTENTO_MS = 60 * 60_000;
 const SALDOS_CADA_MS = 5 * 60_000;
 /** A receipt NEAR's log does not cover yet is asked for again on the next pass; after a failure, later. */
 const RECIBO_REINTENTO_MS = 10 * 60_000;
+/** Behind the door: failed reads in a row before another node is asked, and how often the agent tries
+ * to get out without the door. */
+const LECTURAS_FALLIDAS = 3;
+const RED_CADA_MS = 60 * 60_000;
 /** A NEAR Intents operation id, before it becomes part of a file's name. */
 const OPERACION = /^[A-Za-z0-9_-]{4,100}$/;
 
@@ -69,7 +75,7 @@ export function cantidadAdelanto(p, { cantidad = null } = {}, azar = 0.5, decima
   if (x > tope) x = tope;
   return (x / centimo) * centimo;
 }
-const VERSION = "0.16.2";
+const VERSION = "0.17.0";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -91,6 +97,9 @@ export class Defensa {
     this.azar = o.azar ?? (() => randomInt(0, 1_000_000) / 1_000_000);
     // the 24/7 market the forecast looks at off-hours (Hyperliquid's xyz perpetuals); "off" turns it off
     this.senal = o.senal ?? process.env.SHIELD_SENAL ?? "xyz";
+    // the folder of the door every question leaves by, if this agent has no network of its own
+    this.puerta = o.puerta ?? carpetaPuerta();
+    this.mirarRed = o.mirarRed ?? redPropia;
   }
 
   ruta(n) {
@@ -147,16 +156,33 @@ export class Defensa {
     // random nonce makes a clash impossible in practice; the vaults this server already knows are
     // checked here instead.
     const conocidos = this.vaultsConocidos();
+    const { publicas, selladas } = this.reglasDe(mercado, pr);
+    const usadas = [...publicas, ...selladas];
     const out = [];
     for (let i = 0; i < n; i++) {
-      const reglas = i === 0 && base.exactas ? base : reglasDeReserva(base);
+      // the owner's exact rules open a loan's defense, unless a rescue has already published them
+      const reglas = i === 0 && base.exactas && !publicas.includes(estrategiaTexto(base)) ? base : reglasDeReserva(base, { usadas });
       const s = nuevoSello(reglas);
+      usadas.push(s.texto);
       const vault = await this.keeper.direccionSellada({ mercado, prestatario: pr, dueno: du, sello: s.sello });
       if (conocidos.has(vault.toLowerCase())) throw new Error("a sealed address repeats one this server already used: not protecting");
       conocidos.add(vault.toLowerCase());
       out.push({ vault, fabrica, sello: s.sello, nonce: s.nonce, estrategia: s.texto, caida: reglas.caida, disparo: reglas.disparo, objetivo: reglas.objetivo });
     }
     return out;
+  }
+
+  /** The rules a loan has had, as the text that was sealed and in order: `publicas`, published by its
+   * rescues, and `selladas`, those of the vaults that still wait. */
+  reglasDe(mercado, prestatario) {
+    const publicas = [], selladas = [];
+    for (const x of [...leer(this.ruta("prestamos-anteriores.json"), []), ...this.prestamos()]) {
+      if (!mismo(x, mercado, prestatario)) continue;
+      for (const v of x.gastados ?? []) publicas.push(v.estrategia);
+      (x.revelado ? publicas : selladas).push(x.estrategia);
+      for (const v of x.reserva ?? []) selladas.push(v.estrategia);
+    }
+    return { publicas: publicas.filter(Boolean), selladas: selladas.filter(Boolean) };
   }
 
   /** Every vault address this server has sealed: current, reserve, spent and retired. */
@@ -321,21 +347,41 @@ export class Defensa {
   }
 
   /** Pays whatever the sealed address is missing, then deploys and repays in one transaction. Returns
-   * the record. `p` is the plan it follows; `que`, "rescue" or, with an amount the owner gave, "manual". */
-  async rescate(x, { repago, token, m, motivo, p, que = "rescue", todo = false, adelanto = null }) {
+   * the record. `p` is the plan it follows; `que`, "rescue", "manual" with an amount the owner gave, or
+   * "guest" from a guest's link, who follows it step by step (`alPaso`). */
+  async rescate(x, { repago, token, m, motivo, p, que = "rescue", todo = false, adelanto = null, alPaso = () => {} }) {
     // a rescue is due: the first time the vault's balance is asked, and to the private RPC first
     const saldo = await this.keeper.saldoEn(x.vault, token, { privado: true });
-    const falta = repago > saldo ? repago - saldo : 0n;
+    let falta = repago > saldo ? repago - saldo : 0n;
+    let corto = 0n;
     let pago = null;
     let decision = null;
-    if (falta > 0n) {
+    const pagar = () => {
       // written before the payment is requested, which carries its hash
-      decision = escribirDecision({ que, x, p, paga: falta, repago, simbolo: m.simbolo, ahora: this.ahora() });
-      pago = await this.agente.defender({ destino: x.vault, cantidad: deAtomico(falta, m.decimales), moneda: m.clave, motivo, decision });
+      decision = escribirDecision({ que, x, p, paga: falta, repago, habia: saldo, simbolo: m.simbolo, ahora: this.ahora() });
+      return this.agente.defender({ destino: x.vault, cantidad: deAtomico(falta, m.decimales), moneda: m.clave, motivo, decision });
+    };
+    if (falta > 0n) {
+      alPaso("paying");
+      try {
+        pago = await pagar();
+      } catch (e) {
+        // the reserve holds less than that: what is left still takes the loan away from its limit. It has
+        // to be worth a vault, and to leave the debt over Lista's minimum loan. An amount that the owner
+        // gave is paid whole or not at all
+        const tope = BigInt(p.deuda_raw ?? 0) - BigInt(p.prestamo_minimo_raw ?? 0) - 2n - saldo;
+        const cabe = que !== "rescue" || e.codigo !== "insufficient_balance" ? 0n : e.cabe < tope ? e.cabe : tope;
+        if (cabe < 10n ** BigInt(m.decimales) || cabe >= falta) throw e;
+        this.agente.decir(`WARNING: the reserve holds less than this rescue needs: paying ${deAtomico(cabe, m.decimales)} of ${deAtomico(falta, m.decimales)} ${m.simbolo}. Top it up: «deposit».`);
+        corto = falta - cabe;
+        falta = cabe;
+        pago = await pagar();
+      }
       if (pago?.status !== "SUCCESS") throw Object.assign(new Error(`the payment ended in ${pago?.status ?? "?"}${pago?.failure_code ? ` (${pago.failure_code})` : ""}`), { pagoDudoso: pago?.status !== "FAILED" });
-      const llegado = await this.keeper.esperarSaldoEn(x.vault, token, repago);
-      if (llegado < repago) this.agente.decir(`WARNING: the sealed address holds ${deAtomico(llegado, m.decimales)} ${m.simbolo}, less than expected; the rescue uses what is there.`);
+      const llegado = await this.keeper.esperarSaldoEn(x.vault, token, saldo + falta);
+      if (llegado < saldo + falta) this.agente.decir(`WARNING: the sealed address holds ${deAtomico(llegado, m.decimales)} ${m.simbolo}, less than expected; the rescue uses what is there.`);
     }
+    alPaso("paid");
     // money set aside ahead of time is all used: left in a spent, public vault it would show that
     // the loan is still defended (the contract still keeps the debt above Lista's minimum loan)
     const maximo = todo && saldo > repago ? saldo : repago;
@@ -369,6 +415,8 @@ export class Defensa {
       decision: decision?.texto ?? null,
       adelanto: adelanto ?? null,
       resto: resto > 0n ? deAtomico(resto, m.decimales) : null,
+      corto: corto > 0n ? deAtomico(corto, m.decimales) : null,
+      que,
     };
   }
 
@@ -426,6 +474,17 @@ export class Defensa {
       a.cuando = new Date(this.ahora() + ADELANTO_REINTENTO_MS).toISOString();
       this.agente.decir(`[${x.simbolo}] prefund failed, trying again in an hour: ${a.error}`);
     }
+  }
+
+  /** Behind the door the node is a public one: after three reads in a row that fail, the next one. */
+  lecturaFallida() {
+    this._sinLeer = (this._sinLeer ?? 0) + 1;
+    if (!this.puerta || this._sinLeer < LECTURAS_FALLIDAS) return;
+    this._sinLeer = 0;
+    const nodo = cambiarNodo(this.datos);
+    process.env.BSC_RPC_URL = nodo;
+    this.keeper?.usarNodo?.(nodo);
+    this.agente.decir(`Three reads in a row have failed: asking another BNB Chain node from now on (${new URL(nodo).host}).`);
   }
 
   /** Manual rescue of a protected loan: the plan's amount if a defense is due, or the amount given. */
@@ -511,10 +570,12 @@ export class Defensa {
       }
       // only a failure once a rescue has begun makes the next try wait
       let enJuego = false;
+      let p = null;
       try {
-        const p = await this.agente.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, senal: this.senal, callado: true });
-        e.plan = { abierta: p.accion_abierta, fuera_de_horario: p.fuera_de_horario ?? null, ltv: p.ltv_pct, ltv_previsto: p.ltv_previsto_pct, caida: p.caida_pct, disparo: p.disparo_pct, objetivo: p.objetivo_pct, decision: p.decision, repago: p.repago, bloque: p.bloque, lltv: p.lltv_pct ?? null, deuda: p.deuda ?? null, moneda: p.prestado?.simbolo ?? null, senal: p.senal ? { mercado: p.senal.mercado, precio: p.senal.precio_usd, diferencia: p.senal.diferencia_pct, usada: Boolean(p.senal.usada) } : null };
+        p = await this.agente.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, senal: this.senal, callado: true });
+        e.plan = { abierta: p.accion_abierta, fuera_de_horario: p.fuera_de_horario ?? null, ltv: p.ltv_pct, ltv_previsto: p.ltv_previsto_pct, caida: p.caida_pct, disparo: p.disparo_pct, objetivo: p.objetivo_pct, decision: p.decision, repago: p.repago, bloque: p.bloque, lltv: p.lltv_pct ?? null, deuda: p.deuda ?? null, margen: Defensa.margen(p), moneda: p.prestado?.simbolo ?? null, senal: p.senal ? { mercado: p.senal.mercado, precio: p.senal.precio_usd, diferencia: p.senal.diferencia_pct, usada: Boolean(p.senal.usada) } : null };
         e.error = null;
+        this._sinLeer = 0;
         if (p.decision !== "defender") {
           delete e.fallos;
           await this.adelantar(x, e, p, modo);
@@ -556,14 +617,107 @@ export class Defensa {
         if (enJuego) {
           e.fallos = (e.fallos ?? 0) + 1;
           e.enfriamiento = new Date(this.ahora() + (err.pagoDudoso ? ENFRIAMIENTO_MS : Math.min(ENFRIAMIENTO_MS, REINTENTO_MS * 2 ** (e.fallos - 1)))).toISOString();
-        }
+        } else if (p === null) this.lecturaFallida();
         this.agente.decir(`[${x.simbolo}] ERROR: ${e.error}`);
       }
     }
     guardar(this.ruta("defensa-estado.json"), estado);
     this.publicar(estado, modo);
     await this.publicarPanel(estado, modo);
+    this.publicarDirecto(estado);
     return estado;
+  }
+
+  /** How much of the debt can go before it reaches Lista's minimum loan, in units; null if unknown. */
+  static margen(p) {
+    const m = monedaDeToken(p.prestado?.token);
+    return m && p.deuda_raw ? deAtomico(BigInt(p.deuda_raw) - BigInt(p.prestamo_minimo_raw ?? 0), m.decimales) : null;
+  }
+
+  /**
+   * Whether this loan can take a guest's rescue of `cantidad` (invitados.mjs) after its latest pass, `e`.
+   * Never in simulation, with a defense due or with money set aside in the vault. And never with the
+   * last sealed vaults or the last of the reserve: those are for the loan.
+   */
+  admiteInvitado(x, e, cantidad, disponible = this._saldos?.disponible) {
+    if (!x?.sello || x.estado !== "armado" || x.revelado || this.modo() !== "real") return false;
+    if (!e?.plan || e.error || e.plan.decision === "defender" || (e.adelanto?.pagado && e.adelanto.vault === x.vault)) return false;
+    if ((x.reserva ?? []).filter((v) => v.estado === "armado").length < VAULTS_MINIMOS) return false;
+    if (!(Number(e.plan.margen) > Number(cantidad) + 0.01)) return false;
+    const queda = disponible?.[String(e.plan.moneda).toLowerCase()];
+    return queda === undefined || Number(queda) - Number(cantidad) >= RESTO_RESERVA;
+  }
+
+  /** What the enclave's server needs to answer a guest, and the order everyone can follow on the website. */
+  publicarDirecto(estado) {
+    const abiertos = leerInvitados(this.datos).filter((i) => !i.quitado && this.ahora() < Date.parse(i.hasta));
+    const orden = pedidos(this.datos).at(-1) ?? null;
+    if (!abiertos.length && !orden) return;
+    anotarAbierto(this.datos, abiertos.some((i) => {
+      const x = this.buscar(i.mercado, i.prestatario);
+      return x && this.admiteInvitado(x, estado[claveDe(x)], i.cantidad);
+    }), this.ahora());
+    if (this.web && orden) guardar(join(this.web, "live.json"), { v: 1, run: pedidoPublico(orden) }, 0o640);
+  }
+
+  /**
+   * Takes a guest's order, if there is one: the same rescue as the owner's by hand, with the guest's
+   * amount. It runs here, between two passes, so it never meets another rescue. It never throws. Returns
+   * whether it did something, and then the next pass comes at once.
+   */
+  async atenderInvitado() {
+    const orden = pedidos(this.datos).find((y) => y.estado === "asked");
+    if (!orden) return false;
+    const estado = leer(this.ruta("defensa-estado.json"), {});
+    const anotar = (paso, mas = {}) => {
+      const t = new Date(this.ahora()).toISOString();
+      Object.assign(orden, mas, { estado: paso, movido: t, pasos: { ...orden.pasos, [paso]: t } });
+      guardarPedido(this.datos, orden);
+      this.publicarDirecto(estado);
+    };
+    let pagando = false;
+    try {
+      anotar("reading");
+      const x = this.buscar(orden.mercado, orden.prestatario);
+      const e = x && (estado[claveDe(x)] ??= {});
+      if (!x?.sello) throw new Aviso("that loan is no longer protected");
+      const p = await this.agente.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, senal: this.senal, callado: true });
+      const m = monedaDeToken(p.prestado.token);
+      const ahora = { ...e, error: null, plan: { decision: p.decision, margen: Defensa.margen(p), moneda: m?.simbolo } };
+      const [disponible, politica] = await Promise.all([this.agente.saldo({ callado: true }), this.agente.politicaActual()]);
+      if (!m || !this.admiteInvitado(x, ahora, orden.cantidad, disponible)) throw new Aviso("not now: the loan, its vaults or its reserve come first");
+      // half of what the owner lets the agent spend in a day is kept for the defense
+      const dia = politica?.usage?.budget?.daily;
+      if (dia?.limit_usd && dia.remaining_usd != null && Number(dia.remaining_usd) - Number(orden.cantidad) < Number(dia.limit_usd) / 2) throw new Aviso("not now: the rest of today's budget is for the defense");
+      orden.moneda = m.simbolo;
+      const motivo = `Guest's rescue of ${x.simbolo}, from «${orden.nombre}»: repay ${orden.cantidad} ${m.simbolo} (LTV ${p.ltv_pct ?? "-"} %)`;
+      this.agente.decir(motivo);
+      const u = await this.rescate(x, {
+        repago: aAtomico(orden.cantidad, m.decimales), token: p.prestado.token, m, motivo, p, que: "guest",
+        alPaso: (paso) => {
+          pagando = true;
+          anotar(paso);
+        },
+      });
+      const vault = x.vault;
+      e.ultima = u;
+      this.rotar(x, u);
+      guardar(this.ruta("defensa-estado.json"), estado);
+      this.publicar(estado, this.modo());
+      anotar("done", { vault, op: u.op, tx_pago: u.tx_pago, tx_rescate: u.tx_rescate, deuda_antes: u.deuda_antes, deuda_despues: u.deuda_despues, repagado: u.repagado, pagado: true });
+    } catch (err) {
+      // what may have been paid is in a vault of this loan: its next rescue uses it
+      anotar("failed", { pagado: pagando && !(err instanceof Aviso) && err.pagoDudoso !== false, error: describirError(err) });
+      this.agente.decir(`Guest's rescue from «${orden.nombre}» not done: ${orden.error}`);
+    }
+    return true;
+  }
+
+  /** At the start: an order that was running when the process stopped can't go on. */
+  cerrarPerdidos() {
+    for (const orden of pedidos(this.datos).filter((y) => !["asked", "done", "failed"].includes(y.estado))) {
+      guardarPedido(this.datos, { ...orden, estado: "failed", pagado: orden.estado !== "reading", error: "the defense stopped halfway", movido: new Date(this.ahora()).toISOString() });
+    }
   }
 
   /**
@@ -772,7 +926,7 @@ export class Defensa {
   publicar(estado, modo, { desdeCli = false } = {}) {
     if (!this.web) return;
     const lista = this.prestamos();
-    const ultimaDe = (u) => (u ? { at: u.cuando, asset: u.moneda ?? null, paid: u.pagado ?? null, repaid: u.repagado, debtBefore: u.deuda_antes, debtAfter: u.deuda_despues, rescueTx: u.tx_rescate ?? u.tx_defend ?? null, submission: u.envio ?? null, paymentTx: u.tx_pago, nearOperation: u.op ?? null, proof: this.publicarRecibo(u.op, u.decision), prefunded: u.adelanto ? { at: u.adelanto.cuando, amount: u.adelanto.cantidad, paymentTx: u.adelanto.tx ?? null, nearOperation: u.adelanto.op ?? null, proof: this.publicarRecibo(u.adelanto.op, u.adelanto.decision) } : null } : null);
+    const ultimaDe = (u) => (u ? { at: u.cuando, asset: u.moneda ?? null, paid: u.pagado ?? null, repaid: u.repagado, debtBefore: u.deuda_antes, debtAfter: u.deuda_despues, rescueTx: u.tx_rescate ?? u.tx_defend ?? null, submission: u.envio ?? null, orderedBy: { guest: "guest", manual: "owner" }[u.que] ?? null, paymentTx: u.tx_pago, nearOperation: u.op ?? null, proof: this.publicarRecibo(u.op, u.decision), prefunded: u.adelanto ? { at: u.adelanto.cuando, amount: u.adelanto.cantidad, paymentTx: u.adelanto.tx ?? null, nearOperation: u.adelanto.op ?? null, proof: this.publicarRecibo(u.adelanto.op, u.adelanto.decision) } : null } : null);
     const entrada = (x, v, ultima) => ({
       pair: x.simbolo,
       market: x.mercado,
@@ -810,18 +964,52 @@ export class Defensa {
     }
   }
 
+  /**
+   * Behind the door: tries to get out without it, at the start and every hour, and says so if it can.
+   * It writes the door's public account for the website, which only changes with the day. It never throws.
+   */
+  async mirarSalida() {
+    if (!this.puerta) return;
+    try {
+      if (!this._red || this.ahora() - this._red.t >= RED_CADA_MS) {
+        const r = await this.mirarRed();
+        if (r.propia !== this._red?.propia) {
+          this.agente.decir(r.propia === false
+            ? `No network of its own (the system says ${r.dijo}): everything leaves by the door, through the Nym mixnet.`
+            : r.propia
+              ? "WARNING: this process reaches the Internet without the door: something could go round the mixnet. Its container or service must have no network."
+              : `Trying to get out without the door got no answer (${r.dijo}): it seems closed, but it is not the system that says so.`);
+        }
+        this._red = { ...r, t: this.ahora() };
+      }
+      if (!this.web) return;
+      const s = salidaPublica(libroPuerta(this.puerta), { red: this._red, ahora: this.ahora() });
+      const texto = s && JSON.stringify(s);
+      if (!s || texto === this._salida) return;
+      guardar(join(this.web, "salida.json"), s, 0o640);
+      this._salida = texto;
+    } catch (err) {
+      this.agente.decir(`The door's account was not written (${describirError(err)}); the defense keeps running`);
+    }
+  }
+
   async bucle({ cadaMs = 60_000, parar = () => false } = {}) {
+    this.cerrarPerdidos();
     this.agente.decir(`Shield automatic defense: ${this.prestamos().length} loans, ${this.modoEn()} mode, one pass every ${cadaMs / 1000} s`);
     while (!parar()) {
       const t0 = this.ahora();
+      await this.mirarSalida();
       try {
         await this.ciclo();
       } catch (err) {
         this.agente.decir(`ERROR in the pass: ${describirError(err)}`);
       }
       this.alLado();
-      const espera = Math.max(1000, cadaMs - (this.ahora() - t0));
-      await new Promise((r) => setTimeout(r, espera));
+      const fin = Date.now() + Math.max(1000, cadaMs - (this.ahora() - t0));
+      while (Date.now() < fin && !parar()) {
+        await new Promise((r) => setTimeout(r, Math.min(1000, Math.max(1, fin - Date.now()))));
+        if (await this.atenderInvitado()) break;
+      }
     }
   }
 }

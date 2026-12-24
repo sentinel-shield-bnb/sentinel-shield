@@ -1,0 +1,123 @@
+[package]
+name = "banco"
+version = "0.17.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "The door's tunnel and Nym's own, through a real exit gateway and a small mixnet that loses packets"
+
+# On its own: it builds Nym's exit gateway from their repository (GPL-3.0), which nothing else here does.
+[workspace]
+exclude = ["nym"]
+
+[features]
+default = ["nym"]
+nym = []
+standin = []
+
+[dependencies]
+anyhow = "1"
+bytes = "1"
+futures = "0.3"
+rand = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+time = "0.3"
+tokio = { version = "1.47", features = ["full"] }
+nym-client-core = "=4.0.0"
+nym-client-core-gateways-storage = "=4.0.0"
+nym-crypto = "=4.0.0"
+nym-gateway-client = "=4.0.0"
+nym-ip-packet-requests = "=4.0.0"
+nym-ip-packet-router = { path = "nym/service-providers/ip-packet-router" }
+nym-lp-data = "=4.0.0"
+nym-mixnet-client = "=4.0.0"
+nym-network-defaults = "=4.0.0"
+nym-sdk = { version = "=4.0.0", default-features = false, features = ["ipr"] }
+nym-smol-core = "=4.0.0"
+nym-smolmix = "=4.0.0"
+nym-sphinx = "=4.0.0"
+nym-task = "=4.0.0"
+nym-topology = "=4.0.0"
+
+# Nym's crates, all from the same copy of their repository (corre.sh)
+[patch.crates-io]
+nym-api-requests = { path = "nym/nym-api/nym-api-requests" }
+nym-bandwidth-controller = { path = "nym/common/bandwidth-controller" }
+nym-bandwidth-fetcher = { path = "nym/common/bandwidth-fetcher" }
+nym-bin-common = { path = "nym/common/bin-common" }
+nym-client-core = { path = "nym/common/client-core" }
+nym-client-core-config-types = { path = "nym/common/client-core/config-types" }
+nym-client-core-gateways-storage = { path = "nym/common/client-core/gateways-storage" }
+nym-client-core-surb-storage = { path = "nym/common/client-core/surb-storage" }
+nym-coconut-dkg-common = { path = "nym/common/cosmwasm-smart-contracts/coconut-dkg" }
+nym-common = { path = "nym/common/nym-common" }
+nym-compact-ecash = { path = "nym/common/nym_offline_compact_ecash" }
+nym-config = { path = "nym/common/config" }
+nym-config-score = { path = "nym/common/nym-config-score" }
+nym-contract-attestation = { path = "nym/common/nym-contract-attestation" }
+nym-contracts-common = { path = "nym/common/cosmwasm-smart-contracts/contracts-common" }
+nym-credential-storage = { path = "nym/common/credential-storage" }
+nym-credentials = { path = "nym/common/credentials" }
+nym-credentials-interface = { path = "nym/common/credentials-interface" }
+nym-crypto = { path = "nym/common/crypto" }
+nym-directory-contract-common = { path = "nym/common/cosmwasm-smart-contracts/directory-contract" }
+nym-directory-types = { path = "nym/common/nym-directory-types" }
+nym-ecash-contract-common = { path = "nym/common/cosmwasm-smart-contracts/ecash-contract" }
+nym-ecash-signer-check-types = { path = "nym/common/ecash-signer-check-types" }
+nym-ecash-time = { path = "nym/common/ecash-time" }
+nym-exit-policy = { path = "nym/common/exit-policy" }
+nym-gateway-client = { path = "nym/common/client-libs/gateway-client" }
+nym-gateway-requests = { path = "nym/common/gateway-requests" }
+nym-geolocation-contract-common = { path = "nym/common/cosmwasm-smart-contracts/geolocation-contract" }
+nym-group-contract-common = { path = "nym/common/cosmwasm-smart-contracts/group-contract" }
+nym-http-api-client = { path = "nym/common/http-api-client" }
+nym-http-api-client-macro = { path = "nym/common/http-api-client-macro" }
+nym-http-api-common = { path = "nym/common/http-api-common" }
+nym-id = { path = "nym/common/nym-id" }
+nym-ip-packet-requests = { path = "nym/common/ip-packet-requests" }
+nym-kkt = { path = "nym/common/nym-kkt" }
+nym-kkt-ciphersuite = { path = "nym/common/nym-kkt-ciphersuite" }
+nym-kkt-context = { path = "nym/common/nym-kkt-context" }
+nym-lp = { path = "nym/common/nym-lp" }
+nym-lp-data = { path = "nym/common/nym-lp-data" }
+nym-lp-gateway-client = { path = "nym/common/client-libs/nym-lp-gateway-client" }
+nym-lthash = { path = "nym/common/lthash" }
+nym-metrics = { path = "nym/common/nym-metrics" }
+nym-mixnet-client = { path = "nym/common/client-libs/mixnet-client" }
+nym-mixnet-contract-common = { path = "nym/common/cosmwasm-smart-contracts/mixnet-contract" }
+nym-multisig-contract-common = { path = "nym/common/cosmwasm-smart-contracts/multisig-contract" }
+nym-network-defaults = { path = "nym/common/network-defaults" }
+nym-network-monitors-contract-common = { path = "nym/common/cosmwasm-smart-contracts/network-monitors-contract" }
+nym-node-families-contract-common = { path = "nym/common/cosmwasm-smart-contracts/node-families-contract" }
+nym-node-requests = { path = "nym/nym-node/nym-node-requests" }
+nym-noise = { path = "nym/common/nymnoise" }
+nym-noise-keys = { path = "nym/common/nymnoise/keys" }
+nym-nonexhaustive-delayqueue = { path = "nym/common/nonexhaustive-delayqueue" }
+nym-pemstore = { path = "nym/common/pemstore" }
+nym-performance-contract-common = { path = "nym/common/cosmwasm-smart-contracts/nym-performance-contract" }
+nym-registration-common = { path = "nym/common/registration" }
+nym-sdk = { path = "nym/sdk/rust/nym-sdk" }
+nym-serde-helpers = { path = "nym/common/serde-helpers" }
+nym-service-provider-requests-common = { path = "nym/common/service-provider-requests-common" }
+nym-smol-core = { path = "nym/common/smol-core" }
+nym-sphinx = { path = "nym/common/nymsphinx" }
+nym-sphinx-acknowledgements = { path = "nym/common/nymsphinx/acknowledgements" }
+nym-sphinx-addressing = { path = "nym/common/nymsphinx/addressing" }
+nym-sphinx-anonymous-replies = { path = "nym/common/nymsphinx/anonymous-replies" }
+nym-sphinx-chunking = { path = "nym/common/nymsphinx/chunking" }
+nym-sphinx-cover = { path = "nym/common/nymsphinx/cover" }
+nym-sphinx-forwarding = { path = "nym/common/nymsphinx/forwarding" }
+nym-sphinx-framing = { path = "nym/common/nymsphinx/framing" }
+nym-sphinx-params = { path = "nym/common/nymsphinx/params" }
+nym-sphinx-routing = { path = "nym/common/nymsphinx/routing" }
+nym-sphinx-types = { path = "nym/common/nymsphinx/types" }
+nym-statistics-common = { path = "nym/common/statistics" }
+nym-task = { path = "nym/common/task" }
+nym-ticketbooks-merkle = { path = "nym/common/ticketbooks-merkle" }
+nym-topology = { path = "nym/common/topology" }
+nym-upgrade-mode-check = { path = "nym/common/upgrade-mode-check" }
+nym-validator-client = { path = "nym/common/client-libs/validator-client" }
+nym-vesting-contract-common = { path = "nym/common/cosmwasm-smart-contracts/vesting-contract" }
+nym-wasm-utils = { path = "nym/common/wasm/utils" }
+nym-wireguard-types = { path = "nym/common/wireguard-types" }

@@ -82,8 +82,8 @@
     const d = dibujo, m = d.mia ? d.mia.at(-1)[1] : null;
     $('r-suya').hidden = d.suya == null || (d.mia && d.mia.length === 1 && Math.abs(m - d.suya) < 0.5);
     $('r-mia').hidden = m == null;
-    if (d.suya != null) { $('r-suya').textContent = d.corte == null ? `Without Shield, liquidated below ${usd(d.suya)}` : 'Without Shield: liquidated'; $('r-suya').style.top = y(d.suya) - 13 + 'px'; }
-    if (m != null) { $('r-mia').textContent = d.mia.length > 1 ? `You, below ${usd(m)}` : `Liquidated below ${usd(m)}`; $('r-mia').style.top = Math.min(alto - 12, y(m) + (d.mia.length > 1 ? 14 : -13)) + 'px'; $('r-mia').className = 'raya ' + (d.mia.length > 1 ? 'mia' : 'suya'); }
+    if (d.suya != null) { $('r-suya').textContent = d.corte == null ? `Without Shield, liquidated below ${usd(d.suya)}` : 'Without Shield: liquidated'; $('r-suya').style.top = y(d.suya) - 15 + 'px'; }
+    if (m != null) { $('r-mia').textContent = d.mia.length > 1 ? `You, below ${usd(m)}` : `Liquidated below ${usd(m)}`; $('r-mia').style.top = Math.min(alto - 12, y(m) + (d.mia.length > 1 ? 15 : -15)) + 'px'; $('r-mia').className = 'raya ' + (d.mia.length > 1 ? 'mia' : 'suya'); }
   }
   function anima(ms, cada) {
     return new Promise((ok) => {

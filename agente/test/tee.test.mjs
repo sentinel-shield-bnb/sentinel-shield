@@ -12,6 +12,7 @@ import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import { createWorkloadKey } from "@near-intents-agent-api/sdk";
 import { Canal } from "../src/canal.mjs";
+import { rellenarCompose } from "../src/despliegue.mjs";
 import { servidorEnclave } from "../src/enclave.mjs";
 import { Dstack, atestar, datosInforme, digestEvento, imagenesDe, medirEnclave, reproducirRtmr3 } from "../src/tee.mjs";
 
@@ -130,6 +131,22 @@ test("the measured compose must run one pinned image and leave its host nothing 
     [yaml(`${YAML}  otro:\n    image: "alpine@sha256:${"0".repeat(64)}"\n`), /runs 2 images/],
     [yaml("services: {}"), /runs no images/],
   ]) assert.match(con(o).fallos.join(" "), motivo);
+  // the compose this repository deploys: the agent without a network, and its door, from one image
+  const plantilla = readFileSync(new URL("../../deploy/enclave/docker-compose.plantilla.yml", import.meta.url), "utf8");
+  const nuestro = rellenarCompose(plantilla, { imagen: IMAGEN, dueno: DUENO });
+  assert.equal((nuestro.match(/@sha256:/g) ?? []).length, 2);
+  const visto = con(yaml(nuestro));
+  assert.deepEqual([visto.imagen, visto.puerta, [...visto.fallos]], [IMAGEN, true, []]);
+  assert.equal(con({}).puerta, false, "a compose without a door does not pretend to have one");
+  for (const [de, a] of [
+    ["    network_mode: none\n", ""],
+    ["network_mode: none", "network_mode: host"],
+    ["network_mode: none", "# network_mode: none"],
+    ["    network_mode: none\n", '    network_mode: none\n    ports:\n      - "8080:8080"\n'],
+    ["    network_mode: none\n", "    network_mode: none\n    networks: [default]\n"],
+    ["  door:\n", "  other:\n"],
+  ]) assert.equal(con(yaml(nuestro.replace(de, a))).puerta, false, a);
+  assert.match(con(yaml(nuestro.replace(/@sha256:\w{64}(?![\s\S]*@sha256)/, `@sha256:${"0".repeat(64)}`))).fallos.join(" "), /runs 2 images/);
   // both sides read the same images out of a compose
   const raro = `services:\n  a:\n    image: 'x@sha256:1' # nota\n  b: \n    image: "y"\n#   image: z\n`;
   assert.deepEqual([...T.imagenesDe(raro)], ["x@sha256:1", "y"]);

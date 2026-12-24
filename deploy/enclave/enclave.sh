@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shield's agent in its enclave (Intel TDX, on Phala Cloud), from the server. As root:
 #
-#   bash /root/shield-v0.16.2/deploy/enclave/enclave.sh deploy
+#   bash /root/shield-v0.17.0/deploy/enclave/enclave.sh deploy
 #
 #   deploy     creates the machine with this version's image, waits for it, checks what it attests and
 #              publishes it on the website, where the owner's phone will compare it. It asks for a Phala
@@ -103,7 +103,7 @@ pedir_clave_phala() {
   [[ "$k" =~ ^[A-Za-z0-9_-]{16,200}$ ]] || fallo "that does not look like an API key"
   { printf 'PHALA_CLOUD_API_KEY=%s\nPHALA_DISABLE_UPDATE_CHECK=1\n' "$k"; [ -z "${PHALA_CLOUD_API_PREFIX:-}" ] || printf 'PHALA_CLOUD_API_PREFIX=%s\n' "$PHALA_CLOUD_API_PREFIX"; } > "$SECRETOS/phala.env"
   if [ -f "$TEE/propietario.json" ]; then printf 'PRIVATE_KEY=%s\n' "$(campo "$TEE/propietario.json" clave)" >> "$SECRETOS/phala.env"; fi
-  phala whoami --json > "$SECRETOS/yo.json" 2> "$SECRETOS/yo.err" || { tail -5 "$SECRETOS/yo.err" "$SECRETOS/yo.json"; rm -f "$SECRETOS/phala.env"; fallo "Phala Cloud does not accept that key"; }
+  phala whoami --json > "$SECRETOS/yo.json" 2> "$SECRETOS/yo.err" || { tail -qn 5 "$SECRETOS/yo.err" "$SECRETOS/yo.json"; rm -f "$SECRETOS/phala.env"; fallo "Phala Cloud does not accept that key"; }
   echo "  Phala Cloud accepts the key"
 }
 
@@ -117,7 +117,7 @@ buscar_imagen() {
     sed 's/^/  /' "$SECRETOS/digest.err"
     case "$c" in
       3) echo "  Make it public, once: https://github.com/$REPO/pkgs/container/${REPO#*/} > Package settings > Change visibility > Public" ;;
-      4) echo "  GitHub builds it when a version is published (10 to 20 minutes): https://github.com/$REPO/actions" ;;
+      4) echo "  GitHub builds it when a version is published (20 to 40 minutes): https://github.com/$REPO/actions" ;;
       *) fallo "the image cannot be found" ;;
     esac
     [ -t 0 ] || fallo "run this again then"
@@ -271,7 +271,7 @@ deploy)
   if [ -t 0 ]; then read -rp "  Create it now? [y/N] " R; [[ "$R" =~ ^[yYsS]$ ]] || fallo "nothing was created"; fi
   phala_lee deploy -n shield-agent -c /dev/stdin -t tdx.small --disk-size 20G --image "$IMAGEN_OS" --kms "$KMS" "${EXTRA[@]}" \
     --no-public-logs --no-public-sysinfo --public-tcbinfo --secure-time --no-pre-launch-script --listed --json \
-    < "$APP/docker-compose.nuevo.yml" > "$SECRETOS/d.json" 2> "$SECRETOS/d.err" || { tail -25 "$SECRETOS/d.err" "$SECRETOS/d.json"; fallo "Phala did not create the machine"; }
+    < "$APP/docker-compose.nuevo.yml" > "$SECRETOS/d.json" 2> "$SECRETOS/d.err" || { tail -qn 25 "$SECRETOS/d.err" "$SECRETOS/d.json"; fallo "Phala did not create the machine"; }
   UUID=$(campo "$SECRETOS/d.json" vm_uuid)
   CONTRATO=$(campo "$SECRETOS/d.json" app_contract_address)
   [ -n "$UUID" ] || { cat "$SECRETOS/d.json"; fallo "Phala's answer names no machine"; }
@@ -311,8 +311,16 @@ update)
   pedir_clave_phala
   paso "3/4 the machine"
   EXTRA=()
-  [ -z "$CONTRATO" ] || EXTRA=(--rpc-url "$RPC")
-  phala_lee deploy --cvm-id "$UUID" -c /dev/stdin "${EXTRA[@]}" --json < "$APP/docker-compose.nuevo.yml" > "$SECRETOS/d.json" 2> "$SECRETOS/d.err" || { tail -25 "$SECRETOS/d.err" "$SECRETOS/d.json"; fallo "Phala did not update the machine"; }
+  if [ -n "$CONTRATO" ]; then
+    EXTRA=(--rpc-url "$RPC")
+    if [ -f "$TEE/propietario.json" ]; then
+      A=$(campo "$TEE/propietario.json" address)
+      echo "  The change is signed on Base by $A, and Phala's tool wants 0.001 ETH there."
+      echo "  (If it holds less, send it 0.0005 ETH on Base, not from the loan's account: this goes on by itself.)"
+      echo "  It holds $(despliegue wait-balance "$A" 0.001) ETH"
+    fi
+  fi
+  phala_lee deploy --cvm-id "$UUID" -c /dev/stdin "${EXTRA[@]}" --json < "$APP/docker-compose.nuevo.yml" > "$SECRETOS/d.json" 2> "$SECRETOS/d.err" || { tail -qn 25 "$SECRETOS/d.err" "$SECRETOS/d.json"; fallo "Phala did not update the machine"; }
   NUEVO=$(python3 -I -c 'import json,re,sys
 t = open(sys.argv[1]).read()
 m = re.search(r"\"compose_hash\"\s*:\s*\"(?:0x)?([0-9a-f]{64})\"", t)

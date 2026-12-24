@@ -31,7 +31,10 @@ Shield was written in Spanish. Everything a user sees is in English, but code id
 | `enclave`, `canal`, `sesion`, `orden` | enclave, channel, session, order | The agent's attested machine and how the owner talks to it ([`agente/src/enclave.mjs`](../agente/src/enclave.mjs), [`canal.mjs`](../agente/src/canal.mjs)) |
 | `atestacion`, `medidas`, `cita` | attestation, measurements, quote | What the enclave's processor signs ([`agente/src/tee.mjs`](../agente/src/tee.mjs)) |
 | `traslado`, `espejo`, `relevo`, `cubierta` | move, mirror, take-over, cover (list) | Moving the defense in, bringing the enclave's files to the website, who defends, and the loans the radar knows |
+| `puerta`, `flujos`, `gestor`, `cuenta`, `salida` | door, flows, manager, account, exit / way out | The agent's way out through the Nym mixnet ([`puerta/`](../puerta/), [`agente/src/puerta.mjs`](../agente/src/puerta.mjs)) |
+| `informe` | report | Also «door report» ([`agente/src/informe.mjs`](../agente/src/informe.mjs)) |
 | `despliegue`, `secreto`, `huella` | deployment, secret, fingerprint | |
+| `invitado`, `pedido`, `turno`, `directo` | guest, order, turn, live | A guest's real rescue ([`agente/src/invitados.mjs`](../agente/src/invitados.mjs)) |
 | `finde`, `mundo`, `cielo`, `datos` | weekend, world, sky, data | Files of the website |
 | `instalar`, `publicar`, `verificar` | install, publish, verify | The scripts in [`deploy/`](../deploy/) |
 | `aviso` | warning | `Aviso` is an error shown to the user without a stack trace |

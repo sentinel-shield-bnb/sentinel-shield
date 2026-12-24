@@ -1,19 +1,30 @@
 shield.h10xindex.xyz {
 	root * /srv/shield-web
 	encode zstd gzip
+	# what this site sees of whoever asks, for the mixnet page to compare by both roads. Nothing is kept
+	respond /ip "{remote_host}"
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
-		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://bsc-dataseed.bnbchain.org https://bsc-rpc.publicnode.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		-Server
 	}
+	@pagina not path /nym.html
+	header @pagina Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://bsc-dataseed.bnbchain.org https://bsc-rpc.publicnode.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	# the mixnet page can reach this site, Nym's directory and its gateways (their names come from the
+	# network, so only the scheme can be written here), and no BNB Chain node: the browser itself keeps
+	# its question from going round the mixnet. Nym's client is WebAssembly in a worker of its own
+	header /nym.html Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' wss: https://validator.nymtech.net; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 	# pages and scripts are checked on every visit, so an update shows at once and never half mixed
-	@pagina not path /datos/* /fuentes/*
-	header @pagina Cache-Control "no-cache"
+	@vigente not path /datos/* /fuentes/* /nym/* /ip
+	header @vigente Cache-Control "no-cache"
 	header /datos/* Cache-Control "no-store"
+	header /ip Cache-Control "no-store"
 	header /fuentes/* Cache-Control "public, max-age=31536000, immutable"
-	file_server
+	header /nym/* Cache-Control "public, max-age=31536000, immutable"
+	file_server {
+		precompressed gzip
+	}
 }

@@ -113,7 +113,7 @@ test("every page loads only this site's files, and links to pages and sections t
 });
 
 test("each script finds the elements it asks its page for", () => {
-  for (const [pagina, js] of [["index.html", "finde.js"], ["data.html", "datos.js"], ["radar.html", "radar.js"], ["verificar.html", "verificar.js"], ["zec.html", "zec.js"], ["panel.html", "panel.js"], ["enclave.html", "enclave.js"], ["console.html", "console.js"], ["dueno.html", "dueno.js"]]) {
+  for (const [pagina, js] of [["index.html", "finde.js"], ["data.html", "datos.js"], ["radar.html", "radar.js"], ["verificar.html", "verificar.js"], ["zec.html", "zec.js"], ["panel.html", "panel.js"], ["enclave.html", "enclave.js"], ["nym.html", "nym.js"], ["console.html", "console.js"], ["dueno.html", "dueno.js"]]) {
     const html = leer(pagina), codigo = leer(js);
     assert.ok(html.includes(`src="${js}"`), `${pagina} loads ${js}`);
     for (const [, id] of codigo.matchAll(/\$\(['"]([\w-]+)['"]\)/g)) assert.ok(html.includes(`id="${id}"`), `${js} asks for #${id}`);
@@ -129,6 +129,16 @@ test("the installer publishes every file of the website", () => {
     assert.ok(sh.includes(ruta), `deploy/instalar_web.sh does not copy web/${ruta}`);
   }
   // no third party at all, besides the two public BNB Chain nodes the visitor's browser reads
-  const csp = caddy.match(/Content-Security-Policy "([^"]+)"/)[1];
-  assert.deepEqual([...csp.matchAll(/https:\/\/[^\s;]+/g)].map((m) => m[0]), ["https://bsc-dataseed.bnbchain.org", "https://bsc-rpc.publicnode.com"]);
+  const politicas = Object.fromEntries([...caddy.matchAll(/header (\S+) Content-Security-Policy "([^"]+)"/g)].map((m) => [m[1], m[2]]));
+  const hosts = (p) => [...p.matchAll(/(?:https|wss):(?:\/\/[^\s;]+)?/g)].map((m) => m[0]);
+  assert.deepEqual(Object.keys(politicas), ["@pagina", "/nym.html"]);
+  assert.match(caddy, /@pagina not path \/nym\.html\n/, "each page has one policy: with two, the order would decide");
+  assert.deepEqual(hosts(politicas["@pagina"]), ["https://bsc-dataseed.bnbchain.org", "https://bsc-rpc.publicnode.com"]);
+  // the mixnet page has no BNB Chain node to go to: that is what keeps its question in the mixnet
+  assert.deepEqual(hosts(politicas["/nym.html"]), ["wss:", "https://validator.nymtech.net"]);
+  const nym = leer("nym.js");
+  for (const n of hosts(politicas["@pagina"])) assert.ok(nym.includes(n), `nym.js tries ${n} directly, to show that it cannot`);
+  // the client the page asks for is the one the installer brings, checked
+  assert.equal(/\.\/nym\/mix-tunnel-([\d.]+)\.js/.exec(nym)[1], /^NYM_V=(\S+)$/m.exec(sh)[1]);
+  assert.match(sh, /^NYM_SHA512=[0-9a-f]{128}$/m);
 });

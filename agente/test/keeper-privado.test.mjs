@@ -147,3 +147,42 @@ test("a sealed vault's balance at rescue time is asked to the private RPC first"
   assert.equal(await k.saldoEn(vault, USDT, { privado: true }), 1n, "a private RPC that does not read: the shared one");
   assert.deepEqual(quien, ["private", "shared", "private", "shared"]);
 });
+
+test("a node that is down fails at once, one of another chain is refused, and each node is asked once which chain it is", async () => {
+  let estado = 502, cadena = 56;
+  const pedidas = [];
+  const srv = createServer((q, r) => {
+    let c = "";
+    q.on("data", (x) => (c += x));
+    q.on("end", () => {
+      const { id, method } = JSON.parse(c);
+      pedidas.push(method);
+      r.writeHead(estado, { "content-type": "application/json" });
+      r.end(estado === 200 ? JSON.stringify({ jsonrpc: "2.0", id, result: method === "eth_chainId" ? "0x" + cadena.toString(16) : "0x10" }) : "down");
+    });
+  });
+  await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+  const url = `http://127.0.0.1:${srv.address().port}`;
+  const k = keeperDe();
+  k.usarNodo(url);
+  try {
+    const t = Date.now();
+    await assert.rejects(k.saldo(REAL.dueno), /502/);
+    await assert.rejects(k.comprobarRed(), /502/);
+    assert.ok(Date.now() - t < 5000, "it does not wait for the node to come back");
+    await new Promise((ok) => setTimeout(ok, 1200));
+    assert.deepEqual(pedidas, ["eth_getBalance", "eth_chainId"], "nor asks it again by itself");
+    [estado, cadena] = [200, 97];
+    await assert.rejects(k.comprobarRed(), /the RPC is for chain 97, not chain 56/);
+    cadena = 56;
+    await k.comprobarRed();
+    await k.comprobarRed();
+    assert.equal(await k.saldo(REAL.dueno), 16n);
+    k.usarNodo(`${url}/other`);
+    await k.comprobarRed();
+    assert.equal(pedidas.filter((m) => m === "eth_chainId").length, 4);
+  } finally {
+    k.cerrar();
+    srv.close();
+  }
+});

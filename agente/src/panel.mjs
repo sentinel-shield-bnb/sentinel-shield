@@ -70,6 +70,8 @@ export function datosPanel({ version, modo, ahora, prestamos, estado, saldos = n
     if (x.estado === "armado" && reserva === 0) aviso("aviso", `${x.simbolo}: no sealed vault left in reserve. After the next rescue the loan would stay on a public vault: «reseal».`);
     if (e.error) aviso("aviso", `${x.simbolo}: the last pass failed: ${e.error}`);
     if (a?.error) aviso("aviso", `${x.simbolo}: the last prefund failed: ${a.error}`);
+    const corto = e.ultima?.corto;
+    if (corto && !(Number(saldos?.disponible?.[String(e.ultima.moneda).toLowerCase()] ?? 0) >= Number(corto))) aviso("aviso", `${x.simbolo}: the last rescue took what was left of the reserve and was ${corto} ${e.ultima.moneda} short. Top it up: «deposit».`);
     return {
       simbolo: x.simbolo,
       mercado: x.mercado,

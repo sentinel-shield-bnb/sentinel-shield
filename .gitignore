@@ -1,4 +1,7 @@
 /target
+/puerta/target
+/puerta/banco/nym
+/puerta/banco/target
 *.db
 *.db-wal
 *.db-shm

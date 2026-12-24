@@ -191,9 +191,9 @@
       el('td', { class: 'num ' + signo(peor.lowPct), title: `from ${precio(peor.closePrice)} at the close` }, pct(peor.lowPct), el('span', { class: 'bajo' }, `after ${diaNY(peor.closedAt)}`)),
       peor.finished
         ? el('td', { class: 'num ' + signo(peor.openPct) }, pct(peor.openPct), el('span', { class: 'bajo' }, diaNY(peor.opensAt)))
-        : el('td', { class: 'num tenue' }, 'still closed'),
-      el('td', { class: 'num ' + signo(u.lowPct) }, pct(u.lowPct), el('span', { class: 'bajo' }, u.finished ? `after ${diaNY(u.closedAt)}` : 'New York closed now')),
-    )), 'Nothing measured yet. A stretch appears here once the watcher has seen New York close.');
+        : el('td', { class: 'num tenue' }, 'not yet'),
+      el('td', { class: 'num ' + signo(u.lowPct) }, pct(u.lowPct), el('span', { class: 'bajo' }, u.finished ? `after ${diaNY(u.closedAt)}` : 'going on now')),
+    )), 'Nothing measured yet. A stretch appears here once the watcher has seen New York's regular session end.');
   }
 
   function pintarFuente(d) {
@@ -258,7 +258,7 @@
     filas('prestamos', [...(d.loans || [])].reverse().map((x) => {
       const r = x.lastRescue;
       return el('tr', {},
-        el('td', { 'data-l': 'Loan', class: 'simbolo' }, el('span', {}, x.pair, el('span', { class: 'bajo' }, r ? diaNY(Date.parse(r.at)) : diaNY(Date.parse(x.revealedAt))))),
+        el('td', { 'data-l': 'Loan', class: 'simbolo' }, el('span', {}, x.pair, el('span', { class: 'bajo' }, r ? diaNY(Date.parse(r.at)) : diaNY(Date.parse(x.revealedAt)), r && r.orderedBy ? (r.orderedBy === 'guest' ? ', launched by a guest' : ', by hand') : ''))),
         el('td', { 'data-l': 'Repaid' }, r ? `${cuatro(r.repaid)} ${r.asset || ''}` : ''),
         el('td', { 'data-l': 'Debt', title: r ? `${r.debtBefore} to ${r.debtAfter}` : '' }, r ? `${cuatro(r.debtBefore)} to ${cuatro(r.debtAfter)}` : ''),
         el('td', { 'data-l': 'Rules revealed' }, el('span', { class: 'reglas-r', title: x.strategy }, reglas(x.strategy))),

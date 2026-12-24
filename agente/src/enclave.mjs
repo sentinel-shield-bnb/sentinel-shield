@@ -5,8 +5,11 @@
 //     the same command line the server has;
 //   - keeps the automatic defense running, and brings the cover list its reads hide in.
 // There is no shell, no login and no other way in. Its log stays in memory, for the owner only.
+// Behind the door (puerta.mjs) its container has no network either: what it asks for, and who calls,
+// go through the door's two sockets.
 import { fork, spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -15,6 +18,8 @@ import { createAgentApi } from "@near-intents-agent-api/sdk";
 import { Agente } from "./agente.mjs";
 import { Canal, ErrorCanal } from "./canal.mjs";
 import { ORIGEN, claveApi, rutas } from "./config.mjs";
+import { estaAbierto, pedidoPublico, pedir, turno } from "./invitados.mjs";
+import { carpetaPuerta, libroPuerta, porLaPuerta } from "./puerta.mjs";
 import { hay } from "./secretos.mjs";
 import { Dstack, atestar, colateralDe } from "./tee.mjs";
 import { ARCHIVO_WEB, indiceWeb, traerCubierta } from "./traslado.mjs";
@@ -109,7 +114,8 @@ export class Servicio {
   falta() {
     return [
       ...(hay("agent-api") ? [] : ["the Agent API key"]),
-      ...(hay("bsc-rpc") ? [] : ["the BNB Chain RPC URL"]),
+      // behind the door it asks public nodes, without an account
+      ...(carpetaPuerta() || hay("bsc-rpc") ? [] : ["the BNB Chain RPC URL"]),
       ...(existsSync(join(this.datos, "agente.json")) ? [] : ["the agent (import)"]),
     ];
   }
@@ -152,6 +158,15 @@ export class Servicio {
 
 const leerJson = (r) => (existsSync(r) ? JSON.parse(readFileSync(r, "utf8")) : null);
 
+/** The door in a few words, for the owner: what went out today and by which road. */
+function estadoPuerta() {
+  if (!carpetaPuerta()) return null;
+  const l = libroPuerta();
+  const hoy = Object.values(l?.days?.[new Date().toISOString().slice(0, 10)]?.flows ?? {});
+  const suma = (k) => hoy.reduce((n, f) => n + (f[k] ?? 0), 0);
+  return { up: Boolean(l?.up) && Date.now() / 1000 - (l?.written ?? 0) < 120, fallback: Boolean(l?.fallback), distinta: l?.echo?.differs ?? null, mixnet: suma("mixnet"), directas: suma("direct"), fallidas: suma("failed") };
+}
+
 /** What the console shows on top: which steps are done. Only through the owner's channel. */
 export function estadoEnclave({ datos, servicio }) {
   const de = (n) => leerJson(join(datos, n));
@@ -172,29 +187,42 @@ export function estadoEnclave({ datos, servicio }) {
     // the loans the server defended: the console offers to protect them again from here
     traslado: de("traslado.json")?.prestamos ?? [],
     defensa: servicio.hijo ? "running" : `waiting for ${servicio.falta().join(", ") || "its next start"}`,
+    // with no network of its own, everything it asks for goes through the Nym mixnet
+    puerta: estadoPuerta(),
   };
+}
+
+/** What a guest's code can do, and with `launch`, does: it leaves the order for the defense to take. */
+export function deInvitado({ datos, m, ahora = Date.now() }) {
+  const abierto = estaAbierto(datos, ahora);
+  const r = (m?.launch === true ? pedir : turno)({ datos, codigo: m?.code, abierto, ahora });
+  if (!r.valido) return { valid: false };
+  return { valid: true, name: r.invitado.nombre, amount: r.invitado.cantidad, left: r.quedan, reason: r.motivo, wait: r.motivo === "wait" ? r.espera : 0, run: pedidoPublico(r.pedido ?? null) };
 }
 
 /**
  * The enclave's HTTP server (Phala's gateway terminates TLS; what matters is encrypted inside).
- * Public: /attestation, /datos/ and the website's files, /health. The owner's: /sesion and /canal.
+ * Public: /attestation, /datos/ and the website's files, /health. The owner's: /sesion and /canal. A
+ * guest's: /live, with the code of a link the owner gave out (invitados.mjs).
  */
 export function servidorEnclave({ dstack, datos, web, canal, atender, origen = ORIGEN, colateral = colateralDe }) {
   let ultimas = [];
+  let visitas = [];
   let compose = null;
   let guardado = null;
   // Intel's collateral is the same for every quote of this machine: asked for twice an hour, and an
-  // older one serves if Phala's cache does not answer (whoever checks the quote looks at its dates)
+  // older one serves meanwhile, and if Phala's cache does not answer (whoever checks the quote looks
+  // at its dates). Only the first who asks waits for it
+  let pidiendo = null;
   const conColateral = async (quote) => {
-    if (guardado && Date.now() - guardado.t < COLATERAL_MS) return guardado.c;
-    try {
-      guardado = { t: Date.now(), c: await colateral(quote) };
-    } catch (e) {
-      if (!guardado) throw e;
+    if (!guardado || Date.now() - guardado.t >= COLATERAL_MS) {
+      pidiendo ??= colateral(quote).then((c) => { guardado = { t: Date.now(), c }; }).finally(() => { pidiendo = null; });
+      if (guardado) pidiendo.catch(() => {});
+      else await pidiendo;
     }
     return guardado.c;
   };
-  return createServer(async (req, res) => {
+  const srv = createServer(async (req, res) => {
     const enviar = (codigo, cuerpo) => {
       res.writeHead(codigo, {
         "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff", vary: "origin",
@@ -219,6 +247,14 @@ export function servidorEnclave({ dstack, datos, web, canal, atender, origen = O
       if (req.method === "OPTIONS") return enviar(204, null);
       if (req.method === "POST" && u.pathname === "/sesion") return enviar(200, canal.abrir(await cuerpo()));
       if (req.method === "POST" && u.pathname === "/canal") return enviar(200, await canal.recibir(await cuerpo(), atender));
+      if (req.method === "POST" && u.pathname === "/live") {
+        // a code can't be guessed (128 bits); this only keeps the disk quiet
+        const ahora = Date.now();
+        visitas = visitas.filter((t) => ahora - t < 60_000);
+        if (visitas.length >= 60) return enviar(429, { error: "too many questions, try again in a minute" });
+        visitas.push(ahora);
+        return enviar(200, deInvitado({ datos, m: await cuerpo() }));
+      }
       if (req.method !== "GET") return enviar(405, { error: "only GET here" });
       if (u.pathname === "/health") return enviar(200, { ok: true, version: VERSION });
       if (u.pathname === "/attestation") {
@@ -241,18 +277,33 @@ export function servidorEnclave({ dstack, datos, web, canal, atender, origen = O
       return enviar(e instanceof ErrorCanal ? e.codigo : 400, { error: e.message });
     }
   });
+  /** Asks for Intel's collateral before anyone needs it. */
+  srv.calentar = async () => conColateral((await dstack.quote(randomBytes(64).toString("hex"))).quote);
+  return srv;
 }
 
 /**
  * Whether NEAR still accepts the agent's key in here: false once the server has taken the defense back
  * («take-over» there revokes it), null if there is no key yet or NEAR does not answer now.
  */
-export async function claveVigente({ datos, api = null, esperaMs = 8000 }) {
+export async function claveVigente({ datos, api = null, esperaMs = carpetaPuerta() ? 15_000 : 8000 }) {
   if (!hay("agent-api") || !existsSync(join(datos, "clave-grant.json"))) return null;
   const ag = new Agente({ api: api ?? createAgentApi({ apiKey: claveApi(), ...(process.env.SHIELD_API ? { baseUrl: process.env.SHIELD_API } : {}) }), io: { decir: () => {}, preguntar: async () => "" }, datos });
   let reloj;
   const tarde = new Promise((ok) => { reloj = setTimeout(() => ok(null), esperaMs); });
   return Promise.race([ag.claveVale().catch(() => null), tarde]).finally(() => clearTimeout(reloj));
+}
+
+/** The same question within a minute has the same answer, unless there was none. After every order it
+ * is asked again: `olvidar`. */
+export function conMemoria(f, ms = 60_000) {
+  let u = null;
+  const g = async (...a) => {
+    if (!u || Date.now() - u.t > ms || u.v === null) u = { t: Date.now(), v: await f(...a) };
+    return u.v;
+  };
+  g.olvidar = () => { u = null; };
+  return g;
 }
 
 /** What the owner's phone can ask once unlocked. */
@@ -271,6 +322,7 @@ export const atencion = ({ datos, ordenes, servicio, vigente = claveVigente }) =
 /** Starts everything. `decir` is the container's own log: nothing about the loan ever goes there. */
 export async function arrancarEnclave({ puerto = Number(process.env.SHIELD_ENCLAVE_PUERTO ?? 8080), dueno = process.env.SHIELD_OWNER, dstack = new Dstack(), colateral, decir = console.log } = {}) {
   const { datos, web, cubierta } = rutas();
+  await porLaPuerta();
   const canal = new Canal({ duenoSha256: dueno });
   const servicio = new Servicio({ datos });
   const traer = async () => {
@@ -283,16 +335,25 @@ export async function arrancarEnclave({ puerto = Number(process.env.SHIELD_ENCLA
       traer.dicho = false;
     }
   };
+  // through the mixnet each answer takes its time
+  const vigente = carpetaPuerta() ? conMemoria(claveVigente) : claveVigente;
   const ordenes = new Ordenes({
     alTerminar: (args, codigo) => {
+      vigente.olvidar?.();
       if (codigo !== 0 || !REINICIAN.has(args[0])) return;
       if (/^import/.test(args[0])) traer();
       servicio.reiniciar();
     },
   });
-  const srv = servidorEnclave({ dstack, datos, web, canal, atender: atencion({ datos, ordenes, servicio }), colateral });
-  await new Promise((ok, mal) => srv.once("error", mal).listen(puerto, "0.0.0.0", ok));
-  decir(`Shield ${VERSION} in its enclave: port ${puerto}, owner ${canal.dueno.slice(0, 16)}…`);
+  const srv = servidorEnclave({ dstack, datos, web, canal, atender: atencion({ datos, ordenes, servicio, vigente }), colateral });
+  // behind the door this container has no network: who calls the machine's port reaches this socket
+  const entrada = carpetaPuerta() && join(carpetaPuerta(), "in.sock");
+  if (entrada) rmSync(entrada, { force: true });
+  await new Promise((ok, mal) => (entrada ? srv.once("error", mal).listen(entrada, ok) : srv.once("error", mal).listen(puerto, "0.0.0.0", ok)));
+  if (entrada) chmodSync(entrada, 0o660);
+  // the first who checks this machine should not have to wait for Intel's certificates
+  srv.calentar().catch(() => {});
+  decir(`Shield ${VERSION} in its enclave: ${entrada ? "behind its door, with no network of its own" : `port ${puerto}`}, owner ${canal.dueno.slice(0, 16)}…`);
   await traer();
   const reloj = setInterval(traer, CUBIERTA_CADA_MS);
   servicio.arrancar();

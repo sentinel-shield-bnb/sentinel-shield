@@ -53,6 +53,27 @@ jobs:
           done
           # a public node that does not answer is not the image's fault; a missing certificate or a panic is
           if grep -Eiq "certificate|panicked" salida.txt; then exit 1; fi
+      # the two halves as the enclave runs them: the agent without a network, and the door with one. The
+      # report it writes comes out of the real mixnet, and stays in this run's summary for anyone to read
+      - name: The agent has no network, and what it asks for goes through the Nym mixnet
+        shell: bash
+        run: |
+          cerrada=(--read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp -v door:/run/shield-door)
+          docker run -d --name door "${cerrada[@]}" -e DOOR_FALLBACK=never --entrypoint /srv/shield/bin/shield-door shield:prueba
+          agente=(docker run --rm "${cerrada[@]}" --network none -e SHIELD_PUERTA=/run/shield-door --entrypoint node shield:prueba /srv/shield/agente/src/cli.mjs)
+          for _ in $(seq 1 40); do
+            docker logs door 2>&1 | grep -q "tunnel up" && break
+            sleep 6
+          done
+          sleep 45 # the echo check, by both roads
+          "${agente[@]}" door report | tee informe.txt
+          docker logs door 2>&1 | tail -20
+          docker rm -f door > /dev/null
+          sed -n '/^# Routing report/,$p' informe.txt >> "$GITHUB_STEP_SUMMARY"
+          # this is the image's fault, and stops it; a mixnet that does not answer today is not
+          grep -q "PASS, the system refuses" informe.txt
+          grep -q "PASS, the door refuses" informe.txt
+          if grep -q "saw the same address" informe.txt; then exit 1; fi
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

@@ -68,7 +68,7 @@ export async function comprobarPrueba(prueba, { origen = LOG_ORIGEN, clave = TES
 /** Asks the witness for the log's current head, with a fresh nonce. Returns its answer and the head in it. */
 export async function pedirCabeza({ api = API_URL, origen = LOG_ORIGEN, clave = TESTIGO_CLAVE } = {}) {
   const nonce = hex(crypto.getRandomValues(new Uint8Array(32)));
-  const r = await fetch(new URL(`/tee/witness?nonce=${nonce}`, api), { signal: AbortSignal.timeout(10_000), cache: "no-store", redirect: "error" });
+  const r = await fetch(new URL(`/tee/witness?nonce=${nonce}`, api), { signal: AbortSignal.timeout(30_000), cache: "no-store", redirect: "error" });
   if (!r.ok) throw new Error(`the log's witness did not answer: HTTP ${r.status}`);
   const texto = await r.text();
   if (texto.length > 16_384) throw new NoteError("the witness's answer is too long");

@@ -25,14 +25,20 @@ export function nuevoSello(estrategia) {
   return { nonce, texto, sello: sellar(nonce, texto) };
 }
 
+/** The steps between the owner's rules and a reserve vault's: the trigger, and the target with it, up to
+ * 1 point further below the LLTV, and the forecast drop up to 2 points larger. Never no step at all. */
+const PASOS = [0, 0.25, 0.5, 0.75, 1].flatMap((d) => [0, 0.5, 1, 1.5, 2].map((c) => [d, c])).filter(([d, c]) => d || c);
+
 /**
- * Rules for a reserve vault: the owner's rules moved by a random step, always toward an earlier
- * defense: the trigger up to 1 point further below the LLTV (target moved with it) and the forecast
- * drop up to 2 points larger. Once a rescue publishes one vault's rules, the next vault's are not
- * exactly those.
+ * Rules for a reserve vault: the owner's, moved by a random step, always toward an earlier defense. A
+ * rescue publishes its vault's rules, so by the time a vault's turn comes the ones before it are public:
+ * `usadas`, the rules this loan has sealed already (as text, in order), are never taken again. If every
+ * step has been used, only the last one is left out.
  */
-export function reglasDeReserva({ caida, disparo, objetivo }, azar = randomInt) {
-  const d = azar(0, 3) * 0.5;
-  const c = azar(0, 3);
-  return { caida: Math.min(Number(caida) + c, 89), disparo: Number(disparo) + d, objetivo: Number(objetivo) + d };
+export function reglasDeReserva({ caida, disparo, objetivo }, { usadas = [], azar = randomInt } = {}) {
+  const todas = PASOS.map(([d, c]) => ({ caida: Math.min(Number(caida) + c, 89), disparo: Number(disparo) + d, objetivo: Number(objetivo) + d }));
+  const no = new Set([estrategiaTexto({ caida, disparo, objetivo }), ...usadas]);
+  const libres = todas.filter((r) => !no.has(estrategiaTexto(r)));
+  const entre = libres.length ? libres : todas.filter((r) => estrategiaTexto(r) !== usadas.at(-1));
+  return entre[azar(0, entre.length)];
 }

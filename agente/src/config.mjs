@@ -1,6 +1,7 @@
 // Constants and paths of Shield's agent. Environment variables can change the paths for tests only;
 // on the server the /srv/shield paths apply.
 import { readFileSync } from "node:fs";
+import { nodoPublico } from "./puerta.mjs";
 
 /** BNB Smart Chain USDT on NEAR Intents (GET /v1/tokens, blockchain "bsc", 18 decimals). */
 export const USDT_BSC = "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near";
@@ -69,8 +70,16 @@ export function deEnv(ruta, nombre) {
   throw new Error(`${ruta} has no ${nombre}`);
 }
 
-/** Shield's BSC RPC URL (the watcher's). */
-export const rpcBsc = (ruta = rutas().envBsc) => deEnv(ruta, "BSC_RPC_URL");
+/** Shield's BSC RPC URL (the watcher's). Behind the door, a public node: one of the owner's own only
+ * if the door was told to let its host through (DOOR_NODE_HOST, in the enclave's public compose). */
+export function rpcBsc(ruta = rutas().envBsc) {
+  if (!process.env.SHIELD_PUERTA) return deEnv(ruta, "BSC_RPC_URL");
+  if (process.env.DOOR_NODE_HOST) {
+    const propio = deEnv(ruta, "BSC_RPC_URL");
+    if (new URL(propio).host === process.env.DOOR_NODE_HOST.toLowerCase()) return propio;
+  }
+  return nodoPublico(rutas().datos);
+}
 
 /** Where rescue transactions go first: a private BSC RPC that forwards them straight to block
  * builders, so they never sit in the public mempool. BlockRazor's free endpoint by default;

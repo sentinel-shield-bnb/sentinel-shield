@@ -77,14 +77,15 @@ pub fn buscar<'a>(precios: &'a [Precio24], simbolo: &str, dex: &str) -> Option<&
     precios.iter().find(|p| p.mercado.eq_ignore_ascii_case(&nombre) && p.volumen_usd >= VOLUMEN_MINIMO_USD)
 }
 
-/// Asks Hyperliquid for a dex's perpetuals (one request, 10 s at most).
+/// Asks Hyperliquid for a dex's perpetuals: one request, 10 s at most, or 30 behind the door
+/// (`SHIELD_PUERTA`), where a first connection through the mixnet takes several.
 pub async fn pedir(dex: &str) -> Result<Vec<Precio24>> {
     let cuerpo = if dex.is_empty() { r#"{"type":"metaAndAssetCtxs"}"#.to_string() } else { format!(r#"{{"type":"metaAndAssetCtxs","dex":"{dex}"}}"#) };
     let r = reqwest::Client::new()
         .post(HYPERLIQUID_INFO)
         .header("content-type", "application/json")
         .body(cuerpo)
-        .timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(if std::env::var_os("SHIELD_PUERTA").is_some() { 30 } else { 10 }))
         .send()
         .await
         .context("Hyperliquid does not answer")?;

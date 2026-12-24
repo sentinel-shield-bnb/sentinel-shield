@@ -53,7 +53,8 @@
     return p.request({ method: 'zcash_sendTransaction', params: [{ to: direccion, amount: cantidad, fundingSource: 'shielded' }] });
   }
   function porQueNo(e) {
-    if (e && (e.code === 4001 || e.code === 5000)) return 'You cancelled it in NoirWallet: nothing was sent.';
+    // the extension answers a cancelled payment with one code or another, and always with that word
+    if (e && (e.code === 4001 || e.code === 5000 || /reject|cancel/i.test(e.message || ''))) return 'You cancelled it in NoirWallet: nothing was sent.';
     if (e && e.code === -32002) return 'NoirWallet already has a request open: finish it there.';
     return `NoirWallet did not send it: ${(e && e.message) || 'unknown error'}.`;
   }
@@ -122,7 +123,7 @@
       boton = el('button', { class: 'boton', type: 'button' }, 'Pay with NoirWallet');
       boton.addEventListener('click', async () => {
         boton.disabled = true;
-        resultado.textContent = 'Approve it in NoirWallet. It pays from your shielded balance.';
+        resultado.textContent = 'Approve it in NoirWallet. It pays from your shielded balance. If it only offers Retry, it is still catching up with the network: open it, wait a minute and press Pay again.';
         try {
           const txid = String(await pagarConNoir(d.address, cantidad));
           guardado(id, txid);
@@ -148,7 +149,7 @@
   function pintarPasos(d) {
     const n = { waiting: 0, seen: 1, credited: 3 }[d.step] ?? -1;
     const pasos = [
-      ['The ZEC reaches the one-time address', n > 0 ? (d.received ? `${zec(d.received)} arrived.` : 'It arrived.') : 'Not yet. Zcash has to confirm it first, which takes a few minutes.'],
+      ['The ZEC reaches the one-time address', n > 0 ? (d.received ? `${zec(d.received)} arrived.` : 'It arrived.') : 'Not yet. Zcash has to confirm it first, which takes a minute or two.'],
       [`NEAR Intents turns it into ${d.lands}`, n > 1 ? 'Done.' : n === 1 ? 'On it.' : ''],
       ['It is in the confidential reserve', n > 2 ? (d.credited ? `${C.resumida(d.credited, 2)} ${d.lands} more. Nothing on BNB Chain shows it.` : 'Nothing on BNB Chain shows it.') : ''],
     ];

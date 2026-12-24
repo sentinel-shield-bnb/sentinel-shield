@@ -13,11 +13,12 @@ export const FORMATO = "shield-decision-1";
 export const NOTA = "Shield: the reason is the salted hash in the reference, published after the rescue.";
 
 /**
- * @param {{que: "rescue"|"prefund"|"manual", x: object, p: object, paga: bigint, repago?: bigint, simbolo: string, ahora: number}} o
- *   x: the protected loan (its rules); p: the watcher's plan; paga: what this payment sends.
+ * @param {{que: "rescue"|"prefund"|"manual", x: object, p: object, paga: bigint, repago?: bigint, habia?: bigint, simbolo: string, ahora: number}} o
+ *   x: the protected loan (its rules); p: the watcher's plan; paga: what this payment sends; habia: what
+ *   the vault already held.
  * @returns {{texto: string, referencia: string}}
  */
-export function escribirDecision({ que, x, p, paga, repago = 0n, simbolo, ahora }) {
+export function escribirDecision({ que, x, p, paga, repago = 0n, habia = 0n, simbolo, ahora }) {
   const texto = JSON.stringify({
     format: FORMATO,
     what: que,
@@ -38,6 +39,7 @@ export function escribirDecision({ que, x, p, paga, repago = 0n, simbolo, ahora 
     },
     rules: { dropPct: x.caida, triggerPoints: x.disparo, targetPoints: x.objetivo },
     plan: { assumedDropPct: p.caida_pct, ltvPct: p.ltv_pct ?? null, forecastLtvPct: p.ltv_previsto_pct ?? null, repay: repago.toString() },
+    vaultHeld: habia.toString(),
     pay: paga.toString(),
     salt: randomBytes(32).toString("hex"),
   });

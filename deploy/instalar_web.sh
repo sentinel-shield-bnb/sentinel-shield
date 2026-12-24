@@ -5,7 +5,7 @@
 # `shield` pointing to the same IP as sentinel.h10xindex.xyz.
 #
 # Usage, as root, from the package copy:
-#   bash /root/shield-v0.16.2/deploy/instalar_web.sh
+#   bash /root/shield-v0.17.0/deploy/instalar_web.sh
 #
 # What it does:
 #   1. Checks the DNS (if it does not resolve yet, it goes on: Caddy gets the certificate once it does).
@@ -43,14 +43,14 @@ carpeta() { # owner group mode path
 
 [ "$(id -u)" -eq 0 ] || fallo "run it as root"
 # every file of the page (agente/test/sitio-web.test.mjs fails if one is missing here)
-PAGINA=(index.html data.html judges.html radar.html verificar.html enclave.html zec.html panel.html dueno.html console.html estilo.css finde.css previa.png
-  cielo.js finde.js mundo.js mundo.json evm.js datos.js radar.js abi.js verificar.js comprobar.js keccak.js near.js zec.js qr.js panel.js
-  dueno.js webauthn.js reto.js tee.js dcap.js enclave.js console.js canal.js shieldvault.json
+PAGINA=(index.html data.html judges.html radar.html verificar.html enclave.html nym.html live.html zec.html panel.html dueno.html console.html estilo.css finde.css previa.png
+  cielo.js finde.js mundo.js mundo.json evm.js datos.js radar.js prestamos.js nym.js abi.js verificar.js comprobar.js keccak.js near.js zec.js qr.js panel.js
+  dueno.js webauthn.js reto.js tee.js dcap.js enclave.js live.js console.js canal.js shieldvault.json
   fuentes/libre-franklin.woff2 fuentes/doto.woff2 fuentes/OFL-libre-franklin.txt fuentes/OFL-doto.txt)
 for f in "${PAGINA[@]/#/web/}" deploy/shield-web.service deploy/shield-web.timer deploy/shield-radar.service deploy/shield-radar.timer deploy/shield.caddy; do
   [ -f "$AQUI/$f" ] || fallo "$AQUI/$f is missing"
 done
-case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.16.2)" ;; esac
+case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.17.0)" ;; esac
 id "$USR" >/dev/null 2>&1 || fallo "user $USR does not exist: install Shield first with deploy/instalar.sh"
 [ -x "$BIN" ] || fallo "$BIN is missing: install Shield first with deploy/instalar.sh"
 "$BIN" web --help >/dev/null 2>&1 || fallo "$BIN has no web command: install this version first with deploy/instalar.sh"
@@ -84,6 +84,31 @@ for f in "${PAGINA[@]}"; do install -o root -g caddy -m 640 "$AQUI/web/$f" "$WEB
 # what earlier versions left and no page asks for any more
 rm -f "$WEB"/{app,portada,simulador}.js "$WEB"/fuentes/{archivo.woff2,inter-tight.woff2,OFL-archivo.txt,OFL-inter-tight.txt}
 echo "  ${#PAGINA[@]} files, from fonts to pages: a visit loads nothing from third parties"
+# Nym's own client for browsers, for the mixnet page: 18 MB that are not in the repository. It comes
+# from npm, checked against the hash written here (the one in npm's own lock files, as hexadecimal),
+# and is served from here like everything else. Without it that page says so, and the rest works
+NYM_V=0.3.7
+NYM_TGZ=https://registry.npmjs.org/@nymproject/mix-tunnel/-/mix-tunnel-$NYM_V.tgz
+NYM_SHA512=6db07b03987c0a497c40b0d70662224d1bc10b0f8b8d988e50c776f1922b93f89a4b2cc1bc2d3feab1daf1719a3f5d8801f0729f7aeafa6e0a99ca0c6de43bb7
+NYM_SHA256=62dbfcf3cfff6968946c8b4f49b47693298212565f12003176278fda0afaecee
+carpeta root caddy 750 "$WEB/nym"
+NYM_JS=$WEB/nym/mix-tunnel-$NYM_V.js
+if ! printf '%s  %s\n' "$NYM_SHA256" "$NYM_JS" | sha256sum -c --status 2>/dev/null || [ ! -s "$NYM_JS.gz" ]; then
+  TMPN=$(mktemp -d /tmp/shield-nym.XXXXXX)
+  if curl -fsSL --retry 3 --max-time 180 -o "$TMPN/nym.tgz" "$NYM_TGZ" \
+    && printf '%s  %s\n' "$NYM_SHA512" "$TMPN/nym.tgz" | sha512sum -c --status \
+    && tar -C "$TMPN" --no-same-owner -xzf "$TMPN/nym.tgz" package/dist/esm/index.js \
+    && printf '%s  %s\n' "$NYM_SHA256" "$TMPN/package/dist/esm/index.js" | sha256sum -c --status; then
+    gzip -9 -c "$TMPN/package/dist/esm/index.js" > "$TMPN/nym.gz"
+    install -o root -g caddy -m 640 "$TMPN/package/dist/esm/index.js" "$NYM_JS"
+    install -o root -g caddy -m 640 "$TMPN/nym.gz" "$NYM_JS.gz"
+  else
+    echo "  WARNING: Nym's client could not be downloaded from npm, or it is not the one expected: the mixnet page will not work until this script runs again"
+  fi
+  rm -rf "$TMPN"
+fi
+find "$WEB/nym" -type f ! -name "mix-tunnel-$NYM_V.js" ! -name "mix-tunnel-$NYM_V.js.gz" -delete
+[ ! -s "$NYM_JS.gz" ] || echo "  Nym's client $NYM_V for the mixnet page, checked: $(stat -c %s "$NYM_JS.gz" | awk '{printf "%.1f", $1 / 1000000}') MB to download"
 # the enclave the owner's phone checks before signing: the one deployed from this server
 # (deploy/enclave/enclave.sh), and only while there is one. The repository's copy pins nothing here
 TEEAPP=/srv/shield-tee/app/tee-app.json
@@ -181,6 +206,8 @@ else
   echo "  link preview:      $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/previa.png") (must be 200)"
   echo "  verifier page:     $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/verificar.html") (must be 200)"
   echo "  enclave page:      $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/enclave.html") (must be 200)"
+  echo "  mixnet page:       $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/nym.html") (must be 200)"
+  echo "  Nym's client:      $(curl -s -o /dev/null -w '%{http_code}' -H 'Accept-Encoding: gzip' --max-time 30 "https://$SITIO/nym/mix-tunnel-$NYM_V.js") (must be 200)"
   echo "  ZEC top-up page:   $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/zec.html") (must be 200)"
   echo "  owner's panel:     $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/panel.html") (must be 200; with no key it shows demo data)"
   echo "  Lista radar page:  $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/radar.html") (must be 200)"
@@ -191,6 +218,11 @@ else
     echo "  security headers: ok"
   else
     echo "  WARNING: no Content-Security-Policy header"
+  fi
+  if curl -sI --max-time 10 "https://$SITIO/nym.html" | awk 'tolower($0) ~ /^content-security-policy:/ {f = /wss:/ && !/bnbchain|publicnode/} END {exit !f}'; then
+    echo "  mixnet page: its policy lets it reach Nym and no BNB Chain node"
+  else
+    echo "  WARNING: the mixnet page does not have its own Content-Security-Policy"
   fi
   [ "$CODIGO" = 200 ] || echo "  WARNING: the page does not answer 200 yet; Caddy may take a minute to get the certificate"
 fi

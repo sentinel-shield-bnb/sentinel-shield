@@ -5,7 +5,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { AbiCoder, Contract, ContractFactory, Interface, JsonRpcProvider, MaxUint256, Network, NonceManager, Wallet, concat, formatEther, getAddress, getCreate2Address, isAddress, keccak256 } from "ethers";
+import { AbiCoder, Contract, ContractFactory, FetchRequest, Interface, JsonRpcProvider, MaxUint256, Network, NonceManager, Wallet, concat, formatEther, getAddress, getCreate2Address, isAddress, keccak256 } from "ethers";
 import { CADENA_ID, MOOLAH, USDT_BSC_CONTRATO } from "./config.mjs";
 import { deAtomico } from "./politica.mjs";
 
@@ -63,10 +63,9 @@ export function revierte(e) {
 export class Keeper {
   /** @param {{rpc: string, datos: string, cadena?: bigint, moolah?: string, confirmaciones?: number}} o */
   constructor(o) {
-    // no response cache: nonces and balances are always read from the chain
-    this.proveedor = new JsonRpcProvider(o.rpc, undefined, { staticNetwork: true, batchMaxCount: 1, cacheTimeout: -1 });
-    this.datos = o.datos;
     this.cadena = o.cadena ?? CADENA_ID;
+    this.usarNodo(o.rpc);
+    this.datos = o.datos;
     this.moolah = getAddress(o.moolah ?? MOOLAH);
     this.usdt = getAddress(o.usdt ?? USDT_BSC_CONTRATO);
     this.confirmaciones = o.confirmaciones ?? 1;
@@ -75,6 +74,21 @@ export class Keeper {
     // the chain is given, not asked: a private RPC is only used to send
     this.envio = o.envio ? new JsonRpcProvider(o.envio, Network.from(this.cadena), { staticNetwork: true, batchMaxCount: 1, cacheTimeout: -1 }) : null;
     this.esperaPrivadaMs = o.esperaPrivadaMs ?? 90_000;
+  }
+
+  /**
+   * Reads and sends through this BNB Chain node from now on. The chain is given, not asked: ethers
+   * would hold every call until a node that is down says which chain it is, and the pass with them. A
+   * node that does not answer has to fail soon, so that the next one gets its turn. No response cache:
+   * nonces and balances are always read from the chain.
+   */
+  usarNodo(rpc) {
+    this.proveedor?.destroy();
+    const c = new FetchRequest(rpc);
+    c.timeout = 30_000;
+    c.setThrottleParams({ maxAttempts: 4 });
+    this.proveedor = new JsonRpcProvider(c, Network.from(this.cadena), { staticNetwork: true, batchMaxCount: 1, cacheTimeout: -1 });
+    this._carteraDe = null;
   }
 
   /** Where a sent transaction went: "private" or "public". */
@@ -301,9 +315,13 @@ export class Keeper {
     return existsSync(this.ruta("contratos.json")) ? JSON.parse(readFileSync(this.ruta("contratos.json"), "utf8")) : {};
   }
 
+  /** Asks this node, once, which chain it is. */
   async comprobarRed() {
-    const id = (await this.proveedor.getNetwork()).chainId;
+    if (this._comprobado === this.proveedor) return;
+    const p = this.proveedor;
+    const id = BigInt(await p.send("eth_chainId", []));
     if (id !== this.cadena) throw new Error(`the RPC is for chain ${id}, not chain ${this.cadena}`);
+    this._comprobado = p;
   }
 
   async saldo(direccion = this.direccion()) {

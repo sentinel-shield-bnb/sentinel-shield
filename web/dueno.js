@@ -117,10 +117,23 @@ async function revisarTee(datos, r) {
   return r;
 }
 
+/**
+ * The addresses typed in the console on this phone in the last half hour (console.js writes them down). Only
+ * if the console opened this page: a link pasted from the server's terminal has nothing to be compared with.
+ */
+function escritas() {
+  if (!window.opener) return null;
+  try {
+    return JSON.parse(localStorage.getItem("shield.escritas") ?? "[]").filter((x) => Date.now() - x.t < 30 * 60_000).map((x) => String(x.a).toLowerCase());
+  } catch {
+    return [];
+  }
+}
+
 async function revisar(datos) {
   let r;
   try {
-    r = await window.shieldReto.comprobar(datos, await contratoVault(datos));
+    r = await window.shieldReto.comprobar(datos, await contratoVault(datos), escritas());
     if (r.ok && datos.t === "grant_issue" && datos.tee) r = await revisarTee(datos, r);
   } catch (e) {
     r = { ok: false, fallos: [`The request cannot be checked: ${e.message}`], hechos: [], llamadas: [], politica: null, destinos: [] };

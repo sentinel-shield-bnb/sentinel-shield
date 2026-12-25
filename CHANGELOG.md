@@ -2,6 +2,17 @@
 
 What changed in each version of Shield.
 
+## 0.18.0 (25 Dec 2026)
+
+- The reserve can leave the way it came. `cash-out` takes money out of it to a shielded Zcash address, with nothing on BNB Chain: the USDC becomes ZEC inside the confidential balance and goes from there. The owner signs twice, to open that one way out and to close it. It also pays a wallet on BNB Chain, with a warning. [The way back](docs/ZEC.md#the-way-back).
+- Alerts on the owner's iPhone, Android or computer, with no app: when Shield pays, when a rescue fails, when it can't read a loan, and when the reserve, the gas, the sealed vaults or the agent's key run low. Each is encrypted in the enclave for one device and leaves through the mixnet. Since a rescue is public and an alert has a time, a device can ask to be told every morning instead, whatever happened. [How](docs/ARCHITECTURE.md#alerts).
+- The agent can have an ID in BNB Chain's registry of agents (ERC-8004). Its keeper holds it, the attested key signs for it, and the enclave's page checks both. [How](docs/ARCHITECTURE.md#the-agents-id).
+- The enclave's page counts the minutes it has been awake, day by day, and its stops. And a machine of GitHub's checks it every hour with the website's verifier, which now runs in a terminal too: `node deploy/enclave/check.mjs`.
+- What nobody else has looked at, said in writing: [docs/SECURITY.md](docs/SECURITY.md) tells what we checked in the contracts and what is missing. Two checks are new: random sequences of everybody's actions against Lista's real code (100,000 steps, no failure), and Slither's findings one by one. Both run on every change.
+- The first rescue launched by a guest is in the evidence: 25 December 2026, 94 seconds from the button to the repaid loan, all of it through the mixnet.
+- The README and the judges' page say where each criterion of each track can be seen.
+- The door opens a tenth service: the browsers' alerts.
+
 ## 0.17.1 (25 Dec 2026)
 
 - Fixed, and it mattered: behind the mixnet, the enclave's reads of its loan didn't come back in time. It read it among all the borrowers the radar knows, 2 MB in 29 questions. Now it draws a hundred of them with a secret of its own, always the same ones, and it is 100 KB in three. For its first twenty minutes behind the door, version 0.17.0 guarded a loan it couldn't see. [What happened](docs/NYM.md#what-a-read-weighs).

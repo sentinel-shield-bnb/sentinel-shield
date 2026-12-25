@@ -16,6 +16,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { createAgentApi } from "@near-intents-agent-api/sdk";
 import { Agente } from "./agente.mjs";
+import { Alertas } from "./alertas.mjs";
 import { Canal, ErrorCanal } from "./canal.mjs";
 import { ORIGEN, claveApi, rutas } from "./config.mjs";
 import { estaAbierto, pedidoPublico, pedir, turno } from "./invitados.mjs";
@@ -210,11 +211,13 @@ export function deInvitado({ datos, m, ahora = Date.now() }) {
 
 /**
  * The enclave's HTTP server (Phala's gateway terminates TLS; what matters is encrypted inside).
- * Public: /attestation, /datos/ and the website's files, /health. The owner's: /sesion and /canal. A
- * guest's: /live, with the code of a link the owner gave out (invitados.mjs).
+ * Public: /attestation, /datos/ and the website's files, /health. The owner's: /sesion and /canal, and
+ * /alerts for the devices that want alerts, encrypted with the panel's key (alertas.mjs). A guest's: /live,
+ * with the code of a link the owner gave out (invitados.mjs).
  */
-export function servidorEnclave({ dstack, datos, web, canal, atender, origen = ORIGEN, colateral = colateralDe }) {
+export function servidorEnclave({ dstack, datos, web, canal, atender, origen = ORIGEN, colateral = colateralDe, alertas = new Alertas({ datos }) }) {
   let ultimas = [];
+  let peticiones = [];
   let visitas = [];
   let compose = null;
   let guardado = null;
@@ -262,6 +265,13 @@ export function servidorEnclave({ dstack, datos, web, canal, atender, origen = O
         if (visitas.length >= 60) return enviar(429, { error: "too many questions, try again in a minute" });
         visitas.push(ahora);
         return enviar(200, deInvitado({ datos, m: await cuerpo() }));
+      }
+      if (req.method === "POST" && u.pathname === "/alerts") {
+        const ahora = Date.now();
+        peticiones = peticiones.filter((t) => ahora - t < 60_000);
+        if (peticiones.length >= 30) return enviar(429, { error: "too many requests, try again in a minute" });
+        peticiones.push(ahora);
+        return enviar(200, await alertas.atender(await cuerpo()));
       }
       if (req.method !== "GET") return enviar(405, { error: "only GET here" });
       if (u.pathname === "/health") return enviar(200, { ok: true, version: VERSION });

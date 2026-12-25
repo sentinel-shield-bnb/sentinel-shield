@@ -1,0 +1,29 @@
+# Somebody other than us looks at the enclave: every hour a machine of GitHub's asks it for Intel's proof
+# and checks it against what this repository publishes, with the verifier of the website. Each run stays in
+# the list with its time. If one fails, GitHub writes to the owner: an enclave that has stopped can't send
+# an alert of its own.
+name: Enclave watch
+
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: enclave-watch
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: It runs the published code, and it is awake
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node deploy/enclave/check.mjs

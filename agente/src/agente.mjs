@@ -90,6 +90,11 @@ const canonico = (v) =>
   Array.isArray(v) ? `[${v.map(canonico).join(",")}]`
   : v !== null && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonico(v[k])}`).join(",")}}`
   : JSON.stringify(v ?? null);
+/** Two policies that say the same, whatever the order NEAR lists actions, assets and destinations in. */
+const mismaPolitica = (a, b) => {
+  const orden = (p) => p && canonico({ ...p, ...Object.fromEntries(["actions", "assets"].filter((k) => Array.isArray(p[k])).map((k) => [k, [...p[k]].sort()])), destinations: { ...p.destinations, list: (p.destinations?.list ?? []).map(canonico).sort() } });
+  return Boolean(a) && orden(a) === orden(b);
+};
 const unaLinea = (t, max) => String(t).replace(/\s+/g, " ").trim().slice(0, max);
 /** A readable amount in a currency (USDT by default). */
 const importeDe = (raw, m = MONEDAS.usdt) => `${deAtomico(raw, m.decimales)} ${m.simbolo}`;
@@ -799,25 +804,25 @@ export class Agente {
 
   /** The owner signs a whole new policy (seeing it line by line before signing). `vaults` are the
    * seals of new vaults in it, so the owner's page can recompute their addresses. */
-  async firmarPolitica(politica, extra = [], vaults = []) {
+  async firmarPolitica(politica, extra = [], vaults = [], enlace = {}) {
     const a = this.agente();
     const actual = await this.api.getPolicy(a.agent_id);
     if (actual.policy === null || actual.revision === null) throw new Aviso("the current policy is not ready yet (policy_not_ready)");
     const g = await this.api.generateIntent({ type: "policy_update", agent_id: a.agent_id, expected_revision: actual.revision, policy: politica });
     // what the owner is shown must be exactly what was requested
-    if (canonico(g.preview?.policy) !== canonico(politica)) throw new Aviso("the API proposes a different policy from the one requested: nothing is signed");
+    if (!mismaPolitica(g.preview?.policy, politica)) throw new Aviso("the API proposes a different policy from the one requested: nothing is signed");
     // and the hash the passkey stores must commit to it (the owner's page checks the same)
     const revision = g.preview?.revision ?? actual.revision + 1;
     const ten = await this.tenant();
     const rv = revisarCambio(g, { tenantId: ten, agentId: a.agent_id, revision, policy: g.preview.policy });
     if (!rv.ok) throw new Aviso(`what the passkey would sign does not match: ${rv.motivo}. Nothing is signed`);
-    const lineas = [...extra, `Revision ${actual.revision} -> ${revision}`, ...resumir(politica)];
+    const lineas = [...extra, `Revision ${actual.revision} -> ${revision}`, ...resumir(g.preview.policy)];
     this.decir("New rules you are about to sign:", ...lineas.map((l) => `  ${l}`));
     // the link carries the policy only if NEAR's message does not (the page words it from the message),
     // and only the first server lines: the page shows the rules it worked out itself
     const s = await this.firmarComoDueno(g, lineas, {
       p: g.preview.offchain_message ? undefined : g.preview.policy, rev: revision, ten, vs: vaults,
-      r: [...extra, `Revision ${actual.revision} -> ${revision}`],
+      r: [...extra, `Revision ${actual.revision} -> ${revision}`], ...enlace,
     });
     if (s.status !== "SUCCESS") throw new Aviso(`the change ended in ${s.status}${s.failure_code ? ` (${s.failure_code})` : ""}`);
     escribirJson(this.ruta("agente.json"), { ...a, destinos: destinosDe(politica), cambiado: new Date().toISOString() });

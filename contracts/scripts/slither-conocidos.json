@@ -1,0 +1,50 @@
+[
+ {
+  "id": "c1f3c94f1aaaefbef99fa7879e9cef48d6ac47b50c094956b0bccd6bdf813e3d",
+  "check": "incorrect-equality",
+  "impact": "Medium",
+  "description": "ShieldVault.defend(uint256) (src/ShieldVault.sol#96-130) uses a dangerous strict equality:\n\t- amount == 0 (src/ShieldVault.sol#121)\n"
+ },
+ {
+  "id": "db087feafdd3505ddafca648484a749ffad3fbc4e3461526ef934c8f51906076",
+  "check": "incorrect-equality",
+  "impact": "Medium",
+  "description": "ShieldVault.defend(uint256) (src/ShieldVault.sol#96-130) uses a dangerous strict equality:\n\t- available == 0 (src/ShieldVault.sol#108)\n"
+ },
+ {
+  "id": "1e52161fb0000118ae8cddb7511b11a645ae1891f2590b5c1eeb69a8c9dc5c32",
+  "check": "unused-return",
+  "impact": "Medium",
+  "description": "ShieldVault.defend(uint256) (src/ShieldVault.sol#96-130) ignores return value by (None,None,totalBorrowAssets,totalBorrowShares,None,None) = MOOLAH.market(MARKET_ID) (src/ShieldVault.sol#102)\n"
+ },
+ {
+  "id": "52fa5302b4f6a710be74dcea313fa56660d40b49450ecaa62ea5f33206c3b86c",
+  "check": "unused-return",
+  "impact": "Medium",
+  "description": "ShieldVault.defend(uint256) (src/ShieldVault.sol#96-130) ignores return value by (None,None,totalBorrowAssets,totalBorrowShares,None,None) = MOOLAH.market(MARKET_ID) (src/ShieldVault.sol#128)\n"
+ },
+ {
+  "id": "5d779897fe0473bace99650fd4cb70fa8485e646d25a9e11941362582649b0d1",
+  "check": "unused-return",
+  "impact": "Medium",
+  "description": "ShieldVault.debt() (src/ShieldVault.sol#84-88) ignores return value by (None,None,totalBorrowAssets,totalBorrowShares,None,None) = MOOLAH.market(MARKET_ID) (src/ShieldVault.sol#86)\n"
+ },
+ {
+  "id": "62eb5d4b2730747ff66e0d481c034b3cf5db142291c6e3e119397a11113b687f",
+  "check": "unused-return",
+  "impact": "Medium",
+  "description": "ShieldVault.defend(uint256) (src/ShieldVault.sol#96-130) ignores return value by (None,shares,None) = MOOLAH.position(MARKET_ID,BORROWER) (src/ShieldVault.sol#100)\n"
+ },
+ {
+  "id": "88c160963650f574388b6f3c9bbc313c6f0e6630a3b364b2eac1bae8a52e13da",
+  "check": "unused-return",
+  "impact": "Medium",
+  "description": "ShieldVault.defend(uint256) (src/ShieldVault.sol#96-130) ignores return value by (None,sharesAfter,None) = MOOLAH.position(MARKET_ID,BORROWER) (src/ShieldVault.sol#127)\n"
+ },
+ {
+  "id": "f7864859d53c7151ac4e67098089333d5e240c8618b88003ae3d2308e3661380",
+  "check": "unused-return",
+  "impact": "Medium",
+  "description": "ShieldVault.debt() (src/ShieldVault.sol#84-88) ignores return value by (None,shares,None) = MOOLAH.position(MARKET_ID,BORROWER) (src/ShieldVault.sol#85)\n"
+ }
+]

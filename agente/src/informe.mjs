@@ -27,6 +27,7 @@ export const PREGUNTAS = {
   price: { que: "metaAndAssetCtxs", url: "https://api.hyperliquid.xyz/info", init: json({ type: "metaAndAssetCtxs", dex: "xyz" }) },
   copilot: { que: "GET /v1/models", url: `${NEAR_AI_URL}/v1/models` },
   intel: { que: "GET Intel's root CRL", url: "https://pccs.phala.network/sgx/certification/v4/rootcacrl" },
+  push: { que: "GET its front door", url: "https://web.push.apple.com/" },
   site: { que: "GET datos/shield.json", url: `${ORIGEN}/datos/shield.json` },
 };
 

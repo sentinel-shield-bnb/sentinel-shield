@@ -1,6 +1,6 @@
 # Shield threat model
 
-This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.17.1. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). Since 24 December 2026 it does, and [the enclave's page](https://shield.h10xindex.xyz/enclave.html) lets anyone check it.
+This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.18.0. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). Since 24 December 2026 it does, and [the enclave's page](https://shield.h10xindex.xyz/enclave.html) lets anyone check it.
 
 Short version: **Shield hides who is defended, with how much and by which rules, until the moment it defends. It never puts the owner's money in a place where anyone but the owner's own loan can use it.** What it does not hide, and what still has to be trusted, is listed in [Residual risks](#7-residual-risks) without softening.
 
@@ -149,6 +149,8 @@ The server's column is for a defense that runs on the server. Once the enclave d
 | Steal or leak the API key, grant token or AI key | A4 | Files are root:shield 640 or shield 600. Each service sees only what it needs: the watcher cannot see the agent's key, neither service can see the copilot's key. Secrets never reach the repository: `publicar_github.sh` scans for their actual values before every push | `deploy/*.service`, `deploy/publicar_github.sh` |
 | Read the copilot's prompt or forge its answer | A6, A4 | Only numbers are sent, never addresses. Every answer must carry a NEAR AI signature over the exact request and response, from a key attested right now (Intel TDX quote with our nonce, NVIDIA NRAS with our nonce). Unverified answers cannot be applied | `agente/src/copiloto.mjs`; copilot tests with fake TEE servers |
 | Make the copilot act | A4, prompt injection | It cannot: it returns strict JSON, Shield recomputes its numbers, and only the owner's signature applies a proposal | `aplicarPropuesta()` |
+| Send the reserve to an address of the attacker's, with `cash-out` | A4, A7 | It takes the owner's passkey, twice. The rules it signs open one address and just enough budget, and the phone shows that address. In the enclave's console it refuses to sign for one that wasn't typed there in the last half hour | `agente/src/retirada.mjs`, `web/reto.js`; `retirada.test.mjs`, `dueno-web.test.mjs` |
+| Read the owner's alerts, send false ones, or use them to make the enclave call somewhere | A7, A9 | Each is encrypted for one device and signed with a key made in the enclave, and a browser takes them from no other. A device is added with a request encrypted under the panel's key, good for five minutes and once, and only Apple's, Google's, Mozilla's and Microsoft's services are accepted: the door opens no other | `agente/src/alertas.mjs`; `alertas.test.mjs`, with RFC 8291's own example |
 | Get around the server's isolation | A4 (`shield` user) | Dedicated user with no shell or groups. systemd sandbox: `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `InaccessiblePaths`, no local or private networks, `NoNewPrivileges`, kernel protections. Checked by the installer on every install | `deploy/instalar.sh`, `deploy/*.service` |
 | Serve malicious code to the owner page | A4, supply chain | Static files owned by root (the `shield` user cannot change them). Strict CSP, no inline scripts, and nothing from third parties: the site serves its own fonts | `deploy/shield.caddy`, `deploy/instalar_web.sh` |
 | Fake a rescue in the public record, or its reasons afterwards | A4 | Visitors verify rescues in their own browser: seal, CREATE2 address, `VaultCreated` and `Defended` events against a public RPC; the payment against NEAR's transparency log; and the decision against the hash that payment carried, computed again from its own readings | `web/verificar.html`, `web/near.js`; agent tests against ethers and against a log built like NEAR's |
@@ -159,7 +161,7 @@ The server's column is for a defense that runs on the server. Once the enclave d
 | Get the same rescue paid twice, by the server and by the enclave | A4, a mistake | One key works at a time: whoever takes the defense revokes every other key at NEAR Intents, and the server's service does not start while the enclave defends | `take-over`; `enclave.test.mjs`; `deploy/instalar.sh` |
 | Link a loan to its vault, or tell which loan is defended, from Shield's own RPC traffic | A8 | A vault's address is computed on the server with CREATE2; the factory is checked once with a made-up loan and seal, never a real one. The watcher reads each protected loan among other borrowers', in calls that are the same whichever loan is defended: on the server, all the ones the radar knows; in the enclave, a hundred drawn with a secret of its own, which is what the mixnet carries in time. Before a rescue is due, nothing asks for a sealed vault's code or balance: prefunds and simulations use what was recorded. A rescue is simulated and its gas estimated only on the private RPC; if it cannot, its revert protection keeps a failing rescue (and its seal) off the chain | `agente/src/keeper.mjs` (`direccionSellada`, `simular`, `gasPrivado`), `crates/lista/src/lectura.rs` (`posicion_cubierta`); tests `keeper-privado.test.mjs`, "before a rescue is due…", `a_position_read_inside_the_cover_comes_out_of_its_place` |
 | Tell from the network where the agent runs, or that a payment or a rescue is coming | A8, A9, A10 | The agent has no network: what it asks for leaves through the Nym mixnet with constant cover traffic, from an exit that changes every few hours. The public account of that traffic has whole days, rounded, and no count for what is only asked around a payment | `puerta/`, `agente/src/puerta.mjs`; the door's tests, `puerta.test.mjs`; [NYM.md](NYM.md) |
-| Send the agent's keys out from inside, with a poisoned library | supply chain | Whatever runs next to the keys has no network. The door opens connections to nine services' hosts and refuses any other name | `puerta/src/proxy.rs`, `puerta/flujos.json`; `puerta.test.mjs` runs the whole enclave without a network |
+| Send the agent's keys out from inside, with a poisoned library | supply chain | Whatever runs next to the keys has no network. The door opens connections to ten services' hosts and refuses any other name | `puerta/src/proxy.rs`, `puerta/flujos.json`; `puerta.test.mjs` runs the whole enclave without a network |
 
 ---
 
@@ -261,6 +263,17 @@ Then it words the policy from the policy itself. If anything does not match, the
 - Phala's gateway ends the TLS, so it could read a code. The owner's orders don't depend on that: they go encrypted to the enclave.
 - `guest off` takes the links back at once.
 
+**R18. An alert has a time.** Whoever carries the owner's alerts (Apple, Google, Mozilla or Microsoft) can't read them or see where they come from, but knows whose device each one is for, that Shield sends it, and when. A rescue is public the moment it happens, so an alert seconds later would tie that loan to that person.
+- *Today (v0.18):* each device can be told of payments every morning at nine, whatever happened, in a message of the same size every day. The panel says this where the choice is made. Told at once is what it does until someone chooses, and alerts are off until someone turns them on.
+- What needs the owner comes at once in both cases: a failed rescue or a low reserve leaves nothing on BNB Chain to match it with.
+- *What remains:* that this device's owner uses Shield.
+
+**R19. Taking the reserve out has an end that can be seen.** NEAR Intents' bridge publishes the Zcash address it pays, the amount and the time, and on BNB Chain the same shows by itself.
+- *Today (v0.18):* the change into ZEC happens inside the confidential balance, and a shielded address used once says nothing of its owner. The command warns before paying a transparent address or a wallet on BNB Chain.
+- *What remains:* a payout close in time and size to the last rescue can be guessed to be its remainder. NEAR Intents' operators see all of it (R3).
+
+**R20. The agent's ID names its keeper.** The entry in BNB Chain's registry (ERC-8004) is held by the keeper and says «Sentinel Shield». The keeper's address was already public in every rescue, and the ID says nothing about loans. An owner who doesn't want one doesn't register it.
+
 ---
 
 ## 8. What is verified, and how
@@ -268,7 +281,7 @@ Then it words the policy from the policy itself. If anything does not match, the
 | Property | Evidence |
 | --- | --- |
 | Deployed factory bytecode equals this repository's | Source verified on BscScan and Sourcify (exact match); `npm test` in `contracts/` recompiles the standard JSON input and compares byte for byte |
-| A vault can only repay or refund | 14 contract tests against Lista's real Moolah code, including 200 random repayment amounts |
+| A vault can only repay or refund | 14 contract tests against Lista's real Moolah code, including 200 random repayment amounts, and random sequences of everybody's actions over the same code ([SECURITY.md](SECURITY.md)) |
 | Payments outside the policy are refused | Refused on mainnet by the Agent API; agent tests against an in-memory API |
 | Every agent payment is provable | Proof checked against NEAR Intents' transparency log (mainnet: 7 events, tree of 17,056) |
 | The owner's phone recomputes what the passkey signs | `agente/test/dueno-web.test.mjs`: the page's challenges and policy hashes equal NEAR's SDK; links the agent really prints pass; seventeen kinds of tampering (rules, nonce, policy, revision, agent, action, challenge, message, type, a hash tucked into a nested field, a missing vault…) turn signing off |

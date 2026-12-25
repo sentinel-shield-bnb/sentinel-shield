@@ -112,8 +112,8 @@ test("every address the agent and the watcher have in their code is on the door'
   const usados = [API_URL, LOG_URL, ENVIO_PRIVADO, NEAR_AI_URL, NRAS_URL, ORIGEN].map((u) => new URL(u).host);
   const { PHALA_PCCS_URL } = JSON.parse(execFileSync(process.execPath, ["-p", 'JSON.stringify({ PHALA_PCCS_URL: require("@phala/dcap-qvl").PHALA_PCCS_URL })'], { cwd: join(RAIZ, "agente"), encoding: "utf8" }));
   usados.push(new URL(PHALA_PCCS_URL).host);
-  // links the agent prints, and what only the server does while deploying or reading the whole market
-  const ajenos = new Set(["bscscan.com", "ghcr.io", "api.github.com", "github.com", "mainnet.base.org", "portal.sqd.dev"]);
+  // links the agent prints, the name of a standard, and what only the server does while deploying or reading the whole market
+  const ajenos = new Set(["bscscan.com", "ghcr.io", "api.github.com", "github.com", "mainnet.base.org", "portal.sqd.dev", "eips.ethereum.org"]);
   const archivos = [...readdirSync(join(RAIZ, "agente/src")).map((f) => join(RAIZ, "agente/src", f)), ...readdirSync(join(RAIZ, "crates/lista/src")).map((f) => join(RAIZ, "crates/lista/src", f))];
   for (const f of archivos) for (const m of readFileSync(f, "utf8").matchAll(/https:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)/g)) if (!ajenos.has(m[1])) usados.push(m[1]);
   for (const h of usados) if (!/\.example$|^nodo\.|\.ejemplo/.test(h)) assert.ok(lista.has(h), `${h} is not in puerta/flujos.json`);

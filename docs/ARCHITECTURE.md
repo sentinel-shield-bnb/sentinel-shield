@@ -69,7 +69,7 @@ flowchart TB
 | Copilot | [`agente/src/copiloto.mjs`](../agente/src/copiloto.mjs) | CLI | Ask the model, verify the answer, propose rules | Apply anything without the owner's signature |
 | Contracts | [`contracts/src`](../contracts/src) | BNB Chain | Repay one loan, refund one owner | Anything else: no admin, no upgrade |
 | The enclave (optional) | [`agente/src/enclave.mjs`](../agente/src/enclave.mjs), [`deploy/enclave`](../deploy/enclave/) | The agent, the keeper and a watcher of its own in an attested machine (Intel TDX), instead of `shield-defensa.service` | The same as the agent | Show its keys, rules or vaults to whoever runs it |
-| The door (with the enclave) | [`puerta`](../puerta) | A container of its own next to the agent's | Open connections to nine services' hosts through the Nym mixnet; count them by day | Read them (TLS ends at the agent); hold a key; reach any other host |
+| The door (with the enclave) | [`puerta`](../puerta) | A container of its own next to the agent's | Open connections to ten services' hosts through the Nym mixnet; count them by day | Read them (TLS ends at the agent); hold a key; reach any other host |
 | Website | [`web`](../web) | Caddy, static files owned by root | Show public data; collect a passkey signature; verify a rescue in the browser | Reach the server's keys or data |
 
 ## User journey
@@ -177,6 +177,7 @@ A withdrawal anywhere else is refused by the API with `policy_destination_denied
 | `test-destination --destination <addr>` | Tries to pay outside the policy; must be refused |
 | `change --destination <addr> --budget 50 --max 100` | New rules; the owner signs the whole policy again |
 | `policy`, `status <op>`, `proof <op>` | Signed policy and budget used, an operation's status, and its verified proof |
+| `cash-out --to <u1… or 0x…> --amount N\|all [--dry-run]`, `cash-out --close` | Takes money out of the reserve, to a shielded Zcash address or to a wallet on BNB Chain. The owner signs twice, to open that way out and to close it: [ZEC.md](ZEC.md#the-way-back) |
 | `freeze`, `unfreeze` | The owner stops or resumes the agent |
 | `key-grant`, `revoke-token` | A key of the agent's own, made where it runs and signed by the owner, instead of a bearer token |
 | `take-over` | Makes this agent, on the server or in the enclave, the only one that can pay: its key and its vaults signed, every other key revoked |
@@ -227,6 +228,8 @@ The keeper is a BNB Chain wallet on the server that only pays gas. Stolen, it ca
 | `defend --vault <addr>` | Calls `defend` on a vault that already exists |
 | `unprotect --market <id> --borrower <addr>`, `loans` | Stops defending a loan (its seal is kept), and lists the protected loans |
 | `mode live \| simulation` | Simulation (the default) computes and logs; live pays |
+| `alerts [test \| off]` | The devices that get alerts, a test for all of them, or none any more. Each one is turned on from the panel |
+| `identity [register]` | The agent's ID in BNB Chain's registry of agents (ERC-8004). The keeper registers it once |
 
 The `shield-defensa` service runs the loop every minute:
 - it waits 10 minutes after each rescue, and after a failure that may have left a payment on its way. If nothing was paid, or the money is already in the vault, it tries again on the next pass, then after twice as long each time;
@@ -273,6 +276,21 @@ The enclave runs two containers of one image. **The agent** holds every key and 
 | The door: the way out through the Nym mixnet, and the way in | [`puerta/`](../puerta/), [`puerta.mjs`](../agente/src/puerta.mjs), [`informe.mjs`](../agente/src/informe.mjs) |
 | The image, the compose and the deployment | [`deploy/enclave/`](../deploy/enclave/), [`image.yml`](../.github/workflows/image.yml), [`despliegue.mjs`](../agente/src/despliegue.mjs) |
 
+## Alerts
+
+The owner's iPhone, Android or computer can be told when Shield pays, and when something needs the owner: a rescue that fails, a loan that can't be read, a reserve, a keeper or sealed vaults that run low, a key about to expire. They are the browser's own alerts (Web Push), so there is no app and no account. On an iPhone, Safari only gives them to a site on the Home Screen.
+
+- **Turned on from the panel.** The page asks the browser for a subscription and hands it to the enclave (`POST /alerts`) encrypted with a key that comes from the panel's, so Phala's gateway sees neither the question nor the answer. A request lasts five minutes and works once.
+- **Encrypted for one device** ([`alertas.mjs`](../agente/src/alertas.mjs), RFC 8291), signed with a key made in the enclave (RFC 8292) and all the same size. They leave through the mixnet like everything else.
+- **At once, or every morning.** A rescue is public when it happens, so an alert seconds later would tell whoever carries it whose loan that was. Each device chooses: told at once, or every morning at nine whatever happened. What needs the owner always comes at once: nothing on BNB Chain matches it.
+- **Beside the defense.** An alert never makes a rescue wait. One that no device took is tried again for half a day.
+
+The enclave can't say that it has stopped. For that, a machine of GitHub's checks it every hour ([ENCLAVE.md](ENCLAVE.md#check-it-yourself)), and GitHub writes to the owner when a check fails.
+
+## The agent's ID
+
+[ERC-8004](https://eips.ethereum.org/EIPS/eip-8004) is a public registry of agents, with a contract on BNB Chain at [`0x8004…a432`](https://bscscan.com/address/0x8004A169FB4a3325136EB29fA0ceB6D2e539a432). `identity register` gives Shield's agent an entry, held by its keeper, a wallet whose key is in the enclave. The entry leads to `datos/agente.json`: what the agent is, where to check it, and a signature over the ID and the wallet by the agent's own key, the one each attestation commits to ([`identidad.mjs`](../agente/src/identidad.mjs)). So it can be followed both ways: from the registry to a machine that proves which code it runs, and from that machine to its entry. `enclave.html` does it in the visitor's browser.
+
 ## Risk copilot
 
 `shield-agente copilot --market <id> --borrower <addr> [--question "..."] [--lang es] [--apply]` asks a model on [NEAR AI Cloud](https://near.ai) how risky a loan is and which rules to use. The model (`z-ai/glm-5.3-flash`, from NEAR AI's own TEE fleet) runs inside an Intel TDX confidential VM with NVIDIA confidential GPUs.
@@ -294,7 +312,7 @@ The enclave runs two containers of one image. **The agent** holds every key and 
 ## Website
 
 [`web/`](../web/) is the public site: plain HTML, CSS and JavaScript served by Caddy with a strict Content-Security-Policy. It loads nothing from third parties, fonts included; the only other hosts a visitor's browser reads are two public BNB Chain nodes, on the pages that check a loan or a rescue; Nym's directory and gateways, on the mixnet page; and, once there is one, the enclave and a public Base node, on the pages that check it.
-- **Pages.** `index.html`, the home, with a weekend to play; `judges.html`; `data.html`, everything the watcher and the defense publish; `radar.html`; `verificar.html`; `zec.html`, a ZEC top-up of the reserve; `enclave.html`, which checks the enclave in the visitor's browser; `nym.html`, which reads a loan through the Nym mixnet from the visitor's browser and shows the door's account; and the owner's `panel.html`, `dueno.html` and `console.html`.
+- **Pages.** `index.html`, the home, with a weekend to play; `judges.html`; `data.html`, everything the watcher and the defense publish; `radar.html`; `verificar.html`; `zec.html`, a ZEC top-up of the reserve; `enclave.html`, which checks the enclave in the visitor's browser and shows the days it has been awake, counted once a minute by our server ([`estado.mjs`](../agente/src/estado.mjs)); `nym.html`, which reads a loan through the Nym mixnet from the visitor's browser and shows the door's account; and the owner's `panel.html`, `dueno.html` and `console.html`.
 - **The weekend** ([`finde.js`](../web/finde.js), [`mundo.js`](../web/mundo.js)) happens on a copy of BNB Chain that lives in the page: an Ethereum virtual machine (`evm.js`) that starts from [`mundo.json`](../web/mundo.json). That file holds Lista's lending contract, our demo loan's market and Shield's vault factory, at the addresses they have on BNB Chain; [`mundo.mjs`](../contracts/scripts/mundo.mjs) builds it from the contracts the tests use, and the public checks build it again on every change. The visitor's wallet is made in the page, and every transaction is signed, run and hashed there. The agent decides with the watcher's plan ([`abi.js`](../web/abi.js)). Two things are played: the price, and the payment that NEAR Intents makes. In the copy anyone may liquidate; on BNB Chain this market takes three liquidators, chosen by Lista (`getLiquidationWhitelist`, read on 23 December 2026). Nothing leaves the page, and a signature made there is worth nothing on BNB Chain, because the copy has another chain number.
 - **The sky** ([`cielo.js`](../web/cielo.js)): the site is light while New York is open and dark while it's closed. On the home page it follows the bell.
 - **Bundles.** Four scripts hold code from npm packages: `near.js` (NEAR's SDK, for the receipts), `dcap.js` (Phala's verifier of Intel TDX quotes, for the owner's phone), `qr.js` and `evm.js` (ethereumjs). Their sources are the `*-entrada.js` files next to them, and [`deploy/construir_web.sh`](../deploy/construir_web.sh) builds them again with pinned versions and compares: the public checks run it on every change.

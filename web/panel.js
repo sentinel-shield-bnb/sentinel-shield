@@ -55,8 +55,10 @@
   function guardarClave(k) {
     try { localStorage.setItem(GUARDADA, k); } catch (e) { /* private browsing: the link still works */ }
   }
-  function olvidar() {
+  async function olvidar() {
     try { localStorage.removeItem(GUARDADA); } catch (e) { /* nothing to forget */ }
+    // and it stops getting alerts: whoever has it next should not see them
+    await window.shieldAvisos.soltar().catch(() => null);
     location.replace(location.pathname);
   }
   const bytes = (b64u) => Uint8Array.from(atob(b64u.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (b64u.length % 4)) % 4)), (c) => c.charCodeAt(0));
@@ -211,7 +213,29 @@
       recargas: [{ cuando: new Date(ahora - 4 * 86400_000).toISOString(), moneda: 'ZEC', red: 'zec', estado: 'SUCCESS', recibido: '0.05', abonado: '30.4', llega: 'USDC' }],
       avisos: [{ nivel: 'info', texto: 'Demo: warnings appear here, such as low keeper gas, a reserve with no sealed vault left, or a key about to expire.' }],
     }, true);
+    window.shieldAvisos.muestra({ caja: $('alertas'), el });
     $('pie').textContent = '';
+    // opened from the Home Screen without the link: some phones drop what comes after the #
+    if (window.shieldAvisos.enCasa()) $('demo').append(pegarEnlace());
+  }
+
+  /** The Home Screen app keeps its own data: it may need the link once. */
+  function pegarEnlace() {
+    const campo = el('input', { id: 'enlace', type: 'text', placeholder: 'https://…/panel.html#k=…', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' });
+    const f = el('form', { class: 'pegar' }, el('label', { for: 'enlace' }, 'Is this your panel? Paste its link once and this app keeps it.'), campo, el('button', { class: 'boton', type: 'submit' }, 'Open my panel'));
+    f.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const m = campo.value.match(/#k=([A-Za-z0-9_-]{43})(?:&|\s|$)/);
+      if (!m) {
+        campo.setCustomValidity('That is not a panel link: «panel» prints it in the console.');
+        campo.reportValidity();
+        campo.setCustomValidity('');
+        return;
+      }
+      guardarClave(m[1]);
+      location.reload();
+    });
+    return f;
   }
 
   // ----- the real panel
@@ -242,6 +266,7 @@
       pintar(d, false);
     };
     await leer();
+    window.shieldAvisos.montar({ k, caja: $('alertas'), el });
     setInterval(leer, CADA_MS);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) leer(); });
     const boton = el('button', { class: 'boton secundario', type: 'button' }, 'Forget the key on this device');

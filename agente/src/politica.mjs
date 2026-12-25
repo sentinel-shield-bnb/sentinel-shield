@@ -1,9 +1,11 @@
 // The policy the owner signs: the agent can only withdraw BSC USDT or USDC to the addresses of its
 // vaults, within a daily USD budget and a per-payment limit.
 import { createHash } from "node:crypto";
-import { CADENA, USDT_DECIMALES, moneda, monedaDeAsset } from "./config.mjs";
+import { CADENA, USDT_DECIMALES, ZEC_ASSET, moneda, monedaDeAsset as deReserva } from "./config.mjs";
 
 const DIRECCION = /^0x[0-9a-fA-F]{40}$/;
+/** To word the rules: the reserve's currencies, and ZEC while a way out is open (retirada.mjs). */
+const monedaDeAsset = (a) => deReserva(a) ?? (a === ZEC_ASSET ? { simbolo: "ZEC", decimales: 8, red: "Zcash" } : null);
 
 /** "12.5" -> atomic units (bigint) with `decimales`. Digits and one dot only. */
 export function aAtomico(texto, decimales = USDT_DECIMALES) {
@@ -74,7 +76,7 @@ export function destinosDe(politica) {
 export function resumir(politica) {
   const l = [];
   const activos = Array.isArray(politica.assets) ? politica.assets : [];
-  const nombre = (a) => (monedaDeAsset(a) ? `${monedaDeAsset(a).simbolo} (BNB Chain)` : a);
+  const nombre = (a) => (monedaDeAsset(a) ? `${monedaDeAsset(a).simbolo} (${monedaDeAsset(a).red ?? "BNB Chain"})` : a);
   l.push(`Actions: ${politica.actions.join(", ")} · from the confidential balance: ${politica.confidential ? "yes" : "NO"}`);
   l.push(`Assets: ${activos.length ? activos.map(nombre).join(", ") : politica.assets}`);
   for (const a of activos) {
@@ -83,7 +85,7 @@ export function resumir(politica) {
   }
   l.push(`Budget: ${politica.budget.daily_usd ?? "no"} USD per day · at most ${politica.max_actions_per_hour ?? "unlimited"} actions per hour`);
   l.push(`Destinations (${politica.destinations.mode}):`);
-  for (const d of politica.destinations.list) l.push(`  ${d.action} on ${d.chain ?? "NEAR Intents"} to ${d.address}`);
+  for (const d of politica.destinations.list) l.push(`  ${d.action} on ${d.chain === "zec" ? "Zcash" : d.chain ?? "NEAR Intents"} to ${d.address}`);
   l.push(`Delay before each payment: ${politica.timelock_ms / 1000} s · owner approval per payment: ${politica.owner_approval ? "yes" : "no"} · frozen: ${politica.frozen ? "YES" : "no"}`);
   return l;
 }

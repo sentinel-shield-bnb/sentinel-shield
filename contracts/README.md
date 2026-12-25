@@ -26,6 +26,8 @@ npm test         # compiles with solc 0.8.34 (via-IR, 20 runs, as Lista) and run
 
 14 tests, including the invisible vault (address recomputed off-chain with CREATE2, nothing deployed by a rescue without funds, deploy and repay in one transaction), 200 random repayment amounts against a loan with accrued interest (the remaining debt never falls below the minimum loan), a defense while the stock is closed and liquidations are frozen, and the counterfactual: without Shield, the reopened position is liquidated and the borrower pays a 12.68% incentive.
 
+A fifteenth test, [`azar.test.cjs`](test/azar.test.cjs), lets borrowers, lenders, liquidators, strangers and owners act in any order, 1,500 steps each time, and checks after each one that the vaults keep their promises. What it checks, what Slither finds and what is still missing: [docs/SECURITY.md](../docs/SECURITY.md).
+
 | Case | Gas |
 | --- | --- |
 | `defend`, partial repayment | 131,265 |

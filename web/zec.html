@@ -95,11 +95,18 @@
       <p class="intro">It prints a link to a page like this one, with the QR code and every step until the money is in the reserve. Pay from Zodl, or press the button if this browser has NoirWallet.</p>
     </section>
 
+    <section id="back">
+      <h2>And back</h2>
+      <pre class="orden">shield-agente cash-out --to u1…</pre>
+      <p class="intro">Inside the confidential balance the USDC turns into ZEC, and it leaves for the owner's shielded address. Nothing happens on BNB Chain. The owner signs twice with Face ID: to open that one way out, and to close it.</p>
+    </section>
+
     <section id="limits">
       <h2>What stays in the open</h2>
       <ul class="lineas grandes">
         <li>The amount and the time, on Zcash. Shield your ZEC first: a transparent address brings its history with it.</li>
         <li>A top-up and a rescue that are close in time and size can be matched. Fill the reserve well before you need it.</li>
+        <li>On the way back, NEAR Intents' bridge shows the address it pays and how much. Give it one that was never used.</li>
         <li>NEAR Intents' operators can read the deposit and the reserve.</li>
       </ul>
       <p class="intro"><a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/ZEC.md">The whole flow, its tests and its evidence</a>.</p>

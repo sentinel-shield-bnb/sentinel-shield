@@ -359,3 +359,37 @@ body.panel #pie { display: flex; flex-direction: column; align-items: flex-start
   .menu { display: block; }
 }
 @media (prefers-reduced-motion: reduce) { :root { transition: none; } html { scroll-behavior: auto; } }
+
+/* the panel's alerts */
+.alertas p { margin: 0; max-width: 60ch; }
+.alertas .botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.alertas .boton { margin: 0; }
+.alertas .dicho { margin-top: 10px; font-weight: 600; }
+.aviso-dibujo { display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: center; max-width: 440px; padding: 13px 15px; border-radius: 18px; background: var(--carta-2); }
+.aviso-dibujo img { display: block; border-radius: 9px; }
+.aviso-dibujo strong, .aviso-dibujo span { display: block; line-height: 1.3; }
+.aviso-dibujo span { font-size: 15px; color: var(--tinta-2); }
+.pegar { margin-top: 16px; max-width: 520px; }
+.pegar label { display: block; margin-bottom: 6px; font-weight: 600; }
+.pegar input { width: 100%; min-height: 48px; padding: 0 12px; border: 1.5px solid var(--tinta-2); border-radius: var(--radius); background: var(--carta); }
+
+/* the enclave's days */
+.dias { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.dias li { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: var(--radius); background: var(--tuyo); color: var(--cielo); font-weight: 750; font-variant-numeric: tabular-nums; }
+.dias .regular { background: var(--cuidado); }
+.dias .mal { background: var(--peligro); }
+.paradas { margin: 16px 0 0; padding: 0; list-style: none; color: var(--tinta-2); }
+.paradas:empty { display: none; }
+.cuando { margin: 16px 0 0; padding: 0; border: 0; display: grid; gap: 8px; }
+.cuando legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
+.cuando label { display: grid; grid-template-columns: 22px 1fr; gap: 12px; padding: 12px 14px; border-radius: var(--radius); background: var(--carta-2); cursor: pointer; }
+.cuando input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--luz); }
+.cuando strong, .cuando span { display: block; }
+.cuando span { color: var(--tinta-2); font-size: 15px; line-height: 1.4; }
+.cuando strong { color: var(--tinta); font-size: 17px; }
+
+/* the judges' page: where each criterion can be seen */
+.criterios { margin: 14px 0; }
+.criterios div { padding: 9px 0; border-top: 1px solid var(--linea); }
+.criterios dt { font-weight: 700; }
+.criterios dd { margin: 2px 0 0; color: var(--tinta-2); font-size: 16px; line-height: 1.42; }

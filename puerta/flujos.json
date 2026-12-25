@@ -93,5 +93,18 @@
     "why": "The public list of borrowers that the loan's reads hide in",
     "critical": false,
     "steady": true
+  },
+  {
+    "id": "push",
+    "name": "Push services",
+    "hosts": [
+      "web.push.apple.com",
+      "fcm.googleapis.com",
+      "updates.push.services.mozilla.com",
+      "*.notify.windows.com"
+    ],
+    "why": "Tell the owner's own devices what has happened, encrypted for them",
+    "critical": false,
+    "steady": false
   }
 ]

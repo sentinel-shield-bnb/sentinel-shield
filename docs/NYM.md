@@ -15,6 +15,7 @@ Try the same from your browser: https://shield.h10xindex.xyz/nym.html reads a lo
 | Whoever watches the machine's connection (its data centre, a carrier) | Which services it calls, and the burst that means a payment | The same steady stream to a Nym gateway, whether the agent pays or sleeps |
 | The entry gateway | | That this machine uses Nym. Not what for |
 | The exit gateway | | Which services someone calls. Not who, nor what they say: TLS goes up to the service |
+| Apple, Google, Mozilla or Microsoft, if the owner turns alerts on | Where the agent that sends them runs | That something arrived for one device, and when. [What that when can say](THREAT_MODEL.md#7-residual-risks) is R18 |
 
 What this is worth to a borrower: the payment that comes before a rescue can't be tied, by its network, to the machine that has been asking about a loan for weeks.
 
@@ -33,7 +34,7 @@ flowchart LR
   X --> B["BNB Chain node"]
   X --> N["NEAR Intents"]
   X --> R["Private relay"]
-  X --> O["The other six"]
+  X --> O["The other seven"]
   A -. "TLS, from the agent to each service" .-> B
 ```
 
@@ -98,7 +99,7 @@ Every minute the defense reads its loan among other people's loans, so that the 
 
 ## Routing report
 
-As [Nym's documentation](https://nym.com/docs) asks for it (*Routing Report*), in four parts. The agent writes it by itself: `door report`, from the owner's console. GitHub runs the same command with every version's image, through the real mixnet, and leaves it in [that run's summary](https://github.com/sentinel-shield-bnb/sentinel-shield/actions/workflows/image.yml).
+As [Nym's documentation](https://nym.com/docs) asks for it (*Routing Report*), in four parts. The agent writes it by itself: `door report`, from the owner's console, asking all ten services. GitHub runs the same command with every version's image, through the real mixnet, and leaves it in [that run's summary](https://github.com/sentinel-shield-bnb/sentinel-shield/actions/workflows/image.yml).
 
 ### 1. Outbound flows
 
@@ -113,6 +114,7 @@ As [Nym's documentation](https://nym.com/docs) asks for it (*Routing Report*), i
 | The private copilot and the proof of its GPU | `cloud-api.near.ai`, `nras.attestation.nvidia.com` | Mixnet | Waits |
 | What a browser needs to check the enclave | `pccs.phala.network`, `api.trustedservices.intel.com`, `certificates.trustedservices.intel.com` | Mixnet | Waits |
 | The list of borrowers the loan's reads hide in | `shield.h10xindex.xyz` | Mixnet | The last one |
+| Alerts for the owner's devices, encrypted for each one | `web.push.apple.com`, `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.notify.windows.com` | Mixnet | Wait |
 | Nym's directory | `validator.nymtech.net` | Clearnet | The tunnel itself: the client must reach the mixnet |
 | The entry gateway | One of Nym's, chosen at random | Clearnet | The tunnel itself |
 | The echo check, its direct half | `checkip.amazonaws.com`, `icanhazip.com` or `api.ipify.org`, port 80 | Clearnet | Part 2 needs both roads to compare them |
@@ -172,19 +174,22 @@ The first asked less because it was still waiting for its own answers. The mixne
 
 What that does to a rescue: a pass takes a few seconds instead of one, and a rescue, from the decision to the block, about half a minute more. Shield looks once a minute and acts points before the limit, so the loan doesn't notice. Those questions were small. [What a read weighs](#what-a-read-weighs) is another matter.
 
-And from inside the enclave, on Phala Cloud, half an hour after it moved behind the door: `door report` of 24 December 2026, 20:00 UTC, version 0.17.0. The tunnel was ready in 7.1 s, nothing had gone straight, the echo service had seen two different addresses, the system refused the agent a connection of its own (`ENETUNREACH`) and the door refused a host that isn't on the list.
+And from inside the enclave, on Phala Cloud: `door report` of 25 December 2026, 05:31 UTC, version 0.17.1. The tunnel was ready in 7.8 s, nothing had gone straight since the enclave moved behind the door, the echo service had seen two different addresses, the system refused the agent a connection of its own (`ENETUNREACH`) and the door refused a host that isn't on the list.
 
 | Question | First, with a new connection | Later, median of three |
 | --- | --- | --- |
-| BNB Chain, `bsc-rpc.publicnode.com` | 4.9 s | 649 ms |
-| Private relay (BlockRazor) | 3.4 s | 783 ms |
-| NEAR Intents Agent API | 3.7 s | 1.0 s |
-| NEAR's transparency log | 4.0 s | 1.0 s |
-| 1Click | 3.6 s | 1.0 s |
-| Hyperliquid, every stock at once | 5.4 s | 5.5 s |
-| NEAR AI | 4.5 s | 1.0 s |
-| Intel's certificates, Phala's copy | 2.9 s | 782 ms |
-| Shield's website, `datos/shield.json` | 5.5 s | 7.7 s |
+| BNB Chain, `bsc-rpc.publicnode.com` | 5.4 s | 571 ms |
+| Private relay (BlockRazor) | 4.6 s | 516 ms |
+| NEAR Intents Agent API | 5.4 s | 712 ms |
+| NEAR's transparency log | 5.8 s | 3.0 s |
+| 1Click | 6.2 s | 824 ms |
+| Hyperliquid, every stock at once | 6.2 s | 5.3 s |
+| NEAR AI | 3.8 s | 785 ms |
+| Intel's certificates, Phala's copy | 3.1 s | 797 ms |
+| Shield's website, `datos/shield.json` | 5.9 s | 6.4 s |
+| **A whole read of the loan, among a hundred** | | 23.3 s |
+
+That last row is what the defense asks every minute, and it has 50 seconds to come back. The first report, on the evening of 24 December, half an hour after the move, gave the same picture: from 2.9 to 5.5 s with a new connection, and most of the answers in about a second after that.
 
 **What it costs.** The cover traffic is there all the time: about 130 KB/s out and 100 KB/s in, some 20 GB a day. Phala Cloud, where the enclave runs, doesn't charge for traffic.
 

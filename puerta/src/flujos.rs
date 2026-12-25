@@ -33,11 +33,19 @@ impl Flujos {
     }
 
     pub fn de(&self, host: &str) -> Option<&Flujo> {
-        self.0.iter().find(|f| f.hosts.iter().any(|h| h == host))
+        self.0.iter().find(|f| f.hosts.iter().any(|h| casa(h, host)))
     }
 
     pub fn ids(&self) -> impl Iterator<Item = &str> {
         self.0.iter().map(|f| f.id.as_str())
+    }
+}
+
+/// `*.` stands for one more label, and only one: Microsoft gives each region a host of its own.
+fn casa(de_la_lista: &str, host: &str) -> bool {
+    match de_la_lista.strip_prefix("*.") {
+        None => de_la_lista == host,
+        Some(resto) => es_host(host) && host.split_once('.').is_some_and(|(_, r)| r == resto),
     }
 }
 
@@ -64,8 +72,17 @@ mod tests {
         }
         // every host is a plain name, once, in lower case
         let todos: Vec<_> = f.0.iter().flat_map(|x| x.hosts.clone()).collect();
-        assert!(todos.iter().all(|h| es_host(h) && *h == h.to_ascii_lowercase()));
+        assert!(todos.iter().all(|h| es_host(h.strip_prefix("*.").unwrap_or(h)) && *h == h.to_ascii_lowercase()));
         assert_eq!(todos.iter().collect::<std::collections::HashSet<_>>().len(), todos.len());
+    }
+
+    #[test]
+    fn un_asterisco_es_una_etiqueta() {
+        let f = Flujos::leer(None).unwrap();
+        assert_eq!(f.de("wns2-am3p.notify.windows.com").unwrap().id, "push");
+        for h in ["notify.windows.com", "a.b.notify.windows.com", ".notify.windows.com", "*.notify.windows.com", "x.notify.windows.com.evil.example", "evilnotify.windows.com", "a b.notify.windows.com"] {
+            assert!(f.de(h).is_none(), "{h}");
+        }
     }
 
     #[test]

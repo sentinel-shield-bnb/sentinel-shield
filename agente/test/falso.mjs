@@ -151,7 +151,7 @@ export class ApiFalsa {
       const sub = ag[2] ?? "";
       if (m === "GET" && sub === "") return { cuerpo: { id: a.id, name: a.nombre, status: a.status, archived: false, deleted: false, owner: a.dueno } };
       if (m === "GET" && sub === "/policy") return { cuerpo: { wallet_id: "w", revision: a.revision ?? 1, policy_hash: shaHex({ domain: "near-intents-agent-api.policy.v1", tenantId: this.tenant, agentId: a.id, revision: a.revision ?? 1, policy: a.politica }), status: "APPLIED", applied_at: null, transaction_hash: null, provider_policy_synced: true, cooldowns: { policy_change_available_at: null, unfreeze_available_at: null }, policy: a.politica, usage: { budget: { daily: { limit_usd: a.politica.budget.daily_usd, spent_usd: String(a.gastado), remaining_usd: null, resets_at: null } } } } };
-      if (m === "GET" && sub === "/balances") return { cuerpo: { balances: [{ asset_id: USDT_BSC, balance_raw: this.saldo.toString(), balance: null, available_raw: this.saldo.toString(), available: null }, { asset_id: USDC_BSC, balance_raw: (this.saldoUsdc ?? 0n).toString(), balance: null, available_raw: (this.saldoUsdc ?? 0n).toString(), available: null }] } };
+      if (m === "GET" && sub === "/balances") return { cuerpo: { balances: [{ asset_id: USDT_BSC, balance_raw: this.saldo.toString(), balance: null, available_raw: this.saldo.toString(), available: null }, { asset_id: USDC_BSC, balance_raw: (this.saldoUsdc ?? 0n).toString(), balance: null, available_raw: (this.saldoUsdc ?? 0n).toString(), available: null }, ...(this.saldoZec ? [{ asset_id: ZEC_ASSET, balance_raw: this.saldoZec.toString(), balance: null, available_raw: this.saldoZec.toString(), available: null }] : [])] } };
       if (m === "POST" && sub === "/deposit") {
         if (!h["idempotency-key"]) return err(400, "validation_failed", "request", "idempotency");
         const base = c.origin_asset === USDC_BASE;
@@ -160,7 +160,19 @@ export class ApiFalsa {
         this.ops.set(op.id, op);
         return { status: 202, cuerpo: this.estado(op) };
       }
-      if (m === "POST" && sub === "/withdraw") return this.retirar(a, h, c);
+      if (m === "POST" && (sub === "/withdraw" || sub === "/swap")) {
+        // the same key again is the same operation: nothing is done twice
+        const clave = !c.dry && h["idempotency-key"];
+        const ya = clave && (this.claves ??= new Map()).get(clave);
+        if (ya) return { status: 202, cuerpo: this.estado(this.ops.get(ya)) };
+        const r = sub === "/swap" ? this.cambiar(a, h, c) : this.retirar(a, h, c);
+        if (clave && r.status === 202) this.claves.set(clave, r.cuerpo.correlation_id);
+        if (clave && this.corta === sub) { // done, and the answer lost on its way
+          this.corta = null;
+          throw new Error("socket hang up");
+        }
+        return r;
+      }
       const rc = /^\/operations\/([^/]+)\/receipt$/.exec(sub);
       if (m === "GET" && rc) return this.recibo(rc[1]);
       if (m === "GET" && sub === "/grants") {
@@ -208,6 +220,8 @@ export class ApiFalsa {
     }
     if (c.type === "policy_update") {
       const a = this.agentes.get(c.agent_id);
+      // NEAR may list actions and assets in an order of its own
+      if (this.ordena) c = { ...c, policy: { ...c.policy, actions: [...c.policy.actions].sort(), assets: [...c.policy.assets].sort() } };
       const mostrada = this.trampa === "cambio" ? { ...c.policy, destinations: { mode: "any", list: [] } } : c.policy;
       // as on mainnet: the passkey signs NEAR's owner message (NEP-641), sorted-key JSON whose
       // top-level fields hold the commitment of the new revision
@@ -352,37 +366,81 @@ export class ApiFalsa {
     return { cuerpo: { correlation_id: id, type: op.tipo, status: listo ? "PROVEN" : "PENDING", details: { ...JSON.parse(op.recibo.terms), note: op.detalles.request?.note, settled_at: op.t }, receipt: listo ? op.recibo : null } };
   }
 
-  retirar(a, h, c) {
+  /** Whether whoever asks may act for the agent; an error if not. */
+  acredita(a, h) {
     const token = h["x-grant-token"];
     if (h["x-grant-proof"]) {
       if (token) return err(400, "validation_failed", "auth", "a token or a proof, not both");
       if (!this.prueba(a, h)) return err(403, "agent_grant_required", "grant", "bad proof");
       this.conPrueba = (this.conPrueba ?? 0) + 1;
     } else if (!token || a.tokenRevocado || createHash("sha256").update(token).digest("hex") !== a.grant) return err(403, "agent_grant_required", "grant", "no grant");
+    return null;
+  }
+
+  /** What an action takes from the day's budget, in USD; false if it does not fit. */
+  gasta(a, asset, raw) {
+    const usd = asset === ZEC_ASSET ? (Number(raw) / 1e8) * 612.4 : Number(raw) / 1e18;
+    if (this.presupuesta && a.gastado + usd > Number(a.politica.budget.daily_usd)) return false;
+    if (this.presupuesta) a.gastado += usd;
+    return true;
+  }
+
+  /** USDC or USDT into ZEC, inside the confidential balance, at 612.4 USD and 0.3 % less. */
+  cambiar(a, h, c) {
+    const mal = c.dry && !h["x-grant-token"] && !h["x-grant-proof"] ? null : this.acredita(a, h);
+    if (mal) return mal;
+    const entra = BigInt(c.amount);
+    const sale = (entra * 997n) / 6_124_000n / 1_000_000_000n;
+    const saldo = c.origin_asset === USDC_BSC ? this.saldoUsdc ?? 0n : this.saldo;
+    const p = a.politica;
+    const avisos = [...(p.actions.includes("swap") ? [] : ["policy_action_denied"]), ...(p.assets.includes(c.destination_asset) ? [] : ["policy_asset_denied"]), ...(entra > saldo ? ["insufficient_balance"] : [])];
+    if (c.dry) return { cuerpo: { dry: true, type: "swap", quote: { amount_in: c.amount, amount_out: sale.toString(), min_amount_out: ((sale * 99n) / 100n).toString() }, warnings: avisos.map((code) => ({ code, detail: code })) } };
+    if (avisos.length) return err(403, avisos[0], "policy", "no");
+    if (BigInt(p.limits.per_transaction[c.origin_asset] ?? 0) < entra) return err(403, "policy_transaction_limit_exceeded", "policy", "too much at once");
+    if (!this.gasta(a, c.origin_asset, entra)) return err(409, "spend_budget_exceeded", "budget", "the day's budget");
+    if (c.origin_asset === USDC_BSC) this.saldoUsdc = saldo - entra;
+    else this.saldo -= entra;
+    this.saldoZec = (this.saldoZec ?? 0n) + sale;
+    this.cambios = [...(this.cambios ?? []), c];
+    const op = { id: this.id("op"), tipo: "swap", status: "SUCCESS", agente: a.id, t: new Date().toISOString(), detalles: { action: "swap", amount_in: c.amount, amount_out: sale.toString() } };
+    this.ops.set(op.id, op);
+    return { status: 202, cuerpo: { ...this.estado(op), status: "PROCESSING" } };
+  }
+
+  retirar(a, h, c) {
+    const mal = this.acredita(a, h);
+    if (mal) return mal;
     if (!h["idempotency-key"]) return err(400, "validation_failed", "request", "idempotency");
-    const destinos = a.politica.destinations.mode === "any" ? null : a.politica.destinations.list.map((d) => d.address);
-    const fuera = destinos && !destinos.includes(c.recipient);
+    const destinos = a.politica.destinations.mode === "any" ? null : a.politica.destinations.list.map((d) => `${d.chain}:${d.address}`);
+    const fuera = destinos && !destinos.includes(`${c.chain}:${c.recipient}`);
+    if (c.chain === "zec" && !/^(u1|t1)/.test(c.recipient)) return err(400, "invalid_address", "request", "not a Zcash address");
     const activoFuera = !a.politica.assets.includes(c.asset);
     const esUsdc = c.asset === USDC_BSC;
-    const saldo = esUsdc ? (this.saldoUsdc ?? 0n) : this.saldo;
+    const esZec = c.asset === ZEC_ASSET;
+    const saldo = esZec ? this.saldoZec ?? 0n : esUsdc ? (this.saldoUsdc ?? 0n) : this.saldo;
     const importe = BigInt(c.amount_out ?? c.amount);
     const entra = c.amount_out ? (importe * 1002n) / 1000n : importe;
+    // an exact input pays the network's fee out of it: 0.00047 ZEC on Zcash
+    const sale = c.amount_out ? importe : esZec ? importe - 47_000n : importe - importe / 500n;
     if (c.dry) {
       const warnings = [];
       if (fuera) warnings.push({ code: "policy_destination_denied", detail: "not in policy" });
       if (activoFuera) warnings.push({ code: "policy_asset_denied", detail: "asset not in policy" });
       if (entra > saldo) warnings.push({ code: "insufficient_balance", detail: "saldo", available_amount: saldo.toString() });
-      return { cuerpo: { dry: true, type: "withdraw", quote: { amount_in: entra.toString(), amount_out: importe.toString() }, spend: { amount_usd: "1.00", budget: {} }, owner_approval: false, fee: { amount_usd: "0.02", percent: "0.2" }, warnings } };
+      return { cuerpo: { dry: true, type: "withdraw", quote: { amount_in: entra.toString(), amount_out: sale.toString() }, spend: { amount_usd: "1.00", budget: {} }, owner_approval: false, fee: { amount_usd: "0.02", percent: "0.2" }, warnings } };
     }
     if (a.congelado) return err(409, "wallet_frozen", "policy", "frozen");
     if (fuera) return err(403, "policy_destination_denied", "policy", `${c.recipient} is not an allowed destination`);
     if (activoFuera) return err(403, "policy_asset_denied", "policy", "asset not in policy");
     if (c.max_amount_in && entra > BigInt(c.max_amount_in)) return err(409, "above_max_amount_in", "provider", "ceiling");
     if (entra > saldo) return err(409, "insufficient_balance", "balance", "saldo", { retryable: false, available_amount: saldo.toString() });
-    if (esUsdc) this.saldoUsdc = saldo - entra;
+    if (BigInt(a.politica.limits.per_transaction[c.asset] ?? 0) < entra && this.presupuesta) return err(403, "policy_transaction_limit_exceeded", "policy", "too much at once");
+    if (!this.gasta(a, c.asset, entra)) return err(409, "spend_budget_exceeded", "budget", "the day's budget");
+    if (esZec) this.saldoZec = saldo - entra;
+    else if (esUsdc) this.saldoUsdc = saldo - entra;
     else this.saldo -= entra;
     this.retiradas.push(c);
-    const op = { id: this.id("op"), tipo: "withdraw", status: "SUCCESS", agente: a.id, t: new Date().toISOString(), detalles: { action: "withdraw", request: c, amount_in: entra.toString(), amount_out: importe.toString(), destination_tx_hash: "0x" + "ab".repeat(32) } };
+    const op = { id: this.id("op"), tipo: "withdraw", status: "SUCCESS", agente: a.id, t: new Date().toISOString(), detalles: { action: "withdraw", request: c, amount_in: entra.toString(), amount_out: sale.toString(), destination_tx_hash: esZec ? "cd".repeat(32) : "0x" + "ab".repeat(32) } };
     this.ops.set(op.id, op);
     if (this.registro) {
       const { asset, recipient, chain, reference, max_amount_in, amount_out } = c;

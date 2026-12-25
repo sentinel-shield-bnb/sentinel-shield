@@ -1,6 +1,6 @@
 # Fill the reserve with shielded ZEC
 
-Shield defends a loan on BNB Chain from a private reserve. This page is about the way in: topping that reserve up with ZEC from a shielded balance. The page a user sees is https://shield.h10xindex.xyz/zec.html.
+Shield defends a loan on BNB Chain from a private reserve. This page is about topping that reserve up with ZEC from a shielded balance, and about [taking it back out](#the-way-back) to one. The page a user sees is https://shield.h10xindex.xyz/zec.html.
 
 ## Why ZEC
 
@@ -33,6 +33,30 @@ NEAR keeps a receipt of the top-up in its public log. The owner can show one on 
 | It waits in the confidential balance | Nothing | How much there is, and which loan it defends |
 | Shield repays the loan | USDC reaches an address with no history on BNB Chain, and one transaction repays the debt | That it was ever ZEC, and how much is left |
 
+## The way back
+
+A reserve that can only leave towards BNB Chain would end in an address with a history, which is what the way in avoided. So the owner can take it out as ZEC, to a shielded address:
+
+```bash
+shield-agente cash-out --to u1… --amount 5        # or --amount all; --dry-run moves nothing
+```
+
+1. **One signature opens the way out.** The agent's rules only let it pay sealed vaults, so by itself it can't send the owner's money anywhere else. The owner's passkey adds one address and just enough budget, and the phone refuses to sign for an address that wasn't typed on it.
+2. **The change happens inside.** NEAR Intents turns the USDC into ZEC in the confidential balance, where nobody sees it.
+3. **The ZEC leaves for the shielded address.** Nothing happens on BNB Chain.
+4. **Another signature closes it,** and the rules are again what they were.
+
+Each step is written down before the next one. An order that was cut goes on where it stopped and pays nothing twice, and `cash-out --close` closes a way out that stayed open. A transparent address (`t1…`) works too, with a warning: everyone sees what it holds. So does a wallet on BNB Chain (`0x…`), which ties the reserve to that wallet.
+
+The agent reads the address itself before anyone signs: its checksum, its network and whether it has a shielded part ([`zcash.mjs`](../agente/src/zcash.mjs), held to Zcash's own test vectors).
+
+| Step | Anyone can see | What stays private |
+| --- | --- | --- |
+| USDC becomes ZEC inside the confidential balance | Nothing | How much, and that it was a loan's reserve |
+| The ZEC arrives | NEAR Intents' bridge publishes the address it pays, how much and when | Whose address it is, if it had never been used, and where the money goes from there |
+
+Use a new address for it, and not the day after a rescue.
+
 ## Try it
 
 **Without setting anything up.** Open https://shield.h10xindex.xyz/zec.html.
@@ -59,6 +83,7 @@ The page needs the site too (`deploy/instalar_web.sh`). Without it the command s
 | Asking for the address and following the money | [`agente/src/agente.mjs`](../agente/src/agente.mjs): `deposito`; [`agente/src/depositos.mjs`](../agente/src/depositos.mjs); [`agente/src/defensa.mjs`](../agente/src/defensa.mjs): `revisarDepositos` |
 | The page: QR code, amount, NoirWallet, each step | [`web/zec.html`](../web/zec.html), [`web/zec.js`](../web/zec.js) |
 | NEAR's receipt, checked in the browser | [`agente/src/recibo.mjs`](../agente/src/recibo.mjs), bundled with NEAR's SDK into `web/near.js` |
+| The way back: the change, the payment, the two signatures | [`agente/src/retirada.mjs`](../agente/src/retirada.mjs), [`agente/src/zcash.mjs`](../agente/src/zcash.mjs); [`retirada.test.mjs`](../agente/test/retirada.test.mjs) |
 | From the reserve to the loan | [`agente/src/defensa.mjs`](../agente/src/defensa.mjs): `rescate`; [`contracts/src/ShieldVault.sol`](../contracts/src/ShieldVault.sol) |
 
 **NoirWallet.** The page talks to the extension directly (`window.noirwallet.zcash`), with the two requests its own [wallet adapter](https://github.com/NoirWallet/zcash-wallet-adapter) makes: `zcash_requestAccounts`, then `zcash_sendTransaction` with `fundingSource: "shielded"`. We don't bundle the adapter because it has no licence yet; the day it has one, it can take the place of those thirty lines.
@@ -70,7 +95,7 @@ The page needs the site too (`deploy/instalar_web.sh`). Without it the command s
 - **Used on mainnet on 23 December 2026.** 0.025 ZEC, paid from Zodl's shielded balance, became 17.73 USDC in our demo loan's reserve three minutes later. The [Zcash transaction](https://mainnet.zcashexplorer.app/transactions/d33b9b93dec0a3f5ef8a2a85e2922547533bf4ecf3c0ebd767da05341922de32) shows an amount reaching a one-time address, and no sender. NEAR's receipt is on the [ZEC page](https://shield.h10xindex.xyz/zec.html), where your browser checks it.
 - **Again on 24 December 2026, with NoirWallet, and all the way to a rescue.** 0.0015 ZEC left its shielded balance at 08:55:32 UTC and was 1.0885 USDC in the reserve 2 minutes 50 seconds later. The [Zcash transaction](https://mainnet.zcashexplorer.app/transactions/452eb1977083ad1d60703f654bf4d4268b0bd09b049e2a40dc658cdc5cdbc875) has no transparent input: 0.001536 ZEC leaves the shielded pool, 0.0015 of it for the one-time address and the rest for the fee. Three hours later that reserve paid [a rescue of our loan](https://bscscan.com/tx/0xb7949de7e60b0eac6eb872c4e12a706e9589684aa49a8471881aa7754b6e7634) on BNB Chain, on its own and from inside the enclave.
 - That payment was sent from NoirWallet's own *Shielded Send*, to the address our page had given. The page's button had connected with the extension and asked it for the payment, with the right address, amount and shielded source, but the extension stopped at a *Retry* with no message while its node caught up with the network. The page now says what to do then.
-- Built and tested in v0.15.0: the command, the page, the receipts.
+- Built and tested in v0.15.0: the command, the page, the receipts. And in v0.18.0, the way back.
 
 ## Limits
 

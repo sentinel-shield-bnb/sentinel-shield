@@ -192,7 +192,7 @@ export async function traerCubierta({ datos, destino = rutas().cubierta, fetch: 
 // --- the mirror ---------------------------------------------------------------------------------------
 
 /** The files the agent writes for the website. Everything in them is public or encrypted. */
-export const ARCHIVO_WEB = /^(?:defensa\.json|salida\.json|zec\.json|live\.json|panel\.enc|auditor\.enc|recibo-[A-Za-z0-9_-]{4,100}\.json|recarga-[0-9a-f]{32}\.json)$/;
+export const ARCHIVO_WEB = /^(?:defensa\.json|salida\.json|agente\.json|zec\.json|live\.json|panel\.enc|auditor\.enc|recibo-[A-Za-z0-9_-]{4,100}\.json|recarga-[0-9a-f]{32}\.json)$/;
 /** Those the enclave can take back: when it stops offering them, the website stops serving them. */
 const SE_RETIRAN = /^(?:zec\.json|panel\.enc|auditor\.enc|recarga-[0-9a-f]{32}\.json)$/;
 const MAX_ARCHIVO = 2 << 20;

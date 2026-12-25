@@ -8,6 +8,9 @@ import { createAgentApi } from "@near-intents-agent-api/sdk";
 import { formatEther } from "ethers";
 import { Agente, Aviso, describirError } from "./agente.mjs";
 import { ZEC_ASSET, claveApi, claveCopiloto, monedaDeAsset, monedaDeToken, rpcBsc, rpcEnvio, rutas } from "./config.mjs";
+import { Alertas } from "./alertas.mjs";
+import { anotarEstado } from "./estado.mjs";
+import { Identidad, REGISTRO_ERC8004 } from "./identidad.mjs";
 import { Copiloto, analizar, aplicarPropuesta, mostrar } from "./copiloto.mjs";
 import { Defensa } from "./defensa.mjs";
 import { guardarDepositos, leerDepositos, lineaDeposito } from "./depositos.mjs";
@@ -16,6 +19,7 @@ import { POR_DIA, POR_HORA, desinvitar, enlaceInvitado, estaAbierto, invitar, le
 import { deAtomico } from "./politica.mjs";
 import { ErrorRecarga, Recarga, lineaRecarga } from "./recarga.mjs";
 import { comprobarPrueba, referenciaDe, reunirPrueba } from "./recibo.mjs";
+import { Retirada, destinoDe, salidaPendiente } from "./retirada.mjs";
 import { ordenPuerta } from "./informe.mjs";
 import { enlaceAuditor, enlacePanel, leerAuditor, leerClavePanel, nuevaClavePanel, nuevoAuditor, quitarAuditor } from "./panel.mjs";
 import { porLaPuerta } from "./puerta.mjs";
@@ -59,6 +63,11 @@ Control:
                               NEAR's receipt of a payment or a top-up, checked against its public log. A published one
                               (https://shield.h10xindex.xyz/datos/recibo-op_....json) needs no key: anyone can run this
   proof <op_...>              verifies an operation's cryptographic proof
+  cash-out [--to <u1... or 0x...> --amount 5|all] [--dry-run]
+                              takes money out of the reserve: to your Zcash address, shielded and with nothing on
+                              BNB Chain, or to a wallet on BNB Chain. The owner signs twice: to open that way out
+                              and to close it. Cut halfway, it goes on where it stopped
+  cash-out --close            closes a way out that stayed open
   freeze | unfreeze           the owner stops or resumes the agent (passkey signature)
   key-grant                   gives the agent a key that never leaves this server: the owner signs a grant bound
                               to it, and every request is signed by the key (no bearer token)
@@ -109,10 +118,14 @@ Automatic defense (invisible vaults):
                               Encrypted on the server with a key only that link carries; «panel new» replaces the key
   guest [new|off] [--name "Judges"] [--uses 3] [--amount 1] [--days 45]
                               in the enclave: a link that lets whoever has it launch small, real rescues of your loan
-  auditor [new|off] [--days 30] [--label "..."]
+XX [--days 30] [--label "..."]
                               a read-only link for an auditor (selective disclosure): which loans are protected, every
                               rescue, the signed policy's limits and the reserve as a range. Never the rules, the exact
                               reserve or unspent vaults. It expires; «auditor new» replaces it, «auditor off» removes it
+  alerts [test|off]           the devices that get alerts when Shield pays or needs you: iPhone, Android or computer.
+                              They are turned on from the panel, on each device
+  identity [register]         the agent's ID on BNB Chain, in the public ERC-8004 registry. Its keeper registers it
+                              once, and it leads to the enclave's proof
   mode [live|simulation]      simulation computes and logs without paying (the default after install)
   check                       one pass now (the service runs one every minute)
   watch                       the loop of the shield-defensa service
@@ -142,13 +155,13 @@ const COMANDOS = {
   freeze: "congelar", unfreeze: "descongelar", factory: "fabrica", copilot: "copiloto", "copilot-tee": "copiloto-tee",
   protect: "proteger", reseal: "resellar", rescue: "rescatar", prefund: "adelanto", panel: "panel", seal: "sello", unprotect: "desproteger", loans: "prestamos", mode: "modo",
   check: "revisar", watch: "vigilar", help: "ayuda", "check-signing": "comprobar-firma", "key-grant": "grant-clave", "revoke-token": "revocar-token", receipt: "recibo",
-  "enclave-measure": "enclave-medidas", "revoke-others": "revocar-otros", "take-over": "relevo", secret: "secreto", export: "exportar", import: "importar", mirror: "espejo", door: "puerta", guest: "invitado",
+  "enclave-measure": "enclave-medidas", "revoke-others": "revocar-otros", "take-over": "relevo", secret: "secreto", export: "exportar", import: "importar", mirror: "espejo", door: "puerta", guest: "invitado", "cash-out": "retirar", alerts: "alertas", identity: "identidad",
 };
 const OPCIONES_EN = {
   destination: "destino", budget: "presupuesto", max: "maximo", "per-hour": "por-hora", name: "nombre", amount: "cantidad",
   from: "origen", chain: "red", to: "hacia", asset: "moneda", market: "mercado", borrower: "prestatario", drop: "caida", reason: "motivo",
   "dry-run": "simular", owner: "dueno", trigger: "disparo", target: "objetivo", question: "pregunta", apply: "aplicar",
-  model: "modelo", lang: "idioma", refund: "reembolso", help: "ayuda", days: "dias", label: "etiqueta", out: "salida", expected: "esperadas", all: "todo", uses: "usos",
+  model: "modelo", lang: "idioma", refund: "reembolso", help: "ayuda", days: "dias", label: "etiqueta", out: "salida", expected: "esperadas", all: "todo", uses: "usos", close: "cerrar",
 };
 // --vaults keeps its English name (there was no Spanish one)
 
@@ -187,6 +200,7 @@ const base = {
   salida: { type: "string" },
   esperadas: { type: "string" },
   todo: { type: "boolean" },
+  cerrar: { type: "boolean" },
   ayuda: { type: "boolean", short: "h" },
 };
 const opciones = { ...base };
@@ -296,7 +310,16 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
     if (!o.url) throw new Aviso("mirror needs --url https://<app>-8080.<node>.phala.network");
     const { cubierta, web } = rutas();
     const cuentas = publicarCubierta({ cubierta, web });
-    const r = await reflejar({ origen: o.url, web });
+    let r = null;
+    let fallo = null;
+    try {
+      r = await reflejar({ origen: o.url, web });
+    } catch (e) {
+      fallo = e;
+    }
+    // the days the page shows count its silences too
+    anotarEstado({ web, contesta: !fallo });
+    if (fallo) throw fallo;
     // it runs every minute: it only speaks when a file comes or goes
     if (r.estrenos.length || r.retirados.length) {
       decir(`Mirror: ${[...r.estrenos.map((n) => `new ${n}`), ...r.retirados.map((n) => `withdrawn ${n}`)].join(", ")}; ${r.archivos} files from the enclave, cover list of ${cuentas} borrowers.`);
@@ -389,6 +412,16 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
       decir(arg === "show"
         ? `Within a minute the ZEC page shows this top-up: ${d.recibido ?? "?"} ZEC in, ${d.abonado ?? "?"} ${d.llega} credited, its time and NEAR's receipt${d.publico.tx ? ", with the Zcash transaction. That transaction shows the one-time address, and NEAR Intents' public status ties it to the agent's account (never to its balance)" : ""}. Not the reserve, and not who sent it.`
         : "Within a minute the ZEC page stops showing it.");
+      break;
+    }
+    case "retirar": {
+      const { datos } = rutas();
+      const r = new Retirada({ ag, datos, decir });
+      const pide = !o.cerrar && !salidaPendiente(datos);
+      const hacia = o.hacia ?? (pide ? await io.preguntar("Where to? Your Zcash address (u1...), or your wallet on BNB Chain (0x...): ") : undefined);
+      if (pide) destinoDe(hacia, o.red); // a typo is said before asking anything else
+      const cantidad = o.cantidad ?? (o.todo ? "all" : pide ? (await io.preguntar("How much, in USDC? A number, or all: ")).trim() : undefined);
+      await r.retirar({ hacia, red: o.red, cantidad, moneda: uno(o.moneda), simular: o.simular, cerrar: o.cerrar });
       break;
     }
     case "saldo": await ag.saldo(); break;
@@ -522,9 +555,41 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
         antes && arg ? "New panel key: the old link no longer opens anything." : antes ? "Your private panel:" : "Panel key created. Your private panel:",
         `  ${enlacePanel(clave)}`,
         "Open it on the iPhone and add it to the Home Screen (Share › Add to Home Screen): it opens like an app and refreshes every minute.",
+        "There you turn alerts on for that device, with «Alert me here». Android and computers don't need the Home Screen.",
         "The server publishes the panel only encrypted; the key travels after the #, which a browser never sends to any server. Whoever has this link sees your loans, reserve and keeper: keep it like a password. «panel new» replaces it.",
         "The automatic defense service writes the panel on every pass, within a minute.",
       );
+      break;
+    }
+    case "identidad": {
+      if (arg && !["register", "registrar"].includes(arg)) throw new Aviso("identity, or identity register");
+      const { datos, web } = rutas();
+      const id = new Identidad({ datos, web, keeper: keeper(), decir });
+      const x = arg ? await id.registrar() : id.guardada();
+      if (!x) {
+        decir("The agent has no ID on BNB Chain yet: «identity register» gives it one, once. Its keeper pays the gas, less than a cent.");
+        break;
+      }
+      const c = await id.comprobar(x);
+      decir(
+        `${x.nueva ? "Done: agent" : "Agent"} #${x.agentId} of BNB Chain's ERC-8004 registry${x.nueva ? "" : `, since ${x.cuando.slice(0, 10)}`}.`,
+        `https://bscscan.com/nft/${REGISTRO_ERC8004}/${x.agentId}`,
+        c.bien ? `Checked on BNB Chain: it belongs to this agent's keeper and leads to ${c.uri}` : `WARNING: on BNB Chain it belongs to ${c.dueno} and leads to ${c.uri}`,
+        ...(x.nueva ? ["The website shows it within a minute, and enclave.html checks it both ways."] : []),
+      );
+      break;
+    }
+    case "alertas": {
+      const a = new Alertas({ datos: rutas().datos, decir });
+      if (arg && !["off", "test"].includes(arg)) throw new Aviso("alerts, alerts test or alerts off");
+      if (arg === "off") {
+        decir(a.quitar() ? "No device gets alerts any more." : "There was no device to turn off.");
+        break;
+      }
+      const hay = a.aparatos();
+      if (!hay.length) decir("No device gets alerts yet. Open your private panel on it («panel» gives the link) and tap «Alert me here».", "On an iPhone, add the panel to the Home Screen first and open it from there.");
+      else if (arg === "test") decir((await a.avisar({ titulo: "This is a test", texto: "Sent from inside the enclave, and encrypted for this device.", etiqueta: "test" })) ? "Sent." : "No device took it.");
+      else decir(...hay.map((x) => `${x.nombre} · since ${x.desde.slice(0, 10)}`), "«alerts test» sends them one, and «alerts off» turns them all off. Each device can also turn itself off, from the panel.");
       break;
     }
     case "auditor": {

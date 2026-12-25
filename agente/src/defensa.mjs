@@ -22,12 +22,14 @@ import { join } from "node:path";
 import { formatEther, getAddress } from "ethers";
 import { monedaDeToken } from "./config.mjs";
 import { Aviso, describirError } from "./agente.mjs";
+import { Alertas, alertasDe, resumen } from "./alertas.mjs";
 import { escribirDecision } from "./decision.mjs";
 import { RESTO_RESERVA, VAULTS_MINIMOS, anotarAbierto, guardarPedido, leerInvitados, pedidoPublico, pedidos } from "./invitados.mjs";
 import { actualizarDeposito, archivoDePagina, completarDeposito, conPagina, guardarDepositos, leerDepositos, terminado, vistaDePagina } from "./depositos.mjs";
 import { aAtomico, deAtomico, destinosDe, direccion } from "./politica.mjs";
 import { cambiarNodo, carpetaPuerta, conPrisa, libroPuerta, redPropia, salidaPublica } from "./puerta.mjs";
 import { estrategiaTexto, nuevoSello, reglasDeReserva } from "./sello.mjs";
+import { publicarFicha } from "./identidad.mjs";
 import { AAD_AUDITOR, cifrarPanel, datosAuditor, datosPanel, leerAuditor, leerClavePanel } from "./panel.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
@@ -78,7 +80,7 @@ export function cantidadAdelanto(p, { cantidad = null } = {}, azar = 0.5, decima
   if (x > tope) x = tope;
   return (x / centimo) * centimo;
 }
-const VERSION = "0.17.1";
+const VERSION = "0.18.0";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -104,6 +106,7 @@ export class Defensa {
     this.puerta = o.puerta ?? carpetaPuerta();
     this.mirarRed = o.mirarRed ?? redPropia;
     this.apurar = o.apurar ?? conPrisa;
+    this.alertas = o.alertas ?? new Alertas({ datos: o.datos, ahora: this.ahora, decir: (t) => this.agente.decir(t) });
   }
 
   ruta(n) {
@@ -825,11 +828,57 @@ export class Defensa {
     return [...ops];
   }
 
+  /**
+   * Tells the owner's own devices what has just happened, or what needs them (alertas.mjs). An alert that no
+   * device took waits for the next pass, half a day at most. It never throws.
+   */
+  async alertar() {
+    const ruta = this.ruta("alertas-dichas.json");
+    try {
+      if (!this.alertas.aparatos().length) {
+        // whoever turns them on later is not told what is old news by then
+        if (existsSync(ruta)) unlinkSync(ruta);
+        return;
+      }
+      const antes = leer(ruta, null);
+      const t = this.ahora();
+      const c = this.agente.credencial?.() ?? {};
+      const [prestamos, estado] = [this.prestamos(), leer(this.ruta("defensa-estado.json"), {})];
+      const { mensajes, visto } = alertasDe({
+        prestamos, estado, saldos: this._saldos, gas: leer(this.ruta("keeper-gas.json"), null),
+        credencial: { caduca: c.caduca ?? (c.emitida ? new Date(Date.parse(c.emitida) + 90 * 24 * 3600_000).toISOString() : null) },
+        vivo: this.modo() === "real", ahora: t, visto: antes,
+      });
+      const cola = [...(antes?.pendientes ?? []).filter((m) => t - m.t < 12 * 3600_000), ...mensajes.map((m) => ({ ...m, t }))].slice(-10);
+      // written before sending: a process cut halfway may lose an alert, but never repeats one every minute
+      const pagos = [...(antes?.pagos ?? []), ...mensajes.filter((m) => m.publico).map(({ titulo, texto }) => ({ t, titulo, texto }))].slice(-20);
+      guardar(ruta, { ...visto, pagos, pendientes: [] });
+      const pendientes = [];
+      for (const m of cola) if (!(await this.alertas.avisar(m))) pendientes.push(m);
+      if (pendientes.length) guardar(ruta, { ...visto, pagos, pendientes });
+      await this.alertas.cadaManana((desde) => resumen({ prestamos, estado, pagos, desde }));
+    } catch (err) {
+      this.agente.decir(`Alerts: ${describirError(err)}`);
+    }
+  }
+
+  /** The file the agent's ID on BNB Chain leads to (identidad.mjs), signed again when its key changes. */
+  renovarFicha() {
+    try {
+      if (publicarFicha({ datos: this.datos, web: this.web })) this.agente.decir("The agent's ID on BNB Chain leads to a file signed with its current key.");
+    } catch (err) {
+      this.agente.decir(`The agent's ID: ${describirError(err)}`);
+    }
+  }
+
   /** What goes next to the passes, one run at a time and never awaited: no rescue waits for it. */
   async alLado() {
+    // the alerts take their own turn: a push service that is slow to answer holds nothing else back
+    this._alertando ??= this.alertar().finally(() => { this._alertando = null; });
     if (this._alLado) return;
     this._alLado = true;
     try {
+      this.renovarFicha();
       await this.recogerRecibos();
       await this.revisarDepositos();
     } finally {

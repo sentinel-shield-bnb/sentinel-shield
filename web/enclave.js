@@ -68,6 +68,80 @@
     }
   }
 
+  const REGISTRO = '0x8004A169FB4a3325136EB29fA0ceB6D2e539a432';
+  const NODOS = ['https://bsc-dataseed.bnbchain.org', 'https://bsc-rpc.publicnode.com'];
+  /** Who holds this ID in BNB Chain's registry of agents (ERC-8004), asked to a public node. */
+  async function quienTiene(id) {
+    const data = '0x6352211e' + BigInt(id).toString(16).padStart(64, '0'); // ownerOf(uint256)
+    for (const n of NODOS) {
+      try {
+        const r = await (await fetch(n, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: REGISTRO, data }, 'latest'] }) })).json();
+        if (/^0x[0-9a-f]{64}$/i.test(r.result || '')) return '0x' + r.result.slice(-40).toLowerCase();
+      } catch { /* the next one */ }
+    }
+    return null;
+  }
+
+  /**
+   * The agent's ID on BNB Chain, both ways: the file the ID leads to is signed by the key this attestation
+   * has just committed to, and the wallet that key names is the one the registry gives the ID to.
+   */
+  async function identidad(origen, jwk) {
+    try {
+      const f = await (await fetch(`${origen}/datos/agente.json`, { cache: 'no-store' })).json();
+      const r = (f.registrations || [])[0] || {};
+      const wallet = String(f.wallet || '').split(':').pop();
+      if (!Number.isInteger(r.agentId) || r.agentRegistry !== `eip155:56:${REGISTRO}` || !/^0x[0-9a-fA-F]{40}$/.test(wallet)) return null;
+      const enlace = `https://bscscan.com/nft/${REGISTRO}/${r.agentId}`;
+      const p = f.proof || {};
+      if (!jwk || !p.jwk || p.jwk.x !== jwk.x) return ['info', `Agent #${r.agentId} of BNB Chain's registry (ERC-8004) says it is this machine, but its file is not signed with the key in here.`, enlace, r.agentId];
+      const b = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+      const clave = await crypto.subtle.importKey('jwk', { kty: 'OKP', crv: 'Ed25519', x: p.jwk.x }, 'Ed25519', false, ['verify']);
+      const dicho = new TextEncoder().encode(['shield-agent-id-v1', r.agentRegistry, r.agentId, wallet].join('|'));
+      if (!(await crypto.subtle.verify('Ed25519', clave, b(p.signature), dicho))) return ['no', `The file of agent #${r.agentId} is not signed by the key in here.`, enlace, r.agentId];
+      const dueno = await quienTiene(r.agentId);
+      if (dueno === null) return ['info', `The key in here signs for agent #${r.agentId} of BNB Chain's registry (ERC-8004). No public node answers now to say who holds it.`, enlace, r.agentId];
+      return dueno === wallet.toLowerCase()
+        ? ['si', `It is agent #${r.agentId} in BNB Chain's registry of agents (ERC-8004): the wallet that holds that ID is in here, and the attested key signs for both.`, enlace, r.agentId]
+        : ['no', `Agent #${r.agentId} belongs to another wallet on BNB Chain.`, enlace, r.agentId];
+    } catch {
+      return null; // it has no ID yet, or this browser can't check the signature
+    }
+  }
+
+  /** The count our server keeps, a look a minute (agente/src/estado.mjs). */
+  async function despierto() {
+    try {
+      const r = await fetch('datos/estado.json', { cache: 'no-store' });
+      if (!r.ok) return;
+      const e = await r.json();
+      const dias = (e.days || []).filter((d) => d.looks > 0);
+      const n = dias.reduce((x, d) => x + d.looks, 0);
+      const si = dias.reduce((x, d) => x + d.awake, 0);
+      if (!n) return;
+      // rounded down: 100 % only if it never missed one
+      const pct = (a, b) => (a === b ? '100' : (Math.floor((a / b) * 10000) / 100).toFixed(2)) + ' %';
+      const fecha = (t, o) => new Date(t).toLocaleString('en-GB', { timeZone: 'UTC', ...o });
+      $('despierto').textContent = `${pct(si, n)} of the ${n.toLocaleString('en-US')} minutes counted since ${fecha(e.since, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} UTC.`;
+      $('dias').replaceChildren(...dias.slice(-31).map((d) => {
+        const li = document.createElement('li');
+        const q = d.awake / d.looks;
+        li.className = q >= 0.995 ? 'bien' : q >= 0.95 ? 'regular' : 'mal';
+        li.textContent = String(Number(d.day.slice(8)));
+        li.title = `${fecha(d.day, { day: 'numeric', month: 'long' })}: awake ${d.awake} of ${d.looks} minutes`;
+        li.setAttribute('aria-label', li.title);
+        return li;
+      }));
+      const paradas = (e.stops || []).slice(-6).reverse().map((s) => {
+        const min = Math.round((Date.parse(s.to) - Date.parse(s.from)) / 60000);
+        return linea(s.update ? 'info' : 'no', `${fecha(s.from, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} UTC, ${min} minutes: ${s.update ? `it stopped to update to ${s.update}` : 'it did not answer, or could not read its loans'}.`);
+      });
+      if (e.stopped) paradas.unshift(linea('no', `Stopped since ${fecha(e.stopped.from, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} UTC.`));
+      $('paradas').replaceChildren(...paradas);
+      $('awake').hidden = false;
+    } catch { /* there is no count yet */ }
+  }
+
   async function comprobar() {
     $('otra').disabled = true;
     veredicto('', 'Asking the enclave…');
@@ -85,6 +159,11 @@
       valores(x, r);
       const dice = r.ok ? await ahora(x.origen) : null;
       if (dice) $('hechos').append(linea('info', dice));
+      const id = r.ok ? await identidad(x.origen, x.atestacion.jwk) : null;
+      if (id) {
+        $('hechos').append(linea(id[0], id[1]));
+        valor('ID on BNB Chain', `ERC-8004, agent #${id[3]}`, id[2], 'the registry');
+      }
     } catch (e) {
       veredicto('no', 'The enclave cannot be checked right now');
       $('hechos').append(linea('no', `${e.message.charAt(0).toUpperCase()}${e.message.slice(1)}.`));
@@ -96,4 +175,5 @@
 
   $('otra').addEventListener('click', comprobar);
   comprobar();
+  despierto();
 })();

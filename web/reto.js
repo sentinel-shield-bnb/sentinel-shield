@@ -127,7 +127,9 @@
   const ACTIVOS = {
     'nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near': { simbolo: 'USDT', decimales: 18 },
     'nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near': { simbolo: 'USDC', decimales: 18 },
+    'nep141:zec.omft.near': { simbolo: 'ZEC', decimales: 8, red: 'Zcash' },
   };
+  const REDES = { bsc: 'BNB Chain', zec: 'Zcash' };
   function cantidad(v, decimales) {
     const x = BigInt(v);
     const base = 10n ** BigInt(decimales);
@@ -135,7 +137,7 @@
     return frac ? `${x / base}.${frac}` : `${x / base}`;
   }
   const corta = (a) => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
-  const nombreActivo = (a) => (ACTIVOS[a] ? `${ACTIVOS[a].simbolo} (BNB Chain)` : a);
+  const nombreActivo = (a) => (ACTIVOS[a] ? `${ACTIVOS[a].simbolo} (${ACTIVOS[a].red ?? 'BNB Chain'})` : a);
 
   function leerArgs(b64) {
     try {
@@ -199,9 +201,10 @@
 
   /**
    * Everything checked for one signing request (`datos` from the link). Returns
-   * {ok, fallos, hechos, politica, destinos, llamadas}: sign only if ok.
+   * {ok, fallos, hechos, politica, destinos, llamadas}: sign only if ok. `escritas`: the addresses this
+   * phone has seen its owner type in the console a moment ago, or null if the request did not come from it.
    */
-  async function comprobar(datos, contrato) {
+  async function comprobar(datos, contrato, escritas = null) {
     const fallos = [];
     const hechos = [];
     const r = { ok: false, fallos, hechos, politica: null, destinos: [], llamadas: [] };
@@ -336,8 +339,26 @@
         }
         hechos.push(`${vs.length === 1 ? 'The new vault\'s address was' : `The ${vs.length} new vault addresses were`} recomputed here from the seal and the rules.`);
       }
+      // 4b. a way out of the reserve (cash-out): the address must be in the rules, and be the one typed here
+      const sal = datos.sal;
+      if (sal) {
+        const esta = lista.filter((d) => d.action === 'withdraw' && d.chain === sal.chain && String(d.address) === String(sal.address));
+        if (esta.length !== 1) {
+          fallos.push('The way out this request talks about is not in the rules you would be signing.');
+          return r;
+        }
+        if (escritas && !escritas.includes(String(sal.address).toLowerCase())) {
+          fallos.push(`This opens a way out to ${sal.address}, and that is not an address you have typed here: do not sign.`);
+          return r;
+        }
+        if (escritas) hechos.push('The way out goes to the address you typed in the console on this phone, letter by letter.');
+      }
       for (const d of lista) {
         const a = String(d.address).toLowerCase();
+        if (sal && d.chain === sal.chain && String(d.address) === String(sal.address)) {
+          r.destinos.push({ address: d.address, nuevo: true, etiqueta: `The way out: money can leave your reserve to this ${REDES[d.chain] ?? d.chain} address, until you sign again to close it. ${escritas ? 'It is the one you typed.' : 'Compare it with the one in your wallet.'}` });
+          continue;
+        }
         const v = vs.find((x) => String(x.v).toLowerCase() === a);
         r.destinos.push(v
           ? {
@@ -345,7 +366,9 @@
             etiqueta: `New invisible vault for the loan of ${corta(v.prestatario)} (market ${corta(v.mercado)})` +
               (v.reglas ? `: repays when the forecast LTV is ${v.reglas.disparo} points below the LLTV, back to ${v.reglas.objetivo} points below, assuming a ${v.reglas.caida} % drop off-hours` : ''),
           }
-          : { address: d.address, nuevo: false, etiqueta: `${d.action} on ${d.chain ?? 'NEAR Intents'}: check it is your own wallet or a vault you protected before` });
+          : { address: d.address, nuevo: false, etiqueta: d.chain && d.chain !== 'bsc'
+            ? `${d.action} on ${REDES[d.chain] ?? d.chain}: a way out of your reserve. Sign only if the address is yours`
+            : `${d.action} on ${d.chain ?? 'NEAR Intents'}: check it is your own wallet or a vault you protected before` });
       }
     }
     // 5. a grant for a key: exactly this key, for this agent and account

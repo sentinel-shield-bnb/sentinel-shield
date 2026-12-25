@@ -343,7 +343,8 @@ function pintar(e) {
       el("button", { class: "boton", type: "button", disabled: Boolean(p.espera), onclick: () => { try { correr(...p.accion()); } catch (x) { fallo(x); } } }, p.boton)))));
   for (const i of document.querySelectorAll("#tareas input, #tareas textarea")) if (escrito[i.id]) i.value = escrito[i.id];
   const atajos = [
-    ["Loans", ["loans"]], ["Reserve", ["balance"]], ["Keeper", ["keeper"]], ["Gas on its way", ["keeper", "fund", "status"]], ["Signed rules", ["policy"]],
+    ["Loans", ["loans"]], ["Reserve", ["balance"]], ["Keeper", ["keeper"]], ["Gas on its way", ["keeper", "fund", "status"]], ["Signed rules", ["policy"]], ["Take money out", ["cash-out"]],
+    ["Your panel, with alerts", ["panel"]], ["Its ID on BNB Chain", ["identity"]],
     viva ? ["Stop paying", ["mode", "simulation"]] : ["Start paying", ["mode", "live"]],
   ];
   $("atajos").replaceChildren(...atajos.map(([t, a]) => el("button", { type: "button", onclick: () => correr(t, a) }, t)), el("button", { type: "button", onclick: registro }, "Its log"));
@@ -372,6 +373,22 @@ async function refrescar() {
   }
 }
 
+/**
+ * Addresses that the owner types here are written down on this phone for half an hour. If a signature then
+ * opens a way out of the reserve, the signing page checks that it goes to one of them (dueno.js): an
+ * enclave that changed the address would be found out before Face ID.
+ */
+function apuntar(texto) {
+  const nuevas = String(texto).match(/\b(?:u1[02-9ac-hj-np-z]{60,}|t[13][1-9A-HJ-NP-Za-km-z]{33}|0x[0-9a-f]{40})\b/gi) ?? [];
+  if (!nuevas.length) return;
+  try {
+    const de = JSON.parse(localStorage.getItem("shield.escritas") ?? "[]").filter((x) => Date.now() - x.t < 30 * 60_000);
+    localStorage.setItem("shield.escritas", JSON.stringify([...de, ...nuevas.map((a) => ({ a, t: Date.now() }))].slice(-10)));
+  } catch {
+    // private browsing: the signing page will say that it has nothing to compare the address with
+  }
+}
+
 // --- wiring --------------------------------------------------------------------------------------------
 
 $("abrir").addEventListener("click", abrir);
@@ -379,10 +396,12 @@ $("otra").addEventListener("click", comprobar);
 $("libre").addEventListener("submit", (ev) => {
   ev.preventDefault();
   const args = palabras($("linea").value);
+  apuntar($("linea").value);
   if (args.length) correr(args.map(breve).join(" "), args);
 });
 $("respuesta").addEventListener("submit", (ev) => {
   ev.preventDefault();
+  if (!actual?.pregunta?.secreto) apuntar($("texto").value);
   responder(actual?.pregunta?.secreto ? $("secreto").value : $("texto").value).catch(fallo);
 });
 $("parar").addEventListener("click", () => pedir({ op: "parar", id: actual.id }).catch(fallo));

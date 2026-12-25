@@ -21,6 +21,8 @@ bash deploy/enclave/enclave.sh fallback    # the way back: the server defends ag
 | `forget` | Deletes from the server the keys and seals the enclave has replaced |
 | `delete` | Deletes the machine and its disk |
 
+`node deploy/enclave/check.mjs` checks the enclave from any computer, against the files published here. GitHub runs it every hour.
+
 `KMS=phala bash enclave.sh deploy` uses Phala's own key service instead of a contract on Base. It is faster and needs no ETH, but then it is Phala who decides which code gets the disk's keys.
 
 ## Before switching it off
@@ -29,7 +31,7 @@ The keeper's key and the vaults' seals exist only on the enclave's disk. From th
 
 1. `mode simulation`
 2. `keeper retire --all --to <your wallet>` empties the keeper.
-3. `change --destination <your wallet> --budget 50 --max 100` and your signature; then `pay --destination <your wallet> --amount <all of it> --asset usdc` empties the reserve.
+3. `cash-out --amount all` empties the reserve, to your shielded Zcash address or to a wallet of yours on BNB Chain. You sign twice.
 4. `prefund` says whether a sealed vault holds money. If one does, `rescue` that loan first, or keep its recovery code (`seal`).
 
 Then `enclave.sh delete` on the server.

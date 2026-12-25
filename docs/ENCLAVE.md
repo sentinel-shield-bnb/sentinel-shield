@@ -2,7 +2,7 @@
 
 Shield's agent knows a loan's rules, holds the keys that defend it and decides when to pay. On a server, whoever runs that server can read all of it. In an enclave they can't: the agent lives in a machine whose memory and disk are encrypted (Intel TDX, on Phala Cloud) and whose processor signs what it runs. The owner's phone checks that signature before it trusts the machine with anything, and so can anyone else.
 
-**Status.** Live since 24 December 2026. That day, from inside it, the agent [rescued our demo loan](https://bscscan.com/tx/0xb7949de7e60b0eac6eb872c4e12a706e9589684aa49a8471881aa7754b6e7634) on its own. The app's contract on Base is [`0x82A6…Ef07`](https://basescan.org/address/0x82A6C860DC2d8657A2A276750d545C9DED6dEf07). What it is running right now is on its page, which asks the enclave and not us: https://shield.h10xindex.xyz/enclave.html
+**Status.** Live since 24 December 2026. That day, from inside it, the agent [rescued our demo loan](https://bscscan.com/tx/0xb7949de7e60b0eac6eb872c4e12a706e9589684aa49a8471881aa7754b6e7634) on its own. The next day a guest with a link [launched another](https://bscscan.com/tx/0xd7e3c0a8f11a2ff7b37064d7ebdc20402a6df47d29c6f7d47f70681034aed00e), all of it through the mixnet. The app's contract on Base is [`0x82A6…Ef07`](https://basescan.org/address/0x82A6C860DC2d8657A2A276750d545C9DED6dEf07). What it is running right now is on its page, which asks the enclave and not us: https://shield.h10xindex.xyz/enclave.html
 
 ## Check it yourself
 
@@ -11,6 +11,9 @@ Shield's agent knows a loan's rules, holds the keys that defend it and decides w
 | Open [enclave.html](https://shield.h10xindex.xyz/enclave.html) | Your browser sends the enclave a random number and checks what comes back: Intel's signature, the operating system, the code and the only passkey it obeys. If anything differs, it says what, in red |
 | `gh attestation verify oci://<image> -R sentinel-shield-bnb/sentinel-shield`, with the image that page shows | GitHub's signed statement of the commit and the workflow that built it |
 | Compare [`deploy/enclave/app-compose.json`](../deploy/enclave/) with the page's compose hash (`sha256sum`) | The same number: this is everything the machine was told to run |
+| `node deploy/enclave/check.mjs`, from a clone of this repository (Node 22 or later, nothing to install) | The same checks in your terminal, against the files published here |
+| Open [the watch's runs](https://github.com/sentinel-shield-bnb/sentinel-shield/actions/workflows/enclave-watch.yml) | That same command, run every hour by a machine of GitHub's, with its time and its result |
+| Look at the days on [the same page](https://shield.h10xindex.xyz/enclave.html#awake) | How long it has been awake, a look a minute from our server, and each stop with its reason if it was an update |
 | Open the contract that page links on Basescan | Which compose hashes may have the enclave's keys (`allowedComposeHashes`), and who can add another (`owner`) |
 
 The enclave's files are in [`deploy/enclave/`](../deploy/enclave/): `tee-app.json` (what the website pins), `app-compose.json` (what the machine runs, byte for byte) and `docker-compose.yml`.

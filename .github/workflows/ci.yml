@@ -103,3 +103,23 @@ jobs:
       - name: A whole rescue on a local chain, with the agent's own keeper
         run: npm run integracion
         working-directory: contracts
+
+  analysis:
+    name: Contracts, static analysis (Slither)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: contracts
+      - name: solc 0.8.34, the version the contracts were deployed with
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/solc" https://github.com/argotorg/solidity/releases/download/v0.8.34/solc-static-linux
+          echo "d40adc6f9fdbb22a97d32a02fa05688bf2ee7886affc48c9851b0afd4a726b39  $RUNNER_TEMP/solc" | sha256sum -c
+          chmod +x "$RUNNER_TEMP/solc"
+      - run: pipx install slither-analyzer==0.11.6
+      - name: Any finding not explained in docs/SECURITY.md fails
+        run: SOLC="$RUNNER_TEMP/solc" bash contracts/scripts/analisis.sh

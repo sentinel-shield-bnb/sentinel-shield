@@ -2,6 +2,14 @@
 
 What changed in each version of Shield.
 
+## 0.18.2 (25 Dec 2026)
+
+- Fixed: `cash-out` didn't work on mainnet. NEAR refuses even a trial run while the signed rules don't allow it, and Shield asked for one before the owner's first signature. Nothing had moved. Now the price before signing is 1Click's public one, and NEAR's own trial runs come after that signature and before anything moves. (0.18.1 was never published: trying it on the server showed that 1Click takes no burn address as the one to refund, not even in a dry quote.)
+- NEAR leaves some ten minutes between two changes of the rules. Every order that signs one knows it now: it says until when, waits, and calls the owner back with an alert. A way out of the reserve closes that much after it opens.
+- `cash-out --dry-run` also has NEAR prepare the change of rules, and checks it as the phone would. Nothing is signed.
+- A way out that closes with its ZEC still inside turns it back into USDC first, which is what a rescue is paid with.
+- The agent has its ID on BNB Chain since this day: [number 425733](https://bscscan.com/nft/0x8004A169FB4a3325136EB29fA0ceB6D2e539a432/425733).
+
 ## 0.18.0 (25 Dec 2026)
 
 - The reserve can leave the way it came. `cash-out` takes money out of it to a shielded Zcash address, with nothing on BNB Chain: the USDC becomes ZEC inside the confidential balance and goes from there. The owner signs twice, to open that one way out and to close it. It also pays a wallet on BNB Chain, with a warning. [The way back](docs/ZEC.md#the-way-back).

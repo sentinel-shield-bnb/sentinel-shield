@@ -41,12 +41,13 @@ A reserve that can only leave towards BNB Chain would end in an address with a h
 shield-agente cash-out --to u1… --amount 5        # or --amount all; --dry-run moves nothing
 ```
 
-1. **One signature opens the way out.** The agent's rules only let it pay sealed vaults, so by itself it can't send the owner's money anywhere else. The owner's passkey adds one address and just enough budget, and the phone refuses to sign for an address that wasn't typed on it.
-2. **The change happens inside.** NEAR Intents turns the USDC into ZEC in the confidential balance, where nobody sees it.
-3. **The ZEC leaves for the shielded address.** Nothing happens on BNB Chain.
-4. **Another signature closes it,** and the rules are again what they were.
+1. **What would arrive is said first,** at 1Click's public price. The address and the amount are refused there and then if NEAR Intents wouldn't pay them.
+2. **One signature opens the way out.** The agent's rules only let it pay sealed vaults, so by itself it can't send the owner's money anywhere else. The owner's passkey adds one address and just enough budget, and the phone refuses to sign for an address that wasn't typed on it.
+3. **The change happens inside.** NEAR Intents turns the USDC into ZEC in the confidential balance, where nobody sees it. Before that, NEAR's own trial runs of the change and of the payment have to agree.
+4. **The ZEC leaves for the shielded address.** Nothing happens on BNB Chain.
+5. **Another signature closes it,** and the rules are again what they were. It comes some ten minutes after the first one, which is the time NEAR leaves between two changes of rules. The order waits for it, and an alert calls the owner back.
 
-Each step is written down before the next one. An order that was cut goes on where it stopped and pays nothing twice, and `cash-out --close` closes a way out that stayed open. A transparent address (`t1…`) works too, with a warning: everyone sees what it holds. So does a wallet on BNB Chain (`0x…`), which ties the reserve to that wallet.
+Each step is written down before the next one. An order that was cut goes on where it stopped and pays nothing twice, and `cash-out --close` closes a way out that stayed open. If its ZEC is still inside, it turns it back into USDC first. A transparent address (`t1…`) works too, with a warning: everyone sees what it holds. So does a wallet on BNB Chain (`0x…`), which ties the reserve to that wallet.
 
 The agent reads the address itself before anyone signs: its checksum, its network and whether it has a shielded part ([`zcash.mjs`](../agente/src/zcash.mjs), held to Zcash's own test vectors).
 
@@ -95,7 +96,8 @@ The page needs the site too (`deploy/instalar_web.sh`). Without it the command s
 - **Used on mainnet on 23 December 2026.** 0.025 ZEC, paid from Zodl's shielded balance, became 17.73 USDC in our demo loan's reserve three minutes later. The [Zcash transaction](https://mainnet.zcashexplorer.app/transactions/d33b9b93dec0a3f5ef8a2a85e2922547533bf4ecf3c0ebd767da05341922de32) shows an amount reaching a one-time address, and no sender. NEAR's receipt is on the [ZEC page](https://shield.h10xindex.xyz/zec.html), where your browser checks it.
 - **Again on 24 December 2026, with NoirWallet, and all the way to a rescue.** 0.0015 ZEC left its shielded balance at 08:55:32 UTC and was 1.0885 USDC in the reserve 2 minutes 50 seconds later. The [Zcash transaction](https://mainnet.zcashexplorer.app/transactions/452eb1977083ad1d60703f654bf4d4268b0bd09b049e2a40dc658cdc5cdbc875) has no transparent input: 0.001536 ZEC leaves the shielded pool, 0.0015 of it for the one-time address and the rest for the fee. Three hours later that reserve paid [a rescue of our loan](https://bscscan.com/tx/0xb7949de7e60b0eac6eb872c4e12a706e9589684aa49a8471881aa7754b6e7634) on BNB Chain, on its own and from inside the enclave.
 - That payment was sent from NoirWallet's own *Shielded Send*, to the address our page had given. The page's button had connected with the extension and asked it for the payment, with the right address, amount and shielded source, but the extension stopped at a *Retry* with no message while its node caught up with the network. The page now says what to do then.
-- Built and tested in v0.15.0: the command, the page, the receipts. And in v0.18.0, the way back.
+- Built and tested in v0.15.0: the command, the page, the receipts.
+- The way back came in v0.18.0, and NEAR refused its first trial on mainnet: we asked for a trial run before the owner's signature, and NEAR only gives one once the rules allow it. Nothing moved. v0.18.2 does it in the order NEAR takes, and there its trial run answers: that same day, 2 USDC would have reached a shielded address as 0.0021 ZEC, with 14 % gone in fees that hardly grow with the amount. No money has left that way on mainnet yet.
 
 ## Limits
 

@@ -45,9 +45,14 @@ async function montar({ presupuesto = "50", maximo = "3" } = {}) {
   await m.ag.registrarDueno();
   await m.ag.crear({ destinos: [VAULT], presupuesto, maximo });
   m.enlaces.length = 0;
-  Object.assign(falsa, { saldoUsdc: 20n * E18, presupuesta: true, ordena: true });
+  Object.assign(falsa, { saldoUsdc: 20n * E18, presupuesta: true, ordena: true, enCadena: true, ensayoEstricto: true, enfriamiento: 40, tarda: 15 });
   m.politica = () => [...falsa.agentes.values()][0].politica;
-  m.r = () => new Retirada({ ag: m.ag, datos: m.datos, decir: m.io.decir });
+  // 1Click's public price: the same change, less what the payment on Zcash costs
+  m.tanteos = [];
+  m.recarga = { tantear: async (x) => { m.tanteos.push(x); return (x.cantidad * 997n) / 6_124_000n / 1_000_000_000n - 47_000n; } };
+  m.r = () => new Retirada({ ag: m.ag, datos: m.datos, decir: m.io.decir, recarga: m.recarga });
+  m.pasos = () => falsa.peticiones.filter((p) => p.metodo === "POST" && /submit-intent|swap|withdraw/.test(p.ruta)).map((p) => `${p.ruta.split("/").at(-1)}${p.cuerpo?.dry ? " dry" : ""}`);
+  falsa.peticiones.length = 0;
   return m;
 }
 const juego = (p) => ({ ...p, actions: [...p.actions].sort(), assets: [...p.assets].sort() });
@@ -80,7 +85,7 @@ test("cash-out to Zcash: one signature opens the way out, the money leaves as ZE
   assert.equal(m.falsa.saldoZec, 0n);
   // what the owner signed first: this address and nothing else is new
   const uno = await datosDeEnlace(m.enlaces[0]);
-  const abierta = JSON.parse(uno.m.payload).policy;
+  const abierta = uno.p;
   assert.deepEqual(abierta.actions, ["swap", "withdraw"]);
   assert.deepEqual(abierta.destinations.list, [...antes.destinations.list, { action: "withdraw", chain: "zec", address: U1, memo: null }]);
   assert.equal(abierta.limits.per_transaction[USDC_BSC], (5n * E18 * 102n / 100n).toString(), "the limit per payment is raised for this");
@@ -128,7 +133,9 @@ test("cash-out to BNB Chain: no change of currency, a warning, and «all» takes
 test("cash-out: a preview moves nothing and asks for no signature; too much, nothing or nowhere is refused", async () => {
   const m = await montar();
   await m.r().retirar({ hacia: U1, cantidad: "5", simular: true });
-  assert.match(m.salida.join("\n"), /5 USDC out of the reserve: about 0\.00\d+ ZEC would arrive/);
+  assert.match(m.salida.join("\n"), /5 USDC out of the reserve: about 0\.00\d+ ZEC would arrive, after NEAR Intents' fees\.\n  Those fees are 6 % of so small an amount/);
+  assert.match(m.salida.join("\n"), /NEAR has prepared the rules that open it, and your phone would accept them \(a step of NEAR's wallet contract\)\. Nothing is signed/);
+  assert.deepEqual(m.pasos(), [], "NEAR refuses its trial runs until the rules allow them: they are not asked for");
   await assert.rejects(m.r().retirar({ hacia: U1, cantidad: "20.5" }), /the reserve has 20 USDC, less than that/);
   await assert.rejects(m.r().retirar({ hacia: U1, cantidad: "-1" }), /needs --amount/);
   await assert.rejects(m.r().retirar({ hacia: U1, cantidad: "1", moneda: "usdt" }), /less than that/);
@@ -193,9 +200,96 @@ test("cash-out as the owner gives it on the phone: it asks where and how much, a
     m.respuestas = [SIN_ORCHARD];
     await assert.rejects(main(["cash-out"], { api: m.api, io: m.io }), /Orchard receiver/);
     m.respuestas = [U1, "2.5"];
-    assert.equal(await main(["cash-out"], { api: m.api, io: m.io }), 0);
+    assert.equal(await main(["cash-out"], { api: m.api, io: m.io, recarga: () => m.recarga }), 0);
     assert.equal(m.falsa.saldoUsdc, (E18 * 175n) / 10n);
   } finally {
     delete process.env.SHIELD_AGENTE_DATOS;
   }
+});
+
+test("cash-out: NEAR's own trial runs come after the first signature and before anything moves", async () => {
+  const m = await montar();
+  await m.r().retirar({ hacia: U1, cantidad: "5" });
+  assert.deepEqual(m.pasos(), ["submit-intent", "swap dry", "withdraw dry", "swap", "withdraw", "submit-intent"]);
+  assert.deepEqual(m.tanteos.map((x) => [x.origen, x.destino, x.cantidad, x.recibe]), [[USDC_BSC, ZEC_ASSET, 5n * E18, U1]]);
+  assert.match(m.salida.join("\n"), /trial run agrees, now that the rules allow it: 0\.00\d+ ZEC will arrive/);
+  // the documents say a trial run only warns: then it does the same
+  const d = await montar();
+  d.falsa.ensayoEstricto = false;
+  await d.r().retirar({ hacia: CARTERA, cantidad: "2" });
+  assert.deepEqual(d.pasos(), ["submit-intent", "withdraw dry", "withdraw", "submit-intent"]);
+});
+
+test("cash-out waits for the time NEAR leaves between two changes of rules, and calls the owner back", async () => {
+  for (const calla of [false, true]) {
+    const m = await montar();
+    m.falsa.enfriamiento = 1500; // long enough for a slow machine to get to the second signature before it ends
+    m.falsa.callaEspera = calla; // NEAR's view of the rules does not say it, and only its refusal does
+    m.ag.avisar = async (x) => (x ? m.salida.push(`ALERT ${x.titulo}`) : true);
+    const t = Date.now();
+    await m.r().retirar({ hacia: U1, cantidad: "5" });
+    assert.ok(Date.now() - t >= 1500);
+    const dicho = m.salida.join("\n");
+    assert.match(dicho, /Sent: .*next one can be signed at \d\d:\d\d UTC, in 1 min.*lock the phone.*An alert will tell you when.*ALERT Your signature is needed.*the way out is closed/s);
+    assert.equal(m.falsa.agentes.values().next().value.revision, 3, "opened once and closed once");
+    assert.equal(salidaPendiente(m.datos), null);
+  }
+});
+
+test("cash-out: what NEAR's trial run refuses with the way out open moves nothing, and it can be closed", async () => {
+  const m = await montar();
+  const retirar = m.falsa.retirar.bind(m.falsa);
+  m.falsa.retirar = (a, h, c) => (c.chain === "zec" && c.dry ? { status: 400, cuerpo: { errors: [{ status: "400", code: "amount_too_low", layer: "request", title: "x", detail: "at least 0.01 ZEC", meta: { min_amount: "1000000" } }], meta: {} } } : retirar(a, h, c));
+  await assert.rejects(m.r().retirar({ hacia: U1, cantidad: "5" }), /would not pay that address now: amount_too_low, at least 0\.01 ZEC\. Nothing has moved.*--close/s);
+  assert.equal(m.falsa.cambios, undefined);
+  assert.equal(m.falsa.saldoUsdc, 20n * E18);
+  await m.r().retirar({ cerrar: true });
+  assert.deepEqual(m.politica().destinations.list.map((d) => d.address), [VAULT]);
+  assert.equal(salidaPendiente(m.datos), null);
+});
+
+test("cash-out: a price well below the one shown before signing stops it, until the owner asks again", async () => {
+  const m = await montar();
+  m.falsa.cambioPorMil = 900n;
+  await assert.rejects(m.r().retirar({ hacia: U1, cantidad: "5" }), /now gives 0\.0073\d+ ZEC for it, and it was worth 0\.0081\d+ when you signed\. Nothing has moved/);
+  assert.equal(m.falsa.cambios, undefined);
+  await m.r().retirar({});
+  assert.equal(m.falsa.retiradas.length, 1);
+  assert.equal(salidaPendiente(m.datos), null);
+});
+
+test("cash-out: 1Click's refusal is said before signing, and without 1Click the market's price is enough", async () => {
+  const m = await montar();
+  m.recarga.tantear = async () => { throw Object.assign(new Error("1Click refused it: x"), { rechazo: true, motivo: "Amount is too low for bridge, try at least 400000" }); };
+  await assert.rejects(m.r().retirar({ hacia: U1, cantidad: "1" }), /would not take that out to that address: Amount is too low.*Nothing has been signed/);
+  assert.equal(m.enlaces.length, 0);
+  assert.equal(existsSync(join(m.datos, "salida.json")), false);
+  // seen on mainnet, when we gave it an address to refund that it does not take: that is ours to solve, not the owner's
+  m.recarga.tantear = async () => { throw Object.assign(new Error("1Click refused it: refundTo is not valid"), { rechazo: true, motivo: "refundTo is not valid" }); };
+  await m.r().retirar({ hacia: U1, cantidad: "1", simular: true });
+  assert.match(m.salida.splice(0).join("\n"), /no price now \(refundTo is not valid\).*about 0\.0016\d+ ZEC would arrive, less NEAR Intents' fees\..*your phone would accept them/s);
+  m.recarga.tantear = async () => { throw new Error("1Click cannot be reached"); };
+  await m.r().retirar({ hacia: U1, cantidad: "1" });
+  assert.match(m.salida.join("\n"), /1 USDC out of the reserve: about 0\.0016\d+ ZEC would arrive, less NEAR Intents' fees\./);
+  assert.equal(m.falsa.retiradas.length, 1);
+});
+
+test("cash-out closed with its ZEC still inside: it goes back to what a rescue is paid with, and only then it closes", async () => {
+  const m = await montar();
+  const retirar = m.falsa.retirar.bind(m.falsa);
+  m.falsa.retirar = (a, h, c) => (c.dry ? retirar(a, h, c) : { status: 409, cuerpo: { errors: [{ status: "409", code: "provider_would_refuse", layer: "provider", title: "x", detail: "not that address" }], meta: {} } });
+  await assert.rejects(m.r().retirar({ hacia: U1, cantidad: "5" }), /still in the confidential balance/);
+  assert.ok(m.falsa.saldoZec > 0n);
+  // the way back fails once: nothing is closed, and it is said
+  const cambiar = m.falsa.cambiar.bind(m.falsa);
+  m.falsa.cambiar = () => ({ status: 503, cuerpo: { errors: [{ status: "503", code: "provider_unavailable", layer: "provider", title: "x", detail: "later" }], meta: {} } });
+  await assert.rejects(m.r().retirar({ cerrar: true }), /did not go back to USDC.*still open, to u1.*tries this again/s);
+  m.falsa.cambiar = cambiar;
+  await m.r().retirar({ cerrar: true });
+  assert.equal(m.falsa.saldoZec, 0n);
+  assert.ok(m.falsa.saldoUsdc > (E18 * 1996n) / 100n && m.falsa.saldoUsdc < 20n * E18, "the two changes cost what NEAR takes");
+  assert.deepEqual(m.politica().destinations.list.map((d) => d.address), [VAULT]);
+  assert.deepEqual(m.politica().actions, ["withdraw"]);
+  assert.equal(salidaPendiente(m.datos), null);
+  assert.equal(m.falsa.retiradas.length, 0);
 });

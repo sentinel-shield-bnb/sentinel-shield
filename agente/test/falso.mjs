@@ -97,6 +97,9 @@ export class ApiFalsa {
     this.ops = new Map();
     this.n = 0;
     this.trampa = trampa; // "politica": the preview shows a policy other than the signed one
+    // as on mainnet, when a test asks for it: the wait between two changes of rules, how long the new ones
+    // take to be in force, the changes that go through the wallet's contract, and a stricter trial of a payment
+    Object.assign(this, { enfriamiento: 0, tarda: 0, enCadena: false, ensayoEstricto: false });
     this.saldo = 0n;
     this.retiradas = [];
     this.peticiones = [];
@@ -150,7 +153,7 @@ export class ApiFalsa {
       if (!a) return err(404, "agent_not_found", "request", "no agent");
       const sub = ag[2] ?? "";
       if (m === "GET" && sub === "") return { cuerpo: { id: a.id, name: a.nombre, status: a.status, archived: false, deleted: false, owner: a.dueno } };
-      if (m === "GET" && sub === "/policy") return { cuerpo: { wallet_id: "w", revision: a.revision ?? 1, policy_hash: shaHex({ domain: "near-intents-agent-api.policy.v1", tenantId: this.tenant, agentId: a.id, revision: a.revision ?? 1, policy: a.politica }), status: "APPLIED", applied_at: null, transaction_hash: null, provider_policy_synced: true, cooldowns: { policy_change_available_at: null, unfreeze_available_at: null }, policy: a.politica, usage: { budget: { daily: { limit_usd: a.politica.budget.daily_usd, spent_usd: String(a.gastado), remaining_usd: null, resets_at: null } } } } };
+      if (m === "GET" && sub === "/policy") return { cuerpo: { wallet_id: "w", revision: a.revision ?? 1, policy_hash: shaHex({ domain: "near-intents-agent-api.policy.v1", tenantId: this.tenant, agentId: a.id, revision: a.revision ?? 1, policy: a.politica }), status: "APPLIED", applied_at: null, transaction_hash: null, provider_policy_synced: !(a.sincroniza > Date.now()), cooldowns: { policy_change_available_at: a.hasta > Date.now() && !this.callaEspera ? new Date(a.hasta).toISOString() : null, unfreeze_available_at: null }, policy: a.politica, usage: { budget: { daily: { limit_usd: a.politica.budget.daily_usd, spent_usd: String(a.gastado), remaining_usd: null, resets_at: null } } } } };
       if (m === "GET" && sub === "/balances") return { cuerpo: { balances: [{ asset_id: USDT_BSC, balance_raw: this.saldo.toString(), balance: null, available_raw: this.saldo.toString(), available: null }, { asset_id: USDC_BSC, balance_raw: (this.saldoUsdc ?? 0n).toString(), balance: null, available_raw: (this.saldoUsdc ?? 0n).toString(), available: null }, ...(this.saldoZec ? [{ asset_id: ZEC_ASSET, balance_raw: this.saldoZec.toString(), balance: null, available_raw: this.saldoZec.toString(), available: null }] : [])] } };
       if (m === "POST" && sub === "/deposit") {
         if (!h["idempotency-key"]) return err(400, "validation_failed", "request", "idempotency");
@@ -165,6 +168,7 @@ export class ApiFalsa {
         const clave = !c.dry && h["idempotency-key"];
         const ya = clave && (this.claves ??= new Map()).get(clave);
         if (ya) return { status: 202, cuerpo: this.estado(this.ops.get(ya)) };
+        if (a.sincroniza > Date.now()) return err(409, "policy_not_ready", "policy", "the new policy is not applied yet");
         const r = sub === "/swap" ? this.cambiar(a, h, c) : this.retirar(a, h, c);
         if (clave && r.status === 202) this.claves.set(clave, r.cuerpo.correlation_id);
         if (clave && this.corta === sub) { // done, and the answer lost on its way
@@ -220,6 +224,7 @@ export class ApiFalsa {
     }
     if (c.type === "policy_update") {
       const a = this.agentes.get(c.agent_id);
+      if (a.hasta > Date.now()) return err(429, "policy_change_throttled", "policy", "the policy changed a moment ago", { retryable: true, available_at: new Date(a.hasta).toISOString() });
       // NEAR may list actions and assets in an order of its own
       if (this.ordena) c = { ...c, policy: { ...c.policy, actions: [...c.policy.actions].sort(), assets: [...c.policy.assets].sort() } };
       const mostrada = this.trampa === "cambio" ? { ...c.policy, destinations: { mode: "any", list: [] } } : c.policy;
@@ -240,11 +245,17 @@ export class ApiFalsa {
       };
       const op = { id: this.id("op"), tipo: "policy_update", status: "PENDING_SIGNATURE", agente: c.agent_id, t: new Date().toISOString(), politica: c.policy };
       this.ops.set(op.id, op);
+      // what the provider enforces changes on chain: the passkey signs a step of the wallet's contract
+      const porContrato = this.enCadena && ["actions", "assets", "limits", "max_actions_per_hour"].some((k) => canonical(c.policy[k]) !== canonical(a.politica[k]));
+      const wallet_request = porContrato && {
+        chain_id: "mainnet", signer_id: "dueno.near", nonce: this.n, created_at: new Date(ahora).toISOString(), timeout_secs: 600,
+        request: { external: [{ receiver_id: "custodia.near", actions: [{ action: "function_call", payload: { function_name: "store_wallet_policy", args: Buffer.from(JSON.stringify({ agent_policy_hash: compromiso })).toString("base64") } }] }] },
+      };
       return {
         cuerpo: {
           correlation_id: op.id, type: c.type, agent_id: c.agent_id, status: "PENDING_SIGNATURE", expires_at: "2026-12-18T12:00:00Z", signer: a.dueno,
-          intent: { standard: "webauthn", payload: { challenge: offchainMessageChallenge(offchain_message), rpId: a.dueno.rp_id, allowCredentials: [{ id: a.dueno.credential_id, type: "public-key" }], userVerification: "required", timeout: 120000 } },
-          preview: { summary: "Update policy", revision: c.expected_revision + 1, previous_revision: c.expected_revision, policy: mostrada, offchain_message },
+          intent: { standard: "webauthn", payload: { challenge: wallet_request ? walletRequestChallenge(wallet_request) : offchainMessageChallenge(offchain_message), rpId: a.dueno.rp_id, allowCredentials: [{ id: a.dueno.credential_id, type: "public-key" }], userVerification: "required", timeout: 120000 } },
+          preview: { summary: "Update policy", revision: c.expected_revision + 1, previous_revision: c.expected_revision, policy: mostrada, ...(wallet_request ? { wallet_request } : { offchain_message }) },
         },
       };
     }
@@ -316,6 +327,8 @@ export class ApiFalsa {
       const ag = this.agentes.get(op.agente);
       ag.politica = op.politica;
       ag.revision = (ag.revision ?? 1) + 1;
+      ag.hasta = Date.now() + this.enfriamiento;
+      ag.sincroniza = Date.now() + this.tarda;
       op.status = "SUCCESS";
     } else {
       this.agentes.get(op.agente).congelado = op.tipo === "agent_freeze";
@@ -385,22 +398,33 @@ export class ApiFalsa {
     return true;
   }
 
-  /** USDC or USDT into ZEC, inside the confidential balance, at 612.4 USD and 0.3 % less. */
+  /**
+   * USDC or USDT into ZEC, inside the confidential balance, at 612.4 USD and 0.3 % less. NEAR's documents
+   * say that the rules never refuse a trial run and only warn. On mainnet (25 December 2026) they do refuse
+   * it, with `policy_denied`, when the rules allow no swap or not that currency.
+   */
   cambiar(a, h, c) {
     const mal = c.dry && !h["x-grant-token"] && !h["x-grant-proof"] ? null : this.acredita(a, h);
     if (mal) return mal;
     const entra = BigInt(c.amount);
-    const sale = (entra * 997n) / 6_124_000n / 1_000_000_000n;
-    const saldo = c.origin_asset === USDC_BSC ? this.saldoUsdc ?? 0n : this.saldo;
+    const vuelta = c.origin_asset === ZEC_ASSET;
+    const sale = vuelta ? (entra * 6_124_000n * 1_000_000_000n) / 1000n * 997n / 1000n : (entra * (this.cambioPorMil ?? 997n)) / 6_124_000n / 1_000_000_000n;
+    const saldo = vuelta ? this.saldoZec ?? 0n : c.origin_asset === USDC_BSC ? this.saldoUsdc ?? 0n : this.saldo;
     const p = a.politica;
     const avisos = [...(p.actions.includes("swap") ? [] : ["policy_action_denied"]), ...(p.assets.includes(c.destination_asset) ? [] : ["policy_asset_denied"]), ...(entra > saldo ? ["insufficient_balance"] : [])];
+    if (c.dry && avisos.some((x) => x.startsWith("policy_"))) return err(403, "policy_denied", "policy", "The account's wallet policy refuses this request (token, capability, destination, per-token limit or rate).");
     if (c.dry) return { cuerpo: { dry: true, type: "swap", quote: { amount_in: c.amount, amount_out: sale.toString(), min_amount_out: ((sale * 99n) / 100n).toString() }, warnings: avisos.map((code) => ({ code, detail: code })) } };
     if (avisos.length) return err(403, avisos[0], "policy", "no");
     if (BigInt(p.limits.per_transaction[c.origin_asset] ?? 0) < entra) return err(403, "policy_transaction_limit_exceeded", "policy", "too much at once");
     if (!this.gasta(a, c.origin_asset, entra)) return err(409, "spend_budget_exceeded", "budget", "the day's budget");
-    if (c.origin_asset === USDC_BSC) this.saldoUsdc = saldo - entra;
-    else this.saldo -= entra;
-    this.saldoZec = (this.saldoZec ?? 0n) + sale;
+    if (vuelta) {
+      this.saldoZec = saldo - entra;
+      this.saldoUsdc = (this.saldoUsdc ?? 0n) + sale;
+    } else {
+      if (c.origin_asset === USDC_BSC) this.saldoUsdc = saldo - entra;
+      else this.saldo -= entra;
+      this.saldoZec = (this.saldoZec ?? 0n) + sale;
+    }
     this.cambios = [...(this.cambios ?? []), c];
     const op = { id: this.id("op"), tipo: "swap", status: "SUCCESS", agente: a.id, t: new Date().toISOString(), detalles: { action: "swap", amount_in: c.amount, amount_out: sale.toString() } };
     this.ops.set(op.id, op);
@@ -422,6 +446,7 @@ export class ApiFalsa {
     const entra = c.amount_out ? (importe * 1002n) / 1000n : importe;
     // an exact input pays the network's fee out of it: 0.00047 ZEC on Zcash
     const sale = c.amount_out ? importe : esZec ? importe - 47_000n : importe - importe / 500n;
+    if (c.dry && this.ensayoEstricto && (fuera || activoFuera)) return err(403, "policy_denied", "policy", "The account's wallet policy refuses this request (token, capability, destination, per-token limit or rate).");
     if (c.dry) {
       const warnings = [];
       if (fuera) warnings.push({ code: "policy_destination_denied", detail: "not in policy" });

@@ -3,6 +3,7 @@
 // address, paid from NEAR Intents' own BSC wallets, which everyone shares. The keeper's gas then has
 // no link to the borrower's wallet, and the agent's confidential balance is not touched: its policy
 // can still pay only the sealed vaults.
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { aAtomico, deAtomico, direccion } from "./politica.mjs";
@@ -61,7 +62,7 @@ export class Recarga {
     try {
       j = JSON.parse(texto);
     } catch { /* not JSON */ }
-    if (!r.ok) throw new ErrorRecarga(`1Click refused it: ${j?.message ?? j?.error ?? texto.slice(0, 200)}`);
+    if (!r.ok) throw Object.assign(new ErrorRecarga(`1Click refused it: ${j?.message ?? j?.error ?? texto.slice(0, 200)}`), { rechazo: r.status === 400 || r.status === 422, motivo: j?.message ?? j?.error ?? null });
     return j;
   }
 
@@ -70,6 +71,31 @@ export class Recarga {
     const t = await this.llamar("GET", "/v0/tokens");
     if (!Array.isArray(t)) throw new ErrorRecarga("1Click's token list has an unknown format");
     return t;
+  }
+
+  /**
+   * What `cantidad` (atomic) of `origen` would leave at an address on another network, after fees: 1Click's
+   * price, asked dry. It gives no deposit address and keeps nothing, and it refuses an address or an amount
+   * it would not pay.
+   */
+  async tantear({ origen, destino, cantidad, recibe }) {
+    const r = await this.llamar("POST", "/v0/quote", {
+      dry: true,
+      swapType: "EXACT_INPUT",
+      slippageTolerance: 100,
+      originAsset: origen,
+      depositType: "ORIGIN_CHAIN",
+      destinationAsset: destino,
+      amount: cantidad.toString(),
+      // it asks for one always, and a dry quote never uses it: another at random each time, which is
+      // nobody's and says nothing. It does not take the addresses everybody burns money at.
+      refundTo: direccion(`0x${randomBytes(20).toString("hex")}`),
+      refundType: "ORIGIN_CHAIN",
+      recipient: recibe,
+      recipientType: "DESTINATION_CHAIN",
+      deadline: new Date(this.ahora() + 3600_000).toISOString(),
+    });
+    return BigInt(r?.quote?.amountOut ?? 0);
   }
 
   /** BNB itself on BNB Smart Chain: the gas token, not a BEP-20 contract. */

@@ -177,7 +177,7 @@ A withdrawal anywhere else is refused by the API with `policy_destination_denied
 | `test-destination --destination <addr>` | Tries to pay outside the policy; must be refused |
 | `change --destination <addr> --budget 50 --max 100` | New rules; the owner signs the whole policy again |
 | `policy`, `status <op>`, `proof <op>` | Signed policy and budget used, an operation's status, and its verified proof |
-| `cash-out --to <u1… or 0x…> --amount N\|all [--dry-run]`, `cash-out --close` | Takes money out of the reserve, to a shielded Zcash address or to a wallet on BNB Chain. The owner signs twice, to open that way out and to close it: [ZEC.md](ZEC.md#the-way-back) |
+| `cash-out --to <u1… or 0x…> --amount N\|all [--dry-run]`, `cash-out --close` | Takes money out of the reserve, to a shielded Zcash address or to a wallet on BNB Chain. The owner signs twice, to open that way out and, ten minutes later, to close it: [ZEC.md](ZEC.md#the-way-back) |
 | `freeze`, `unfreeze` | The owner stops or resumes the agent |
 | `key-grant`, `revoke-token` | A key of the agent's own, made where it runs and signed by the owner, instead of a bearer token |
 | `take-over` | Makes this agent, on the server or in the enclave, the only one that can pay: its key and its vaults signed, every other key revoked |
@@ -289,7 +289,7 @@ The enclave can't say that it has stopped. For that, a machine of GitHub's check
 
 ## The agent's ID
 
-[ERC-8004](https://eips.ethereum.org/EIPS/eip-8004) is a public registry of agents, with a contract on BNB Chain at [`0x8004…a432`](https://bscscan.com/address/0x8004A169FB4a3325136EB29fA0ceB6D2e539a432). `identity register` gives Shield's agent an entry, held by its keeper, a wallet whose key is in the enclave. The entry leads to `datos/agente.json`: what the agent is, where to check it, and a signature over the ID and the wallet by the agent's own key, the one each attestation commits to ([`identidad.mjs`](../agente/src/identidad.mjs)). So it can be followed both ways: from the registry to a machine that proves which code it runs, and from that machine to its entry. `enclave.html` does it in the visitor's browser.
+[ERC-8004](https://eips.ethereum.org/EIPS/eip-8004) is a public registry of agents, with a contract on BNB Chain at [`0x8004…a432`](https://bscscan.com/address/0x8004A169FB4a3325136EB29fA0ceB6D2e539a432). `identity register` gives Shield's agent an entry, held by its keeper, a wallet whose key is in the enclave. The entry leads to `datos/agente.json`: what the agent is, where to check it, and a signature over the ID and the wallet by the agent's own key, the one each attestation commits to ([`identidad.mjs`](../agente/src/identidad.mjs)). So it can be followed both ways: from the registry to a machine that proves which code it runs, and from that machine to its entry. `enclave.html` does it in the visitor's browser. Ours is [number 425733](https://bscscan.com/nft/0x8004A169FB4a3325136EB29fA0ceB6D2e539a432/425733).
 
 ## Risk copilot
 

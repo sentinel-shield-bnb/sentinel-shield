@@ -125,6 +125,8 @@ export class Agente {
     this._avisosCubierta = new Set();
     // an order of the owner's reads again when a read does not come back; the defense, on its next pass
     this.lecturas = o.lecturas ?? 1;
+    // how an order that waits calls the owner back: with null, whether there is any device to tell
+    this.avisar = o.avisar ?? null;
     mkdirSync(join(this.datos, "ops"), { recursive: true, mode: 0o700 });
   }
 
@@ -804,7 +806,8 @@ export class Agente {
 
   /** The owner signs a whole new policy (seeing it line by line before signing). `vaults` are the
    * seals of new vaults in it, so the owner's page can recompute their addresses. */
-  async firmarPolitica(politica, extra = [], vaults = [], enlace = {}) {
+  /** Asks NEAR to prepare a change of rules, and checks that what the passkey would sign is that change. */
+  async prepararPolitica(politica) {
     const a = this.agente();
     const actual = await this.api.getPolicy(a.agent_id);
     if (actual.policy === null || actual.revision === null) throw new Aviso("the current policy is not ready yet (policy_not_ready)");
@@ -816,6 +819,50 @@ export class Agente {
     const ten = await this.tenant();
     const rv = revisarCambio(g, { tenantId: ten, agentId: a.agent_id, revision, policy: g.preview.policy });
     if (!rv.ok) throw new Aviso(`what the passkey would sign does not match: ${rv.motivo}. Nothing is signed`);
+    return { a, actual, g, revision, ten };
+  }
+
+  /**
+   * NEAR leaves some ten minutes between two changes of rules, and refuses one asked before
+   * (`policy_change_throttled`). Whoever has to wait is told until when and may leave; the signature is
+   * asked for once they are back, because it is only good for five minutes.
+   */
+  async esperarTurno(hasta = null) {
+    const fin = Date.parse(hasta ?? (await this.politicaActual()).cooldowns?.policy_change_available_at ?? "");
+    const falta = fin - Date.now();
+    if (!(falta > 0)) return false;
+    const avisa = this.avisar && (await this.avisar(null));
+    this.decir(
+      `NEAR leaves some minutes between two changes of the rules: the next one can be signed at ${new Date(fin).toISOString().slice(11, 16)} UTC, in ${Math.ceil(falta / 60_000)} min.`,
+      `This order waits for it. You can lock the phone or leave this page, and find it here when you come back.${avisa ? " An alert will tell you when." : ""}`,
+    );
+    await new Promise((ok) => setTimeout(ok, falta + Math.min(falta, 2000)));
+    if (avisa) await this.avisar({ titulo: "Your signature is needed", texto: "NEAR lets your rules change again. Open the console: the order you left is waiting for you.", etiqueta: "signature", publico: true });
+    await this.io.preguntar("It is time. Answer ok, and the signature comes: ");
+    return true;
+  }
+
+  /** Until the rules just signed are in force: what is asked before is refused (`policy_not_ready`). */
+  async reglasEnVigor() {
+    const fin = Date.now() + this.esperaMaxMs;
+    for (;;) {
+      const p = await this.politicaActual();
+      if (p.policy && (p.status ?? "APPLIED") === "APPLIED" && p.provider_policy_synced !== false) return p;
+      if (p.status === "FAILED" || Date.now() > fin) throw new Aviso(`NEAR has your signature, and the rules are not in force yet (${p.status ?? "?"})`);
+      await new Promise((ok) => setTimeout(ok, Math.min(3000, this.esperaMaxMs / 20)));
+    }
+  }
+
+  async firmarPolitica(politica, extra = [], vaults = [], enlace = {}) {
+    await this.esperarTurno();
+    let listo;
+    try {
+      listo = await this.prepararPolitica(politica);
+    } catch (e) {
+      if (e?.code !== "policy_change_throttled" || !(await this.esperarTurno(e.availableAt))) throw e;
+      listo = await this.prepararPolitica(politica);
+    }
+    const { a, actual, g, revision, ten } = listo;
     const lineas = [...extra, `Revision ${actual.revision} -> ${revision}`, ...resumir(g.preview.policy)];
     this.decir("New rules you are about to sign:", ...lineas.map((l) => `  ${l}`));
     // the link carries the policy only if NEAR's message does not (the page words it from the message),

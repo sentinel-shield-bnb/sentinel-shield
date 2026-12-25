@@ -66,7 +66,7 @@ Control:
   cash-out [--to <u1... or 0x...> --amount 5|all] [--dry-run]
                               takes money out of the reserve: to your Zcash address, shielded and with nothing on
                               BNB Chain, or to a wallet on BNB Chain. The owner signs twice: to open that way out
-                              and to close it. Cut halfway, it goes on where it stopped
+                              and, ten minutes later, to close it. Cut halfway, it goes on where it stopped
   cash-out --close            closes a way out that stayed open
   freeze | unfreeze           the owner stops or resumes the agent (passkey signature)
   key-grant                   gives the agent a key that never leaves this server: the owner signs a grant bound
@@ -359,7 +359,8 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
   // SHIELD_API only exists to test against a stand-in Agent API
   api ??= createAgentApi({ apiKey: claveApi(), ...(process.env.SHIELD_API ? { baseUrl: process.env.SHIELD_API } : {}) });
   // the owner is waiting for an order: a read that does not come back is asked for again there and then
-  const ag = new Agente({ api, io, lecturas: cmd === "vigilar" ? 1 : 3 });
+  const avisar = async (m) => { const al = new Alertas({ datos: rutas().datos, decir }); return m ? al.avisar(m) : al.aparatos().some((a) => a.modo !== "daily"); };
+  const ag = new Agente({ api, io, avisar, lecturas: cmd === "vigilar" ? 1 : 3 });
   const uno = (x) => x?.[0];
   // SHIELD_CADENA and SHIELD_MOOLAH only exist to test against a local chain
   keeper ??= () => new Keeper({ rpc: rpcBsc(), envio: rpcEnvio(), datos: rutas().datos, cadena: process.env.SHIELD_CADENA ? BigInt(process.env.SHIELD_CADENA) : undefined, moolah: process.env.SHIELD_MOOLAH });
@@ -416,7 +417,7 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
     }
     case "retirar": {
       const { datos } = rutas();
-      const r = new Retirada({ ag, datos, decir });
+      const r = new Retirada({ ag, datos, decir, recarga: recarga() });
       const pide = !o.cerrar && !salidaPendiente(datos);
       const hacia = o.hacia ?? (pide ? await io.preguntar("Where to? Your Zcash address (u1...), or your wallet on BNB Chain (0x...): ") : undefined);
       if (pide) destinoDe(hacia, o.red); // a typo is said before asking anything else

@@ -107,7 +107,7 @@ test("a loan is read among a hundred borrowers that only the enclave can draw, a
   writeFileSync(join(web, "defensa.json"), JSON.stringify({ version: "0.17.0", enclave: true, loans }));
   utimesSync(cubierta, new Date(), new Date(Date.now() + 5000));
   assert.equal(publicarCubierta({ cubierta, web }), 100);
-  writeFileSync(join(web, "defensa.json"), JSON.stringify({ version: "0.18.0", enclave: true, loans }));
+  writeFileSync(join(web, "defensa.json"), JSON.stringify({ version: "0.18.2", enclave: true, loans }));
   assert.equal(publicarCubierta({ cubierta, web }), 1944);
 });
 

@@ -26,7 +26,7 @@ No wallet and no sign-up. The first checks, with buttons, are at [shield.h10xind
 | Press the button on [the mixnet page](https://shield.h10xindex.xyz/nym.html) | Your browser opens a tunnel through Nym, tries to go round it and is stopped, and reads our demo loan from a node that sees somebody else's address. Below, which road each of the agent's connections took |
 | Open [the Lista radar](https://shield.h10xindex.xyz/radar.html#radar) | How much is borrowed against stocks on Lista now, and how many loans a 10% fall would put within a liquidator's reach |
 | Open [the enclave's page](https://shield.h10xindex.xyz/enclave.html) | The machine the agent runs in, right now. Your browser checks Intel's signature, the system, the code and the only passkey it obeys. Below, how long it has been awake, day by day |
-| Run `cd agente && npm ci && npm test` (Node 24) | 170 tests: the agent, the keeper, the owner's signature checks, the enclave and the website |
+| Run `cd agente && npm ci && npm test` (Node 24) | 177 tests: the agent, the keeper, the owner's signature checks, the enclave and the website |
 
 ## For the judges, criterion by criterion
 
@@ -72,11 +72,11 @@ Code and file names are in Spanish; [docs/GLOSSARY.md](docs/GLOSSARY.md) maps th
 
 ## What is real, and what isn't yet
 
-- **On mainnet:** four rescues of our own demo loan. The [first](https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae) was started by hand. The [second](https://bscscan.com/tx/0x3968b94e4cca0be5adbd4f357aa9f51b61fd7ed3d182a7f244e1d07688b0615b) was automatic, on a Saturday. The [third](https://bscscan.com/tx/0xb7949de7e60b0eac6eb872c4e12a706e9589684aa49a8471881aa7754b6e7634) came from inside the enclave, 81 seconds after the loan crossed its line, with nobody touching it. The [fourth](https://bscscan.com/tx/0xd7e3c0a8f11a2ff7b37064d7ebdc20402a6df47d29c6f7d47f70681034aed00e) was launched by a guest with a link, through the button judges have, and took 94 seconds. Also the confidential payments behind them, two [top-ups of the reserve with shielded ZEC](docs/ZEC.md#state), the [enclave](docs/ENCLAVE.md), the factory, the watcher, the radar and the verifier. [docs/EVIDENCE.md](docs/EVIDENCE.md) has each claim with its transaction.
+- **On mainnet:** five rescues of our own demo loan by noon of 25 December 2026. The [first](https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae) was started by hand. The [second](https://bscscan.com/tx/0x3968b94e4cca0be5adbd4f357aa9f51b61fd7ed3d182a7f244e1d07688b0615b) was automatic, on a Saturday. The [third](https://bscscan.com/tx/0xb7949de7e60b0eac6eb872c4e12a706e9589684aa49a8471881aa7754b6e7634) came from inside the enclave, 81 seconds after the loan crossed its line, with nobody touching it. The [fourth](https://bscscan.com/tx/0xd7e3c0a8f11a2ff7b37064d7ebdc20402a6df47d29c6f7d47f70681034aed00e) was launched by a guest with a link, through the button judges have, and took 94 seconds. The [fifth](https://bscscan.com/tx/0xd3593392d60f17c9323cd8e8e91129338eb8f8f53d9b62e0b5c17c24b67fb23f) was automatic again, with the agent behind the mixnet, and told its owner's iPhone. Also the confidential payments behind them, two [top-ups of the reserve with shielded ZEC](docs/ZEC.md#state), the [enclave](docs/ENCLAVE.md), the factory, the watcher, the radar and the verifier. [docs/EVIDENCE.md](docs/EVIDENCE.md) has each claim with its transaction.
 - **In your browser:** the weekend on the home page. Lista's contract and our vaults are the real ones, built from their source; the price and NEAR Intents' payment are played.
 - **Sample data:** the demo of the owner's panel.
 - **Live since 24 December 2026:** the agent's requests through the Nym mixnet. [The mixnet's page](https://shield.h10xindex.xyz/nym.html) shows which road each connection took.
-- **New in v0.18:** taking the reserve out as shielded ZEC, alerts on the owner's devices and the agent's ID on BNB Chain. Built and tested; [EVIDENCE.md](docs/EVIDENCE.md) says when each has run on mainnet.
+- **New in v0.18:** taking the reserve out as shielded ZEC, alerts on the owner's devices and the agent's ID on BNB Chain. The ID is [number 425733](https://bscscan.com/nft/0x8004A169FB4a3325136EB29fA0ceB6D2e539a432/425733) and the alerts are in use; no money has left that way on mainnet yet.
 - **Not done yet:** an external review of the contracts, loans that aren't ours.
 
 ## How it works
@@ -147,7 +147,7 @@ Configuration lives outside the code, in `/srv/shield/config/`, and secrets are 
 | `shield-agente deposit --from zec` | Funds it from a shielded Zcash balance, with a page that has the QR code and follows the money |
 | `shield-agente protect --market <id> --borrower <addr>` | Seals the loan's vaults; one Face ID signs them |
 | `shield-agente mode live` | Lets the defense pay. In simulation, the default, it only computes and logs |
-| `shield-agente cash-out --to <u1…> --amount 5` | Takes money out of the reserve, to a shielded Zcash address or a wallet on BNB Chain. Two Face IDs: to open that way out, and to close it |
+| `shield-agente cash-out --to <u1…> --amount 5` | Takes money out of the reserve, to a shielded Zcash address or a wallet on BNB Chain. Two Face IDs: to open that way out, and ten minutes later to close it |
 | `shield-agente panel`, `auditor` | The owner's private panel, and an expiring link for an auditor that shows no rules and no exact balance |
 | `shield-agente identity register` | Gives the agent its ID in BNB Chain's registry (ERC-8004) |
 | `shield-agente guest new --name "Judges"` | In the enclave: a link that lets whoever has it launch small, real rescues of your loan |

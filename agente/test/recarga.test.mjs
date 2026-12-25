@@ -117,3 +117,13 @@ test("keeper fund status: a refund says how much came back, to where and why", a
   assert.equal(x.tx_bsc, undefined, "a refund is not a BNB Chain transaction");
   assert.match(lineaRecarga(x), new RegExp(`refunded to you: 1\\.9976 USDC to ${MIA_BASE} · the deposit arrived after the deadline · tx 0x(86){32}`));
 });
+
+test("a price for the way out is asked dry, for the owner's address, and names nobody to refund", async () => {
+  const pedidos = [];
+  const r = new Recarga({ datos: "/nowhere", fetch: async (url, o) => { pedidos.push({ url, ...JSON.parse(o.body) }); return new Response(JSON.stringify({ quote: { amountOut: "245000" } }), { status: 200 }); } });
+  const pide = { origen: "nep141:usdc", destino: "nep141:zec.omft.near", cantidad: 2n * 10n ** 18n, recibe: "u1abc" };
+  assert.equal(await r.tantear(pide), 245000n);
+  await r.tantear(pide);
+  assert.ok(pedidos.every((p) => p.dry === true && p.recipient === "u1abc" && p.amount === "2000000000000000000" && /^0x[0-9a-fA-F]{40}$/.test(p.refundTo)));
+  assert.notEqual(pedidos[0].refundTo, pedidos[1].refundTo);
+});

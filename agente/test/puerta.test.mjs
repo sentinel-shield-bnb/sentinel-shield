@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { FLUJOS, NODOS_PUBLICOS, cambiarNodo, nodoPublico, redPropia, redondo, salidaPublica } from "../src/puerta.mjs";
-import { PREGUNTAS, informeRutas, medirFlujos, noDejaPasar, textoPuerta } from "../src/informe.mjs";
+import { PREGUNTAS, informeRutas, medirFlujos, medirLectura, noDejaPasar, textoPuerta } from "../src/informe.mjs";
 import { API_URL, ENVIO_PRIVADO, NEAR_AI_URL, NRAS_URL, ORIGEN, LOG_URL } from "../src/config.mjs";
 import { Defensa } from "../src/defensa.mjs";
 import { URL_CUBIERTA } from "../src/traslado.mjs";
@@ -34,7 +34,7 @@ const SIN_RED = (() => {
 })();
 
 /** Answers every CONNECT with 200 and then hangs up: enough to see what was asked for. */
-async function falsaPuerta(dir) {
+async function falsaPuerta(dir, socket = "out.sock") {
   const pedidos = [];
   const s = net.createServer((c) => {
     c.on("error", () => {});
@@ -44,7 +44,7 @@ async function falsaPuerta(dir) {
       c.once("data", () => c.destroy());
     });
   });
-  await new Promise((ok) => s.listen(join(dir, "out.sock"), ok));
+  await new Promise((ok) => s.listen(join(dir, socket), ok));
   return { pedidos, cerrar: () => s.close() };
 }
 
@@ -217,7 +217,8 @@ test("the defense says whether it could leave without the door, publishes the ac
   let red = { propia: false, dijo: "ENETUNREACH" }, ahora = HOY;
   const nodos = [];
   const antes = process.env.BSC_RPC_URL;
-  const d = new Defensa({ agente: { decir: (x) => dicho.push(x) }, keeper: { usarNodo: (u) => nodos.push(u) }, datos, web, puerta: dir, ahora: () => ahora, mirarRed: async () => red });
+  const prisas = [];
+  const d = new Defensa({ agente: { decir: (x) => dicho.push(x) }, keeper: { usarNodo: (u) => nodos.push(u) }, datos, web, puerta: dir, ahora: () => ahora, mirarRed: async () => red, apurar: (si) => prisas.push(si) });
   try {
     await d.mirarSalida();
     assert.match(dicho.join("\n"), /No network of its own \(the system says ENETUNREACH\)/);
@@ -238,8 +239,25 @@ test("the defense says whether it could leave without the door, publishes the ac
     d.lecturaFallida();
     d.lecturaFallida();
     assert.equal(nodos.length, 0);
+    assert.deepEqual(prisas, []);
     d.lecturaFallida();
     assert.deepEqual([nodos, nodoPublico(datos), process.env.BSC_RPC_URL], [[NODOS_PUBLICOS[1]], NODOS_PUBLICOS[1], NODOS_PUBLICOS[1]]);
+    // and what saves the loan stops waiting for the mixnet, for ten minutes
+    assert.match(dicho.at(-1), /for ten minutes, what saves the loan goes straight/);
+    assert.deepEqual(prisas, [true]);
+    d.mirarPrisa();
+    ahora += 9 * 60_000;
+    d.mirarPrisa();
+    assert.deepEqual(prisas, [true]);
+    ahora += 60_000;
+    d.mirarPrisa();
+    d.mirarPrisa();
+    assert.deepEqual(prisas, [true, false]);
+    // still slow: the first read that fails is enough
+    d.lecturaFallida();
+    assert.deepEqual(prisas, [true, false, true]);
+    cambiarNodo(datos);
+    cambiarNodo(datos);
     for (let i = 2; i < NODOS_PUBLICOS.length; i++) cambiarNodo(datos);
     assert.equal(cambiarNodo(datos), NODOS_PUBLICOS[0], "and round again");
   } finally {
@@ -279,12 +297,27 @@ test("«door» tells its owner how today goes; «door report» is Nym's routing 
   const r = informeRutas({ libro, red, fuera: { rechazada: true, dijo: "" }, medidas, version: "0.17.0", donde: "inside its enclave", ahora: HOY });
   for (const parte of ["## 1. Outbound flows", "## 2. The address the Internet sees", "## 3. Bypass check", "## 4. Latency"]) assert.ok(r.includes(parte), parte);
   for (const f of FLUJOS) for (const h of f.hosts) assert.ok(r.includes(h), h);
-  assert.match(r, /BNB Chain nodes \| .* \| mixnet \| Straight only while the mixnet is down, because a loan would be lost; 1 so far \|/);
+  assert.match(r, /BNB Chain nodes \| .* \| mixnet \| Straight only while the mixnet is down or too slow, because a loan would be lost; 1 so far \|/);
   assert.match(r, /validator\.nymtech\.net, and a gateway that changes \| clearnet/);
   assert.match(r, /PASS, it saw two different addresses/);
   assert.match(r, /PASS, the system refuses: ENETUNREACH/);
   assert.match(r, /NEAR AI and NVIDIA \| GET \/v1\/models, cloud-api\.near\.ai \| - \| failed: it could not be reached through the Nym mixnet \|/);
   assert.ok(!r.includes("0xFcC4") && !/borrower/i.test(r));
+  // and a read as heavy as the defense's own, which the small questions above say nothing about
+  const lista = join(carpeta(), "cubierta.json"), pedidos = [];
+  assert.equal(await medirLectura({ cubierta: lista, ejecutar: async () => assert.fail("no list, no read") }), null);
+  writeFileSync(lista, JSON.stringify({ cuentas: [["0xaa", "0x01"], ["0xaa", "0x02"], ["0xbb", "0x03"]] }));
+  const una = await medirLectura({ cubierta: lista, shield: "/s", ejecutar: async (...a) => void pedidos.push(a) });
+  assert.deepEqual([una.cuentas, una.mercados, una.ms.length, una.error, pedidos.length], [3, 2, 3, null, 3]);
+  assert.deepEqual(pedidos[0].slice(0, 2), ["/s", ["position", "--market", "0xaa", "--borrower", "0x01", "--json", "--cover", lista]]);
+  const conLectura = (l) => informeRutas({ libro, red, fuera: { rechazada: true, dijo: "" }, medidas, lectura: l, version: "0.17.0", donde: "inside its enclave", ahora: HOY });
+  assert.match(conLectura({ ...una, ms: [9000, 12_300, 15_000] }), /A whole read of a loan, as the defense does it every minute, among 3 borrowers of 2 markets: 12\.3 s, half of the time \(3\)\. It has 50 s to come back\./);
+  const cortada = await medirLectura({ cubierta: lista, ejecutar: async () => { throw Object.assign(new Error("Command failed"), { killed: true }); } });
+  assert.match(conLectura(cortada), /failed, nothing within 50 s/);
+  // a failure gives its reason, and no address with it: the report is public
+  const rota = await medirLectura({ cubierta: lista, ejecutar: async () => { throw Object.assign(new Error("Command failed: /s position --borrower 0xFcC4343f766Af57a157BCe775631eaC1736a3b38"), { code: 1, stderr: "a\nError: 0xFcC4343f766Af57a157BCe775631eaC1736a3b38 is not there\n" }); } });
+  assert.match(conLectura(rota), /: failed, Error: 0x… is not there\. It has/);
+  assert.equal((await medirLectura({ cubierta: lista, ejecutar: async () => { throw Object.assign(new Error("Command failed: 0xFcC4343f"), { code: 101 }); } })).error, "the watcher ended with 101");
   // without a door it is the baseline that the other is compared with
   const base = informeRutas({ libro: null, red: null, fuera: null, medidas, version: "0.17.0", donde: "on a server", ahora: HOY });
   assert.ok(!base.includes("## 1.") && base.includes("Later, direct, median"));
@@ -295,4 +328,23 @@ test("the door's refusal is told from any other failure", async () => {
   assert.equal((await noDejaPasar({ fetch: no(403) })).rechazada, true);
   assert.equal((await noDejaPasar({ fetch: no(502) })).rechazada, false);
   assert.equal((await noDejaPasar({ fetch: async () => new Response("") })).rechazada, false);
+});
+
+test("in a hurry, the agent asks by the door's other socket", async () => {
+  const dir = carpeta();
+  const normal = await falsaPuerta(dir), apurada = await falsaPuerta(dir, "urgent.sock");
+  try {
+    await promisify(execFile)(process.execPath, ["--input-type=module", "-e", `
+      import { conPrisa, porLaPuerta } from "./src/puerta.mjs";
+      await porLaPuerta();
+      const pedir = (h) => fetch("https://" + h).catch(() => {});
+      await pedir("one.example"); conPrisa(true); await pedir("two.example"); conPrisa(false); await pedir("three.example");`],
+    { cwd: join(RAIZ, "agente"), env: { ...process.env, SHIELD_PUERTA: dir, SHIELD_AGENTE_DATOS: dir, SHIELD_ENV: join(dir, "no-hay.env") }, timeout: 30_000 });
+    const de = (p) => [...new Set(p.pedidos)];
+    assert.deepEqual([de(normal), de(apurada)], [["CONNECT one.example:443 HTTP/1.1", "CONNECT three.example:443 HTTP/1.1"], ["CONNECT two.example:443 HTTP/1.1"]]);
+  } finally {
+    normal.cerrar();
+    apurada.cerrar();
+    rmSync(dir, { recursive: true });
+  }
 });

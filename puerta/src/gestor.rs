@@ -1,8 +1,9 @@
 //! Keeps tunnels that work and opens the agent's connections through them.
 //!
 //! The rule: everything goes through the mixnet. The one exception saves loans: while the mixnet is
-//! down, a connection without which a loan cannot be rescued (`critical` in flujos.json) may go
-//! straight to its destination, and the book says when and why. `DOOR_FALLBACK=never` turns it off.
+//! down, or too slow for the agent to read its loans, a connection without which a loan cannot be
+//! rescued (`critical` in flujos.json) may go straight to its destination, and the book says when and
+//! why. `DOOR_FALLBACK=never` turns it off.
 
 use std::collections::hash_map::RandomState;
 use std::collections::HashMap;
@@ -235,8 +236,16 @@ impl Gestor {
         (cerrojo(&self.por_host).get(host).copied().unwrap_or(0) >= FALLOS_HOST).then(|| format!("{host} could not be reached through the mixnet {FALLOS_HOST} times in a row"))
     }
 
-    /// A connection to one of the agent's destinations, and the road it took.
-    pub async fn conectar(&self, host: &str, puerto: u16, critica: bool) -> Result<(Caja, Via, Option<String>)> {
+    /// A connection to one of the agent's destinations, and the road it took. `urgente`: the agent says
+    /// that several reads of its loans in a row have not come back in time.
+    pub async fn conectar(&self, host: &str, puerto: u16, critica: bool, urgente: bool) -> Result<(Caja, Via, Option<String>)> {
+        // a mixnet that opens connections and then takes too long is no good for a loan either. If the
+        // straight road fails too, the usual one is still there
+        if urgente && critica && self.fallback {
+            if let Ok(Ok(c)) = timeout(Duration::from_secs(10), directo(host, puerto)).await {
+                return Ok((c, Via::Directo, Some("the agent's reads were not coming back in time through the mixnet".into())));
+            }
+        }
         // while it is known to be down, what saves a loan does not wait for it
         let caida = critica && self.permiso(host).is_some() && !self.hay().await;
         let mut ultimo = anyhow!("the mixnet is down");

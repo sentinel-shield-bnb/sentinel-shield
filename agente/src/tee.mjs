@@ -87,10 +87,11 @@ export class Dstack {
   }
 }
 
-/** Intel's collateral for a quote (signed by Intel: whoever relays it cannot change it). */
-export async function colateralDe(quoteHex) {
-  const { getCollateral, PHALA_PCCS_URL } = createRequire(import.meta.url)("@phala/dcap-qvl");
-  return getCollateral(PHALA_PCCS_URL, Buffer.from(quoteHex, "hex"));
+/** Intel's collateral for a quote, from Phala's copy or from Intel itself (Intel signs it: whoever
+ * relays it cannot change it). */
+export async function colateralDe(quoteHex, dcap = createRequire(import.meta.url)("@phala/dcap-qvl")) {
+  const cita = Buffer.from(quoteHex, "hex");
+  return dcap.getCollateral(dcap.PHALA_PCCS_URL, cita).catch(() => dcap.getCollateral(dcap.INTEL_PCS_URL, cita));
 }
 
 /** The agent's public key: the one waiting for the owner's signature, the granted one, or null. */

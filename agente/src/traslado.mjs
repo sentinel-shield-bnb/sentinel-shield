@@ -7,7 +7,7 @@
 //
 // It travels as one block of text the owner copies from the server's terminal and pastes into the
 // console on the phone (web/console.html), which encrypts it for the enclave.
-import { randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { inflateRawSync } from "node:zlib";
@@ -115,26 +115,64 @@ export function guardarTraslado({ datos, traslado: t, ahora = Date.now() }) {
 
 // --- the cover list -----------------------------------------------------------------------------------
 // The radar on the server knows every borrower of Lista's bStock markets; the agent reads its loan
-// together with all of them, so its RPC cannot tell which one it watches. The list is public chain
-// data, but the website does not publish people's addresses: it goes encrypted for the enclave.
+// together with others, so its RPC cannot tell which one it watches. The list is public chain data, but
+// the website does not publish people's addresses: it goes encrypted for the enclave.
 
 const CUENTA = (x) => Array.isArray(x) && HEX32.test(x[0]) && isAddress(x[1]);
+const claveCuenta = ([m, a]) => `${m}:${a}`.toLowerCase();
+
+/** How many borrowers a loan is read among, in how many markets, and how many of them owe nothing. All
+ * the radar knows would be some 2 MB each way, which does not come back through the mixnet within a
+ * read's minute. This is 100 KB, in three questions. */
+const CUBIERTA = { mercados: 8, cuentas: 100, sinDeuda: 20 };
+
+/**
+ * The borrowers a loan is read among: the owner's own and others, the same ones as long as the list is.
+ * `semilla` draws them, and never leaves the enclave: whoever sees the question and knows this code
+ * cannot tell which of them had to be in it. A market is drawn as often as it has open loans, as a loan
+ * picked at random would be.
+ */
+export function elegirCubierta(cuentas, { propias = [], semilla, mercados = CUBIERTA.mercados, maximo = CUBIERTA.cuentas, sinDeuda = CUBIERTA.sinDeuda }) {
+  // between 0 and 1, and only the seed's holder can work it out
+  const azar = (que) => (createHmac("sha256", semilla).update(que).digest().readUIntBE(0, 6) + 1) / 2 ** 48;
+  const suyas = new Set(propias.map(claveCuenta)), suyos = new Set(propias.map(([m]) => m.toLowerCase()));
+  const debe = (x) => x[2] !== 0; // a list that does not say it counts them all
+  const peso = new Map();
+  for (const x of cuentas) peso.set(x[0].toLowerCase(), (peso.get(x[0].toLowerCase()) ?? 0) + (debe(x) ? 1 : 0.01));
+  const turno = new Map([...peso].map(([m, n]) => [m, suyos.has(m) ? 0 : -Math.log(azar(m)) / n]));
+  const elegidos = new Set([...turno.keys()].sort((a, b) => turno.get(a) - turno.get(b)).slice(0, Math.max(mercados, suyos.size)));
+  const otras = cuentas.filter((x) => elegidos.has(x[0].toLowerCase()) && !suyas.has(claveCuenta(x)))
+    .map((x) => [azar(claveCuenta(x)), x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+  const sitio = Math.max(0, maximo - propias.length);
+  const conDeuda = otras.filter(debe), sin = otras.filter((x) => !debe(x));
+  const vacias = Math.min(sin.length, Math.max(sitio - conDeuda.length, Math.min(sinDeuda, sitio)));
+  return [...propias, ...conDeuda.slice(0, sitio - vacias), ...sin.slice(0, vacias)]
+    .map(([m, a]) => [m.toLowerCase(), getAddress(a)]).sort((a, b) => (claveCuenta(a) < claveCuenta(b) ? -1 : 1));
+}
 
 /** On the server: encrypts the radar's list for the enclave, next to the website's data. */
 export function publicarCubierta({ cubierta, web }) {
   const clave = join(dirname(cubierta), "cubierta.key");
   if (!existsSync(clave) || !existsSync(cubierta)) return 0;
   const c = leer(cubierta, {});
-  const cuentas = (c.cuentas ?? []).filter(CUENTA);
+  let cuentas = (c.cuentas ?? []).filter(CUENTA);
   const destino = join(web, "cubierta.enc");
+  // version 0.17.0 of the enclave reads its loan among all it is given: until it is updated, a list
+  // it can manage, drawn here with this server's own key
+  const publicado = leer(join(web, "defensa.json"), {});
+  if (publicado.version === "0.17.0" && publicado.enclave) {
+    const propias = (publicado.loans ?? []).map((x) => [x.market, x.borrower]).filter(CUENTA);
+    cuentas = elegirCubierta(cuentas, { propias: [...new Map(propias.map((x) => [claveCuenta(x), x])).values()], semilla: createHash("sha256").update(claveCubierta(clave)).digest() });
+  }
   // written again only when the radar has written: a new IV each minute would say nothing new
   if (existsSync(destino) && statSync(destino).mtimeMs >= statSync(cubierta).mtimeMs) return cuentas.length;
   guardar(destino, `${JSON.stringify(cifrarPanel({ v: 1, generado_ms: c.generado_ms ?? null, cuentas }, claveCubierta(clave), AAD_CUBIERTA))}\n`, 0o640);
   return cuentas.length;
 }
 
-/** In the enclave: brings the list and leaves it where the watcher reads it. The server could send a
- * short one, never a false read: the loan itself is always added by the agent. Returns how many. */
+/** In the enclave: brings the list and leaves the watcher the borrowers it reads the owner's loans
+ * among. The server could send a short one, never a false read: the loan itself is always added by the
+ * agent. Returns how many it leaves, and how many there were. */
 export async function traerCubierta({ datos, destino = rutas().cubierta, fetch: pedir = fetch }) {
   const c = leer(join(datos, "traslado.json"), null)?.cubierta;
   if (!c) return null;
@@ -143,10 +181,12 @@ export async function traerCubierta({ datos, destino = rutas().cubierta, fetch: 
   const texto = await r.text();
   if (texto.length > 8 << 20) throw new Error("the cover list is too large");
   const v = descifrarPanel(JSON.parse(texto), Buffer.from(c.clave, "base64url"), AAD_CUBIERTA);
-  const cuentas = (v.cuentas ?? []).filter(CUENTA).slice(0, 20_000).map(([m, a]) => [m.toLowerCase(), getAddress(a)]);
-  if (!cuentas.length) throw new Error("the cover list is empty");
+  const todas = (v.cuentas ?? []).filter(CUENTA).slice(0, 20_000);
+  if (!todas.length) throw new Error("the cover list is empty");
+  const propias = leer(join(datos, "prestamos.json"), []).map((x) => [x.mercado, x.prestatario]).filter(CUENTA);
+  const cuentas = elegirCubierta(todas, { propias, semilla: claveCubierta(join(datos, "cubierta.semilla")) });
   guardar(destino, { formato: 1, generado_ms: v.generado_ms ?? null, cuentas });
-  return cuentas.length;
+  return { cuentas: cuentas.length, de: todas.length };
 }
 
 // --- the mirror ---------------------------------------------------------------------------------------

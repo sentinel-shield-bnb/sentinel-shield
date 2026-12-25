@@ -63,14 +63,15 @@ async fn banco(t: Tiempos, fallback: bool, caida: bool, misma_ip: bool) -> Banco
     std::fs::create_dir_all(&dir).unwrap();
     let cuenta = Arc::new(Cuenta::abrir(None, &["bnb".into()], fallback));
     let gestor = Gestor::nuevo(t, fallback, cuenta.clone());
-    let l = UnixListener::bind(dir.join("out.sock")).unwrap();
-    let p = Arc::new(Puerta { flujos: Flujos::leer(None).unwrap(), gestor: gestor.clone(), cuenta: cuenta.clone() });
-    let tareas = vec![
-        tokio::spawn(servir(l, p)),
-        tokio::spawn(async move {
-            let _ = gestor.mantener().await;
-        }),
-    ];
+    let flujos = Arc::new(Flujos::leer(None).unwrap());
+    let mut tareas = Vec::new();
+    for (n, urgente) in [("out.sock", false), ("urgent.sock", true)] {
+        let l = UnixListener::bind(dir.join(n)).unwrap();
+        tareas.push(tokio::spawn(servir(l, Arc::new(Puerta { flujos: flujos.clone(), gestor: gestor.clone(), cuenta: cuenta.clone(), urgente }))));
+    }
+    tareas.push(tokio::spawn(async move {
+        let _ = gestor.mantener().await;
+    }));
     Banco { _turno: turno, dir, cuenta, tareas }
 }
 
@@ -84,7 +85,11 @@ impl Drop for Banco {
 impl Banco {
     /// Asks the door for something and returns its first line, and what comes back through the cable.
     async fn pedir(&self, linea: &str) -> (String, String) {
-        let mut c = UnixStream::connect(self.dir.join("out.sock")).await.unwrap();
+        self.pedir_en("out.sock", linea).await
+    }
+
+    async fn pedir_en(&self, socket: &str, linea: &str) -> (String, String) {
+        let mut c = UnixStream::connect(self.dir.join(socket)).await.unwrap();
         c.write_all(format!("{linea}\r\nHost: x\r\n\r\n").as_bytes()).await.unwrap();
         let mut b = vec![0; 4096];
         let n = timeout(Duration::from_secs(20), c.read(&mut b)).await.expect("the door answers").unwrap();
@@ -278,4 +283,25 @@ async fn un_tunel_que_no_esconde_nada_se_deja() {
     assert!(b.cuenta.copia().echo.is_some_and(|e| !e.differs));
     assert!(abiertos() >= 2);
     drop(b);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn con_prisa_lo_que_salva_un_prestamo_sale_directo_y_lo_demas_no() {
+    let b = banco(rapidos(), true, false, false).await;
+    assert_eq!(b.pedir(BNB).await.1, "mixnet:hola", "the mixnet works");
+    // the agent has said that its reads do not come back in time
+    assert_eq!(b.pedir_en("urgent.sock", BNB).await.1, "directo:hola");
+    assert_eq!(b.pedir_en("urgent.sock", IA).await.1, "mixnet:hola", "a hurry is only for what saves a loan");
+    assert!(b.pedir_en("urgent.sock", "CONNECT evil.example:443 HTTP/1.1").await.0.starts_with("HTTP/1.1 403"), "and only for the hosts of the list");
+    assert_eq!(b.pedir(BNB).await.1, "mixnet:hola", "the other socket goes on as always");
+    let l = b.cuenta.copia();
+    assert_eq!(l.direct.len(), 1);
+    assert!(l.direct[0].why.contains("not coming back in time"), "{}", l.direct[0].why);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn con_prisa_pero_sin_permiso_nada_sale_directo() {
+    let b = banco(rapidos(), false, false, false).await;
+    assert_eq!(b.pedir_en("urgent.sock", BNB).await.1, "mixnet:hola");
+    assert!(b.cuenta.copia().direct.is_empty());
 }

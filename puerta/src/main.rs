@@ -77,17 +77,24 @@ async fn main() -> Result<()> {
     let t = gestor::Tiempos { tuneles, vida: Duration::from_secs_f64(horas * 3600.0), ..Default::default() };
     let gestor = gestor::Gestor::nuevo(t, fallback, cuenta.clone());
 
-    let salida = dir.join("out.sock");
-    let _ = std::fs::remove_file(&salida);
-    let escucha = UnixListener::bind(&salida).with_context(|| format!("{}", salida.display()))?;
-    std::fs::set_permissions(&salida, PermissionsExt::from_mode(0o660))?;
+    let sockets = [("out.sock", false), ("urgent.sock", true)].map(|(n, urgente)| (dir.join(n), urgente));
+    let mut escuchas = Vec::new();
+    for (ruta, urgente) in &sockets {
+        let _ = std::fs::remove_file(ruta);
+        let l = UnixListener::bind(ruta).with_context(|| format!("{}", ruta.display()))?;
+        std::fs::set_permissions(ruta, PermissionsExt::from_mode(0o660))?;
+        escuchas.push((l, *urgente));
+    }
     if let Some(a) = var("DOOR_FRONT") {
         let l = TcpListener::bind(&a).await.with_context(|| format!("DOOR_FRONT {a}"))?;
         tokio::spawn(entrada::servir(l, dir.join("in.sock")));
     }
     eprintln!("shield-door {}{}: {} destinations, through the Nym mixnet{}", env!("CARGO_PKG_VERSION"), if cfg!(feature = "standin") { " (STAND-IN, not the mixnet)" } else { "" }, ids.len(), if fallback { "; with it down, only what saves a loan goes straight" } else { " or not at all" });
 
-    tokio::spawn(proxy::servir(escucha, Arc::new(proxy::Puerta { flujos, gestor: gestor.clone(), cuenta: cuenta.clone() })));
+    let flujos = Arc::new(flujos);
+    for (l, urgente) in escuchas {
+        tokio::spawn(proxy::servir(l, Arc::new(proxy::Puerta { flujos: flujos.clone(), gestor: gestor.clone(), cuenta: cuenta.clone(), urgente })));
+    }
     let (g, c) = (gestor.clone(), cuenta.clone());
     tokio::spawn(async move {
         const CADA: Duration = Duration::from_secs(10);
@@ -106,7 +113,9 @@ async fn main() -> Result<()> {
         _ = int.recv() => Ok(()),
     };
     let _ = cuenta.guardar();
-    let _ = std::fs::remove_file(&salida);
+    for (ruta, _) in &sockets {
+        let _ = std::fs::remove_file(ruta);
+    }
     gestor.cerrar().await;
     r
 }

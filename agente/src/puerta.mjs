@@ -39,6 +39,16 @@ export function cambiarNodo(datos) {
 }
 
 let puente = null;
+let prisa = false;
+
+/**
+ * While this is on, this process and its children ask by the door's socket for hurries: there, what
+ * saves a loan goes straight to its destination instead of through the mixnet, if the owner's compose
+ * allows it. The door decides what that is, counts it and publishes it.
+ */
+export function conPrisa(si) {
+  prisa = Boolean(si);
+}
 
 /**
  * From here on, everything this process and its children ask for goes through the door. A proxy
@@ -49,7 +59,7 @@ export function porLaPuerta(dir = carpetaPuerta()) {
   if (!dir) return Promise.resolve(null);
   puente ??= new Promise((ok, mal) => {
     const s = net.createServer((c) => {
-      const p = net.connect(join(dir, "out.sock"));
+      const p = net.connect(join(dir, prisa ? "urgent.sock" : "out.sock"));
       let unidos = false;
       const fin = () => {
         c.destroy();

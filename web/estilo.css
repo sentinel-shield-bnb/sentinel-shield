@@ -61,7 +61,7 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 h1 { font-size: clamp(38px, 5.6vw, 68px); font-weight: 850; letter-spacing: -0.035em; line-height: 0.98; max-width: 18ch; }
 h2 { font-size: clamp(27px, 3.4vw, 38px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.04; margin-bottom: 14px; }
 h3 { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; margin-bottom: 6px; }
-.lead { margin: 14px 0 0; font-size: clamp(18px, 2vw, 20px); line-height: 1.42; max-width: 52ch; color: var(--tinta-2); }
+.lead { margin: 14px 0 0; font-size: clamp(18px, 2vw, 20px); line-height: 1.42; max-width: 52ch; color: var(--tinta-2); overflow-wrap: anywhere; }
 .intro { margin: 0 0 20px; max-width: 62ch; color: var(--tinta-2); }
 .nota { margin: 14px 0 0; font-size: 15px; line-height: 1.45; max-width: 70ch; color: var(--tinta-2); }
 .boton { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; margin: 6px 8px 6px 0; padding: 0 20px; border: 0; border-radius: var(--radius); background: var(--luz); color: var(--ink); font-size: 17px; font-weight: 700; letter-spacing: -0.01em; text-decoration: none; cursor: pointer; }

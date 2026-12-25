@@ -397,6 +397,29 @@ test("if the owner does not sign, the loan stays pending and the defense pays no
   await assert.rejects(d.rescatar({ mercado: MERCADO, prestatario: PRESTATARIO, cantidad: "1" }), /owner has not signed yet/);
 });
 
+test("a loan that is not being read is not shown as watched: not in the public data, nor in the owner's console", async () => {
+  const { estadoEnclave } = await import("../src/enclave.mjs");
+  const m = await conDefensa({ plan: planDe({ decision: "vigilar" }) });
+  await m.d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO });
+  const pub = () => JSON.parse(readFileSync(join(m.webDir, "defensa.json"), "utf8")).generatedAt;
+  const consola = () => estadoEnclave({ datos: m.datos, servicio: { hijo: {}, falta: () => [] } }).prestamos[0];
+  await m.d.ciclo();
+  assert.deepEqual([pub(), consola().leido, consola().error], ["2026-12-19T15:00:00.000Z", "2026-12-19T15:00:00.000Z", null]);
+  const plan = m.ag.plan;
+  m.ag.plan = async () => { throw new Error("the read of the loan did not come back within 50 seconds"); };
+  m.avanzar(60_000);
+  await m.d.ciclo();
+  assert.equal(pub(), "2026-12-19T15:01:00.000Z", "one read that fails is nothing yet");
+  m.avanzar(180_000);
+  await m.d.ciclo();
+  assert.equal(pub(), "2026-12-19T15:00:00.000Z", "the last pass that read the loan");
+  assert.deepEqual([consola().leido, consola().error], ["2026-12-19T15:00:00.000Z", "the read of the loan did not come back within 50 seconds"]);
+  m.ag.plan = plan;
+  m.avanzar(60_000);
+  await m.d.ciclo();
+  assert.deepEqual([pub(), consola().leido, consola().error], ["2026-12-19T15:05:00.000Z", "2026-12-19T15:05:00.000Z", null]);
+});
+
 test("in simulation it computes and logs without paying, and the public data does not say which loan is protected", async () => {
   const { d, falsa, keeper, salida, webDir } = await conDefensa();
   const p = await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, caida: 15 });
@@ -1164,6 +1187,45 @@ test("the watcher reads each loan inside the radar's cover list, and says so whe
   assert.ok(!pedidos.at(-1).includes("--cover"));
 });
 
+test("a read that does not come back says so, and an order of the owner's asks again", async () => {
+  const dicho = [];
+  let caidas = 2, veces = 0;
+  // what execFile does with a program it has had to stop: there is no output to explain it
+  const ejecutar = async (bin, args, o) => {
+    veces += 1;
+    assert.equal(o.timeout, 50_000);
+    if (caidas-- > 0) throw Object.assign(new Error(`Command failed: ${bin} ${args.join(" ")}\n`), { killed: true, signal: "SIGTERM", code: null });
+    return { stdout: '{"decision":"vigilar"}' };
+  };
+  const nuevo = (lecturas) => new Agente({ api: null, io: { decir: (t) => dicho.push(String(t)), preguntar: async () => "" }, datos: mkdtempSync(join(tmpdir(), "shield-lectura-")), shield: "/no", ejecutar, cubierta: "/srv/x/cubierta.json", lecturas });
+  const leer = (a, mas = {}) => a.plan({ mercado: MERCADO, prestatario: PRESTATARIO, callado: true, ...mas });
+  assert.equal((await leer(nuevo(3))).decision, "vigilar");
+  assert.deepEqual([veces, dicho], [3, [
+    "The read of the loan did not come back within 50 seconds: asking again (2 of 3)…",
+    "The read of the loan did not come back within 50 seconds: asking again (3 of 3)…",
+  ]]);
+  // the defense does not insist: its next pass is a second away, and it has to know that this one failed
+  caidas = 1;
+  await assert.rejects(leer(nuevo()), /^Error: the read of the loan did not come back within 50 seconds$|did not come back within 50 seconds/);
+  caidas = 3;
+  await assert.rejects(leer(nuevo(3)), /did not come back/);
+  caidas = 1;
+  assert.equal((await leer(nuevo(1), { lecturas: 2 })).decision, "vigilar", "one question can ask for more");
+  // a node that fails is asked again too, and its reason comes without the command, which holds the rules
+  veces = 0;
+  const caido = (stderr) => new Agente({ api: null, io: { decir: (x) => dicho.push(x), preguntar: async () => "" }, datos: mkdtempSync(join(tmpdir(), "shield-lectura-")), shield: "/no", ejecutar: async (b, args) => { veces += 1; throw Object.assign(new Error(`Command failed: ${b} ${args.join(" ")}\n${stderr}`), { code: 1, stderr }); }, lecturas: 2 });
+  await assert.rejects(leer(caido("Error: Max retries exceeded HTTP error 503 with body: down\n\nCaused by:\n    HTTP error 503\n"), { disparo: 15 }), (e) => {
+    assert.equal(e.message, "the read of the loan failed: Max retries exceeded HTTP error 503 with body: down");
+    return true;
+  });
+  assert.equal(veces, 2);
+  // any other failure is told at once
+  veces = 0;
+  const roto = new Agente({ api: null, io: { decir: () => {}, preguntar: async () => "" }, datos: mkdtempSync(join(tmpdir(), "shield-lectura-")), shield: "/no", ejecutar: async () => { veces += 1; throw Object.assign(new Error("Command failed: shield\nError: market 0x1 does not exist on Moolah"), { code: 1 }); }, lecturas: 3 });
+  await assert.rejects(leer(roto), /does not exist on Moolah/);
+  assert.equal(veces, 1);
+});
+
 test("a watcher that prints a warning before its answer does not stop the defense", async () => {
   // what a server printed with Hyperliquid unreachable: the loan could not be read, and nothing was defended
   const aviso = '2026-12-22T05:30:21.363425Z  WARN 24/7 signal not read (Hyperliquid does not answer: error sending request for url (https://api.hyperliquid.xyz/info)); the plan goes on without it\n';
@@ -1260,6 +1322,21 @@ test("guests' limits: by link, by hour, and never what the loan needs", async ()
   // a defense that is due comes first
   const z = await conInvitado({ plan: {} });
   assert.equal(z.pregunta({ launch: true }).reason, "closed");
+  // a link that nobody has gone round with yet is only new, and it opens on the next pass
+  {
+    const { invitar, turno, anotarAbierto, estaAbierto } = await import("../src/invitados.mjs");
+    const carpeta = mkdtempSync(join(tmpdir(), "shield-nuevo-")), T = Date.parse("2026-12-24T20:03:00Z");
+    const hacer = (nombre, ahora) => invitar({ datos: carpeta, nombre, mercado: MERCADO, prestatario: PRESTATARIO, ahora }).codigo;
+    const ver = (codigo, ahora) => turno({ datos: carpeta, codigo, abierto: estaAbierto(carpeta, ahora), ahora }).motivo;
+    const uno = hacer("One", T);
+    assert.equal(ver(uno, T + 10_000), "new");
+    assert.equal(ver(uno, T + 6 * 60_000), "closed", "not for ever: then something is the matter");
+    anotarAbierto(carpeta, true, T + 60_000);
+    assert.equal(ver(uno, T + 61_000), null);
+    anotarAbierto(carpeta, false, T + 120_000);
+    assert.equal(ver(uno, T + 121_000), "closed");
+    assert.equal(ver(hacer("Two", T + 130_000), T + 131_000), "new");
+  }
   // a stale answer of the defense opens nothing
   const w = await conInvitado();
   w.avanzar(11 * 60_000);

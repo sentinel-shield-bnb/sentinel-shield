@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/lista", "bin/shield"]
 
 [workspace.package]
-version = "0.17.0"
+version = "0.17.1"
 edition = "2021"
 rust-version = "1.83"
 license = "MIT"
@@ -16,6 +16,8 @@ futures = "0.3"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 clap = { version = "4", features = ["derive", "env"] }
+# alloy brings it; this only lets a node send its answers compressed: hex shrinks some eight times
+reqwest = { version = "0.13", default-features = false, features = ["gzip"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
 serde_json = "1"
 shield-lista = { path = "crates/lista" }

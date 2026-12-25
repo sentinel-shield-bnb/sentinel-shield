@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shield's agent in its enclave (Intel TDX, on Phala Cloud), from the server. As root:
 #
-#   bash /root/shield-v0.17.0/deploy/enclave/enclave.sh deploy
+#   bash /root/shield-v0.17.1/deploy/enclave/enclave.sh deploy
 #
 #   deploy     creates the machine with this version's image, waits for it, checks what it attests and
 #              publishes it on the website, where the owner's phone will compare it. It asks for a Phala
@@ -203,7 +203,16 @@ except Exception: print("")' || true)
 
 # checks the enclave's attestation, pins it and publishes it on the website
 medir_y_publicar() {
-  despliegue measure "$ORIGEN" "$(cat "$AQUI/deploy/enclave/medidas.json")" > "$SECRETOS/medida.json" || fallo "the enclave's attestation does not check out"
+  local fin=$((SECONDS + 900))
+  # Intel's certificates reach the enclave through its door, which may still be opening the mixnet. A
+  # certificate that has not come yet is asked for again; an attestation that does not check out is not
+  until despliegue measure "$ORIGEN" "$(cat "$AQUI/deploy/enclave/medidas.json")" > "$SECRETOS/medida.json" 2> "$SECRETOS/medida.err"; do
+    if [ $SECONDS -ge $fin ] || ! grep -qE "collateral|fetch failed" "$SECRETOS/medida.err"; then
+      tail -n 5 "$SECRETOS/medida.err"
+      fallo "the enclave's attestation does not check out"
+    fi
+    sleep "${PAUSA:-20}"
+  done
   python3 -I - "$SECRETOS/medida.json" "$APP" "$1" "$RPC" <<'PY'
 import json, os, sys
 m, dir, contrato, rpc = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3], sys.argv[4]
@@ -326,14 +335,17 @@ t = open(sys.argv[1]).read()
 m = re.search(r"\"compose_hash\"\s*:\s*\"(?:0x)?([0-9a-f]{64})\"", t)
 print(m.group(1) if m else "")' "$SECRETOS/d.json")
   ANTES=$(campo "$APP/tee-app.json" compose_hash)
-  echo "  accepted. Until it restarts, the enclave goes on defending with the version it has"
-  FIN=$((SECONDS + 3600))
+  echo "  accepted. Phala restarts the machine once Base has made the change final, 20 to 30 minutes from now."
+  echo "  Until then the enclave goes on defending with the version it has"
+  FIN=$((SECONDS + 5400)); DICHO=$SECONDS
   while :; do
     HASH=$(curl -s --max-time 25 "$ORIGEN/attestation?nonce=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" 2>/dev/null | python3 -I -c 'import hashlib,json,sys
 try: print(hashlib.sha256(json.load(sys.stdin)["compose"].encode()).hexdigest())
 except Exception: print("")' || true)
     if [ -n "$HASH" ] && [ "$HASH" != "$ANTES" ]; then break; fi
-    [ $SECONDS -lt $FIN ] || fallo "the enclave still runs the old version after an hour: see https://cloud.phala.com/dashboard, and run «$0 resume» later"
+    if [ -n "$HASH" ]; then COMO="still with the version before"; else COMO="not answering yet: restarting, or opening the mixnet"; fi
+    [ $SECONDS -lt $FIN ] || fallo "an hour and a half later the enclave is $COMO. See https://cloud.phala.com/dashboard, and run «$0 resume» once it is up"
+    if [ $((SECONDS - DICHO)) -ge 300 ]; then echo "  $(date +%H:%M) $COMO"; DICHO=$SECONDS; fi
     sleep "${PAUSA:-20}"
   done
   [ -z "$NUEVO" ] || [ "$HASH" = "$NUEVO" ] || fallo "the enclave runs another compose ($HASH) than the one Phala accepted ($NUEVO)"

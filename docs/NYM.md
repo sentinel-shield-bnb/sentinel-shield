@@ -43,11 +43,12 @@ flowchart LR
 - **Nothing had to be rewritten.** NEAR's SDK, `ethers`, Node's `fetch` and the Rust watcher already speak to a proxy when the environment names one ([`puerta.mjs`](../agente/src/puerta.mjs)). None of them can forget to use the mixnet, because there is no other way out: a library that ignored the proxy would get an error from the system.
 - **A new identity and another exit** every few hours, at a random moment, or as soon as a tunnel stops working. Behind the door the agent asks public BNB Chain nodes without an account, because an account names whoever asks, whatever road the question takes.
 
-### When the mixnet is down
+### When the mixnet is down, or too slow
 
 A mixnet is a network of volunteers and it will fail some day. A loan that isn't rescued loses money; a question that goes straight loses some privacy for a minute. So:
 
 - With the mixnet down for 60 seconds, or a host out of its reach twice in a row (with three attempts each time), what saves a loan goes straight to its destination: the BNB Chain node, the private relay and NEAR Intents.
+- The same for ten minutes if three reads of a loan in a row don't come back in time. The agent then asks by the door's second socket, the one for hurries. Which services go straight there is still the door's list, not the agent's word.
 - Everything else waits for the mixnet: receipts, prices, the copilot, top-ups.
 - The door writes down each connection that went straight, and why. The website shows them.
 
@@ -80,6 +81,20 @@ So the door talks to the exit itself, in the same protocol:
 - A connection that isn't open in three seconds is tried again alongside, and one that was being opened when its tunnel died goes on through the next.
 - The exit answers with reply blocks, prepaid envelopes that don't say who sent them. The door keeps about sixty in its store instead of ten more with every message. An exit spends the oldest first, so a pile of them means answers through nodes that were picked an hour ago.
 - Its routes leave out the mix nodes that announce less than 90 %. Nym's client takes any above 50 %.
+
+### What a read weighs
+
+Every minute the defense reads its loan among other people's loans, so that the node can't tell which one it watches. Up to version 0.17.0 those were all the ones the radar knows. We had tried the road with questions of 4 KB, and on 24 December 2026, when the enclave moved behind the door, none of its reads came back: 1,944 borrowers in 151 markets are 29 questions, one after another, and the mixnet doesn't carry them in a minute. For twenty minutes the loan was guarded by an agent that couldn't see it. It was far from any risk, and nothing said so: the console read «Defending». What changed:
+
+| A read among | Questions | Out | In |
+| --- | --- | --- | --- |
+| Every borrower the radar knows (1,944 in 151 markets) | 29 | 2.0 MB | 1.7 MB |
+| A hundred of them, in eight markets | 3 | 103 KB | 89 KB, or some 5 KB if the node compresses |
+
+- The enclave draws that hundred itself, with a secret it never shows, and they stay the same from one read to the next. Its loan is always one of them, and whoever knows this code can't tell which ones had to be there ([`elegirCubierta`](../agente/src/traslado.mjs)). Four in five have a loan open.
+- `door report` times a whole read too, not only small questions.
+- Three reads in a row that don't come back, and what saves the loan stops waiting for the mixnet.
+- With no read in three minutes the console says «Not reading your loan», and the public page shows the time of the last pass that did read it.
 
 ## Routing report
 
@@ -155,7 +170,21 @@ Then both tunnels at once, for two hours on 23 December 2026. Each had its own d
 
 The first asked less because it was still waiting for its own answers. The mixnet lost one answer in two hundred, and a round trip inside the tunnel took 0.6 s. A third door with two tunnels at a time answered 395 of 396, a little sooner (3.0 s and 5.3 s), for twice the processor and twice the traffic. So the door keeps one.
 
-What that does to a rescue: a pass takes a few seconds instead of one, and a rescue, from the decision to the block, about half a minute more. Shield looks once a minute and acts points before the limit, so the loan doesn't notice.
+What that does to a rescue: a pass takes a few seconds instead of one, and a rescue, from the decision to the block, about half a minute more. Shield looks once a minute and acts points before the limit, so the loan doesn't notice. Those questions were small. [What a read weighs](#what-a-read-weighs) is another matter.
+
+And from inside the enclave, on Phala Cloud, half an hour after it moved behind the door: `door report` of 24 December 2026, 20:00 UTC, version 0.17.0. The tunnel was ready in 7.1 s, nothing had gone straight, the echo service had seen two different addresses, the system refused the agent a connection of its own (`ENETUNREACH`) and the door refused a host that isn't on the list.
+
+| Question | First, with a new connection | Later, median of three |
+| --- | --- | --- |
+| BNB Chain, `bsc-rpc.publicnode.com` | 4.9 s | 649 ms |
+| Private relay (BlockRazor) | 3.4 s | 783 ms |
+| NEAR Intents Agent API | 3.7 s | 1.0 s |
+| NEAR's transparency log | 4.0 s | 1.0 s |
+| 1Click | 3.6 s | 1.0 s |
+| Hyperliquid, every stock at once | 5.4 s | 5.5 s |
+| NEAR AI | 4.5 s | 1.0 s |
+| Intel's certificates, Phala's copy | 2.9 s | 782 ms |
+| Shield's website, `datos/shield.json` | 5.5 s | 7.7 s |
 
 **What it costs.** The cover traffic is there all the time: about 130 KB/s out and 100 KB/s in, some 20 GB a day. Phala Cloud, where the enclave runs, doesn't charge for traffic.
 
@@ -171,7 +200,7 @@ The door's own account could undo the work, so what the website shows is coarse 
 ## What it doesn't hide
 
 - **Who the agent is to NEAR Intents.** It signs what it asks with its own key. The mixnet hides where it runs, not which agent it is.
-- **What the questions look like.** A node still sees the same list of loans read every minute by somebody. That list holds every borrower the radar knows, so it doesn't say which one is defended ([R14](THREAT_MODEL.md#7-residual-risks)).
+- **What the questions look like.** A node still sees the same list of loans read every minute by somebody. It holds a hundred borrowers that a secret of the enclave's has drawn, so it doesn't say which one is defended ([R14](THREAT_MODEL.md#7-residual-risks)).
 - **From the exit in use, that somebody runs Shield.** The services it carries, together, are a signature, and so is a question to a name server every ten seconds. A burst of them may tell it that a payment is on its way. It never sees who asks or from where, and it changes every few hours ([R16](THREAT_MODEL.md#7-residual-risks)).
 - **What happens on BNB Chain.** A rescue is a public transaction.
 - **That the machine uses Nym.** Its data centre sees it.

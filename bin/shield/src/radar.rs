@@ -382,6 +382,7 @@ pub async fn ejecutar(env: &Path, d: &Dir, ruta_db: &Path, salida: &Path, ruta_c
     let mercados: Vec<_> = db.mercados()?.into_iter().filter(|m| m.accion || m.corto).collect();
     let cuentas = db.cuentas()?;
     let (estados, prestamos) = radar::leer_prestamos(&p, d, &mercados, &cuentas).await?;
+    db.poner_abiertos(&prestamos.iter().filter(|x| !x.deuda.is_zero()).map(|x| (x.mercado, x.cuenta)).collect::<Vec<_>>())?;
     let liquidaciones = db.liquidaciones()?;
     // the newest stretch without a gap: from the last block still to be read, or from June
     let huecos = db.huecos()?;
@@ -425,7 +426,8 @@ pub async fn ejecutar(env: &Path, d: &Dir, ruta_db: &Path, salida: &Path, ruta_c
 /// Writes every (market, account) the radar knows in bStock markets, sorted, for `position --cover`:
 /// the defense reads its loans together with all of them, so the RPC cannot tell which one it
 /// watches. It holds borrowers' addresses, so it goes next to the radar's database, never to the
-/// website. Returns how many accounts it lists.
+/// website. Each one says whether it owed something the last time the loans were read, for the
+/// enclave, which reads its loans among some of them only. Returns how many accounts it lists.
 pub fn escribir_cubierta(db: &RadarDb, ruta: &Path) -> Result<usize> {
     let acciones: HashSet<B256> = db.mercados()?.into_iter().filter(|m| m.accion).map(|m| m.id).collect();
     let mut cuentas: Vec<(B256, Address)> = db.cuentas()?.into_iter().filter(|(m, _)| acciones.contains(m)).collect();
@@ -434,7 +436,8 @@ pub fn escribir_cubierta(db: &RadarDb, ruta: &Path) -> Result<usize> {
     if let Some(dir) = ruta.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
     }
-    let lista: Vec<Value> = cuentas.iter().map(|(m, c)| json!([m.to_string(), c.to_string()])).collect();
+    let abiertos = db.abiertos()?;
+    let lista: Vec<Value> = cuentas.iter().map(|x| json!([x.0.to_string(), x.1.to_string(), u8::from(abiertos.contains(x))])).collect();
     crate::web::escribir(ruta, &json!({ "formato": 1, "generado_ms": ahora_s() * 1000, "cuentas": lista }))?;
     Ok(cuentas.len())
 }
@@ -508,6 +511,10 @@ mod tests {
         // only the bStock market's accounts, sorted; the folder is created if missing
         assert_eq!(escribir_cubierta(&db, &ruta).unwrap(), 2);
         assert_eq!(lectura::leer_cubierta(&ruta).unwrap(), vec![(acciones, b), (acciones, a)]);
+        db.poner_abiertos(&[(acciones, a)]).unwrap();
+        escribir_cubierta(&db, &ruta).unwrap();
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&ruta).unwrap()).unwrap();
+        assert_eq!((&v["cuentas"][0][2], &v["cuentas"][1][2]), (&json!(0), &json!(1)), "who owes something is marked");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

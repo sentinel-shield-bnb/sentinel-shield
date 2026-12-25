@@ -57,6 +57,12 @@ function dePuerta(e) {
   return null;
 }
 
+/** A read of a loan that has not come back, or not whole: the next try may do better. */
+export class SinRespuesta extends Error {}
+const DE_RED = /HTTP error (?:408|429|5\d\d)|error sending request|connection|timed? ?out|max retries|does not answer/i;
+/** What one read may take. Alone and straight it is half a second; through the mixnet, a few. */
+export const LECTURA_MS = 50_000;
+
 export function describirError(e) {
   const puerta = dePuerta(e);
   if (puerta) return puerta;
@@ -112,6 +118,8 @@ export class Agente {
     // the cover for the watcher's reads (null: none). Tests give their own watcher and no cover.
     this.cubierta = o.cubierta !== undefined ? o.cubierta : o.ejecutar ? null : rutas().cubierta;
     this._avisosCubierta = new Set();
+    // an order of the owner's reads again when a read does not come back; the defense, on its next pass
+    this.lecturas = o.lecturas ?? 1;
     mkdirSync(join(this.datos, "ops"), { recursive: true, mode: 0o700 });
   }
 
@@ -548,13 +556,13 @@ export class Agente {
    * Hyperliquid perp dex, `xyz`), off-hours the forecast starts from that 24/7 market's price when it
    * is lower than Lista's.
    */
-  async plan({ mercado, prestatario, caida = 0, soloCerrada = false, disparo, objetivo, senal = null, callado = false }) {
+  async plan({ mercado, prestatario, caida = 0, soloCerrada = false, disparo, objetivo, senal = null, callado = false, lecturas = this.lecturas }) {
     const args = ["posicion", "--mercado", mercado, "--prestatario", prestatario, "--caida", String(caida), "--json"];
     if (soloCerrada) args.push("--off-hours-only");
     if (senal && senal !== "off") args.push("--signal", senal);
     if (disparo != null) args.push("--disparo-puntos", String(disparo));
     if (objetivo != null) args.push("--objetivo-puntos", String(objetivo));
-    const p = jsonDe(await this.leerPlan(args));
+    const p = jsonDe(await this.leerPlan(args, lecturas));
     this.avisarCubierta(p, mercado, prestatario);
     if (callado) return p;
     this.decir(
@@ -571,18 +579,41 @@ export class Agente {
    * bStock market and borrower the radar knows, so the BSC RPC cannot tell which loan is watched.
    * A watcher older than 0.14 does not know the option: it is asked without it, with a warning.
    */
-  async leerPlan(args) {
-    const opciones = { timeout: 60_000, maxBuffer: 1 << 20 };
-    if (!this.cubierta) return (await this.ejecutar(this.shield, args, opciones)).stdout;
+  async leerPlan(args, lecturas = this.lecturas) {
+    for (let n = 1; ; n++) {
+      try {
+        return await this.leerUna(args);
+      } catch (e) {
+        if (!(e instanceof SinRespuesta) || n >= lecturas) throw e;
+        this.decir(`${e.message[0].toUpperCase()}${e.message.slice(1)}: asking again (${n + 1} of ${lecturas})…`);
+      }
+    }
+  }
+
+  async leerUna(args) {
+    const opciones = { timeout: LECTURA_MS, maxBuffer: 1 << 20 };
+    const correr = async (a) => {
+      try {
+        return (await this.ejecutar(this.shield, a, opciones)).stdout;
+      } catch (e) {
+        // stopped by the limit above: there is nothing in its output to say why
+        if (e?.killed || e?.signal === "SIGTERM") throw new SinRespuesta(`the read of the loan did not come back within ${LECTURA_MS / 1000} seconds`);
+        const dijo = /(?:^|\n)Error: ([^\n]+)/.exec(String(e?.stderr || e?.message || ""))?.[1];
+        if (!dijo) throw e;
+        // the watcher's own reason, without the command: whoever reads this has no use for it
+        throw new (DE_RED.test(dijo) ? SinRespuesta : Error)(`the read of the loan failed: ${dijo.trim().replace(/\.$/, "").slice(0, 200)}`);
+      }
+    };
+    if (!this.cubierta) return correr(args);
     try {
-      return (await this.ejecutar(this.shield, [...args, "--cover", this.cubierta], opciones)).stdout;
+      return await correr([...args, "--cover", this.cubierta]);
     } catch (e) {
       if (!/unexpected argument '--cover'/.test(String(e?.stderr ?? e?.message ?? e))) throw e;
       if (!this._avisosCubierta.has("binario")) {
         this._avisosCubierta.add("binario");
         this.decir("WARNING: this watcher (shield) is older than the agent and reads each loan on its own, which tells the BSC RPC which loan is watched. Install both from the same version (deploy/instalar.sh).");
       }
-      return (await this.ejecutar(this.shield, args, opciones)).stdout;
+      return correr(args);
     }
   }
 

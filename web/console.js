@@ -172,6 +172,10 @@ function pintarOrden() {
   $("firma").hidden = !(t.pregunta && enlaceDeFirma(t.lineas));
   $("respuesta").hidden = !t.pregunta;
   $("parar").hidden = Boolean(t.fin) || t.id === null;
+  if ($("copiar").hidden !== !t.fin) {
+    $("copiar").hidden = !t.fin;
+    $("copiar").textContent = "Copy the answer";
+  }
   if (t.pregunta) {
     $("pregunta").textContent = t.pregunta.texto;
     $("texto").hidden = t.pregunta.secreto;
@@ -297,7 +301,7 @@ function tareas(e) {
 function trafico(p) {
   if (!p) return "";
   if (!p.up) return p.fallback ? "The Nym mixnet is down right now. Only what saves a loan goes straight meanwhile, and the public account says so." : "The Nym mixnet is down right now, and nothing leaves without it.";
-  const fuera = p.directas ? `${p.directas} went straight while it was down` : "none by any other road";
+  const fuera = p.directas ? `${p.directas} went straight while it was down or too slow` : "none by any other road";
   return `Its traffic goes through the Nym mixnet: ${p.mixnet} connection${p.mixnet === 1 ? "" : "s"} today, ${fuera}.${p.distinta === false ? " WARNING: the last check saw this machine's own address." : ""}`;
 }
 
@@ -306,10 +310,16 @@ function pintar(e) {
   $("trafico").hidden = !e.puerta;
   const armados = e.prestamos.filter((p) => p.estado === "armado");
   const viva = e.modo === "live";
+  const ciegos = armados.filter((p) => "leido" in p && Date.now() - Date.parse(p.leido ?? 0) > 3 * 60_000);
   const cuales = armados.map((p) => `${p.simbolo} of ${corta(p.prestatario)}, ${p.reserva} vault${p.reserva === 1 ? "" : "s"} in reserve`).join("; ");
   if (e.vale === false) {
     $("titular").textContent = "Not defending: its key was revoked";
     $("resumen").textContent = "The server took the defense back, so nothing in here can pay. The step «The only key» brings it here again.";
+  } else if (ciegos.length) {
+    // «Defending» is only true of a loan that is being read
+    const t = Math.min(...ciegos.map((p) => Date.parse(p.leido ?? 0)));
+    $("titular").textContent = "Not reading your loan";
+    $("resumen").textContent = `${t ? `The last read that came back was at ${new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "No read has come back yet"}${ciegos[0].error ? `. Since then, ${ciegos[0].error}` : ""}. Until the next one it can't tell whether a rescue is due. It tries again every minute.`;
   } else if (armados.length) {
     $("titular").textContent = viva ? "Defending" : "Armed, not paying yet";
     $("resumen").textContent = `${cuales}. ${viva ? "It pays when it is due." : "It works out every rescue and pays none until you turn it on."}`;
@@ -376,6 +386,10 @@ $("respuesta").addEventListener("submit", (ev) => {
   responder(actual?.pregunta?.secreto ? $("secreto").value : $("texto").value).catch(fallo);
 });
 $("parar").addEventListener("click", () => pedir({ op: "parar", id: actual.id }).catch(fallo));
+$("copiar").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(`${actual.lineas.map((l) => (typeof l === "string" ? l : l.e)).join("\n")}\n`).catch(fallo);
+  $("copiar").textContent = "Copied";
+});
 $("firmar").addEventListener("click", () => {
   const enlace = enlaceDeFirma(actual?.lineas ?? []);
   if (enlace) pestana = window.open(enlace, "_blank");

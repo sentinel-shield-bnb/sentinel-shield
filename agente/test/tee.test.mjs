@@ -329,3 +329,28 @@ test("enclave-measure drafts the pinned app from a checked attestation, and the 
     cerrar();
   }
 });
+
+test("Intel's certificates come from a second place when the first does not answer, in the enclave and in the copilot", async () => {
+  const { colateralDe } = await import("../src/tee.mjs");
+  const { tdxConDcap } = await import("../src/copiloto.mjs");
+  const pedido = [];
+  const falso = (caidos) => ({
+    PHALA_PCCS_URL: "phala", INTEL_PCS_URL: "intel",
+    getCollateral: async (url, cita) => { pedido.push([url, cita.toString("hex")]); if (caidos.includes(url)) throw new Error("fetch failed"); return { de: url }; },
+    getCollateralAndVerify: async (cita, url) => {
+      pedido.push([url, cita.toString("hex")]);
+      if (caidos.includes(url)) throw new Error("fetch failed");
+      return { status: "UpToDate", report: { asTd10: () => ({ reportData: Buffer.alloc(64, url === "phala" ? 1 : 2) }) } };
+    },
+  });
+  const pedir = async (f, caidos) => { pedido.length = 0; return f("abcd", falso(caidos)); };
+  assert.deepEqual(await pedir(colateralDe, []), { de: "phala" });
+  assert.deepEqual(pedido, [["phala", "abcd"]]);
+  assert.deepEqual(await pedir(colateralDe, ["phala"]), { de: "intel" });
+  assert.deepEqual(pedido, [["phala", "abcd"], ["intel", "abcd"]]);
+  await assert.rejects(pedir(colateralDe, ["phala", "intel"]), /fetch failed/);
+  assert.equal((await pedir(tdxConDcap, [])).reportData[0], 2);
+  assert.deepEqual(await pedir(tdxConDcap, ["intel"]), { estado: "UpToDate", reportData: Buffer.alloc(64, 1) });
+  assert.deepEqual(pedido, [["intel", "abcd"], ["phala", "abcd"]]);
+  await assert.rejects(pedir(tdxConDcap, ["phala", "intel"]), /fetch failed/);
+});

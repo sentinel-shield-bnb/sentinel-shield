@@ -30,9 +30,11 @@ export const VERSION = JSON.parse(readFileSync(new URL("../package.json", import
 const NO_POR_CANAL = new Set(["watch", "vigilar", "enclave", "enclave-measure", "enclave-medidas", "mirror", "espejo", "export", "exportar"]);
 /** After these, the defense starts again with what they changed. */
 const REINICIAN = new Set(["secret", "secreto", "import", "importar"]);
+/** Orders after which the owner's loans are others, and so are those they are read among. */
+const TRAEN = new Set(["import", "importar", "protect", "proteger"]);
 const MAX_LINEAS = 2000;
 const MAX_CUERPO = 256 << 10;
-const CUBIERTA_CADA_MS = 10 * 60_000;
+const CUBIERTA_CADA_MS = 60 * 60_000;
 const COLATERAL_MS = 30 * 60_000;
 
 /** The owner's orders: one at a time, each a child process that asks and answers over Node's IPC. */
@@ -171,6 +173,12 @@ function estadoPuerta() {
 export function estadoEnclave({ datos, servicio }) {
   const de = (n) => leerJson(join(datos, n));
   const prestamos = de("prestamos.json") ?? [];
+  const pasadas = de("defensa-estado.json") ?? {};
+  // «Defending» is only true of a loan that is being read
+  const lectura = (x) => {
+    const e = pasadas[`${x.mercado}:${String(x.prestatario).toLowerCase()}`] ?? {};
+    return { leido: e.leido ?? null, error: e.plan && !e.error ? null : e.error ?? null };
+  };
   return {
     version: VERSION,
     secretos: { "agent-api": hay("agent-api"), "bsc-rpc": hay("bsc-rpc"), "near-ai": hay("near-ai") },
@@ -183,7 +191,7 @@ export function estadoEnclave({ datos, servicio }) {
     gas: de("keeper-gas.json"),
     panel: existsSync(join(datos, "panel.key")),
     modo: existsSync(join(datos, "modo")) && readFileSync(join(datos, "modo"), "utf8").trim() === "real" ? "live" : "simulation",
-    prestamos: prestamos.map((x) => ({ simbolo: x.simbolo, mercado: x.mercado, prestatario: x.prestatario, estado: x.estado, reserva: (x.reserva ?? []).filter((v) => v.estado === "armado").length })),
+    prestamos: prestamos.map((x) => ({ simbolo: x.simbolo, mercado: x.mercado, prestatario: x.prestatario, estado: x.estado, reserva: (x.reserva ?? []).filter((v) => v.estado === "armado").length, ...lectura(x) })),
     // the loans the server defended: the console offers to protect them again from here
     traslado: de("traslado.json")?.prestamos ?? [],
     defensa: servicio.hijo ? "running" : `waiting for ${servicio.falta().join(", ") || "its next start"}`,
@@ -328,7 +336,7 @@ export async function arrancarEnclave({ puerto = Number(process.env.SHIELD_ENCLA
   const traer = async () => {
     try {
       const n = await traerCubierta({ datos, destino: cubierta });
-      if (n && !traer.dicho) servicio.anotar(`cover list: ${n} borrowers of Lista, read together with the loan`);
+      if (n && !traer.dicho) servicio.anotar(`cover list: the loan is read among ${n.cuentas} borrowers of Lista, of the ${n.de} the radar knows`);
       traer.dicho = Boolean(n);
     } catch (e) {
       if (traer.dicho !== false) servicio.anotar(`WARNING: the cover list could not be read (${e.message}); the last one is used`);
@@ -340,9 +348,9 @@ export async function arrancarEnclave({ puerto = Number(process.env.SHIELD_ENCLA
   const ordenes = new Ordenes({
     alTerminar: (args, codigo) => {
       vigente.olvidar?.();
-      if (codigo !== 0 || !REINICIAN.has(args[0])) return;
-      if (/^import/.test(args[0])) traer();
-      servicio.reiniciar();
+      if (codigo !== 0) return;
+      if (TRAEN.has(args[0])) traer();
+      if (REINICIAN.has(args[0])) servicio.reiniciar();
     },
   });
   const srv = servidorEnclave({ dstack, datos, web, canal, atender: atencion({ datos, ordenes, servicio, vigente }), colateral });

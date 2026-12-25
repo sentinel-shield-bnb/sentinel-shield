@@ -69,8 +69,11 @@ One agent defends at a time, wherever it is. If the enclave fails, `enclave.sh f
 - `cd agente && npm test`: the attestation and its forgeries, the owner's channel (another passkey, a used number, an altered message, an expired session), the whole move driven from a phone with real processes, and going back to the server.
 - A rehearsal on a test server, 22 Dec 2026: the published scripts, the image itself, a browser with a virtual passkey, Phala's real command line and its real contracts on a local chain, and Lista's real Moolah code on another. The enclave made its keys, sealed the loan's vaults, paid and rescued on its own when the price fell, was updated to another version, and gave the defense back to the server. What couldn't be real there: Intel's signature, NEAR's API and Phala's data centre.
 - The same rehearsal for v0.17, the same day, with a stand-in for the mixnet: the running enclave moved from one container to two without losing its keys, and rescued the loan three times, through the mixnet, straight with the mixnet down, and with its first BNB Chain node down. The real mixnet is tried by GitHub with every image, and by the agent every time the owner asks for its report.
+- The rehearsals' cover list had a handful of borrowers, and Lista's has 1,944. On 24 December 2026 the live enclave moved to v0.17 and for twenty minutes it couldn't read its loan through the real mixnet: [what happened and what changed](NYM.md#what-a-read-weighs).
 - The first rehearsal found two bugs the tests had missed: the image had no root certificates, so the watcher couldn't read BNB Chain; and a warning in the watcher's output stopped the defense while Hyperliquid didn't answer. Both are fixed, and GitHub now tries each image against BNB Chain before publishing it.
 
 ## What it costs
+
+An update takes about half an hour. The new version is allowed by a transaction on Base, and Phala waits until Base has made it final (twenty to thirty minutes) before it restarts the machine. Until then the enclave goes on with the version it has.
 
 A `tdx.small` machine (1 vCPU, 2 GB) with 20 GB of disk costs about 1.50 USD a day on Phala Cloud. Its contract on Base takes a few cents of gas.

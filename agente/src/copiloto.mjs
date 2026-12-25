@@ -24,10 +24,11 @@ import { MODELO_COPILOTO, NEAR_AI_URL, NRAS_URL } from "./config.mjs";
 const sha256 = (t) => createHash("sha256").update(t).digest("hex");
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** An Intel TDX quote verified with dcap-qvl: TCB status and report_data (64 bytes). */
-export async function tdxConDcap(citaHex) {
-  const { getCollateralAndVerify, INTEL_PCS_URL } = createRequire(import.meta.url)("@phala/dcap-qvl");
-  const r = await getCollateralAndVerify(Buffer.from(citaHex, "hex"), INTEL_PCS_URL);
+/** An Intel TDX quote verified with dcap-qvl: TCB status and report_data (64 bytes). Intel signs its
+ * certificates, so Phala's copy of them serves when Intel does not answer. */
+export async function tdxConDcap(citaHex, dcap = createRequire(import.meta.url)("@phala/dcap-qvl")) {
+  const cita = Buffer.from(citaHex, "hex");
+  const r = await dcap.getCollateralAndVerify(cita, dcap.INTEL_PCS_URL).catch(() => dcap.getCollateralAndVerify(cita, dcap.PHALA_PCCS_URL));
   // TDX 1.0 or 1.5 (1.5 carries the 1.0 report inside)
   const td = r.report.asTd10() ?? r.report.asTd15()?.base ?? r.report.asTd15Ex?.()?.base ?? null;
   if (!td) throw new Error("the quote is not an Intel TDX quote");

@@ -102,7 +102,10 @@ export function turno({ datos, codigo, abierto, ahora = Date.now() }) {
   const dia = todos.filter((p) => ahora - Date.parse(p.pedido) < DIA);
   const espera = hora.length >= POR_HORA ? Date.parse(hora.at(-POR_HORA).pedido) + HORA - ahora : 0;
   const curso = todos.find((p) => enMarcha(p, ahora)) ?? null;
-  const motivo = !quedan ? "used" : curso ? "busy" : !abierto || dia.length >= POR_DIA ? "closed" : espera ? "wait" : null;
+  // a link just made waits for the defense's next pass, which says nothing of the loan
+  const hecho = Date.parse(x.creado);
+  const nuevo = !abierto && ahora - hecho < 5 * 60_000 && (leer(rutaAbierto(datos), null)?.visto ?? 0) < hecho;
+  const motivo = !quedan ? "used" : curso ? "busy" : nuevo ? "new" : !abierto || dia.length >= POR_DIA ? "closed" : espera ? "wait" : null;
   return { valido: true, invitado: x, quedan, espera: Math.ceil(espera / 60_000), motivo };
 }
 

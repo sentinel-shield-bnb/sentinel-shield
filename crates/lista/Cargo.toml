@@ -9,6 +9,7 @@ license.workspace = true
 alloy.workspace = true
 anyhow.workspace = true
 futures.workspace = true
+reqwest.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

@@ -181,7 +181,9 @@
       used: ['This link is used up', 'Its rescues are done. They are all in the live data, with their proofs.'],
       wait: ['A short wait', `Shield takes three of these an hour. The next one can start in ${plural(t.wait, 'minute')}.`],
       closed: ['Not right now', 'The loan’s own defense comes first. Try again in a while.'],
+      new: ['Almost ready', 'This link has just been made. The enclave opens it on its next round, in a minute or two.'],
     }[t.reason];
+    if (t.reason === 'new') setTimeout(() => { if (turno === t) empezar(); }, 20000);
     if (no) return pintar(titulo(no[0], t.reason === 'used' ? null : cuenta), el('p', {}, no[1]), el('div', { class: 'botones' }, t.reason === 'used' ? null : boton('Look again', empezar, 'boton secundario')), verUltimo());
     const b = boton(`Launch a rescue of ${t.amount} USDC`, () => lanzar(b));
     pintar(titulo(t.name, cuenta), el('p', {}, 'Nothing to sign and nothing to pay. It’s our loan and our money.'), el('div', { class: 'botones' }, b));

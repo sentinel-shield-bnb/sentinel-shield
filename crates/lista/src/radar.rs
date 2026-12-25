@@ -490,6 +490,8 @@ CREATE TABLE IF NOT EXISTS radar_mercados (
   simbolo TEXT NOT NULL, simbolo_prestado TEXT NOT NULL,
   dec_colateral INTEGER NOT NULL, dec_prestado INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS radar_cuentas (mercado TEXT NOT NULL, cuenta TEXT NOT NULL, PRIMARY KEY (mercado, cuenta));
+-- the accounts above that owe something, as last read
+CREATE TABLE IF NOT EXISTS radar_abiertos (mercado TEXT NOT NULL, cuenta TEXT NOT NULL, PRIMARY KEY (mercado, cuenta));
 CREATE TABLE IF NOT EXISTS radar_liquidaciones (
   tx TEXT NOT NULL, indice INTEGER NOT NULL, bloque INTEGER NOT NULL, t_s INTEGER,
   mercado TEXT NOT NULL, prestatario TEXT NOT NULL,
@@ -604,6 +606,22 @@ impl RadarDb {
         let mut st = self.conn.prepare("SELECT mercado, cuenta FROM radar_cuentas")?;
         let filas = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         Ok(filas.filter_map(|f| f.ok()).filter_map(|(m, c)| Some((b256(&m)?, dir(&c)?))).collect())
+    }
+
+    /// The accounts that owed something the last time the loans were read.
+    pub fn abiertos(&self) -> Result<HashSet<(B256, Address)>> {
+        let mut st = self.conn.prepare("SELECT mercado, cuenta FROM radar_abiertos")?;
+        let filas = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        Ok(filas.filter_map(|f| f.ok()).filter_map(|(m, c)| Some((b256(&m)?, dir(&c)?))).collect())
+    }
+
+    pub fn poner_abiertos(&self, cuentas: &[(B256, Address)]) -> Result<()> {
+        let t = self.conn.unchecked_transaction()?;
+        t.execute("DELETE FROM radar_abiertos", [])?;
+        for (m, c) in cuentas {
+            t.execute("INSERT OR IGNORE INTO radar_abiertos VALUES (?1, ?2)", [m.to_string(), c.to_string()])?;
+        }
+        Ok(t.commit()?)
     }
 
     pub fn guardar_cuenta(&self, mercado: B256, cuenta: Address) -> Result<bool> {
@@ -1060,6 +1078,10 @@ mod tests {
         assert!(db.guardar_cuenta(ID, quien).unwrap());
         assert!(!db.guardar_cuenta(ID, quien).unwrap(), "an account is stored once");
         assert_eq!(db.cuentas().unwrap(), vec![(ID, quien)]);
+        assert!(db.abiertos().unwrap().is_empty());
+        db.poner_abiertos(&[(ID, quien), (ID, Address::ZERO)]).unwrap();
+        db.poner_abiertos(&[(ID, quien)]).unwrap();
+        assert_eq!(db.abiertos().unwrap(), HashSet::from([(ID, quien)]), "those of the last reading, and no others");
         let l = Liquidacion { mercado: ID, prestatario: quien, repagado: U256::from(5u64), incautado: U256::from(1u64), deuda_mala: U256::ZERO, bloque: 7, indice: 2, tx: B256::repeat_byte(9), t_s: None };
         db.guardar_liquidacion(&l).unwrap();
         db.guardar_liquidacion(&l).unwrap();

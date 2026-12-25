@@ -2,10 +2,12 @@
 // for itself, live: to get out without the door, to reach a host that is not on its list, and one
 // real question to each destination, timed. «door report» writes it as Nym's Routing Report asks:
 // every flow and its road, the address the Internet sees, what stops a bypass, and the latency.
-import { readFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { promisify } from "node:util";
 import { Dstack } from "./tee.mjs";
-import { API_URL, ENVIO_PRIVADO, LOG_URL, NEAR_AI_URL, ORIGEN } from "./config.mjs";
-import { describirError } from "./agente.mjs";
+import { API_URL, ENVIO_PRIVADO, LOG_URL, NEAR_AI_URL, ORIGEN, rutas } from "./config.mjs";
+import { LECTURA_MS, describirError } from "./agente.mjs";
 import { FLUJOS, NODOS_PUBLICOS, carpetaPuerta, libroPuerta, mediana, redPropia } from "./puerta.mjs";
 
 const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
@@ -54,6 +56,30 @@ export async function medirFlujos({ veces = 3, flujos = FLUJOS, preguntas = PREG
   return r;
 }
 
+/**
+ * A whole read of a loan, as the defense does it every minute: among the borrowers of the cover list, by
+ * far the heaviest thing that goes through the door. Which of them it asks for changes nothing in the
+ * question, so it takes the first. null if there is no list yet.
+ */
+export async function medirLectura({ shield = rutas().shield, cubierta = rutas().cubierta, ejecutar = promisify(execFile), veces = 3 } = {}) {
+  const lista = existsSync(cubierta) ? JSON.parse(readFileSync(cubierta, "utf8")).cuentas ?? [] : [];
+  if (!lista.length) return null;
+  const ms = [];
+  let error = null;
+  for (let i = 0; i < veces && error === null; i++) {
+    const t = performance.now();
+    try {
+      await ejecutar(shield, ["position", "--market", lista[0][0], "--borrower", lista[0][1], "--json", "--cover", cubierta], { timeout: LECTURA_MS, maxBuffer: 1 << 20 });
+      ms.push(performance.now() - t);
+    } catch (e) {
+      // the report is public: neither the command nor its answer may leave a borrower's address in it
+      const dijo = String(e?.stderr ?? "").trim().split("\n").at(-1).replace(/0x[0-9a-f]{8,}/gi, "0x…").slice(0, 160);
+      error = e?.killed ? `nothing within ${LECTURA_MS / 1000} s` : dijo || `the watcher ended with ${e?.code ?? "an error"}`;
+    }
+  }
+  return { cuentas: lista.length, mercados: new Set(lista.map((x) => x[0])).size, ms, error };
+}
+
 /** A host that is not on the list: the door must refuse it. null if there is no door to ask. */
 export async function noDejaPasar({ url = "https://not-on-the-list.example/", fetch: pedir = fetch } = {}) {
   try {
@@ -96,14 +122,14 @@ export function textoPuerta(libro, red, { ahora = Date.now() } = {}) {
 }
 
 /** The routing report, in Markdown. No address of this machine, no exit in use and nothing of a loan. */
-export function informeRutas({ libro, red, fuera, medidas, donde, version, ahora = Date.now() }) {
+export function informeRutas({ libro, red, fuera, medidas, lectura = null, donde, version, ahora = Date.now() }) {
   const conPuerta = Boolean(libro);
   const fila = (...c) => `| ${c.join(" | ")} |`;
   const directas = (id) => (libro?.direct ?? []).filter((x) => x.flow === id).length;
   const l = [`# Routing report: Shield's agent`, "", `${hora(ahora)} UTC. Shield ${version}, ${donde}. ${conPuerta ? `Tunnel ready in ${seg(libro.setup_ms ?? null)}.` : "No door here: this is the direct baseline."}`, ""];
   if (conPuerta) {
     l.push("## 1. Outbound flows", "", fila("Flow", "Where", "Road", "Reason, if it can leave by another"), fila("---", "---", "---", "---"));
-    for (const f of FLUJOS) l.push(fila(f.name, f.hosts.join(", "), "mixnet", f.critical ? (libro.fallback ? `Straight only while the mixnet is down, because a loan would be lost; ${num(directas(f.id))} so far` : "Never") : "Never"));
+    for (const f of FLUJOS) l.push(fila(f.name, f.hosts.join(", "), "mixnet", f.critical ? (libro.fallback ? `Straight only while the mixnet is down or too slow, because a loan would be lost; ${num(directas(f.id))} so far` : "Never") : "Never"));
     l.push(
       fila("Nym's directory and the entry gateway", "validator.nymtech.net, and a gateway that changes", "clearnet", "The tunnel itself: the client must reach the mixnet"),
       fila("The direct half of the echo check", "checkip.amazonaws.com, icanhazip.com or api.ipify.org, port 80", "clearnet", "Part 2 needs both roads to compare them"),
@@ -117,11 +143,12 @@ export function informeRutas({ libro, red, fuera, medidas, donde, version, ahora
   }
   l.push(fila("Flow", "Question", conPuerta ? "First, with a new connection" : "First, direct", conPuerta ? "Later, median" : "Later, direct, median"), fila("---", "---", "---", "---"));
   for (const m of medidas) l.push(fila(m.flujo.name, `${m.que}, ${m.host}`, seg(m.primera), m.error ? `failed: ${m.error}` : `${seg(m.luego)} (${m.veces})`));
+  if (lectura) l.push("", `A whole read of a loan, as the defense does it every minute, among ${num(lectura.cuentas)} borrowers of ${num(lectura.mercados)} markets: ${lectura.error ? `failed, ${lectura.error}` : `${seg(mediana(lectura.ms))}, half of the time (${lectura.ms.length})`}. It has ${LECTURA_MS / 1000} s to come back.`);
   return l.join("\n");
 }
 
 /** «door» and «door report». */
-export async function ordenPuerta({ informe = false, decir, dir = carpetaPuerta(), medir = medirFlujos, mirarRed = redPropia, probar = noDejaPasar }) {
+export async function ordenPuerta({ informe = false, decir, dir = carpetaPuerta(), medir = medirFlujos, mirarRed = redPropia, probar = noDejaPasar, leer = medirLectura }) {
   const libro = libroPuerta(dir);
   if (!dir && !informe) {
     decir("This agent has a network of its own and no door: what it asks for goes straight. In the enclave, everything leaves through the Nym mixnet.");
@@ -136,7 +163,9 @@ export async function ordenPuerta({ informe = false, decir, dir = carpetaPuerta(
   decir(dir ? "Asking every destination through the door, four times each. It takes a minute or two…" : "Asking every destination straight from here, for the baseline…");
   const fuera = dir ? await probar() : null;
   const medidas = await medir({ al: (m) => decir(`  ${m.flujo.name}: ${m.error ? `failed, ${m.error}` : `${seg(m.primera)}, then ${seg(m.luego)}`}`) });
-  const texto = informeRutas({ libro: dir ? (libroPuerta(dir) ?? { days: {}, direct: [], past_exits: [] }) : null, red, fuera, medidas, version: VERSION, donde: !process.env.SHIELD_ENCLAVE ? "on a server" : Dstack.disponible() ? "inside its enclave (Intel TDX, Phala Cloud)" : "the enclave's image, outside any enclave" });
+  const lectura = await leer();
+  if (lectura) decir(`  A whole read of a loan: ${lectura.error ? `failed, ${lectura.error}` : seg(mediana(lectura.ms))}`);
+  const texto = informeRutas({ lectura, libro: dir ? (libroPuerta(dir) ?? { days: {}, direct: [], past_exits: [] }) : null, red, fuera, medidas, version: VERSION, donde: !process.env.SHIELD_ENCLAVE ? "on a server" : Dstack.disponible() ? "inside its enclave (Intel TDX, Phala Cloud)" : "the enclave's image, outside any enclave" });
   decir("");
   for (const x of texto.split("\n")) decir(x);
   return texto;

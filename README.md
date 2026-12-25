@@ -26,7 +26,7 @@ No wallet and no sign-up. The first checks, with buttons, are at [shield.h10xind
 | Press the button on [the mixnet page](https://shield.h10xindex.xyz/nym.html) | Your browser opens a tunnel through Nym, tries to go round it and is stopped, and reads our demo loan from a node that sees somebody else's address. Below, which road each of the agent's connections took |
 | Open [the Lista radar](https://shield.h10xindex.xyz/radar.html#radar) | How much is borrowed against stocks on Lista now, and how many loans a 10% fall would put within a liquidator's reach |
 | Open [the enclave's page](https://shield.h10xindex.xyz/enclave.html) | The machine the agent runs in, right now. Your browser checks Intel's signature, the system, the code and the only passkey it obeys |
-| Run `cd agente && npm ci && npm test` (Node 24) | 145 tests: the agent, the keeper, the owner's signature checks, the enclave and the website |
+| Run `cd agente && npm ci && npm test` (Node 24) | 150 tests: the agent, the keeper, the owner's signature checks, the enclave and the website |
 
 ## Each claim, and the code behind it
 
@@ -44,7 +44,7 @@ No wallet and no sign-up. The first checks, with buttons, are at [shield.h10xind
 | Off-hours follow NYSE's calendar, holidays included | [`horario.rs`](crates/lista/src/horario.rs): `sesion_nueva_york` | `cargo test` |
 | The agent runs in an attested enclave, and the phone and any browser check which code it runs before trusting it | [`tee.js`](web/tee.js): `comprobarAtestacion`; [`tee.mjs`](agente/src/tee.mjs) | [`tee.test.mjs`](agente/test/tee.test.mjs), with every part of the attestation forged |
 | Only the owner's passkey gives that enclave orders, over a channel nobody in between can read. Its keys and vaults are made there, and the server is left with none that work | [`canal.mjs`](agente/src/canal.mjs); [`traslado.mjs`](agente/src/traslado.mjs) | [`enclave.test.mjs`](agente/test/enclave.test.mjs): the whole move, and the way back |
-| The agent has no network. What it asks for goes through the Nym mixnet to a public list of hosts, and with the mixnet down only what saves a loan goes straight | [`puerta/`](puerta/) (Rust): `proxy.rs`, `gestor.rs`; [`docker-compose.plantilla.yml`](deploy/enclave/docker-compose.plantilla.yml) | [`pruebas.rs`](puerta/src/pruebas.rs); [`puerta.test.mjs`](agente/test/puerta.test.mjs) runs the whole enclave without a network |
+| The agent has no network. What it asks for goes through the Nym mixnet to a public list of hosts, and with the mixnet down or too slow only what saves a loan goes straight | [`puerta/`](puerta/) (Rust): `proxy.rs`, `gestor.rs`; [`docker-compose.plantilla.yml`](deploy/enclave/docker-compose.plantilla.yml) | [`pruebas.rs`](puerta/src/pruebas.rs); [`puerta.test.mjs`](agente/test/puerta.test.mjs) runs the whole enclave without a network |
 | The copilot's answers come from an attested enclave | [`copiloto.mjs`](agente/src/copiloto.mjs): `verificar` | [`copiloto.test.mjs`](agente/test/copiloto.test.mjs) |
 | The public data says nothing about which loans are protected, nor how many | [`defensa.mjs`](agente/src/defensa.mjs): `publicar` | [`agente.test.mjs`](agente/test/agente.test.mjs) |
 

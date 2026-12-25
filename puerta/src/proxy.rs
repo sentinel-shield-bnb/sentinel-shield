@@ -1,6 +1,7 @@
 //! The agent's side of the door: a Unix socket that understands one thing, `CONNECT host:443`. The
 //! programs that use it need no change (it is what `HTTPS_PROXY` speaks), and their TLS goes through
-//! it end to end.
+//! it end to end. A second socket, the same but for hurries, is the one the agent uses while its reads
+//! of a loan do not come back in time: which destinations it is good for, the door decides.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -21,9 +22,11 @@ const A_LA_VEZ: usize = 128;
 const OCIO: Duration = Duration::from_secs(300);
 
 pub struct Puerta {
-    pub flujos: Flujos,
+    pub flujos: Arc<Flujos>,
     pub gestor: Arc<Gestor>,
     pub cuenta: Arc<Cuenta>,
+    /// Behind the socket for hurries, where what saves a loan does not wait for the mixnet.
+    pub urgente: bool,
 }
 
 pub async fn servir(escucha: UnixListener, p: Arc<Puerta>) {
@@ -109,7 +112,7 @@ impl Puerta {
             return decir(&mut c, 403, "that is not one of the agent's destinations (puerta/flujos.json)").await;
         };
         let t0 = Instant::now();
-        let mut fuera = match self.gestor.conectar(&host, 443, flujo.critical).await {
+        let mut fuera = match self.gestor.conectar(&host, 443, flujo.critical, self.urgente).await {
             Ok((s, via, por)) => {
                 self.cuenta.abierta(&flujo.id, via, t0.elapsed());
                 if via == Via::Directo {

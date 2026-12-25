@@ -335,7 +335,8 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
   }
   // SHIELD_API only exists to test against a stand-in Agent API
   api ??= createAgentApi({ apiKey: claveApi(), ...(process.env.SHIELD_API ? { baseUrl: process.env.SHIELD_API } : {}) });
-  const ag = new Agente({ api, io });
+  // the owner is waiting for an order: a read that does not come back is asked for again there and then
+  const ag = new Agente({ api, io, lecturas: cmd === "vigilar" ? 1 : 3 });
   const uno = (x) => x?.[0];
   // SHIELD_CADENA and SHIELD_MOOLAH only exist to test against a local chain
   keeper ??= () => new Keeper({ rpc: rpcBsc(), envio: rpcEnvio(), datos: rutas().datos, cadena: process.env.SHIELD_CADENA ? BigInt(process.env.SHIELD_CADENA) : undefined, moolah: process.env.SHIELD_MOOLAH });

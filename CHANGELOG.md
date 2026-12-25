@@ -2,6 +2,19 @@
 
 What changed in each version of Shield.
 
+## 0.17.1 (25 Dec 2026)
+
+- Fixed, and it mattered: behind the mixnet, the enclave's reads of its loan didn't come back in time. It read it among all the borrowers the radar knows, 2 MB in 29 questions. Now it draws a hundred of them with a secret of its own, always the same ones, and it is 100 KB in three. For its first twenty minutes behind the door, version 0.17.0 guarded a loan it couldn't see. [What happened](docs/NYM.md#what-a-read-weighs).
+- A mixnet that is up but too slow no longer leaves a loan alone: after three reads in a row that fail, what saves it goes straight for ten minutes. The door decides what that is, counts it and publishes it.
+- The console says «Not reading your loan» when it isn't, instead of «Defending», and the public page shows the time of the last pass that read it.
+- An order of the owner's asks again when a read doesn't come back, up to three times, and says so. Before, it showed the command that had failed.
+- `door report` also times a whole read, as heavy as the defense's own.
+- BNB Chain nodes can answer compressed.
+- Intel's certificates come from Phala's copy or from Intel, whichever answers.
+- `enclave.sh update` says that Phala waits for Base to make the change final before it restarts the machine, some twenty-five minutes, and gives a sign of life meanwhile.
+- A button in the console copies what an order has answered.
+- A guest's link just made says that it is almost ready, and opens by itself on the enclave's next round. Before, it said «not right now».
+
 ## 0.17.0 (24 Dec 2026)
 
 - The agent has no network. In the enclave, what it asks for leaves through the Nym mixnet, opened by a second container that holds no key and only knows nine services. Whoever answers sees an exit gateway, and whoever watches the machine sees a constant stream. Why, how it is measured and what it costs: [docs/NYM.md](docs/NYM.md).

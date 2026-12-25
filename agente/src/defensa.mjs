@@ -26,7 +26,7 @@ import { escribirDecision } from "./decision.mjs";
 import { RESTO_RESERVA, VAULTS_MINIMOS, anotarAbierto, guardarPedido, leerInvitados, pedidoPublico, pedidos } from "./invitados.mjs";
 import { actualizarDeposito, archivoDePagina, completarDeposito, conPagina, guardarDepositos, leerDepositos, terminado, vistaDePagina } from "./depositos.mjs";
 import { aAtomico, deAtomico, destinosDe, direccion } from "./politica.mjs";
-import { cambiarNodo, carpetaPuerta, libroPuerta, redPropia, salidaPublica } from "./puerta.mjs";
+import { cambiarNodo, carpetaPuerta, conPrisa, libroPuerta, redPropia, salidaPublica } from "./puerta.mjs";
 import { estrategiaTexto, nuevoSello, reglasDeReserva } from "./sello.mjs";
 import { AAD_AUDITOR, cifrarPanel, datosAuditor, datosPanel, leerAuditor, leerClavePanel } from "./panel.mjs";
 
@@ -48,9 +48,12 @@ const ADELANTO_REINTENTO_MS = 60 * 60_000;
 const SALDOS_CADA_MS = 5 * 60_000;
 /** A receipt NEAR's log does not cover yet is asked for again on the next pass; after a failure, later. */
 const RECIBO_REINTENTO_MS = 10 * 60_000;
-/** Behind the door: failed reads in a row before another node is asked, and how often the agent tries
- * to get out without the door. */
+/** Behind the door: failed reads in a row before another node is asked and what saves a loan stops
+ * waiting for the mixnet, for how long, and how often the agent tries to get out without the door. */
 const LECTURAS_FALLIDAS = 3;
+const PRISA_MS = 10 * 60_000;
+/** A loan nobody has read for this long is not being watched. */
+const CIEGA_MS = 3 * 60_000;
 const RED_CADA_MS = 60 * 60_000;
 /** A NEAR Intents operation id, before it becomes part of a file's name. */
 const OPERACION = /^[A-Za-z0-9_-]{4,100}$/;
@@ -75,7 +78,7 @@ export function cantidadAdelanto(p, { cantidad = null } = {}, azar = 0.5, decima
   if (x > tope) x = tope;
   return (x / centimo) * centimo;
 }
-const VERSION = "0.17.0";
+const VERSION = "0.17.1";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -100,6 +103,7 @@ export class Defensa {
     // the folder of the door every question leaves by, if this agent has no network of its own
     this.puerta = o.puerta ?? carpetaPuerta();
     this.mirarRed = o.mirarRed ?? redPropia;
+    this.apurar = o.apurar ?? conPrisa;
   }
 
   ruta(n) {
@@ -476,7 +480,11 @@ export class Defensa {
     }
   }
 
-  /** Behind the door the node is a public one: after three reads in a row that fail, the next one. */
+  /**
+   * Behind the door, after three reads in a row that fail: another node, since it is a public one, and
+   * for ten minutes the socket for hurries, where what saves a loan goes straight. A mixnet that opens
+   * connections but takes too long would leave the loan with nobody watching.
+   */
   lecturaFallida() {
     this._sinLeer = (this._sinLeer ?? 0) + 1;
     if (!this.puerta || this._sinLeer < LECTURAS_FALLIDAS) return;
@@ -484,7 +492,19 @@ export class Defensa {
     const nodo = cambiarNodo(this.datos);
     process.env.BSC_RPC_URL = nodo;
     this.keeper?.usarNodo?.(nodo);
-    this.agente.decir(`Three reads in a row have failed: asking another BNB Chain node from now on (${new URL(nodo).host}).`);
+    this._prisa = this.ahora() + PRISA_MS;
+    this.apurar(true);
+    this.agente.decir(`Three reads in a row have failed: for ten minutes, what saves the loan goes straight if the door allows it, and the public account says so. From now on it asks another BNB Chain node (${new URL(nodo).host}).`);
+  }
+
+  /** Before each pass: once the ten minutes are over, everything goes back through the mixnet. The first
+   * read that fails then is enough to leave it again. */
+  mirarPrisa() {
+    if (!this._prisa || this.ahora() < this._prisa) return;
+    this._prisa = null;
+    this._sinLeer = LECTURAS_FALLIDAS - 1;
+    this.apurar(false);
+    this.agente.decir("Ten minutes gone: everything goes through the mixnet again.");
   }
 
   /** Manual rescue of a protected loan: the plan's amount if a defense is due, or the amount given. */
@@ -558,6 +578,7 @@ export class Defensa {
 
   /** One pass over every loan. It never throws: each failure is recorded in its loan's state. */
   async ciclo() {
+    this.mirarPrisa();
     await this.revisarGas();
     const estado = leer(this.ruta("defensa-estado.json"), {});
     const modo = this.modo();
@@ -575,6 +596,7 @@ export class Defensa {
         p = await this.agente.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, senal: this.senal, callado: true });
         e.plan = { abierta: p.accion_abierta, fuera_de_horario: p.fuera_de_horario ?? null, ltv: p.ltv_pct, ltv_previsto: p.ltv_previsto_pct, caida: p.caida_pct, disparo: p.disparo_pct, objetivo: p.objetivo_pct, decision: p.decision, repago: p.repago, bloque: p.bloque, lltv: p.lltv_pct ?? null, deuda: p.deuda ?? null, margen: Defensa.margen(p), moneda: p.prestado?.simbolo ?? null, senal: p.senal ? { mercado: p.senal.mercado, precio: p.senal.precio_usd, diferencia: p.senal.diferencia_pct, usada: Boolean(p.senal.usada) } : null };
         e.error = null;
+        e.leido = new Date(this.ahora()).toISOString();
         this._sinLeer = 0;
         if (p.decision !== "defender") {
           delete e.fallos;
@@ -681,7 +703,8 @@ export class Defensa {
       const x = this.buscar(orden.mercado, orden.prestatario);
       const e = x && (estado[claveDe(x)] ??= {});
       if (!x?.sello) throw new Aviso("that loan is no longer protected");
-      const p = await this.agente.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, senal: this.senal, callado: true });
+      // somebody is watching: a read that does not come back is asked for again there and then
+      const p = await this.agente.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, senal: this.senal, callado: true, lecturas: 3 });
       const m = monedaDeToken(p.prestado.token);
       const ahora = { ...e, error: null, plan: { decision: p.decision, margen: Defensa.margen(p), moneda: m?.simbolo } };
       const [disponible, politica] = await Promise.all([this.agente.saldo({ callado: true }), this.agente.politicaActual()]);
@@ -956,8 +979,12 @@ export class Defensa {
     const rescatados = [...retirados.filter((y) => !vistos.has(y.vault.toLowerCase()) && vistos.add(y.vault.toLowerCase())), ...actuales]
       .sort((a, b) => String(a.revealedAt).localeCompare(String(b.revealedAt)));
     const fabrica = this.keeper?.contratos?.().fabrica ?? lista.find((x) => x.fabrica)?.fabrica ?? null;
+    // a pass that could not read its loans watched nobody: the time shown is the last that could
+    const lecturas = lista.filter((x) => x.estado === "armado" && x.sello).map((x) => Date.parse(estado[claveDe(x)]?.leido ?? 0));
+    const visto = lecturas.length ? Math.min(...lecturas) : this.ahora();
+    const pasada = this.ahora() - visto > CIEGA_MS ? visto : this.ahora();
     try {
-      guardar(join(this.web, "defensa.json"), { version: VERSION, generatedAt: new Date(this.ahora()).toISOString(), mode: modo === "real" ? "live" : "simulation", ...(process.env.SHIELD_ENCLAVE ? { enclave: true } : {}), factory: fabrica, loans: rescatados }, 0o640);
+      guardar(join(this.web, "defensa.json"), { version: VERSION, generatedAt: new Date(pasada).toISOString(), mode: modo === "real" ? "live" : "simulation", ...(process.env.SHIELD_ENCLAVE ? { enclave: true } : {}), factory: fabrica, loans: rescatados }, 0o640);
     } catch (e) {
       if (desdeCli && e.code === "EACCES") this.agente.decir("The website shows this within a minute: the shield-defensa service publishes it on its next pass.");
       else this.agente.decir(`WARNING: cannot write ${this.web}/defensa.json (${e.code ?? e.message}); the defense keeps running`);

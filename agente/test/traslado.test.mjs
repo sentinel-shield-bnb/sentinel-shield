@@ -9,7 +9,7 @@ import { createAgentApi } from "@near-intents-agent-api/sdk";
 import { Agente } from "../src/agente.mjs";
 import { Defensa } from "../src/defensa.mjs";
 import { destinosDe } from "../src/politica.mjs";
-import { empaquetarTraslado, indiceWeb, leerTraslado, publicarCubierta, reflejar, reunirTraslado, traerCubierta } from "../src/traslado.mjs";
+import { elegirCubierta, empaquetarTraslado, indiceWeb, leerTraslado, publicarCubierta, reflejar, reunirTraslado, traerCubierta } from "../src/traslado.mjs";
 import { ApiFalsa, Autenticador, datosDeEnlace, firmarEnlace, registrar } from "./falso.mjs";
 
 const dir = (n) => mkdtempSync(join(tmpdir(), `shield-${n}-`));
@@ -66,12 +66,49 @@ test("the cover list crosses the website encrypted, and only a well-formed one i
   assert.equal(await traerCubierta({ datos: enc, destino, fetch: async () => assert.fail("nothing to ask") }), null);
   writeFileSync(join(enc, "traslado.json"), JSON.stringify({ cubierta: t.cubierta }));
   const pedir = async (u) => (assert.equal(u, "https://shield.h10xindex.xyz/datos/cubierta.enc"), new Response(readFileSync(join(web, "cubierta.enc"), "utf8")));
-  assert.equal(await traerCubierta({ datos: enc, destino, fetch: pedir }), 2);
+  assert.deepEqual(await traerCubierta({ datos: enc, destino, fetch: pedir }), { cuentas: 2, de: 2 });
   assert.deepEqual(JSON.parse(readFileSync(destino, "utf8")).cuentas.map((x) => x[1].toLowerCase()), [A("b"), A("c")]);
   const antes = readFileSync(destino, "utf8");
   await assert.rejects(traerCubierta({ datos: enc, destino, fetch: async () => new Response(publicada.replace(/(?<="ct":")./, (c) => (c === "A" ? "B" : "A"))) }));
   await assert.rejects(traerCubierta({ datos: enc, destino, fetch: async () => new Response("", { status: 502 }) }), /HTTP 502/);
   assert.equal(readFileSync(destino, "utf8"), antes, "a list that does not open changes nothing");
+});
+
+test("a loan is read among a hundred borrowers that only the enclave can draw, and always among them", async () => {
+  const { createHash } = await import("node:crypto");
+  const h = (x) => createHash("sha256").update(x).digest("hex");
+  // 1,944 borrowers in 151 markets, one in four with a loan open now, as on Lista on 24 December
+  const cuentas = Array.from({ length: 1944 }, (_, i) => [`0x${h(`m${Math.floor(151 * (parseInt(h(`r${i}`).slice(0, 8), 16) / 2 ** 32) ** 2)}`)}`, `0x${h(`c${i}`).slice(0, 40)}`, i % 4 ? 0 : 1]);
+  const clave = ([m, a]) => `${m}:${a}`.toLowerCase();
+  const mercados = (l) => new Set(l.map(([m]) => m)).size;
+  const raro = [H("f"), A("e")]; // the only borrower of its market, and new to the radar
+  const semilla = Buffer.alloc(32, 7), otra = Buffer.alloc(32, 8);
+  const l = elegirCubierta(cuentas, { propias: [raro], semilla });
+  assert.deepEqual([l.length, mercados(l) <= 9, l.filter((x) => clave(x) === clave(raro)).length], [100, true, 1]);
+  assert.deepEqual(l.map(clave), l.map(clave).sort(), "in order, so that its place says nothing");
+  const conDeuda = new Set(cuentas.filter((x) => x[2]).map(clave));
+  assert.ok(l.filter((x) => conDeuda.has(clave(x))).length >= 60, "most of them have a loan open");
+  // the same ones the next time, also when the list grows, and others with another secret
+  assert.deepEqual(elegirCubierta([...cuentas].reverse(), { propias: [raro], semilla }), l);
+  const mas = elegirCubierta([...cuentas, [cuentas[0][0], A("1"), 1]], { propias: [raro], semilla });
+  assert.ok(mas.filter((x) => l.some((y) => clave(x) === clave(y))).length >= 90, "whoever compares two questions does not find the loan");
+  const de = new Set(l.map(clave));
+  assert.ok(elegirCubierta(cuentas, { propias: [raro], semilla: otra }).filter((x) => de.has(clave(x))).length < 60);
+  // few borrowers, or a list that does not say who owes: all that fit
+  assert.equal(elegirCubierta(cuentas.slice(0, 5), { propias: [], semilla }).length, 5);
+  assert.equal(elegirCubierta(cuentas.map(([m, a]) => [m, a]), { propias: [raro], semilla }).length, 100);
+
+  // the server gives version 0.17.0 of the enclave, which does not draw, a list it can manage
+  const comp = dir("compartido"), web = dir("web"), cubierta = join(comp, "cubierta.json");
+  writeFileSync(cubierta, JSON.stringify({ formato: 1, generado_ms: 5, cuentas }));
+  writeFileSync(join(comp, "cubierta.key"), semilla.toString("base64url"));
+  assert.equal(publicarCubierta({ cubierta, web }), 1944);
+  const loans = [{ market: cuentas[0][0], borrower: cuentas[0][1] }, { market: cuentas[0][0], borrower: cuentas[0][1] }];
+  writeFileSync(join(web, "defensa.json"), JSON.stringify({ version: "0.17.0", enclave: true, loans }));
+  utimesSync(cubierta, new Date(), new Date(Date.now() + 5000));
+  assert.equal(publicarCubierta({ cubierta, web }), 100);
+  writeFileSync(join(web, "defensa.json"), JSON.stringify({ version: "0.17.1", enclave: true, loans }));
+  assert.equal(publicarCubierta({ cubierta, web }), 1944);
 });
 
 test("a block with other fields, addresses or a foreign cover list is refused", () => {

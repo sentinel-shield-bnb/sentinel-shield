@@ -5,7 +5,7 @@ services:
   # The agent. It holds every key and every rule, and it has no network: only the loopback. Its one way
   # out is the door's socket, and so is its one way in.
   shield:
-    image: ghcr.io/sentinel-shield-bnb/sentinel-shield@sha256:33cd97db3153e4aa7eb4f7684b045ece93e144303c3b2bae1214d1afcb76b371
+    image: ghcr.io/sentinel-shield-bnb/sentinel-shield@sha256:52011ad8737f43a5f4a201229e3402ae94d7aeed86aa9ac7f49bcdf71b4d2f2a
     network_mode: none
     init: true
     restart: always
@@ -29,7 +29,7 @@ services:
   # The door, from the same image. It holds no key: it opens the agent's connections through the Nym
   # mixnet, to the hosts in puerta/flujos.json and to no other, and their TLS ends at the agent.
   door:
-    image: ghcr.io/sentinel-shield-bnb/sentinel-shield@sha256:33cd97db3153e4aa7eb4f7684b045ece93e144303c3b2bae1214d1afcb76b371
+    image: ghcr.io/sentinel-shield-bnb/sentinel-shield@sha256:52011ad8737f43a5f4a201229e3402ae94d7aeed86aa9ac7f49bcdf71b4d2f2a
     entrypoint: ["/srv/shield/bin/shield-door"]
     init: true
     restart: always

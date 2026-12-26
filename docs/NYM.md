@@ -107,9 +107,9 @@ As [Nym's documentation](https://nym.com/docs) asks for it (*Routing Report*), i
 
 | Flow | Where | Road | If the mixnet is down |
 | --- | --- | --- | --- |
-| Read the loan, its market and its vaults; send the rescue if the relay doesn't take it | `bsc-rpc.publicnode.com`, `bsc-dataseed.bnbchain.org`, `bsc-dataseed1.defibit.io` | Mixnet | Straight, counted |
+| Read the loan, its market and its vaults; send the rescue if the relay doesn't take it; and see whether the address given to [the robbery](https://shield.h10xindex.xyz/near.html) has ever been used | `bsc-rpc.publicnode.com`, `bsc-dataseed.bnbchain.org`, `bsc-dataseed1.defibit.io` | Mixnet | Straight, counted |
 | Hand the rescue to block builders | `bsc.blockrazor.xyz` | Mixnet | Straight, counted |
-| The signed rules, the confidential balance and every payment | `api.agentsonintents.com` | Mixnet | Straight, counted |
+| The signed rules, the confidential balance and every payment, with the ones that a visitor asks for and NEAR refuses | `api.agentsonintents.com` | Mixnet | Straight, counted |
 | Each payment's receipt | `log.agentsonintents.com` | Mixnet | Waits |
 | Gas for the keeper, top-ups from other networks | `1click.chaindefuser.com` | Mixnet | Waits |
 | What the stock trades at outside New York's hours | `api.hyperliquid.xyz` | Mixnet | Does without |

@@ -342,12 +342,29 @@ function pintar(e) {
       p.nota && el("p", { class: "nota" }, p.nota), ...(p.cuerpo ?? []),
       el("button", { class: "boton", type: "button", disabled: Boolean(p.espera), onclick: () => { try { correr(...p.accion()); } catch (x) { fallo(x); } } }, p.boton)))));
   for (const i of document.querySelectorAll("#tareas input, #tareas textarea")) if (escrito[i.id]) i.value = escrito[i.id];
-  const atajos = [
-    ["Loans", ["loans"]], ["Reserve", ["balance"]], ["Keeper", ["keeper"]], ["Gas on its way", ["keeper", "fund", "status"]], ["Signed rules", ["policy"]], ["Take money out", ["cash-out"]],
-    ["Your panel, with alerts", ["panel"]], ["Its ID on BNB Chain", ["identity"]],
-    viva ? ["Stop paying", ["mode", "simulation"]] : ["Start paying", ["mode", "live"]],
+  pintarBoton(e, armados[0]);
+  const de = armados[0], elPrestamo = de ? ["--market", de.mercado, "--borrower", de.prestatario] : [];
+  const grupos = [
+    ["Look", [["Your panel, with alerts", ["panel"]], ["Loans", ["loans"]], ["Its log", null], ["Routing report", ["door", "report"]]]],
+    ["Money", [["Reserve", ["balance"]], ["Top up in ZEC", ["deposit", "--from", "zec"]], ["Top-ups", ["deposit", "list"]], ["Take money out", ["cash-out"]], ["Gas for rescues", ["keeper"]], ["Gas on its way", ["keeper", "fund", "status"]]]],
+    ["Guests", [["How they are doing", ["guest"]], ["A link for one of them", ["guest", "new", "--name", `Guest ${new Date().toISOString().slice(5, 16).replace("T", " ")}`]], ...(de ? [["10 more sealed vaults", ["reseal", ...elPrestamo, "--vaults", "10"]]] : [])]],
+    ["Rules", [["Signed rules", ["policy"]], ["Its ID on BNB Chain", ["identity"]], viva ? ["Stop paying", ["mode", "simulation"]] : ["Start paying", ["mode", "live"]]]],
   ];
-  $("atajos").replaceChildren(...atajos.map(([t, a]) => el("button", { type: "button", onclick: () => correr(t, a) }, t)), el("button", { type: "button", onclick: registro }, "Its log"));
+  $("atajos").replaceChildren(...grupos.map(([g, l]) => el("div", {}, el("h3", {}, g), el("div", { class: "atajos" }, ...l.map(([t, a]) => el("button", { type: "button", onclick: a ? () => correr(t, a) : registro }, t))))));
+}
+
+/** The website's button: whether anybody can press it, how many times it has been, and the way to change that. */
+function pintarBoton(e, prestamo) {
+  $("publico").hidden = !prestamo || !e.invitados;
+  if (!prestamo || !e.invitados) return;
+  const b = e.invitados.find((i) => i.publico);
+  const mas = Math.max(0, 30 - prestamo.reserva);
+  $("boton-como").textContent = b
+    ? `Open until ${b.hasta.slice(0, 10)}: ${b.hechos} of ${b.usos} rescues of ${b.cantidad} USDC launched, at most ${e.boton.porHora} an hour among all your guests. ${e.boton.ahora ? "It takes them now." : "Right now it takes none: it needs sealed vaults, enough in the reserve and a loan that is fine."}`
+    : `Closed. Open it and anybody who visits the website can launch a small, real rescue of your loan: 0.25 USDC of your reserve pays your own debt.${mas ? ` You sign once, for ${mas} more sealed vaults and more payments an hour.` : ""}`;
+  $("boton-abre").textContent = b ? "Close it" : "Open it to everyone";
+  $("boton-abre").className = b ? "boton secundario" : "boton";
+  $("boton-abre").onclick = () => (b ? correr("Close the button", ["guest", "close"]) : correr("Open the button to everyone", ["guest", "open"]));
 }
 
 async function registro() {

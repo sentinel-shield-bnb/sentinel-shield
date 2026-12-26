@@ -38,45 +38,51 @@
     const d = dibujo;
     // the sky
     const cielo = g.createLinearGradient(0, 0, 0, alto);
-    cielo.addColorStop(0, tinte([165, 208, 245], [23, 20, 61]));
-    cielo.addColorStop(1, tinte([233, 244, 254], [58, 50, 122]));
+    cielo.addColorStop(0, tinte([12, 24, 18], [6, 8, 7]));
+    cielo.addColorStop(1, tinte([44, 98, 71], [15, 29, 22]));
     g.fillStyle = cielo; g.fillRect(0, 0, ancho, alto);
     // the buildings
     const b = ancho / BARRAS, hueco = b > 9 ? 1.5 : 1;
     d.precios.forEach((p, i) => {
       const techo = y(p), fuera = i >= VIERNES && i < VIERNES + PASOS;
       const tono = 0.9 + 0.2 * suerte(i, 11), de = (c) => c.map((v) => Math.min(255, v * tono));
-      g.fillStyle = tinte(de([70, 78, 138]), de(fuera ? [64, 57, 132] : [52, 46, 112]));
+      const muro = g.createLinearGradient(0, techo, 0, alto);
+      muro.addColorStop(0, tinte(de([32, 60, 45]), de(fuera ? [30, 51, 40] : [24, 40, 32])));
+      muro.addColorStop(1, tinte(de([16, 29, 22]), de([10, 17, 13])));
+      g.fillStyle = muro;
       g.fillRect(x(i), techo, b - hueco, alto - techo);
       // an antenna is the high of that hour and a half, like the wick of a candle
       if (suerte(i, 5) > 0.55) { const h = y(p * (1 + 0.004 + 0.012 * suerte(i, 6))); g.fillRect(x(i) + (b - hueco) / 2 - (b > 9 ? 0.75 : 0.5), h, b > 9 ? 1.5 : 1, techo - h); }
+      // the roofs, one after another, are the chart
+      g.fillStyle = tinte([169, 220, 192], [62, 158, 112]);
+      g.fillRect(x(i), techo, b - hueco, 2);
       // the windows: lit while New York works, dark while it sleeps
       const cols = b > 9 ? 2 : 1, lado = b > 9 ? 2.6 : 2, paso = b > 9 ? 9 : 8;
-      for (let c = 0; c < cols; c++) for (let j = 0; techo + 6 + j * paso < alto - 3; j++) {
+      for (let c = 0; c < cols; c++) for (let j = 0; techo + 9 + j * paso < alto - 3; j++) {
         const s = suerte(i + 1, j * 3 + c);
         if (s < 0.35) continue;
         const encendida = d.noche < 0.5 ? s < 0.86 : s < 0.35 + 0.5 * d.luces;
-        g.fillStyle = encendida ? (d.noche < 0.5 ? 'rgba(255,224,130,0.85)' : '#ffd02e') : `rgba(16,13,44,${0.16 + 0.2 * d.noche})`;
-        g.fillRect(x(i) + (b - hueco) * ((c + 1) / (cols + 1)) - lado / 2, techo + 6 + j * paso, lado, lado + 1);
+        g.fillStyle = encendida ? 'rgba(169,220,192,0.85)' : `rgba(2,3,3,${0.3 + 0.15 * d.noche})`;
+        g.fillRect(x(i) + (b - hueco) * ((c + 1) / (cols + 1)) - lado / 2, techo + 9 + j * paso, lado, lado + 1);
       }
     });
     // the two limits: where each loan can be liquidated
     const linea = (puntos, color, guion) => {
       g.beginPath();
       puntos.forEach(([i, p], n) => { const h = Math.min(alto - 2, y(p)); if (n === 0) g.moveTo(x(i), h); else { g.lineTo(x(i), Math.min(alto - 2, y(puntos[n - 1][1]))); g.lineTo(x(i), h); } });
-      g.setLineDash([]); g.lineWidth = 6; g.strokeStyle = tinte([255, 255, 255], [23, 20, 61]); g.globalAlpha = 0.8; g.stroke();
+      g.setLineDash([]); g.lineWidth = 6; g.strokeStyle = '#060807'; g.globalAlpha = 0.85; g.stroke();
       g.setLineDash(guion); g.lineWidth = 2.5; g.strokeStyle = color; g.globalAlpha = 1; g.stroke(); g.setLineDash([]);
     };
-    if (d.suya != null) linea([[0, d.suya], [d.corte ?? BARRAS, d.suya]], tinte([180, 25, 15], [255, 140, 122]), [7, 5]);
+    if (d.suya != null) linea([[0, d.suya], [d.corte ?? BARRAS, d.suya]], '#f2937f', [7, 5]);
     // it's only yours once Shield has moved it; until then it's everybody's limit
-    if (d.mia && (d.mia.length > 1 || d.suya == null)) linea([...d.mia, [BARRAS, d.mia.at(-1)[1]]], d.mia.length > 1 ? tinte([0, 102, 74], [104, 232, 180]) : tinte([180, 25, 15], [255, 140, 122]), d.mia.length > 1 ? [] : [7, 5]);
+    if (d.mia && (d.mia.length > 1 || d.suya == null)) linea([...d.mia, [BARRAS, d.mia.at(-1)[1]]], d.mia.length > 1 ? '#66df9c' : '#f2937f', d.mia.length > 1 ? [] : [7, 5]);
     // a payment: the only light on in the city
     const lado = Math.max(9, b);
     for (const q of d.pagos) {
-      g.fillStyle = tinte([255, 255, 255], [23, 20, 61]); g.fillRect(x(q.i) + b / 2 - lado / 2 - 2, y(q.p) - 3, lado + 4, lado + 4);
-      g.fillStyle = tinte([0, 102, 74], [104, 232, 180]); g.fillRect(x(q.i) + b / 2 - lado / 2, y(q.p) - 1, lado, lado);
+      g.fillStyle = '#060807'; g.fillRect(x(q.i) + b / 2 - lado / 2 - 2, y(q.p) - 3, lado + 4, lado + 4);
+      g.fillStyle = '#66df9c'; g.shadowColor = '#66df9c'; g.shadowBlur = 22; g.fillRect(x(q.i) + b / 2 - lado / 2, y(q.p) - 1, lado, lado); g.shadowBlur = 0;
     }
-    if (d.corte != null) { const cx = x(d.corte), cy = y(d.suya), r = 8; g.beginPath(); g.moveTo(cx - r, cy - r); g.lineTo(cx + r, cy + r); g.moveTo(cx + r, cy - r); g.lineTo(cx - r, cy + r); g.lineWidth = 8; g.strokeStyle = tinte([255, 255, 255], [23, 20, 61]); g.stroke(); g.lineWidth = 4; g.strokeStyle = tinte([180, 25, 15], [255, 140, 122]); g.stroke(); }
+    if (d.corte != null) { const cx = x(d.corte), cy = y(d.suya), r = 8; g.beginPath(); g.moveTo(cx - r, cy - r); g.lineTo(cx + r, cy + r); g.moveTo(cx + r, cy - r); g.lineTo(cx - r, cy + r); g.lineWidth = 8; g.strokeStyle = '#060807'; g.stroke(); g.lineWidth = 4; g.strokeStyle = '#f2937f'; g.stroke(); }
   }
   function rotular() {
     const d = dibujo, m = d.mia ? d.mia.at(-1)[1] : null;
@@ -220,7 +226,7 @@
     $('t-caida').className = c < 0 ? 'baja' : '';
   }
   const cuando = (hora) => { const p = Object.fromEntries(NY.formatToParts(new Date(hora * 1000)).map((z) => [z.type, z.value])); return `${p.weekday} ${p.hour}:${p.minute}`; };
-  const hora = (luz) => { document.documentElement.dataset.hora = luz; document.querySelector('meta[name="theme-color"]').content = luz === 'noche' ? '#17143d' : '#a5d0f5'; };
+  const hora = (luz) => { document.documentElement.dataset.hora = luz; };
   const dice = (a, b) => { $('suceso').textContent = a; $('suceso-t').textContent = b; };
 
   async function alPagar(r, i) {
@@ -297,6 +303,7 @@
       fila('Paid from the reserve', usd(pagado), '$0', false, false));
     $('b-abrir').hidden = !n;
     lista();
+    if (window.shieldApp) window.shieldApp.hecho('crash');
     paso('p-lunes');
     if (innerWidth < 860) $('cartera').scrollIntoView({ block: 'start', behavior: quieto ? 'auto' : 'smooth' });
   }

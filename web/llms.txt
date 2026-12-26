@@ -1,0 +1,32 @@
+# Shield
+
+> Shield pays a stock-backed loan down before it gets liquidated, from a reserve the market can't see. It runs on BNB Chain mainnet, with real money. Built for the BNB Chain Privacy Hackathon: NEAR Intents (Confidential DeFi), ZEC and Nym tracks.
+
+People borrow against tokenized stocks on Lista Lending, on BNB Chain. Lista can liquidate a loan at any hour of the week. Shield watches the loan every minute and repays just enough when liquidation gets close. The money waits in a NEAR Intents confidential balance and reaches the loan through a vault whose address exists on BNB Chain only from the transaction that rescues the loan. Before a rescue nobody can tell that the loan is defended, with how much or when. Afterwards anyone can verify it in a browser.
+
+The website is one app around one real loan, ours. Four things can be done to it, with no wallet:
+
+- [Crash the market](https://shield.h10xindex.xyz/crash.html): a weekend on a copy of BNB Chain that runs in the page, with Lista's own lending contract. The only one of the four that is played.
+- [Save it yourself](https://shield.h10xindex.xyz/live.html): a button that launches a real rescue on mainnet. It takes a minute and a half.
+- [Rob the reserve](https://shield.h10xindex.xyz/near.html): the agent orders NEAR Intents to pay any address, for real, and NEAR refuses, because the owner's passkey never signed it.
+- [Check our word](https://shield.h10xindex.xyz/verificar.html): every rescue so far, checked by the browser against NEAR's public log and BNB Chain.
+
+## For judges
+
+- [The guide, with each track's criteria](https://shield.h10xindex.xyz/judges.html)
+- [Evidence, claim by claim](https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/EVIDENCE.md)
+- [Threat model: what stays private, from whom, and what doesn't](https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md)
+
+## How it works
+
+- [Architecture](https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/ARCHITECTURE.md)
+- [The enclave the agent runs in (Intel TDX)](https://shield.h10xindex.xyz/enclave.html): any browser checks its attestation
+- [The agent's traffic goes through the Nym mixnet](https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/NYM.md)
+- [Top-ups from shielded ZEC, and the way back](https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/ZEC.md)
+- [The problem, and every liquidation on Lista played again](https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/PROBLEM.md)
+
+## Public data
+
+- [Every rescue, with its seal, rules, decision and NEAR's receipt](https://shield.h10xindex.xyz/datos/defensa.json)
+- [Every loan against stocks on Lista, in totals](https://shield.h10xindex.xyz/datos/radar.json)
+- [Source code, MIT](https://github.com/sentinel-shield-bnb/sentinel-shield)

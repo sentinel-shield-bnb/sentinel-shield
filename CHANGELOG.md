@@ -2,6 +2,16 @@
 
 What changed in each version of Shield.
 
+## 0.19.0 (26 Dec 2026)
+
+- The website is one app. Its front page is our own loan, live on BNB Chain mainnet, and four things anybody can do to it: crash its market, save it, rob the reserve and check our word. What is played says so, and what is real money says so too. The judges' page is the guide to the four, with each track's criteria under them. Old links still work, and there are two short ones: `/judges` and `/owner`.
+- The button that launches a real rescue is open to everyone, with no code. `guest open` asks NEAR first whether it makes payments that small, and one signature of the owner adds the sealed vaults and the payments an hour it needs. Guests share half of what the signed rules allow, and whoever has a link goes first.
+- Anybody can try to rob the reserve. The agent orders NEAR Intents to pay the visitor's address, with its real key, and NEAR refuses. The answer comes signed by the key that the enclave's attestation commits to, and the browser checks it.
+- A study: every liquidation of a loan against stocks on Lista since June, played again with a reserve behind it. [With 20% of the debt, almost nine in ten would still be open](docs/PROBLEM.md#5-it-has-happened-182-times). The program is in [`estudio/`](estudio/).
+- The owner's side is in one page: the loan, the money, the guests, the rules and the button for everyone, each with its own button.
+- H10X's colours and typefaces, and the stocks' icons.
+- Fixed: the page with every stock's price didn't load since 0.17.0, because of a quote inside its script. A test now goes through every script of the website.
+
 ## 0.18.5 (26 Dec 2026)
 
 - The mixnet page answers in seconds. It asked about every stock market on Lista one call at a time, 340 kB of question and answer, and on a phone that took 107 seconds. Now it is one question of 23 kB that comes back almost empty: a small reader that travels inside the `eth_call` and is never deployed. A node that doesn't run it is asked the old way.

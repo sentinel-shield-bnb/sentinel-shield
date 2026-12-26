@@ -106,6 +106,13 @@ export function jsonDe(salida) {
   return JSON.parse(t.slice(Math.max(0, t.search(/^[{[]/m))));
 }
 
+/** The most that may leave the balance for a payment: 5 % over it, or ten cents if that is more, because
+ * part of the fee is fixed. The real request then goes out with what the preview says. */
+const conHolgura = (importe, decimales) => {
+  const [parte, fija] = [(importe * 105n) / 100n, importe + 10n ** BigInt(decimales) / 10n];
+  return parte > fija ? parte : fija;
+};
+
 export class Agente {
   /**
    * @param {{api: import("@near-intents-agent-api/sdk").AgentApi, io: {decir: (t: string) => void, preguntar: (t: string) => Promise<string>},
@@ -175,6 +182,18 @@ export class Agente {
     const importe = aAtomico("1", m.decimales);
     await this.asistente().withdraw(agent_id, { asset: m.asset, amount_out: importe.toString(), chain: CADENA, recipient: destino, max_amount_in: ((importe * 105n) / 100n).toString(), dry: true }, { idempotencyKey: createIdempotencyKey() });
     return true;
+  }
+
+  /** What a payment of `cantidad` would take out of the balance, asked with a free preview; it fails if
+   * NEAR does not take payments that small. Nothing moves. */
+  async cuesta({ cantidad, moneda: clave }) {
+    const { agent_id } = this.agente();
+    const destino = destinosDe((await this.api.getPolicy(agent_id)).policy)[0];
+    if (!destino) throw new Aviso("the policy has no destination to try a preview with");
+    const m = moneda(clave);
+    const importe = aAtomico(cantidad, m.decimales);
+    const q = await this.asistente().withdraw(agent_id, { asset: m.asset, amount_out: importe.toString(), chain: CADENA, recipient: destino, max_amount_in: conHolgura(importe, m.decimales).toString(), dry: true }, { idempotencyKey: createIdempotencyKey() });
+    return deAtomico(BigInt(q.quote?.amount_in ?? importe), m.decimales);
   }
 
   /** Whether the agent has a key of its own here and NEAR still accepts it (neither revoked nor expired). */
@@ -455,7 +474,7 @@ export class Agente {
     const instalado = s.details?.grant_install;
     if (instalado !== "installed") throw new Aviso(`agent created, but not its grant: ${instalado ?? "no data"}`);
     renameSync(this.ruta("grant.pendiente"), this.ruta("grant.token"));
-    const a = { agent_id: generado.agent_id, nombre, creado: new Date().toISOString(), destinos: destinosDe(politica), grant: { label: grant.label, expires_at: grant.expires_at } };
+    const a = { agent_id: generado.agent_id, nombre, creado: new Date().toISOString(), destinos: destinosDe(politica), porHora: politica.max_actions_per_hour, grant: { label: grant.label, expires_at: grant.expires_at } };
     escribirJson(this.ruta("agente.json"), a);
     this.decir(`Agent created: ${a.agent_id}. Its grant stays on the server; only your passkey can change the policy.`);
     return a;
@@ -674,7 +693,7 @@ export class Agente {
     const asistente = this.asistente();
     const base = { asset: m.asset, amount_out: importe.toString(), chain: CADENA, recipient: a };
     // preview: fee, budget and policy warnings, without moving anything
-    const q = await asistente.withdraw(agent_id, { ...base, max_amount_in: ((importe * 105n) / 100n).toString(), dry: true });
+    const q = await asistente.withdraw(agent_id, { ...base, max_amount_in: conHolgura(importe, m.decimales).toString(), dry: true });
     const entra = BigInt(q.quote?.amount_in ?? (importe * 103n) / 100n);
     this.decir(
       `Payment: ${importeDe(importe, m)} to ${a} on BSC · out of the balance ${importeDe(entra, m)} · fee ${q.fee ? `${q.fee.amount_usd} USD (${q.fee.percent} %)` : "-"}`,
@@ -873,7 +892,7 @@ export class Agente {
       r: [...extra, `Revision ${actual.revision} -> ${revision}`], ...enlace,
     });
     if (s.status !== "SUCCESS") throw new Aviso(`the change ended in ${s.status}${s.failure_code ? ` (${s.failure_code})` : ""}`);
-    escribirJson(this.ruta("agente.json"), { ...a, destinos: destinosDe(politica), cambiado: new Date().toISOString() });
+    escribirJson(this.ruta("agente.json"), { ...a, destinos: destinosDe(politica), porHora: politica.max_actions_per_hour, cambiado: new Date().toISOString() });
     return s;
   }
 
@@ -893,9 +912,10 @@ export class Agente {
   /**
    * Adds several destinations at once (the vaults of a loan), with one owner signature. With `propios`
    * (a set of addresses), the policy keeps only those of its earlier destinations: the enclave drops the
-   * vaults that were sealed outside it, whose seals someone else may know.
+   * vaults that were sealed outside it, whose seals someone else may know. `porHora`: the payments an
+   * hour that the rules will allow, if they change too.
    */
-  async agregarDestinos({ destinos: nuevos, moneda: clave, lineas = [], vaults = [], propios = null }) {
+  async agregarDestinos({ destinos: nuevos, moneda: clave, lineas = [], vaults = [], propios = null, porHora = null }) {
     const a = this.agente();
     const actual = (await this.api.getPolicy(a.agent_id)).policy;
     if (!actual) throw new Aviso("the current policy is not ready yet (policy_not_ready)");
@@ -905,7 +925,8 @@ export class Agente {
     const destinos = propios ? antes.filter((d) => propios.has(d)) : antes;
     const fuera = antes.length - destinos.length;
     const claves = activosDe(actual).map((x) => monedaDeAsset(x)?.clave).filter(Boolean);
-    if (!fuera && ds.every((d) => destinos.includes(d)) && claves.includes(m.clave)) return { status: "SUCCESS", sinCambios: true };
+    const deHora = actual.max_actions_per_hour ?? undefined;
+    if (!fuera && ds.every((d) => destinos.includes(d)) && claves.includes(m.clave) && (porHora ?? deHora) === deHora) return { status: "SUCCESS", sinCambios: true };
     const maximos = Object.values(actual.limits?.per_transaction ?? {}).map((x) => BigInt(x));
     if (!maximos.length) throw new Aviso("the current policy has no per-payment limit: use «change»");
     const maximo = maximos.reduce((x, y) => (y > x ? y : x));
@@ -913,9 +934,10 @@ export class Agente {
       destinos: [...destinos, ...ds],
       presupuestoDiarioUsd: actual.budget?.daily_usd,
       maximoPorPago: deAtomico(maximo, m.decimales),
-      accionesPorHora: actual.max_actions_per_hour ?? undefined,
+      accionesPorHora: porHora ?? deHora,
       monedas: [...new Set([...claves, m.clave])],
     });
+    if (porHora && porHora !== deHora) lineas = [...lineas, `At most ${porHora} payments an hour from now on${deHora ? ` (they were ${deHora})` : ""}, inside the same daily budget.`];
     if (fuera) lineas = [...lineas, `The policy stops allowing ${fuera} destination${fuera === 1 ? "" : "s"} sealed outside this enclave.`];
     return this.firmarPolitica(politica, lineas, vaults);
   }

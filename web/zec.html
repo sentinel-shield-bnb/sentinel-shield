@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shield: fill the reserve with shielded ZEC</title>
 <meta name="description" content="Fund the private reserve that defends a loan on BNB Chain with shielded ZEC: no sender to follow, and nothing on BNB Chain until it repays the loan.">
-<meta name="theme-color" content="#a5d0f5">
+<meta name="theme-color" content="#060807">
 <link rel="canonical" href="https://shield.h10xindex.xyz/zec.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Shield">
@@ -17,9 +17,10 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="A weekend on Shield's home page: NVIDIA has fallen 14%, the loan without Shield is liquidated, and the one with it is safe down to $97.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2314112f'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%23f4f3ff' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23ffd02e' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%23eef3ef' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%2366df9c' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="estilo.css">
 <script src="cielo.js"></script>
+<script src="app.js" defer></script>
 <script src="keccak.js" defer></script>
 <script src="comprobar.js" defer></script>
 <script src="near.js" defer></script>
@@ -29,29 +30,25 @@
 <body>
 <header class="cab-sitio">
   <a class="marca" href="./">
-    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 54 14v16c0 14-9.4 24.4-22 28-12.6-3.6-22-14-22-28V14z" fill="currentColor"/><path d="m21.5 31.5 7.5 7.5L43 25" fill="none" stroke="#ffd02e" stroke-width="6" stroke-linecap="square"/></svg>
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 54 14v16c0 14-9.4 24.4-22 28-12.6-3.6-22-14-22-28V14z" fill="#66df9c"/><path d="m21.5 31.5 7.5 7.5L43 25" fill="none" stroke="#060807" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span>Shield</span>
   </a>
-  <nav aria-label="Main">
-    <a href="./">Try it</a>
-    <a href="radar.html">Check a real loan</a>
-    <a href="verificar.html">Verify a rescue</a>
-    <a href="data.html">Live data</a>
-    <a href="judges.html">For judges</a>
-    <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">GitHub</a>
+  <nav class="partes" aria-label="Main">
+    <a href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="M10 20v-6h4v6"/></svg><span>Loan</span></a>
+    <a href="crash.html" data-paso="crash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6 6 4-4 8 9"/><path d="M21 11v6h-6"/></svg><span>Crash</span></a>
+    <a href="live.html" data-paso="save"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.6"/><path d="m5.7 5.7 3.7 3.7m5.2 5.2 3.7 3.7m0-12.6-3.7 3.7m-5.2 5.2-3.7 3.7"/></svg><span>Save</span></a>
+    <a href="near.html" data-paso="rob"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9.6c3-1.6 6-1.6 9.5.2 3.5-1.8 6.5-1.8 9.5-.2-.3 4.6-2.6 7.2-5.2 7.2-2 0-3-1.7-4.3-1.7s-2.3 1.7-4.3 1.7c-2.6 0-4.9-2.6-5.2-7.2z"/><path d="M6.8 12.2h2.6m5.2 0h2.6"/></svg><span>Rob</span></a>
+    <a href="verificar.html" aria-current="true" data-paso="check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.4 8.2-8 9.5C7.4 20.2 4 17 4 12V6z"/><path d="m8.4 12 2.6 2.6 4.6-5"/></svg><span>Check</span></a>
   </nav>
-  <details class="menu">
-    <summary>Menu</summary>
-    <nav aria-label="Main">
-      <a href="./">Try it</a>
-      <a href="radar.html">Check a real loan</a>
-      <a href="verificar.html">Verify a rescue</a>
-      <a href="data.html">Live data</a>
-      <a href="judges.html">For judges</a>
-      <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">GitHub</a>
-    </nav>
-  </details>
+  <a class="para-jurado" href="judges.html">For judges</a>
 </header>
+
+<nav class="apartados" aria-label="Check">
+  <a href="verificar.html">Rescues</a>
+  <a href="enclave.html">Enclave</a>
+  <a href="nym.html">Mixnet</a>
+  <a href="zec.html" aria-current="page">Zcash</a>
+</nav>
 
 <main>
   <section id="recarga" class="hero corta" hidden>
@@ -117,7 +114,7 @@
 
 <footer class="pie">
   <p id="hora-ny"></p>
-  <p><a href="enclave.html">The enclave</a> · <a href="nym.html">The mixnet</a> · <a href="zec.html">Top-ups in ZEC</a> · <a href="panel.html">The owner's panel</a></p>
+  <p><a href="radar.html">Your own loan</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's side</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
   <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
 </footer>
 </body>

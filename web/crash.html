@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en" data-hora="dia" data-campana>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Crash the market · Shield</title>
+<meta name="description" content="Borrow against NVIDIA, hide a reserve, ring the closing bell and see who keeps their shares. Lista's own contract decides, on a copy of BNB Chain in your browser.">
+<meta name="theme-color" content="#060807">
+<link rel="canonical" href="https://shield.h10xindex.xyz/crash.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Shield">
+<meta property="og:url" content="https://shield.h10xindex.xyz/crash.html">
+<meta property="og:title" content="Wall Street sleeps. Your loan doesn't.">
+<meta property="og:description" content="Borrow against NVIDIA, hide a reserve, ring the closing bell and see who keeps their shares. Lista's own contract decides, on a copy of BNB Chain in your browser.">
+<meta property="og:image" content="https://shield.h10xindex.xyz/previa.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Shield: this loan is real, do your worst. The week of NVIDIA's price drawn as a city at night, over the line where the loan would be liquidated.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%23eef3ef' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%2366df9c' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preload" href="fuentes/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fuentes/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fuentes/doto.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="finde.css">
+<script src="app.js" defer></script>
+<script src="keccak.js" defer></script>
+<script src="abi.js" defer></script>
+<script src="mundo.js" defer></script>
+<script src="finde.js" defer></script>
+</head>
+<body>
+<header class="cab-sitio">
+  <a class="marca" href="./">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 54 14v16c0 14-9.4 24.4-22 28-12.6-3.6-22-14-22-28V14z" fill="#66df9c"/><path d="m21.5 31.5 7.5 7.5L43 25" fill="none" stroke="#060807" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Shield</span>
+  </a>
+  <nav class="partes" aria-label="Main">
+    <a href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="M10 20v-6h4v6"/></svg><span>Loan</span></a>
+    <a href="crash.html" aria-current="page" data-paso="crash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6 6 4-4 8 9"/><path d="M21 11v6h-6"/></svg><span>Crash</span></a>
+    <a href="live.html" data-paso="save"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.6"/><path d="m5.7 5.7 3.7 3.7m5.2 5.2 3.7 3.7m0-12.6-3.7 3.7m-5.2 5.2-3.7 3.7"/></svg><span>Save</span></a>
+    <a href="near.html" data-paso="rob"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9.6c3-1.6 6-1.6 9.5.2 3.5-1.8 6.5-1.8 9.5-.2-.3 4.6-2.6 7.2-5.2 7.2-2 0-3-1.7-4.3-1.7s-2.3 1.7-4.3 1.7c-2.6 0-4.9-2.6-5.2-7.2z"/><path d="M6.8 12.2h2.6m5.2 0h2.6"/></svg><span>Rob</span></a>
+    <a href="verificar.html" data-paso="check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.4 8.2-8 9.5C7.4 20.2 4 17 4 12V6z"/><path d="m8.4 12 2.6 2.6 4.6-5"/></svg><span>Check</span></a>
+  </nav>
+  <a class="para-jurado" href="judges.html">For judges</a>
+</header>
+
+<main class="portada">
+  <section class="prueba" id="try" aria-label="Try it">
+    <div class="titulo">
+      <p class="en-vivo ensayo">On a copy of BNB Chain, in your browser</p>
+      <h1>Wall Street sleeps. <span class="ancha">Your loan doesn't.</span></h1>
+      <p class="lead">Borrow against NVIDIA, ring the closing bell and see who keeps their shares.</p>
+    </div>
+
+    <div class="cartera" id="cartera">
+      <h2 class="chico"><span>Your wallet</span><span class="dir" id="d-tu"></span></h2>
+      <dl class="saldos">
+        <div><dt>NVIDIA</dt><dd class="con-icono chica"><img class="accion" src="acciones/NVDA.png" alt="" width="32" height="32"><span id="s-acciones">74</span></dd></div>
+        <div><dt>Dollars</dt><dd id="s-dolares">0</dd></div>
+        <div><dt>You owe</dt><dd id="s-deuda">0</dd></div>
+        <div class="oculta" id="f-reserva" hidden><dt>Hidden</dt><dd id="s-reserva"></dd></div>
+      </dl>
+      <div class="mando" id="mando">
+        <form id="p-prestar">
+          <label class="cifra" for="deuda"><span>Borrow against your shares</span><output id="deuda-n" class="n"></output></label>
+          <input id="deuda" type="range" min="2000" max="7400" step="100" value="6500">
+          <p class="pista" id="deuda-t"></p>
+          <button class="boton" type="submit" id="b-prestar">Borrow</button>
+        </form>
+        <form id="p-guardar" hidden>
+          <label class="cifra" for="reserva"><span>Hide money behind the loan</span><output id="reserva-n" class="n"></output></label>
+          <input id="reserva" type="range" min="0" max="4000" step="100" value="2000">
+          <p class="pista" id="reserva-t">In a confidential NEAR Intents balance. It's yours, and it can only pay your own debt.</p>
+          <button class="boton" type="submit" id="b-guardar">Hide it</button>
+        </form>
+        <form id="p-campana" hidden>
+          <fieldset class="semanas">
+            <legend>How far does NVIDIA fall over the weekend?</legend>
+            <label><input type="radio" name="caida" value="8"><b>−8%</b>A bad one</label>
+            <label><input type="radio" name="caida" value="17" checked><b>−17%</b>DeepSeek Monday</label>
+            <label><input type="radio" name="caida" value="30"><b>−30%</b>A crash</label>
+          </fieldset>
+          <button class="boton" type="submit" id="b-campana">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a1.6 1.6 0 0 1 1.6 1.6v.5A6 6 0 0 1 18 11v4l2 3H4l2-3v-4a6 6 0 0 1 4.4-5.9v-.5A1.6 1.6 0 0 1 12 3zM9.6 19.4h4.8a2.4 2.4 0 0 1-4.8 0z" fill="currentColor"/></svg>
+            Ring the closing bell</button>
+        </form>
+        <div id="p-noche" hidden>
+          <div aria-live="polite">
+            <p class="suceso" id="suceso" tabindex="-1"></p>
+            <p class="pista" id="suceso-t"></p>
+          </div>
+          <button class="texto" type="button" id="b-saltar">Skip to Monday</button>
+        </div>
+        <div id="p-lunes" hidden>
+          <p class="suceso" id="final" tabindex="-1"></p>
+          <table class="resultado">
+            <thead><tr><th scope="col"><span class="sr">What</span></th><th scope="col">You</th><th scope="col">Without Shield</th></tr></thead>
+            <tbody id="tabla-final"></tbody>
+          </table>
+          <div class="dos-botones">
+            <a class="boton" href="live.html" data-tras="crash">Next: save it yourself</a>
+            <button class="boton secundario" type="button" id="b-otra">Another weekend</button>
+          </div>
+        </div>
+        <p class="pista" id="fallo" hidden></p>
+        <noscript><p class="pista">The chain runs in your browser, so this needs JavaScript.</p></noscript>
+      </div>
+    </div>
+
+    <div class="escena" id="escena">
+      <div class="tablero" aria-hidden="true"><span id="t-hora">FRI 15:45</span><span id="t-precio">NVDA 135.00</span><span id="t-caida"></span></div>
+      <div class="grafico" id="grafico" role="img" aria-label="NVIDIA's price over the weekend, and the price at which each loan can be liquidated">
+        <canvas id="lienzo"></canvas>
+        <span class="raya suya" id="r-suya" hidden></span>
+        <span class="raya mia" id="r-mia" hidden></span>
+      </div>
+    </div>
+
+    <section class="registro" id="registro">
+      <h2 class="chico">What everyone else sees</h2>
+      <dl>
+        <div><dt>Your loan</dt><dd id="v-prestamo">None yet</dd></div>
+        <div><dt>Behind it</dt><dd id="v-detras">Nothing</dd></div>
+        <div id="f-cuando" hidden><dt>Pays when</dt><dd><span class="tachado" id="v-cuando"></span></dd></div>
+        <div id="f-quien" hidden><dt>Pays from</dt><dd id="v-quien"></dd></div>
+      </dl>
+      <div class="intento" id="intento" hidden>
+        <button type="button" id="b-liquidar">Try to liquidate it</button>
+        <button type="button" id="b-abrir" hidden>Open the seals</button>
+        <p id="v-intento" aria-live="polite"></p>
+      </div>
+    </section>
+  </section>
+  <details class="dentro" id="dentro">
+    <summary>No video: a copy of BNB Chain runs in this page, with Lista's own lending contract. Nobody can crash the real market for you, so this one of the four is played. <span id="dentro-n"></span></summary>
+    <ol id="lista-txs"></ol>
+  </details>
+
+</main>
+<footer class="pie">
+  <p><a href="radar.html">Your own loan</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's side</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
+  <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
+</footer>
+</body>
+</html>

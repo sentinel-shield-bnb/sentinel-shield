@@ -1,13 +1,14 @@
-// A guest's page: with the code of a link the owner gave out, it orders a small and real rescue from the
-// enclave, follows it and leads to its proof. The code travels after the #, so no server sees it in the
-// address; this page sends it only to the enclave published with this website.
+// «Save it yourself»: it orders a small and real rescue from the enclave, follows it and leads to its proof.
+// The button is open to everyone while the owner keeps it so. Whoever has a code from the owner goes first:
+// it travels after the #, so no server sees it in the address, and only the enclave gets it from here.
 (function () {
   'use strict';
   const C = window.shieldComprobar;
   const T = window.shieldTee;
   const $ = (id) => document.getElementById(id);
   const RPCS = ['https://bsc-dataseed.bnbchain.org', 'https://bsc-rpc.publicnode.com'];
-  const codigo = location.hash.slice(1);
+  const app = window.shieldApp;
+  let codigo = app.codigo();
   let origen = null;
   let maquina = null; // what this browser found out about the enclave: {ok, texto}
   let turno = null;
@@ -36,7 +37,7 @@
   const plural = (n, t) => `${n} ${t}${n === 1 ? '' : 's'}`;
 
   async function pedir(m) {
-    const r = await fetch(`${origen}/live`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: codigo, ...m }) });
+    const r = await fetch(`${origen}/live`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...(codigo ? { code: codigo } : {}), ...m }) });
     if (r.status === 429) throw new Error('Too many questions at once. Try again in a minute.');
     if (!r.ok) throw new Error('The enclave did not take it.');
     return r.json();
@@ -91,12 +92,12 @@
       }
       await espera(5000);
     }
-    b.replaceWith(el('a', { class: 'boton', href: `verificar.html#vault=${vault}` }, 'Check it yourself'));
+    b.replaceWith(el('a', { class: 'boton secundario', href: `verificar.html#vault=${vault}` }, 'See its proof'));
   }
 
   async function terminado(run, segundos) {
     const usd = run.asset || 'USDC';
-    const falta = el('button', { type: 'button', class: 'boton', disabled: true }, 'The proof is on its way…');
+    const falta = el('button', { type: 'button', class: 'boton secundario', disabled: true }, 'The proof is on its way…');
     pintar(
       titulo('Done', segundos ? `in ${plural(segundos, 'second')}` : null),
       el('p', { class: 'grande' }, `${C.resumida(run.debtBefore, 2)} → ${C.resumida(run.debtAfter, 2)} ${usd}`),
@@ -105,8 +106,9 @@
         el('div', {}, el('dt', {}, 'Sealed address'), el('dd', {}, enlace(`https://bscscan.com/address/${run.vault}`, `${run.vault.slice(0, 8)}…${run.vault.slice(-6)}`))),
         run.paymentTx ? el('div', {}, el('dt', {}, 'Payment'), el('dd', {}, tx(run.paymentTx, 'on BscScan'))) : null,
         el('div', {}, el('dt', {}, 'Rescue'), el('dd', {}, tx(run.rescueTx, 'on BscScan')))),
-      el('div', { class: 'botones' }, falta, turno && turno.left > 0 ? boton('Back to the button', empezar, 'boton secundario') : null),
+      el('div', { class: 'botones' }, el('a', { class: 'boton', href: 'near.html', 'data-tras': 'save' }), falta),
       letra('The proof has the sealed rules, NEAR’s receipt and the order you gave. It takes a minute or two to get here.'));
+    app.hecho('save');
     pintarPasos(run);
     esperarPrueba(run.vault, falta);
     const r = await reciboBnb(run.rescueTx);
@@ -169,53 +171,67 @@
     }
   }
 
+  const hace = (iso) => {
+    const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
+    return m < 2 ? 'a moment ago' : m < 90 ? `${m} minutes ago` : m < 36 * 60 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`;
+  };
+  /** The last one that anybody launched, for whoever has to wait. */
+  async function elUltimo(p) {
+    const x = await enCurso().catch(() => null);
+    if (x && x.state === 'done') p.replaceChildren(`The last one went off ${hace(x.asked)}: ${x.amount} ${x.asset || 'USDC'}. `, enlace(`verificar.html#vault=${x.vault}`, 'See it, with its proof'), '.');
+  }
+
   function mostrar() {
     const t = turno;
-    if (!t.valid) return pintar(titulo('This link opens nothing'), el('p', {}, 'It was taken back, it has expired, or a part of it got lost on the way. Copy it whole from where you found it.'), verUltimo());
-    const cuenta = `${plural(t.left, 'rescue')} left`;
+    const ultimo = letra('Meanwhile, ', enlace('verificar.html', 'check a rescue that already happened'), '.');
+    if (!t.valid) return pintar(titulo('The button is closed now'), el('p', {}, 'Its owner opens it from time to time, because every press spends real money. All the rescues it has launched are in the list, with their proofs.'), ultimo);
+    const cuenta = t.open ? null : `${plural(t.left, 'rescue')} left`;
     if (t.reason === 'busy') {
       pintar(titulo('Another one is running', cuenta));
       return enCurso().then((r) => r && seguir(r, true)).catch(() => {});
     }
     const no = {
-      used: ['This link is used up', 'Its rescues are done. They are all in the live data, with their proofs.'],
-      wait: ['A short wait', `Shield takes three of these an hour. The next one can start in ${plural(t.wait, 'minute')}.`],
+      used: t.open ? ['That was the last one', 'The owner set aside a number of rescues for this button, and they are all done. The list has every one, with its proof.'] : ['This link is used up', 'Its rescues are done. They are all in the list, with their proofs.'],
+      wait: ['A short wait', `Shield only takes some of these an hour, and keeps the rest of its limit for the loan. The next one can start in ${plural(t.wait, 'minute')}.`],
       closed: ['Not right now', 'The loan’s own defense comes first. Try again in a while.'],
-      new: ['Almost ready', 'This link has just been made. The enclave opens it on its next round, in a minute or two.'],
+      new: ['Almost ready', 'It has just been opened. The enclave gets to it on its next round, in a minute or two.'],
     }[t.reason];
     if (t.reason === 'new') setTimeout(() => { if (turno === t) empezar(); }, 20000);
-    if (no) return pintar(titulo(no[0], t.reason === 'used' ? null : cuenta), el('p', {}, no[1]), el('div', { class: 'botones' }, t.reason === 'used' ? null : boton('Look again', empezar, 'boton secundario')), verUltimo());
+    if (no) {
+      elUltimo(ultimo);
+      return pintar(titulo(no[0], t.reason === 'used' ? null : cuenta), el('p', {}, no[1]), el('div', { class: 'botones' }, t.reason === 'used' ? null : boton('Look again', empezar, 'boton secundario')), ultimo);
+    }
     const b = boton(`Launch a rescue of ${t.amount} USDC`, () => lanzar(b));
-    pintar(titulo(t.name, cuenta), el('p', {}, 'Nothing to sign and nothing to pay. It’s our loan and our money.'), el('div', { class: 'botones' }, b));
+    pintar(titulo(t.open ? 'It’s your turn' : t.name, cuenta), el('p', {}, 'Nothing to sign and nothing to pay. It’s our loan and our money.'), el('div', { class: 'botones' }, b));
   }
-
-  const verUltimo = () => letra('Meanwhile, ', enlace('verificar.html', 'verify a rescue that already happened'), ' or ', enlace('./', 'survive a weekend on the copy'), '.');
 
   async function empezar() {
     $('pasos').replaceChildren();
-    if (!codigo) return pintar(titulo('You need a link'), el('p', {}, 'Judges have one in our submission. It carries a code, and with it this page shows the button.'), verUltimo());
     pintar(titulo('Asking the enclave…'));
     try {
       if (!origen) {
         const r = await fetch('tee-app.json', { cache: 'no-store' });
-        if (!r.ok) return pintar(titulo('Not open yet'), el('p', {}, 'The button talks to Shield’s enclave, and there is none yet.'), verUltimo());
+        if (!r.ok) return pintar(titulo('Not open yet'), el('p', {}, 'The button talks to Shield’s enclave, and there is none yet.'));
         const o = String((await r.json()).origen).replace(/\/+$/, '');
         if (!/^https:\/\/[a-z0-9.-]+\.phala\.network$/.test(o)) throw new Error('This website names no enclave that can be trusted.');
         origen = o;
       }
       turno = await pedir({});
+      // a code that opens nothing any more: there is still the button for everyone
+      if (!turno.valid && codigo) {
+        codigo = null;
+        turno = await pedir({});
+      }
       mostrar();
     } catch (e) {
-      pintar(titulo('The enclave doesn’t answer'), el('p', { class: 'error' }, /fetch|load|network/i.test(e.message) ? 'It may be restarting. Try again in a minute.' : e.message), el('div', { class: 'botones' }, boton('Try again', empezar)), verUltimo());
+      pintar(titulo('The enclave doesn’t answer'), el('p', { class: 'error' }, /fetch|load|network/i.test(e.message) ? 'It may be restarting. Try again in a minute.' : e.message), el('div', { class: 'botones' }, boton('Try again', empezar)));
     }
   }
 
   // the machine is checked once, beside everything else: the same check as the enclave's page
-  if (codigo) {
-    T.comprobarPublicado().then((x) => {
-      if (!x.app) return;
-      maquina = x.resultado.ok ? { ok: true, texto: 'It runs the published code: Intel’s signature is right.' } : { ok: false, texto: 'Something doesn’t match. See the enclave’s page.' };
-    }).catch(() => { maquina = { ok: false, texto: 'It can’t be checked right now. The enclave’s page says more.' }; });
-  }
+  T.comprobarPublicado().then((x) => {
+    if (!x.app) return;
+    maquina = x.resultado.ok ? { ok: true, texto: 'It runs the published code: Intel’s signature is right.' } : { ok: false, texto: 'Something doesn’t match. See the enclave’s page.' };
+  }).catch(() => { maquina = { ok: false, texto: 'It can’t be checked right now. The enclave’s page says more.' }; });
   empezar();
 })();

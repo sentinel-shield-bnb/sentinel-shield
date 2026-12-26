@@ -49,7 +49,28 @@ That is why Shield hides all three until the moment it acts:
 
 After the rescue, everything becomes provable. See [THREAT_MODEL.md](THREAT_MODEL.md) for exactly what stays private, from whom, and what does not.
 
-## 5. Who has this problem
+## 5. It has happened 182 times
+
+Lista opened its markets against stocks on 18 June 2026. By 10 December, liquidators had been there 224 times: **182 loans of 60 borrowers, against 67 stocks and funds**, $176,962 of debt repaid by others and $16,471 of penalties on top. That is what Shield's radar has read from the contract's events.
+
+Would a reserve have helped? [`estudio/liquidaciones.mjs`](../estudio/liquidaciones.mjs) plays each of those loans again. It takes the price of its first liquidation, and what the same stock did during the following week on Hyperliquid, where it trades day and night. At the limit, a further fall of 10% is survived by paying back 10% of the debt, so the reserve a loan needed is the deepest fall of its week. There are round-the-clock prices for 139 of the 182:
+
+| Reserve behind the loan | Still open a week later |
+| --- | --- |
+| 5% of the debt | 52 of 139 (37%) |
+| 10% | 81 (58%) |
+| 15% | 106 (76%) |
+| **20%** | **124 (89%)** |
+| 25% | 132 (95%) |
+| 40% | 139 (100%) |
+
+Half of them needed 7.9% or less. A borrower who owes $6,500, as in the [example](BUSINESS.md#the-value-in-numbers), would have needed $1,300 put aside.
+
+And would Shield have been in time? Its line is 15 points of LTV under Lista's limit on our own loan. The price history shows when 87 of these loans crossed that line: **the fastest took 17 hours to get from there to the limit**, and half took more than twelve days. Shield takes about two minutes. The deepest fall of any of those stocks within two hours was 27.9%, on 5 November 2026: SOXLB, a fund that multiplies the semiconductor index by three. To get past Shield, a price has to fall some 20% in two minutes.
+
+What the study leaves out: what each borrower did in between, a week of interest, and the 43 loans without round-the-clock prices. It takes each loan as if it had just reached the limit when it was first liquidated, which is when a liquidator gets there.
+
+## 6. Who has this problem
 
 - **Long-term holders who borrow against their stock** instead of selling it. Lista itself promotes supplying NVDAB and borrowing a stablecoin against it [5].
 - **Funds and treasuries holding tokenized equities.** They need to borrow without broadcasting their defense capacity.

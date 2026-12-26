@@ -166,6 +166,28 @@ test("protecting a loan: the page recomputes the new vault from its seal and the
   }
 });
 
+test("the button for everyone: twenty-four vaults and more payments an hour in one signature, that the phone recomputes whole", async () => {
+  const { ag, salida } = await creado();
+  const vs = Array.from({ length: 24 }, () => {
+    const s = nuevoSello({ caida: 10, disparo: 15.5, objetivo: 19.5 });
+    const v = C.direccionVault({ fabrica: FABRICA, moolah: contrato.moolah, mercado: MERCADO, prestatario: PRESTATARIO, dueno: PRESTATARIO, sello: s.sello, bytecode: contrato.bytecode });
+    return { v, mercado: MERCADO, prestatario: PRESTATARIO, dueno: PRESTATARIO, nonce: s.nonce, reglas: s.texto, fabrica: FABRICA };
+  });
+  await ag.agregarDestinos({ destinos: vs.map((x) => x.v), moneda: "usdc", vaults: vs, porHora: 20, lineas: ["24 more invisible vaults in reserve"] });
+  const enlace = [...salida].reverse().find((l) => l.includes("dueno.html#z="));
+  assert.ok(enlace.length < 12_000, `a phone opens it whole: ${enlace.length} characters`);
+  const d = await ultimoEnlace(salida);
+  const r = await R.comprobar(d, contrato);
+  assert.equal(r.ok, true, r.fallos.join(" "));
+  assert.equal(r.destinos.filter((x) => x.nuevo).length, 24);
+  assert.ok(r.politica.some((l) => /20/.test(l) && /hour/.test(l)), r.politica.join(" | "));
+  assert.ok(salida.some((l) => l.includes("At most 20 payments an hour from now on (they were 6)")) || JSON.stringify(d.r).includes("At most 20 payments an hour from now on (they were 6)"));
+  // one of them changed by a hacked server, and signing is off
+  const otra = copia(d);
+  otra.vs[17].reglas = otra.vs[17].reglas.replace("15.5", "5");
+  assert.equal((await R.comprobar(otra, contrato)).ok, false);
+});
+
 test("freezing by owner message: the page checks the message only asks to freeze this agent", async () => {
   const datos = (action, agente = "agt_1", t = "agent_freeze") => {
     const m = { chain_id: "mainnet", signer_id: "dueno.near", timestamp: "2026-12-19T09:00:00Z", payload: R.canonico({ action, agent_id: agente, nonce: "ab".repeat(32) }) };

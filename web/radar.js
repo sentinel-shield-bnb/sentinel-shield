@@ -70,6 +70,7 @@
   }
 
   // ----- the radar
+  const marca = (s) => el('span', { class: 'con-icono' }, window.shieldAccion(s), s);
   const cifra = (nombre, valor, detalle, clase) => el('li', {}, el('span', {}, nombre), el('b', { class: clase }, valor), el('span', { class: 'bajo' }, detalle));
 
   function pintarRadar() {
@@ -108,7 +109,7 @@
     const filas = (radar.stocks || []).slice(0, 60).map((s) => {
       const g = senales.get(s.symbol);
       return el('tr', {},
-        el('td', { class: 'simbolo' }, s.symbol, el('span', { class: 'bajo' }, uno(s.loans, 'loan'))),
+        el('td', { class: 'simbolo' }, marca(s.symbol), el('span', { class: 'bajo' }, uno(s.loans, 'loan'))),
         el('td', { class: 'num' }, usd(s.debtUsd)),
         el('td', { class: 'num' }, s.nearestDropPct == null ? '' : s.nearestDropPct === 0 ? 'over the limit' : `a ${pct(s.nearestDropPct)} fall`, s.medianDropPct == null ? '' : el('span', { class: 'bajo' }, `half of them, ${pct(s.medianDropPct)}`)),
         el('td', { class: 'num extra' }, g && g.vsListaPct != null ? [`${g.vsListaPct > 0 ? '+' : '−'}${Math.abs(g.vsListaPct).toFixed(2)}%`, el('span', { class: 'bajo' }, g.market)] : ''));
@@ -122,7 +123,7 @@
       ? el('div', { class: 'tabla' }, el('table', { class: 'estrecha' }, el('thead', {}, el('tr', {}, el('th', {}, 'When'), el('th', {}, 'Stock'), el('th', { class: 'num' }, 'Debt repaid by the liquidator'))),
         el('tbody', {}, ult.map((x) => el('tr', {},
           el('td', {}, x.t_ms ? fecha(x.t_ms) : '', x.offHours == null ? '' : el('span', { class: 'bajo' }, x.offHours ? 'off-hours' : 'regular hours')),
-          el('td', { class: 'simbolo' }, x.symbol),
+          el('td', { class: 'simbolo' }, marca(x.symbol)),
           el('td', { class: 'num' }, usd(x.repaidUsd), el('span', { class: 'bajo' }, enlaceTx(x.tx, 'transaction'))))))))
       : el('p', { class: 'nota' }, 'No liquidation of a stock-backed loan in the blocks read so far.'));
   }
@@ -175,7 +176,7 @@
     const base = { colateral: x.colateral, deuda: x.deuda, precio: e.precio, lltv: BigInt(m.lltv), disparoPuntos: REGLAS.disparo, objetivoPuntos: REGLAS.objetivo, minimo: e.minimo };
     const ahora = A.plan({ ...base, caidaPct: fueraAhora ? REGLAS.caida : 0, factor: fueraAhora ? factor : null });
     const fin = A.plan({ ...base, caidaPct: REGLAS.caida, factor });
-    if (ahora.decision === 'sin_precio') return el('div', { class: 'tarjeta' }, el('div', { class: 'cab' }, el('h2', {}, `${m.symbol}/${m.loanSymbol}`)), el('p', { class: 'det' }, 'No price for this stock right now, so its LTV cannot be computed.'));
+    if (ahora.decision === 'sin_precio') return el('div', { class: 'tarjeta' }, el('div', { class: 'cab' }, el('h2', { class: 'con-icono' }, window.shieldAccion(m.symbol), `${m.symbol}/${m.loanSymbol}`)), el('p', { class: 'det' }, 'No price for this stock right now, so its LTV cannot be computed.'));
     const ltv = A.aPct(ahora.ltv);
     const deudaUsd = unidades(x.deuda, m.decLoan) * (e.usdPrestado || 1);
     const colateral = unidades(x.colateral, m.decCollateral);
@@ -195,7 +196,7 @@
       : el('p', { class: 'shield-dice' }, el('strong', {}, 'Shield would watch: '), `${fueraAhora ? 'off-hours' : "outside New York's regular hours"}, its forecast (a ${REGLAS.caida}% drop${factor != null ? ', from the lower 24/7 price' : ''}) puts this loan at ${pct(p.previsto)}, under its ${pct(disparo)} trigger. It would repay just enough if ${m.symbol} fell to about ${usd(precioDisparo)} off-hours${e.usdColateral ? ` (${pct((precioDisparo / e.usdColateral - 1) * 100)} from ${usd(e.usdColateral)})` : ''}.`);
     return el('div', { class: 'tarjeta' },
       el('div', { class: 'cab' },
-        el('h2', {}, `${m.symbol}/${m.loanSymbol}`),
+        el('h2', { class: 'con-icono' }, window.shieldAccion(m.symbol), `${m.symbol}/${m.loanSymbol}`),
         e.abierta === false ? el('span', { class: 'pill aviso' }, 'switched off on Lista') : null,
         el('span', { class: 'pill ' + (ahora.decision === 'defender' ? 'aviso' : 'ok') }, ahora.decision === 'defender' ? 'Shield would defend now' : 'Shield would watch')),
       barra(p),
@@ -250,9 +251,6 @@
   }
 
   document.addEventListener('DOMContentLoaded', async () => {
-    // two of the menu's links stay on this page: close it when one is followed
-    const menu = document.querySelector('.menu');
-    menu.addEventListener('click', (ev) => { if (ev.target.closest('a')) menu.open = false; });
     $('formulario').addEventListener('submit', (ev) => {
       ev.preventDefault();
       const a = $('direccion').value.trim();

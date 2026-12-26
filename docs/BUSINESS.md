@@ -8,7 +8,7 @@
 | **Funds and treasuries** holding tokenized equities | A visible backstop broadcasts their defense capacity to anyone who wants to push the price | The same protection, with the reserve, the rules and the protected positions hidden until used |
 | **Lending protocols and curators** listing bStocks (Lista, its curators, later other lenders) | Thin off-hours markets mean cascades of liquidations and bad-debt risk | An opt-in protection layer that keeps borrowers healthy, which they can offer in their own interface |
 
-Lista's bStocks market is young and growing. Borrowing utilization went from 5.5 % to 46.2 % in under three months, on a collateral base of $9.64 million, with new bStocks being added (see [PROBLEM.md](PROBLEM.md)).
+Lista's bStocks market is young and growing. Borrowing utilization went from 5.5 % to 46.2 % in under three months, on a collateral base of $9.64 million, with new bStocks being added (see [PROBLEM.md](PROBLEM.md)). And it gets liquidated: 182 loans between June and December 2026. [Played again](PROBLEM.md#5-it-has-happened-182-times) with 20% of the debt in reserve, almost nine in ten would have stayed open.
 
 ## The value, in numbers
 
@@ -38,13 +38,14 @@ No token. Three simple sources of revenue, all cheaper for the user than the liq
 
 ## Roadmap
 
-What is done, version by version, is in the [changelog](../CHANGELOG.md): the watcher, the confidential reserve, invisible vaults, four mainnet rescues (two of them automatic, and the last one launched by a guest with a link), the owner's phone checks, private submission, funding from another network, the owner's panel, the auditor's link, the Lista radar, NEAR's receipts in the public verifier and top-ups from shielded ZEC, all in December 2026.
+What is done, version by version, is in the [changelog](../CHANGELOG.md): the watcher, the confidential reserve, invisible vaults, rescues on mainnet (automatic, and launched by whoever presses the website's button), the owner's phone checks, private submission, funding from another network, the owner's panel, the auditor's link, the Lista radar, NEAR's receipts in the public verifier and top-ups from shielded ZEC, all in December 2026.
 
 | Milestone | Date | Content | Status |
 | --- | --- | --- | --- |
 | Agent in an attested TEE | Dec 2026 – Jan 2027 | The agent's keys and the rules live only inside an enclave that the owner's phone, and anyone's browser, can check | [Live](https://shield.h10xindex.xyz/enclave.html) since 24 December 2026 |
 | The agent behind the Nym mixnet, and rescues a guest can launch | Dec 2026 | Whoever answers the agent can't tell where it runs; anyone with a link sees a real rescue happen | [Live](https://shield.h10xindex.xyz/nym.html) with v0.17 |
 | Alerts, the way back to shielded ZEC and an ID on BNB Chain | Dec 2026 | The owner's own devices are told when Shield pays or needs them; the reserve can leave without touching BNB Chain; anyone finds the agent in the public registry and checks its machine | In use since 25 and 26 Dec 2026, v0.18 |
+| One app: a real loan that anybody can save, rob or check | Dec 2026 | The website's button is open to everyone, anybody can ask NEAR for the reserve and be refused, and every liquidation on Lista has been played again | [v0.19](https://shield.h10xindex.xyz) |
 | v1.0: hackathon submission | Jan 2027 | Demo and pitch videos, final evidence | Planned |
 | Owner dashboard and hosted mode | Q1 2027 | Loan health, forecasts and proofs per owner; multi-owner service; second keeper on a separate host; external contract review | Planned |
 | Lending-partner pilot | Q2 2027 | "Protect this loan" inside a lender's interface | Planned |

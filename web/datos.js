@@ -1,6 +1,6 @@
 'use strict';
-// Live data: datos/shield.json (every price and switch the watcher has recorded) and
-// datos/defensa.json (every rescue). All values come from those files; nothing is sent anywhere.
+// Prices: datos/shield.json, every price and switch the watcher has recorded. All values come from that
+// file; nothing is sent anywhere.
 (() => {
   const REFRESCO_MS = 60_000;
   const RETRASO_MS = 5 * 60_000;
@@ -165,11 +165,12 @@
     $('global').hidden = false;
   }
 
+  const marca = (s) => el('span', { class: 'con-icono' }, window.shieldAccion(s), s);
   function pintarAcciones(d) {
     filas('acciones', d.stocks.map((s) => {
       const cambio = s.price != null && s.price24h ? (s.price / s.price24h - 1) * 100 : null;
       return el('tr', {},
-        el('td', { class: 'simbolo' }, s.symbol, s.open === false ? el('span', { class: 'bajo' }, 'switched off') : '', el('span', { class: 'extra' }, enlace(s.token, corta(s.token)))),
+        el('td', { class: 'simbolo' }, marca(s.symbol), s.open === false ? el('span', { class: 'bajo' }, 'switched off') : '', el('span', { class: 'extra' }, enlace(s.token, corta(s.token)))),
         el('td', {}, chispa(s.series, s.symbol)),
         el('td', { class: 'num' }, precio(s.price), el('span', { class: 'bajo ' + signo(cambio) }, cambio == null ? '' : `${pct(cambio)} in 24 h`)),
       );
@@ -187,13 +188,13 @@
     }
     const orden = [...por.entries()].sort((a, b) => a[1].peor.lowPct - b[1].peor.lowPct);
     filas('fuera', orden.map(([simbolo, { peor, ultimo: u }]) => el('tr', {},
-      el('td', { class: 'simbolo' }, simbolo),
+      el('td', { class: 'simbolo' }, marca(simbolo)),
       el('td', { class: 'num ' + signo(peor.lowPct), title: `from ${precio(peor.closePrice)} at the close` }, pct(peor.lowPct), el('span', { class: 'bajo' }, `after ${diaNY(peor.closedAt)}`)),
       peor.finished
         ? el('td', { class: 'num ' + signo(peor.openPct) }, pct(peor.openPct), el('span', { class: 'bajo' }, diaNY(peor.opensAt)))
         : el('td', { class: 'num tenue' }, 'not yet'),
       el('td', { class: 'num ' + signo(u.lowPct) }, pct(u.lowPct), el('span', { class: 'bajo' }, u.finished ? `after ${diaNY(u.closedAt)}` : 'going on now')),
-    )), 'Nothing measured yet. A stretch appears here once the watcher has seen New York's regular session end.');
+    )), 'Nothing measured yet. A stretch appears here once the watcher has seen New York’s regular session end.');
   }
 
   function pintarFuente(d) {
@@ -228,53 +229,12 @@
     $('cierres').hidden = !d.gaps.length;
     if (!d.gaps.length) return;
     filas('huecos', d.gaps.slice(0, 50).map((g) => el('tr', {},
-      el('td', { class: 'simbolo' }, g.symbol),
+      el('td', { class: 'simbolo' }, marca(g.symbol)),
       el('td', {}, diaNY(g.closedAt), el('span', { class: 'bajo' }, `reopened ${diaNY(g.reopenedAt)}`)),
       el('td', { class: 'num extra' }, precio(g.closePrice)),
       el('td', { class: 'num extra' }, precio(g.reopenPrice)),
       el('td', { class: 'num ' + signo(g.jumpPct) }, pct(g.jumpPct)),
     )), 'No closure measured yet.');
-  }
-
-  // ----- rescues: datos/defensa.json, written by the defense service. No reserve balances, no
-  // unspent vaults, and no count of the loans it protects.
-  function reglas(texto) {
-    try {
-      const r = JSON.parse(texto);
-      return `drop ${r.caida}%, trigger ${r.disparo} and target ${r.objetivo} points under the limit`;
-    } catch (e) {
-      return '';
-    }
-  }
-
-  function pintarDefensa(d) {
-    $('modo-defensa').hidden = false;
-    $('modo-defensa').replaceChildren(
-      d.mode === 'live'
-        ? 'The automatic defense is live: it pays on its own when a loan needs it.'
-        : 'The automatic defense is in simulation right now: it computes and logs every minute, and does not pay.',
-      ...(d.enclave ? [' It runs inside an attested enclave. ', el('a', { href: 'enclave.html' }, 'Check it')] : []),
-    );
-    filas('prestamos', [...(d.loans || [])].reverse().map((x) => {
-      const r = x.lastRescue;
-      return el('tr', {},
-        el('td', { 'data-l': 'Loan', class: 'simbolo' }, el('span', {}, x.pair, el('span', { class: 'bajo' }, r ? diaNY(Date.parse(r.at)) : diaNY(Date.parse(x.revealedAt)), r && r.orderedBy ? (r.orderedBy === 'guest' ? ', launched by a guest' : ', by hand') : ''))),
-        el('td', { 'data-l': 'Repaid' }, r ? `${cuatro(r.repaid)} ${r.asset || ''}` : ''),
-        el('td', { 'data-l': 'Debt', title: r ? `${r.debtBefore} to ${r.debtAfter}` : '' }, r ? `${cuatro(r.debtBefore)} to ${cuatro(r.debtAfter)}` : ''),
-        el('td', { 'data-l': 'Rules revealed' }, el('span', { class: 'reglas-r', title: x.strategy }, reglas(x.strategy))),
-        el('td', { 'data-l': 'Proof' }, el('span', {}, el('a', { href: 'verificar.html#vault=' + x.vault }, 'Verify it'), ', ',
-          enlaceTx((r && r.rescueTx) || x.revealTx, r && r.submission === 'private' ? 'rescue, sent privately' : 'rescue'),
-          r && r.paymentTx ? [', ', enlaceTx(r.paymentTx, 'payment')] : '',
-          r && r.prefunded && r.prefunded.paymentTx ? [', ', enlaceTx(r.prefunded.paymentTx, 'set aside ahead')] : '')),
-      );
-    }), 'No rescues published yet.');
-  }
-
-  async function cargarDefensa() {
-    try {
-      const r = await fetch('datos/defensa.json?t=' + Date.now(), { cache: 'no-store' });
-      if (r.ok) pintarDefensa(await r.json());
-    } catch (e) { /* no defense service: the section keeps its text */ }
   }
 
   function pintar(d) {
@@ -300,8 +260,6 @@
   }
 
   cargar();
-  cargarDefensa();
   setInterval(cargar, REFRESCO_MS);
-  setInterval(cargarDefensa, REFRESCO_MS);
   setInterval(() => { if (ultimo) pintarVivo(ultimo); }, 10_000);
 })();

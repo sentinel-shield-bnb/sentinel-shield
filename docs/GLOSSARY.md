@@ -35,10 +35,12 @@ Shield was written in Spanish. Everything a user sees is in English, but code id
 | `informe` | report | Also «door report» ([`agente/src/informe.mjs`](../agente/src/informe.mjs)) |
 | `despliegue`, `secreto`, `huella` | deployment, secret, fingerprint | |
 | `invitado`, `pedido`, `turno`, `directo` | guest, order, turn, live | A guest's real rescue ([`agente/src/invitados.mjs`](../agente/src/invitados.mjs)) |
+| `robo`, `ladron` | robbery, thief | Anybody's order to pay their own address, which NEAR refuses ([`agente/src/robo.mjs`](../agente/src/robo.mjs)) |
 | `retirada`, `salida` (its file), `abrirSalida`, `cerrarSalida` | cash-out, way out, open it, close it | Taking money out of the reserve ([`agente/src/retirada.mjs`](../agente/src/retirada.mjs)); [`zcash.mjs`](../agente/src/zcash.mjs) reads Zcash addresses |
 | `alertas`, `avisos`, `aparato`, `resumen` | alerts, alerts (on the page), device, the morning summary | What the owner's devices are told ([`agente/src/alertas.mjs`](../agente/src/alertas.mjs), [`web/avisos.js`](../web/avisos.js)) |
 | `identidad`, `ficha` | ID, its registration file | The agent in BNB Chain's ERC-8004 registry ([`agente/src/identidad.mjs`](../agente/src/identidad.mjs)) |
 | `estado` (`estado.json`), `parada` | state, stop | How awake the enclave is, day by day ([`agente/src/estado.mjs`](../agente/src/estado.mjs)) |
-| `finde`, `mundo`, `cielo`, `datos` | weekend, world, sky, data | Files of the website |
+| `vivo`, `finde`, `mundo`, `cielo`, `datos`, `acciones` | live, weekend, world, sky, data, stocks | Files of the website |
+| `estudio`, `liquidaciones`, `historias` | study, liquidations, stories | Lista's liquidations, played again with a reserve ([`estudio/`](../estudio/)) |
 | `instalar`, `publicar`, `verificar` | install, publish, verify | The scripts in [`deploy/`](../deploy/) |
 | `aviso` | warning | `Aviso` is an error shown to the user without a stack trace |

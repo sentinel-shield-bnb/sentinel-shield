@@ -19,8 +19,9 @@ import { Agente } from "./agente.mjs";
 import { Alertas } from "./alertas.mjs";
 import { Canal, ErrorCanal } from "./canal.mjs";
 import { ORIGEN, claveApi, rutas } from "./config.mjs";
-import { estaAbierto, pedidoPublico, pedir, turno } from "./invitados.mjs";
+import { estaAbierto, leerInvitados, pedidoPublico, pedidos, pedir, porHora, turno } from "./invitados.mjs";
 import { carpetaPuerta, libroPuerta, porLaPuerta } from "./puerta.mjs";
+import { Robo } from "./robo.mjs";
 import { hay } from "./secretos.mjs";
 import { Dstack, atestar, colateralDe } from "./tee.mjs";
 import { ARCHIVO_WEB, indiceWeb, traerCubierta } from "./traslado.mjs";
@@ -37,6 +38,8 @@ const MAX_LINEAS = 2000;
 const MAX_CUERPO = 256 << 10;
 const CUBIERTA_CADA_MS = 60 * 60_000;
 const COLATERAL_MS = 30 * 60_000;
+/** What a visitor waits for NEAR's answer to a robbery: three questions, each through the mixnet. */
+const ROBO_MS = 50_000;
 
 /** The owner's orders: one at a time, each a child process that asks and answers over Node's IPC. */
 export class Ordenes {
@@ -193,6 +196,9 @@ export function estadoEnclave({ datos, servicio }) {
     panel: existsSync(join(datos, "panel.key")),
     modo: existsSync(join(datos, "modo")) && readFileSync(join(datos, "modo"), "utf8").trim() === "real" ? "live" : "simulation",
     prestamos: prestamos.map((x) => ({ simbolo: x.simbolo, mercado: x.mercado, prestatario: x.prestatario, estado: x.estado, reserva: (x.reserva ?? []).filter((v) => v.estado === "armado").length, ...lectura(x) })),
+    // who can launch a rescue from the website, besides the owner
+    invitados: leerInvitados(datos).filter((i) => !i.quitado && Date.now() <= Date.parse(i.hasta)).map((i) => ({ nombre: i.nombre, publico: Boolean(i.publico), usos: i.usos, cantidad: i.cantidad, hasta: i.hasta, hechos: pedidos(datos).filter((p) => p.invitado === i.id && p.estado === "done").length })),
+    boton: { ahora: estaAbierto(datos), porHora: porHora(datos) },
     // the loans the server defended: the console offers to protect them again from here
     traslado: de("traslado.json")?.prestamos ?? [],
     defensa: servicio.hijo ? "running" : `waiting for ${servicio.falta().join(", ") || "its next start"}`,
@@ -206,16 +212,17 @@ export function deInvitado({ datos, m, ahora = Date.now() }) {
   const abierto = estaAbierto(datos, ahora);
   const r = (m?.launch === true ? pedir : turno)({ datos, codigo: m?.code, abierto, ahora });
   if (!r.valido) return { valid: false };
-  return { valid: true, name: r.invitado.nombre, amount: r.invitado.cantidad, left: r.quedan, reason: r.motivo, wait: r.motivo === "wait" ? r.espera : 0, run: pedidoPublico(r.pedido ?? null) };
+  return { valid: true, ...(r.invitado.publico ? { open: true } : {}), name: r.invitado.nombre, amount: r.invitado.cantidad, left: r.quedan, reason: r.motivo, wait: r.motivo === "wait" ? r.espera : 0, run: pedidoPublico(r.pedido ?? null) };
 }
 
 /**
  * The enclave's HTTP server (Phala's gateway terminates TLS; what matters is encrypted inside).
  * Public: /attestation, /datos/ and the website's files, /health. The owner's: /sesion and /canal, and
  * /alerts for the devices that want alerts, encrypted with the panel's key (alertas.mjs). A guest's: /live,
- * with the code of a link the owner gave out (invitados.mjs).
+ * with the code of a link the owner gave out, or with none if the button is open to everyone
+ * (invitados.mjs). And a thief's: /rob (robo.mjs).
  */
-export function servidorEnclave({ dstack, datos, web, canal, atender, origen = ORIGEN, colateral = colateralDe, alertas = new Alertas({ datos }) }) {
+export function servidorEnclave({ dstack, datos, web, canal, atender, origen = ORIGEN, colateral = colateralDe, alertas = new Alertas({ datos }), robo = new Robo({ datos }) }) {
   let ultimas = [];
   let peticiones = [];
   let visitas = [];
@@ -259,12 +266,20 @@ export function servidorEnclave({ dstack, datos, web, canal, atender, origen = O
       if (req.method === "POST" && u.pathname === "/sesion") return enviar(200, canal.abrir(await cuerpo()));
       if (req.method === "POST" && u.pathname === "/canal") return enviar(200, await canal.recibir(await cuerpo(), atender));
       if (req.method === "POST" && u.pathname === "/live") {
-        // a code can't be guessed (128 bits); this only keeps the disk quiet
+        // a code can't be guessed (128 bits), and launches have limits of their own: this only keeps the disk quiet
         const ahora = Date.now();
         visitas = visitas.filter((t) => ahora - t < 60_000);
-        if (visitas.length >= 60) return enviar(429, { error: "too many questions, try again in a minute" });
+        if (visitas.length >= 240) return enviar(429, { error: "too many questions, try again in a minute" });
         visitas.push(ahora);
         return enviar(200, deInvitado({ datos, m: await cuerpo() }));
+      }
+      if (req.method === "POST" && u.pathname === "/rob") {
+        const m = await cuerpo();
+        let reloj;
+        const tarde = new Promise((ok) => { reloj = setTimeout(() => ok({ tried: false, reason: "down" }), ROBO_MS); });
+        // NEAR or the node did not answer: their words may say more of the agent than anyone should read
+        const r = await Promise.race([robo.probar({ to: m?.to }).catch(() => ({ tried: false, reason: "down" })), tarde]).finally(() => clearTimeout(reloj));
+        return enviar(200, r);
       }
       if (req.method === "POST" && u.pathname === "/alerts") {
         const ahora = Date.now();
@@ -363,7 +378,8 @@ export async function arrancarEnclave({ puerto = Number(process.env.SHIELD_ENCLA
       if (REINICIAN.has(args[0])) servicio.reiniciar();
     },
   });
-  const srv = servidorEnclave({ dstack, datos, web, canal, atender: atencion({ datos, ordenes, servicio, vigente }), colateral });
+  const robo = new Robo({ datos, avisar: (r) => servicio.anotar(`WARNING: NEAR paid ${r.amount} ${r.asset} to ${r.to}, an address you never signed (${r.request}). Freeze the agent and look at its rules`) });
+  const srv = servidorEnclave({ dstack, datos, web, canal, atender: atencion({ datos, ordenes, servicio, vigente }), colateral, robo });
   // behind the door this container has no network: who calls the machine's port reaches this socket
   const entrada = carpetaPuerta() && join(carpetaPuerta(), "in.sock");
   if (entrada) rmSync(entrada, { force: true });

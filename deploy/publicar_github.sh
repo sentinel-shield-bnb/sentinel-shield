@@ -2,7 +2,7 @@
 # Pushes Shield's code to its GitHub repository from the server, with that repository's deploy key
 # (/root/.ssh/sentinel_shield). Nobody else signs or pushes anything.
 #
-#   bash /root/shield-v0.18.5/deploy/publicar_github.sh
+#   bash /root/shield-v0.19.0/deploy/publicar_github.sh
 #
 # What it does:
 #   1. Checks the key, and github.com's host key against the fingerprint GitHub publishes.
@@ -107,6 +107,22 @@ echo "  author: $(git -C "$COPIA" config --local user.name) <$(git -C "$COPIA" c
 for f in tee-app.json app-compose.json docker-compose.yml; do
   if [ -f "/srv/shield-tee/app/$f" ]; then cp "/srv/shield-tee/app/$f" "$AQUI/deploy/enclave/$f"; else rm -f "$AQUI/deploy/enclave/$f"; fi
 done
+
+# the list behind the study (estudio/liquidaciones.mjs --save), if it has been made on this server. It names
+# transactions, never a borrower
+LISTA=/root/liquidaciones.json
+if [ -f "$LISTA" ]; then
+  if python3 -I -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+ok = {"t", "tx", "stock", "lltv", "repaid", "shares", "price", "loan"}
+assert d["liquidations"] and all(set(x) <= ok for x in d["liquidations"])' "$LISTA" 2>/dev/null; then
+    install -m 644 "$LISTA" "$AQUI/estudio/liquidaciones.json"
+    echo "  the study's list goes along: $LISTA"
+  else
+    echo "  WARNING: $LISTA is not the study's list, so it is left out"
+  fi
+fi
 
 # Replaces the tree with this version's (what was deleted here is deleted in the repository too)
 find "$COPIA" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +

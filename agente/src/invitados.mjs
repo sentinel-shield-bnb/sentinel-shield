@@ -1,9 +1,11 @@
-// Real rescues that a guest can launch from the browser: a judge, for one. The owner makes a link with a
-// code («guest new»), and whoever has it can order a small rescue of the owner's own loan, for real: the
-// agent pays a sealed vault from the confidential balance and the vault repays the loan.
+// Real rescues that a guest can launch from the browser. The owner opens the website's button to everyone
+// («guest open»), or makes a link with a code for somebody («guest new»), and whoever presses it orders a
+// small rescue of the owner's own loan, for real: the agent pays a sealed vault from the confidential
+// balance and the vault repays the loan.
 //
 // What a guest can do is that and nothing else. The amount, the loan and the vault are the owner's, the
-// money can only pay the owner's debt, and the limits below keep the defense its share of the policy.
+// money can only pay the owner's debt, and the limits below keep the defense its share of the policy, and
+// whoever has a code their share of the button.
 //
 // Two processes work on it without sharing a file to write: the enclave's server writes each order
 // (one file, `asked`), and the defense takes it between two passes and writes how it goes. So a guest's
@@ -19,9 +21,14 @@ const DIA = 24 * HORA;
 export const CODIGO = /^[A-Za-z0-9_-]{22}$/;
 /** An order that has not moved for this long belongs to a process that is no longer there. */
 const PERDIDA_MS = 10 * 60_000;
-/** At most this many guests' rescues in an hour, of the six payments a policy allows by default. */
-export const POR_HORA = 3;
-export const POR_DIA = 12;
+/** Guests' rescues in a day, all together. In an hour, half of the payments that the signed rules allow. */
+export const POR_DIA = 40;
+/** What a policy allows in an hour if the owner says nothing (politica.mjs). */
+const ACCIONES_POR_HORA = 6;
+/** Of all that, what the button for everyone can take: the rest is for whoever brings a code. */
+const PARTE_PUBLICA = 2 / 3;
+/** The name of the button for everyone, among the links. */
+export const TODOS = "Everyone";
 /** What a guest never touches: these last units of the reserve, and the last sealed vault. */
 export const RESTO_RESERVA = 5;
 export const VAULTS_MINIMOS = 2;
@@ -37,18 +44,22 @@ export const rutaInvitados = (datos) => join(datos, "invitados.json");
 export const carpetaPedidos = (datos) => join(datos, "directo");
 export const leerInvitados = (datos) => leer(rutaInvitados(datos), []);
 export const enlaceInvitado = (codigo) => `${ORIGEN}/live.html#${codigo}`;
+/** How many guests' rescues fit in an hour: the signed rules say how many payments do. */
+export const porHora = (datos) => Math.max(1, Math.floor((leer(join(datos, "agente.json"), {}).porHora ?? ACCIONES_POR_HORA) / 2));
+const parteDeTodos = (n) => Math.max(1, Math.floor(n * PARTE_PUBLICA + 1e-9));
 
-/** Makes a link. Its code is shown once: here only its hash stays. */
-export function invitar({ datos, nombre, usos = 3, cantidad = "1", dias = 45, mercado, prestatario, ahora = Date.now() }) {
-  const n = String(nombre ?? "").trim();
-  if (!n || n.length > 60) throw new Error("a name for the link, up to 60 characters: --name \"Judges\"");
-  if (!Number.isInteger(usos) || usos < 1 || usos > 20) throw new Error("--uses goes from 1 to 20");
-  if (!/^\d+(\.\d{1,2})?$/.test(String(cantidad)) || !(Number(cantidad) >= 0.5 && Number(cantidad) <= 5)) throw new Error("--amount goes from 0.5 to 5");
+/** Makes a link, whose code is shown once: here only its hash stays. Or, `publico`, the button for everyone. */
+export function invitar({ datos, nombre, usos = 3, cantidad = "1", dias = 45, mercado, prestatario, publico = false, ahora = Date.now() }) {
+  const n = publico ? TODOS : String(nombre ?? "").trim();
+  if (!n || n.length > 60 || (!publico && n === TODOS)) throw new Error("a name for the link, up to 60 characters: --name \"Judges\"");
+  const tope = publico ? 200 : 20;
+  if (!Number.isInteger(usos) || usos < 1 || usos > tope) throw new Error(`--uses goes from 1 to ${tope}`);
+  if (!/^\d+(\.\d{1,2})?$/.test(String(cantidad)) || !(Number(cantidad) >= 0.1 && Number(cantidad) <= 5)) throw new Error("--amount goes from 0.1 to 5");
   if (!Number.isInteger(dias) || dias < 1 || dias > 120) throw new Error("--days goes from 1 to 120");
   const lista = leerInvitados(datos);
-  if (lista.some((x) => x.nombre === n && !x.quitado)) throw new Error(`there is already a link called «${n}»: «guest off --name "${n}"» takes it back`);
-  const codigo = randomBytes(16).toString("base64url");
-  const x = { id: randomUUID(), nombre: n, huella: huella(codigo), usos, cantidad: String(cantidad), mercado, prestatario, creado: new Date(ahora).toISOString(), hasta: new Date(ahora + dias * DIA).toISOString() };
+  if (lista.some((x) => x.nombre === n && !x.quitado && ahora <= Date.parse(x.hasta))) throw new Error(publico ? "the button is already open to everyone: «guest close» closes it" : `there is already a link called «${n}»: «guest off --name "${n}"» takes it back`);
+  const codigo = publico ? null : randomBytes(16).toString("base64url");
+  const x = { id: randomUUID(), nombre: n, ...(publico ? { publico: true } : { huella: huella(codigo) }), usos, cantidad: String(cantidad), mercado, prestatario, creado: new Date(ahora).toISOString(), hasta: new Date(ahora + dias * DIA).toISOString() };
   guardar(rutaInvitados(datos), [...lista, x]);
   return { codigo, invitado: x };
 }
@@ -90,22 +101,28 @@ export function estaAbierto(datos, ahora = Date.now()) {
 }
 
 /**
- * What a code can do now. `abierto`: whether the defense would take it. The reasons that would tell
- * something about the reserve or the loan are all the same one, «closed», and only a code gets it.
+ * What a code can do now, or anybody without one. `abierto`: whether the defense would take it. The
+ * reasons that would tell something about the reserve or the loan are all the same one, «closed».
  */
 export function turno({ datos, codigo, abierto, ahora = Date.now() }) {
-  const x = CODIGO.test(String(codigo ?? "")) ? leerInvitados(datos).find((y) => y.huella === huella(codigo)) : null;
-  if (!x || x.quitado || ahora > Date.parse(x.hasta)) return { valido: false };
+  const lista = leerInvitados(datos);
+  const vale = (y) => !y.quitado && ahora <= Date.parse(y.hasta);
+  const sin = codigo === undefined || codigo === null || codigo === "";
+  const x = sin ? lista.findLast((y) => y.publico && vale(y)) : CODIGO.test(String(codigo)) ? lista.find((y) => y.huella && y.huella === huella(codigo)) : null;
+  if (!x || !vale(x)) return { valido: false };
   const todos = pedidos(datos).filter(cuenta);
   const quedan = Math.max(0, x.usos - todos.filter((p) => p.invitado === x.id).length);
-  const hora = todos.filter((p) => ahora - Date.parse(p.pedido) < HORA);
-  const dia = todos.filter((p) => ahora - Date.parse(p.pedido) < DIA);
-  const espera = hora.length >= POR_HORA ? Date.parse(hora.at(-POR_HORA).pedido) + HORA - ahora : 0;
+  // everyone counts for the hour and for the day, and the button for everyone also has its own share
+  const caben = porHora(datos);
+  const grupos = [[todos, caben, POR_DIA], ...(x.publico ? [[todos.filter((p) => p.publico), parteDeTodos(caben), parteDeTodos(POR_DIA)]] : [])];
+  const en = (v, ms) => v.filter((p) => ahora - Date.parse(p.pedido) < ms);
+  const lleno = grupos.some(([v, , d]) => en(v, DIA).length >= d);
+  const espera = Math.max(...grupos.map(([v, h]) => { const u = en(v, HORA); return u.length >= h ? Date.parse(u.at(-h).pedido) + HORA - ahora : 0; }));
   const curso = todos.find((p) => enMarcha(p, ahora)) ?? null;
   // a link just made waits for the defense's next pass, which says nothing of the loan
   const hecho = Date.parse(x.creado);
   const nuevo = !abierto && ahora - hecho < 5 * 60_000 && (leer(rutaAbierto(datos), null)?.visto ?? 0) < hecho;
-  const motivo = !quedan ? "used" : curso ? "busy" : nuevo ? "new" : !abierto || dia.length >= POR_DIA ? "closed" : espera ? "wait" : null;
+  const motivo = !quedan ? "used" : curso ? "busy" : nuevo ? "new" : !abierto || lleno ? "closed" : espera ? "wait" : null;
   return { valido: true, invitado: x, quedan, espera: Math.ceil(espera / 60_000), motivo };
 }
 
@@ -113,7 +130,7 @@ export function turno({ datos, codigo, abierto, ahora = Date.now() }) {
 export function pedir({ datos, codigo, abierto, ahora = Date.now() }) {
   const t = turno({ datos, codigo, abierto, ahora });
   if (!t.valido || t.motivo) return { ...t, pedido: null };
-  const p = { id: randomUUID(), invitado: t.invitado.id, nombre: t.invitado.nombre, cantidad: t.invitado.cantidad, mercado: t.invitado.mercado, prestatario: t.invitado.prestatario, pedido: new Date(ahora).toISOString(), estado: "asked" };
+  const p = { id: randomUUID(), invitado: t.invitado.id, nombre: t.invitado.nombre, ...(t.invitado.publico ? { publico: true } : {}), cantidad: t.invitado.cantidad, mercado: t.invitado.mercado, prestatario: t.invitado.prestatario, pedido: new Date(ahora).toISOString(), estado: "asked" };
   guardarPedido(datos, p);
   return { ...t, quedan: t.quedan - 1, pedido: p };
 }

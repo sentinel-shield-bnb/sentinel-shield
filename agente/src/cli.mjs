@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { createAgentApi } from "@near-intents-agent-api/sdk";
 import { formatEther } from "ethers";
 import { Agente, Aviso, describirError } from "./agente.mjs";
-import { ZEC_ASSET, claveApi, claveCopiloto, monedaDeAsset, monedaDeToken, rpcBsc, rpcEnvio, rutas } from "./config.mjs";
+import { ORIGEN, ZEC_ASSET, claveApi, claveCopiloto, monedaDeAsset, monedaDeToken, rpcBsc, rpcEnvio, rutas } from "./config.mjs";
 import { Alertas } from "./alertas.mjs";
 import { anotarEstado } from "./estado.mjs";
 import { Identidad, REGISTRO_ERC8004 } from "./identidad.mjs";
@@ -15,7 +15,7 @@ import { Copiloto, analizar, aplicarPropuesta, mostrar } from "./copiloto.mjs";
 import { Defensa } from "./defensa.mjs";
 import { guardarDepositos, leerDepositos, lineaDeposito } from "./depositos.mjs";
 import { FABRICA_VERSION, Keeper, bnbTexto, importeTexto } from "./keeper.mjs";
-import { POR_DIA, POR_HORA, desinvitar, enlaceInvitado, estaAbierto, invitar, leerInvitados, pedidos } from "./invitados.mjs";
+import { POR_DIA, TODOS, desinvitar, enlaceInvitado, estaAbierto, invitar, leerInvitados, pedidos, porHora } from "./invitados.mjs";
 import { deAtomico } from "./politica.mjs";
 import { ErrorRecarga, Recarga, lineaRecarga } from "./recarga.mjs";
 import { comprobarPrueba, referenciaDe, reunirPrueba } from "./recibo.mjs";
@@ -116,8 +116,11 @@ Automatic defense (invisible vaults):
   loans                       protected loans and their latest state
   panel [new]                 the link to your private panel on the phone: loans, reserve, keeper, warnings.
                               Encrypted on the server with a key only that link carries; «panel new» replaces the key
+  guest open [--amount 0.25] [--uses 60] [--days 30] [--vaults 24] [--per-hour 20]
+                              in the enclave: opens the website's button to everyone: small, real rescues of your loan.
+                              The owner signs once: more sealed vaults, and more payments an hour. «guest close» closes it
   guest [new|off] [--name "Judges"] [--uses 3] [--amount 1] [--days 45]
-                              in the enclave: a link that lets whoever has it launch small, real rescues of your loan
+                              the same for whoever has a link, which goes before everyone else
 XX [--days 30] [--label "..."]
                               a read-only link for an auditor (selective disclosure): which loans are protected, every
                               rescue, the signed policy's limits and the reserve as a range. Never the rules, the exact
@@ -620,19 +623,48 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro 
         decir(n ? `${n} link${n === 1 ? "" : "s"} taken back: ${n === 1 ? "it launches" : "they launch"} nothing any more.` : "There was no link to take back.");
         break;
       }
-      if (arg && arg !== "new") throw new Aviso("guest, guest new --name \"Judges\", or guest off");
-      if (arg === "new") {
+      if (arg === "close") {
+        decir(desinvitar({ datos, nombre: TODOS }) ? "The button is closed: only whoever has a link can launch a rescue." : "The button was not open.");
+        break;
+      }
+      if (arg && !["new", "open"].includes(arg)) throw new Aviso("guest, guest open, guest close, guest new --name \"Judges\", or guest off");
+      if (arg) {
         if (!process.env.SHIELD_ENCLAVE) throw new Aviso("a guest's browser talks to the enclave, and this agent isn't in one");
         const mios = defensa().prestamos().filter((x) => x.estado === "armado" && x.sello);
         const x = o.mercado || o.prestatario ? mios.find((y) => y.mercado.toLowerCase() === String(o.mercado).toLowerCase() && y.prestatario.toLowerCase() === String(o.prestatario).toLowerCase()) : mios.length === 1 ? mios[0] : null;
         if (!x) throw new Aviso(mios.length ? "say which loan: --market and --borrower" : "there is no protected loan: «protect»");
+        const enReserva = () => (x.reserva ?? []).filter((v) => v.estado === "armado").length;
+        if (arg === "open") {
+          if (leerInvitados(datos).some((i) => i.publico && !i.quitado && Date.now() <= Date.parse(i.hasta))) throw new Aviso("the button is already open to everyone: «guest close» closes it");
+          const cantidad = o.cantidad ?? "0.25";
+          // each launch uses up a sealed vault: up to thirty wait, and one signature adds what is missing
+          const mas = numero(o.vaults, Math.max(0, 30 - enReserva()));
+          let sale;
+          try {
+            sale = await ag.cuesta({ cantidad, moneda: x.moneda });
+          } catch (e) {
+            throw new Aviso(`NEAR would not make a payment of ${cantidad} (${describirError(e)}). Try a larger one: --amount 0.5`);
+          }
+          decir(`A rescue of ${cantidad} ${String(x.moneda).toUpperCase()} takes ${sale} out of the reserve.`);
+          if (mas > 0) {
+            await defensa(keeper()).resellar({ mercado: x.mercado, prestatario: x.prestatario, vaults: mas, porHora: numero(o["por-hora"], 20) });
+            x.reserva = defensa().buscar(x.mercado, x.prestatario).reserva;
+          }
+          const { invitado: i } = invitar({ datos, publico: true, usos: numero(o.usos, 60), cantidad, dias: numero(o.dias, 30), mercado: x.mercado, prestatario: x.prestatario });
+          decir(
+            `The button on ${ORIGEN}/live.html is open to everyone until ${i.hasta.slice(0, 10)}: ${i.usos} rescues of ${i.cantidad} ${String(x.moneda).toUpperCase()}. It shows up in a minute or two.`,
+            `All together, guests get ${porHora(datos)} an hour and ${POR_DIA} a day, half of what your rules allow, and whoever has a link goes first. The last sealed vaults and the last 5 of the reserve stay for the loan: ${enReserva()} vaults wait now.`,
+            "The money leaves your reserve and pays your own debt. «guest» says how it is going, and «guest close» closes it.",
+          );
+          break;
+        }
         const { codigo, invitado: i } = invitar({ datos, nombre: o.nombre, usos: numero(o.usos, 3), cantidad: o.cantidad ?? "1", dias: numero(o.dias, 45), mercado: x.mercado, prestatario: x.prestatario });
-        const sellados = (x.reserva ?? []).filter((v) => v.estado === "armado").length;
+        const sellados = enReserva();
         decir(
           `Link for «${i.nombre}»: ${i.usos} rescue${i.usos === 1 ? "" : "s"} of ${i.cantidad} ${x.moneda ? String(x.moneda).toUpperCase() : "USDC"} each, until ${i.hasta.slice(0, 10)}:`,
           `  ${enlaceInvitado(codigo)}`,
           "Whoever has it can launch them, for real, and nothing else: the money leaves your reserve and pays your own debt. This is the only time the link is shown. «guest off» takes it back.",
-          `Each rescue uses up a sealed vault, and guests never take the last one in reserve: there ${sellados === 1 ? "is" : "are"} ${sellados} now («reseal --vaults 10» signs more). They stop too when the reserve or the loan has to come first, and at ${POR_HORA} an hour and ${POR_DIA} a day.`,
+          `Each rescue uses up a sealed vault, and guests never take the last one in reserve: there ${sellados === 1 ? "is" : "are"} ${sellados} now («reseal --vaults 10» signs more). They stop too when the reserve or the loan has to come first, and at ${porHora(datos)} an hour and ${POR_DIA} a day.`,
         );
         break;
       }

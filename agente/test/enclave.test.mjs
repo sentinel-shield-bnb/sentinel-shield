@@ -11,6 +11,7 @@ import { test } from "node:test";
 import { fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createAgentApi } from "@near-intents-agent-api/sdk";
+import { AbiCoder } from "ethers";
 import * as wa from "../../web/webauthn.js";
 import { Canal as Telefono } from "../../web/canal.js";
 import { Agente } from "../src/agente.mjs";
@@ -18,6 +19,7 @@ import { Canal, SESION_OCIOSA_MS, comprobarPasskey, huellaDueno, retoSesion } fr
 import { main } from "../src/cli.mjs";
 import { RP_ID } from "../src/config.mjs";
 import { Ordenes, Servicio, atencion, servidorEnclave } from "../src/enclave.mjs";
+import { Keeper } from "../src/keeper.mjs";
 import { leerTraslado } from "../src/traslado.mjs";
 import { ApiFalsa, Autenticador, CLAVE_LARGA, firmarEnlace, registrar } from "./falso.mjs";
 
@@ -161,6 +163,20 @@ async function apiPorHttp(falsa) {
   return { url: `http://127.0.0.1:${s.address().port}`, cerrar: () => s.close() };
 }
 
+/** A node of BNB Chain with nothing on it but Shield's factory. */
+async function nodoConFabrica(fabrica) {
+  const k = new Keeper({ rpc: "http://127.0.0.1:1", datos: tmpdir() });
+  const s = createServer(async (req, res) => {
+    let t = "";
+    for await (const x of req) t += x;
+    const q = JSON.parse(t), [mercado, prestatario, dueno, sello] = q.method === "eth_call" ? AbiCoder.defaultAbiCoder().decode(["bytes32", "address", "address", "bytes32"], `0x${q.params[0].data.slice(10)}`) : [];
+    const result = q.method === "eth_chainId" ? "0x38" : q.method === "eth_call" ? AbiCoder.defaultAbiCoder().encode(["address"], [k.direccionLocal(fabrica, { mercado, prestatario, dueno, sello })]) : "0x0";
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: q.id, result }));
+  });
+  await new Promise((ok) => s.listen(0, "127.0.0.1", ok));
+  return { url: `http://127.0.0.1:${s.address().port}`, cerrar: () => { k.proveedor.destroy(); s.close(); } };
+}
+
 test("the whole move, from the phone: secrets, the server's block, the agent's key made inside, the server's key revoked", async () => {
   const falsa = new ApiFalsa();
   falsa.saldo = 5n * 10n ** 18n;
@@ -201,6 +217,9 @@ test("the whole move, from the phone: secrets, the server's block, the agent's k
   assert.ok(t.includes(A("e")) && t.includes("op_publica") && t.includes(agent_id));
   assert.ok(!/privateJwk|"d":/.test(t));
 
+  // --- a BNB Chain node that only knows the factory: it is asked once, with made-up values
+  const FABRICA_BNB = "0x93C4565eBB6996BC030525E4a87787A46AdDefED";
+  const nodo = await nodoConFabrica(FABRICA_BNB);
   // --- the enclave
   const raiz = mkdtempSync(join(tmpdir(), "shield-enclave-"));
   for (const d of ["agente", "web", "compartido"]) mkdirSync(join(raiz, d));
@@ -288,6 +307,28 @@ test("the whole move, from the phone: secrets, the server's block, the agent's k
     assert.ok((await tel.pedir({ op: "leer", id })).fin);
     assert.equal((await tel.pedir({ op: "estado" })).orden, null);
     assert.ok((await tel.pedir({ op: "registro" })).lineas.length > 0, "the defense's log, only for the owner");
+    // the button for everyone, from the phone: one signature for more sealed vaults and more payments an hour
+    writeFileSync(join(raiz, "config/shield.env"), `BSC_RPC_URL=${nodo.url}\n`);
+    const guardarEn = (n, x) => writeFileSync(join(datos, n), JSON.stringify(x));
+    guardarEn("contratos.json", { fabrica: FABRICA_BNB, fabrica_version: 2 });
+    guardarEn("prestamos.json", [{ mercado: H("a"), prestatario: A("b"), dueno: A("b"), simbolo: "NVDAB/USDC", moneda: "usdc", estado: "armado", ...vault("c", null), fabrica: FABRICA_BNB, caida: 10, disparo: 15, objetivo: 19, reserva: [{ ...vault("d", null), estado: "armado" }] }]);
+    const publico = async (ruta, m = {}) => (await fetch(`${origen}${ruta}`, { method: "POST", body: JSON.stringify(m) })).json();
+    assert.deepEqual(await publico("/live"), { valid: false });
+    falsa.saldoUsdc = 9n * 10n ** 18n;
+    r = await orden(["guest", "open", "--vaults", "3"], async (lineas) => firmarEnlace(lineas.findLast((l) => typeof l === "string" && l.includes("/dueno.html#")), llave));
+    assert.equal(r.codigo, 0, r.texto);
+    assert.match(r.texto, /open to everyone until .*: 60 rescues of 0\.25 USDC/);
+    const vista = await publico("/live");
+    assert.deepEqual([vista.valid, vista.open, vista.amount, vista.left], [true, true, "0.25", 60]);
+    e = (await tel.pedir({ op: "estado" })).estado;
+    assert.deepEqual([e.invitados.map((i) => [i.nombre, i.publico, i.usos, i.hechos]), e.boton.porHora, e.prestamos[0].reserva], [[["Everyone", true, 60, 0]], 10, 4]);
+    const enNear = [...falsa.agentes.values()][0].politica;
+    assert.deepEqual([enNear.max_actions_per_hour, enNear.destinations.list.length], [20, 3], "the three new ones: the two that were there had never been signed");
+    // and the robbery, with the key made in here: NEAR says no, and the answer is signed by that key
+    const robo = await publico("/rob");
+    assert.deepEqual([robo.tried, robo.refused, robo.code, robo.proof.jwk.x], [true, true, "policy_destination_denied", firmada.jwk.x]);
+    assert.equal((await orden(["guest", "close"])).codigo, 0);
+    assert.deepEqual(await publico("/live"), { valid: false });
     // if the server takes the defense back, the console knows that nothing in here can pay
     await createAgentApi({ apiKey: "clave-de-prueba", baseUrl: api.url }).revokeGrant(agent_id, JSON.parse(readFileSync(join(datos, "clave-grant.json"), "utf8")).grantId);
     assert.equal((await tel.pedir({ op: "estado" })).estado.vale, false);
@@ -296,6 +337,7 @@ test("the whole move, from the phone: secrets, the server's block, the agent's k
     servicio.parar();
     cerrar();
     api.cerrar();
+    nodo.cerrar();
     for (const k of Object.keys(process.env)) if (!(k in guardado)) delete process.env[k];
   }
 });

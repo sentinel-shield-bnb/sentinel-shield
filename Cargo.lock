@@ -4207,7 +4207,7 @@ dependencies = [
 
 [[package]]
 name = "shield"
-version = "0.18.5"
+version = "0.19.0"
 dependencies = [
  "alloy",
  "anyhow",
@@ -4221,7 +4221,7 @@ dependencies = [
 
 [[package]]
 name = "shield-lista"
-version = "0.18.5"
+version = "0.19.0"
 dependencies = [
  "alloy",
  "anyhow",

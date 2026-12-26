@@ -59,6 +59,8 @@ const CIEGA_MS = 3 * 60_000;
 const RED_CADA_MS = 60 * 60_000;
 /** A NEAR Intents operation id, before it becomes part of a file's name. */
 const OPERACION = /^[A-Za-z0-9_-]{4,100}$/;
+/** Reserve vaults that one signature adds, at most: the phone recomputes each of them. */
+const VAULTS_POR_FIRMA = 40;
 
 /**
  * How much to set aside in the vault ahead of time, in the loan token's units. Unless the owner
@@ -80,7 +82,7 @@ export function cantidadAdelanto(p, { cantidad = null } = {}, azar = 0.5, decima
   if (x > tope) x = tope;
   return (x / centimo) * centimo;
 }
-const VERSION = "0.18.5";
+const VERSION = "0.19.0";
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -301,13 +303,14 @@ export class Defensa {
     return nuevo;
   }
 
-  /** Seals `vaults` more reserve vaults for a protected loan (one owner signature). If its current
-   * vault is already spent, the loan moves to the first new one right away. */
-  async resellar({ mercado, prestatario, vaults = 2 }) {
+  /** Seals `vaults` more reserve vaults for a protected loan (one owner signature, which can also change
+   * how many payments fit in an hour). If its current vault is already spent, the loan moves to the first
+   * new one right away. */
+  async resellar({ mercado, prestatario, vaults = 2, porHora = null }) {
     const x = this.buscar(mercado, prestatario);
     if (!x?.sello) throw new Aviso("that loan is not protected: «protect»");
     if (x.estado !== "armado") throw new Aviso("the owner has not signed it yet: run «protect» again");
-    if (!Number.isInteger(vaults) || vaults < 1 || vaults > 10) throw new Aviso("vaults: from 1 to 10");
+    if (!Number.isInteger(vaults) || vaults < 1 || vaults > VAULTS_POR_FIRMA) throw new Aviso(`vaults: from 1 to ${VAULTS_POR_FIRMA}`);
     const base = x.base ?? { caida: x.caida, disparo: x.disparo, objetivo: x.objetivo };
     const nuevas = await this.sellarVaults({ mercado: x.mercado, pr: x.prestatario, du: x.dueno, base, n: vaults });
     x.reserva = [...(x.reserva ?? []), ...nuevas.map((v) => ({ ...v, estado: "pendiente" }))];
@@ -317,6 +320,7 @@ export class Defensa {
       moneda: x.moneda,
       propios: this.destinosPropios(),
       vaults: nuevas.map((v) => Defensa.paraFirmar(x, v)),
+      porHora,
       lineas: [`${vaults} more invisible vault${vaults === 1 ? "" : "s"} in reserve for the ${x.simbolo} loan of ${x.prestatario}, one for after each rescue:`, ...nuevas.map((v) => `  ${v.vault}`)],
     });
     for (const v of x.reserva) if (v.estado === "pendiente") v.estado = "armado";

@@ -5,7 +5,7 @@
 # `shield` pointing to the same IP as sentinel.h10xindex.xyz.
 #
 # Usage, as root, from the package copy:
-#   bash /root/shield-v0.18.5/deploy/instalar_web.sh
+#   bash /root/shield-v0.19.0/deploy/instalar_web.sh
 #
 # What it does:
 #   1. Checks the DNS (if it does not resolve yet, it goes on: Caddy gets the certificate once it does).
@@ -43,15 +43,16 @@ carpeta() { # owner group mode path
 
 [ "$(id -u)" -eq 0 ] || fallo "run it as root"
 # every file of the page (agente/test/sitio-web.test.mjs fails if one is missing here)
-PAGINA=(index.html data.html judges.html radar.html verificar.html enclave.html nym.html live.html zec.html panel.html dueno.html console.html estilo.css finde.css previa.png
-  cielo.js finde.js mundo.js mundo.json evm.js datos.js radar.js prestamos.js nym.js abi.js verificar.js comprobar.js keccak.js near.js zec.js qr.js panel.js
+PAGINA=(index.html crash.html live.html near.html verificar.html judges.html data.html radar.html enclave.html nym.html zec.html panel.html dueno.html console.html estilo.css finde.css previa.png llms.txt
+  app.js vivo.js acciones.js robo.js cielo.js finde.js mundo.js mundo.json evm.js datos.js radar.js prestamos.js nym.js abi.js verificar.js comprobar.js keccak.js near.js zec.js qr.js panel.js
   avisos.js avisos-sw.js panel.webmanifest icono-180.png icono-192.png icono-512.png insignia.png
   dueno.js webauthn.js reto.js tee.js dcap.js enclave.js live.js console.js canal.js shieldvault.json
-  fuentes/libre-franklin.woff2 fuentes/doto.woff2 fuentes/OFL-libre-franklin.txt fuentes/OFL-doto.txt)
+  fuentes/archivo.woff2 fuentes/inter-tight.woff2 fuentes/doto.woff2 fuentes/OFL-archivo.txt fuentes/OFL-inter-tight.txt fuentes/OFL-doto.txt
+  acciones/AAPL.png acciones/AMZN.png acciones/GLD.png acciones/GOOGL.png acciones/META.png acciones/MSFT.png acciones/NVDA.png acciones/QQQ.png acciones/SPCX.png acciones/SPY.png acciones/TSLA.png)
 for f in "${PAGINA[@]/#/web/}" deploy/shield-web.service deploy/shield-web.timer deploy/shield-radar.service deploy/shield-radar.timer deploy/shield.caddy; do
   [ -f "$AQUI/$f" ] || fallo "$AQUI/$f is missing"
 done
-case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.18.5)" ;; esac
+case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.19.0)" ;; esac
 id "$USR" >/dev/null 2>&1 || fallo "user $USR does not exist: install Shield first with deploy/instalar.sh"
 [ -x "$BIN" ] || fallo "$BIN is missing: install Shield first with deploy/instalar.sh"
 "$BIN" web --help >/dev/null 2>&1 || fallo "$BIN has no web command: install this version first with deploy/instalar.sh"
@@ -81,9 +82,10 @@ fi
 paso "2/6 website folders"
 carpeta root caddy 750 "$WEB"
 carpeta root caddy 750 "$WEB/fuentes"
+carpeta root caddy 750 "$WEB/acciones"
 for f in "${PAGINA[@]}"; do install -o root -g caddy -m 640 "$AQUI/web/$f" "$WEB/$f"; done
 # what earlier versions left and no page asks for any more
-rm -f "$WEB"/{app,portada,simulador}.js "$WEB"/fuentes/{archivo.woff2,inter-tight.woff2,OFL-archivo.txt,OFL-inter-tight.txt}
+rm -f "$WEB"/{portada,simulador}.js "$WEB"/fuentes/{libre-franklin.woff2,OFL-libre-franklin.txt}
 echo "  ${#PAGINA[@]} files, from fonts to pages: a visit loads nothing from third parties"
 # Nym's own client for browsers, for the mixnet page: 18 MB that are not in the repository. It comes
 # from npm, checked against the hash written here (the one in npm's own lock files, as hexadecimal),
@@ -202,7 +204,10 @@ else
     sleep 3
   done
   echo "  page:              $CODIGO (must be 200)"
-  echo "  judges' page:      $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/judges.html") (must be 200)"
+  for p in crash:the\ weekend live:the\ rescue near:the\ robbery judges:the\ judges console:the\ owner; do
+    printf '  %-18s %s (must be 200)\n' "${p#*:}:" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/${p%%:*}.html")"
+  done
+  echo "  short addresses:   $(curl -s -o /dev/null -w '%{redirect_url}' --max-time 10 "https://$SITIO/judges") $(curl -s -o /dev/null -w '%{redirect_url}' --max-time 10 "https://$SITIO/owner")"
   echo "  live data page:    $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/data.html") (must be 200)"
   echo "  link preview:      $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/previa.png") (must be 200)"
   echo "  verifier page:     $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$SITIO/verificar.html") (must be 200)"

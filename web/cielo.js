@@ -1,4 +1,4 @@
-// This site keeps the hours of New York's regular session: day while it is open, night while it isn't.
+// This site keeps the hours of New York's regular session: its light is up while it is open, and down while it isn't.
 (() => {
   'use strict';
   // NYSE's holidays, and the days it closes at 13:00
@@ -13,12 +13,10 @@
   if (typeof document === 'undefined') return;
   function mirar() {
     const si = abierta(Date.now()), p = document.getElementById('hora-ny');
-    // on the home page the sky follows the bell (finde.js)
+    // on the weekend's page the light follows the bell (finde.js)
     if (!document.documentElement.hasAttribute('data-campana')) {
       document.documentElement.dataset.hora = si ? 'dia' : 'noche';
-      const m = document.querySelector('meta[name="theme-color"]');
-      if (m) m.content = si ? '#a5d0f5' : '#17143d';
-      if (p) p.textContent = si ? 'It’s day here: New York’s regular session is open.' : 'It’s night here: New York’s regular session is closed.';
+      if (p) p.textContent = si ? 'New York’s regular session is open, so the lights are on here.' : 'New York’s regular session is closed, so the lights are down here.';
     }
   }
   mirar();

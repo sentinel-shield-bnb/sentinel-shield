@@ -1351,7 +1351,7 @@ test("a guest's code: only its hash is kept, and a link taken back, expired or m
   assert.ok(!readFileSync(join(datos, "invitados.json"), "utf8").includes(codigo));
   for (const code of ["", "x".repeat(22), `${codigo}x`, null, { a: 1 }]) assert.deepEqual(deInvitado({ datos, m: { code, launch: true }, ahora: d.ahora() }), { valid: false });
   assert.throws(() => invitar({ datos, nombre: "The judges", mercado: MERCADO, prestatario: PRESTATARIO }), /already a link/);
-  for (const mal of [{ usos: 21 }, { cantidad: "6" }, { cantidad: "0.1" }, { dias: 0 }, { nombre: " " }]) assert.throws(() => invitar({ datos, nombre: "b", mercado: MERCADO, prestatario: PRESTATARIO, ...mal }));
+  for (const mal of [{ usos: 21 }, { cantidad: "6" }, { cantidad: "0.05" }, { dias: 0 }, { nombre: " " }]) assert.throws(() => invitar({ datos, nombre: "b", mercado: MERCADO, prestatario: PRESTATARIO, ...mal }));
   avanzar(46 * 24 * 3600_000);
   assert.deepEqual(pregunta({ launch: true }), { valid: false });
   avanzar(-46 * 24 * 3600_000);
@@ -1365,6 +1365,85 @@ test("a guest's code: only its hash is kept, and a link taken back, expired or m
   guardarPedido(otros, { ...orden, estado: "paying", movido: orden.pedido });
   d2.cerrarPerdidos();
   assert.deepEqual([pedidos(otros)[0].estado, p2().left], ["failed", 2]);
+});
+
+test("the button for everyone: no code, its own share of the hour, and whoever has a code goes first", async () => {
+  const { d, falsa, datos, codigo, avanzar, webDir } = await conInvitado({ usos: 10, vaults: 9 });
+  const pregunta = (m = {}) => deInvitado({ datos, m, ahora: d.ahora() });
+  for (const m of [{}, { launch: true }, { code: "" }]) assert.deepEqual(pregunta(m), { valid: false }, "nobody has opened it");
+  invitar({ datos, publico: true, usos: 60, cantidad: "0.25", dias: 30, mercado: MERCADO, prestatario: PRESTATARIO, ahora: d.ahora() });
+  assert.throws(() => invitar({ datos, publico: true, usos: 60, cantidad: "0.25", mercado: MERCADO, prestatario: PRESTATARIO, ahora: d.ahora() }), /already open/);
+  assert.throws(() => invitar({ datos, nombre: "Everyone", mercado: MERCADO, prestatario: PRESTATARIO }), /a name for the link/);
+  await d.ciclo();
+  assert.deepEqual(pregunta(), { valid: true, open: true, name: "Everyone", amount: "0.25", left: 60, reason: null, wait: 0, run: null });
+  assert.deepEqual(pregunta({ code: "x".repeat(22) }), { valid: false }, "a wrong code is not nobody's");
+  const lanzar = async (m = {}) => {
+    const r = pregunta({ ...m, launch: true });
+    if (r.run) await d.atenderInvitado();
+    await d.ciclo();
+    return r.reason;
+  };
+  // six payments an hour in the signed rules: three for guests, and two of them for everyone
+  assert.deepEqual([await lanzar(), await lanzar(), await lanzar(), await lanzar({ code: codigo }), await lanzar({ code: codigo })], [null, null, "wait", null, "wait"]);
+  assert.deepEqual(falsa.retiradas.map((r) => r.amount_out), [E18 / 4n, E18 / 4n, E18].map(String));
+  // the public file says how it went, and not who it was for
+  assert.doesNotMatch(readFileSync(join(webDir, "live.json"), "utf8"), /Everyone|judges/i);
+  // rules that allow more payments an hour open it more
+  const agente = JSON.parse(readFileSync(join(datos, "agente.json"), "utf8"));
+  assert.equal(agente.porHora, 6, "as signed");
+  writeFileSync(join(datos, "agente.json"), JSON.stringify({ ...agente, porHora: 20 }));
+  assert.deepEqual([await lanzar(), await lanzar({ code: codigo })], [null, null]);
+  // closing it leaves the codes as they were
+  assert.equal(desinvitar({ datos, nombre: "Everyone", ahora: d.ahora() }), 1);
+  assert.deepEqual([pregunta(), pregunta({ code: codigo }).valid], [{ valid: false }, true]);
+  // and it can be opened again
+  avanzar(2 * 3600_000);
+  invitar({ datos, publico: true, usos: 1, cantidad: "0.25", mercado: MERCADO, prestatario: PRESTATARIO, ahora: d.ahora() });
+  await d.ciclo();
+  assert.deepEqual([await lanzar(), await lanzar()], [null, "used"]);
+});
+
+test("«guest open»: one signature adds the vaults and the payments an hour, and NEAR is asked first if it makes payments that small", async () => {
+  const { d, ag, falsa, keeper, datos } = await conInvitado({ vaults: 4 });
+  const antes = { ...process.env };
+  try {
+    Object.assign(process.env, { SHIELD_AGENTE_DATOS: datos, SHIELD_ENCLAVE: "1" });
+    let firmas = 0;
+    const correr = async (...a) => {
+      const l = [], io = { decir: (...x) => { l.push(...x); ag.io.decir(...x); }, preguntar: async (q) => { firmas += 1; return ag.io.preguntar(q); } };
+      await main(a, { io, api: ag.api, keeper: () => keeper });
+      return l.join("\n");
+    };
+    const dicho = await correr("guest", "open");
+    assert.equal(firmas, 1);
+    assert.match(dicho, /A rescue of 0\.25 USDT takes 0\.\d+ out of the reserve/);
+    assert.match(dicho, /At most 20 payments an hour from now on \(they were 6\), inside the same daily budget/);
+    assert.match(dicho, /open to everyone until \d{4}-\d\d-\d\d: 60 rescues of 0\.25 USDT/);
+    assert.match(dicho, /guests get 10 an hour and 40 a day.*30 vaults wait now/);
+    const p = politicaDe(falsa);
+    assert.deepEqual([p.max_actions_per_hour, p.budget.daily_usd, d.prestamos()[0].reserva.length], [20, "50000", 30]);
+    const pedido = { valid: true, open: true, name: "Everyone", amount: "0.25", left: 60 };
+    assert.deepEqual(Object.fromEntries(Object.entries(deInvitado({ datos, m: {} })).filter(([k]) => k in pedido)), pedido);
+    await assert.rejects(correr("guest", "open"), /already open to everyone/);
+    assert.match(await correr("guest"), /Everyone · until .* · 0 of 60 rescues of 0\.25/);
+    assert.match(await correr("guest", "close"), /only whoever has a link/);
+    assert.match(await correr("guest", "close"), /was not open/);
+    assert.equal(firmas, 1, "opening it again needs no signature: the vaults are there");
+    await correr("guest", "open", "--uses", "5");
+    assert.equal(firmas, 1);
+    // NEAR says no to an amount: nothing is signed and nothing opens
+    await correr("guest", "close");
+    const cuesta = ag.constructor.prototype.cuesta;
+    ag.constructor.prototype.cuesta = async () => { throw new Error("amount_too_small"); };
+    try {
+      await assert.rejects(correr("guest", "open", "--amount", "0.1"), /NEAR would not make a payment of 0\.1 .*--amount 0\.5/);
+    } finally {
+      ag.constructor.prototype.cuesta = cuesta;
+    }
+    assert.deepEqual(deInvitado({ datos, m: {} }), { valid: false });
+  } finally {
+    for (const k of ["SHIELD_AGENTE_DATOS", "SHIELD_ENCLAVE"]) if (antes[k] === undefined) delete process.env[k]; else process.env[k] = antes[k];
+  }
 });
 
 test("the enclave's server takes a guest's order, and «guest» makes and takes back the links", async (t) => {
@@ -1381,7 +1460,7 @@ test("the enclave's server takes a guest's order, and «guest» makes and takes 
   assert.equal(r.run.state, "asked");
   await d.atenderInvitado();
   assert.equal((await (await fetch(`${u}/datos/live.json`)).json()).run.state, "done");
-  for (let i = 0; i < 58; i++) await post({ code: "nope" });
+  for (let i = 0; i < 238; i++) await post({ code: "nope" });
   assert.equal((await post({ code: codigo }))[0], 429);
   assert.equal(pregunta().left, 2);
 

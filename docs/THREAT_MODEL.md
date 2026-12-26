@@ -1,6 +1,6 @@
 # Shield threat model
 
-This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.18.5. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). Since 24 December 2026 it does, and [the enclave's page](https://shield.h10xindex.xyz/enclave.html) lets anyone check it.
+This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.19.0. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). Since 24 December 2026 it does, and [the enclave's page](https://shield.h10xindex.xyz/enclave.html) lets anyone check it.
 
 Short version: **Shield hides who is defended, with how much and by which rules, until the moment it defends. It never puts the owner's money in a place where anyone but the owner's own loan can use it.** What it does not hide, and what still has to be trusted, is listed in [Residual risks](#7-residual-risks) without softening.
 
@@ -115,7 +115,7 @@ The website says nothing about sealed loans, not even how many there are.
 1. a NEAR Intents withdrawal paid 2 USDC to `0x3A2B…1a70`, an address with no code and no history ([transaction](https://bscscan.com/tx/0x0786281e0436695c6df2fa4f58abc7c22834ea33619fe283b303063325de1262));
 2. one keeper transaction deployed the vault there and repaid 2 USDC: debt 19.00 → 17.00 ([transaction](https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae)). It was triggered by hand for the demo; the loan was well below its trigger.
 
-The website's [home page](https://shield.h10xindex.xyz) lets anyone play it, with what everyone else can see next to it.
+[«Crash the market»](https://shield.h10xindex.xyz/crash.html) lets anyone play it, with what everyone else can see next to it.
 
 **After a rescue.** Shield publishes that loan's seal, nonce and rules in `datos/defensa.json`, so anyone can check that the vault and its rules were fixed before the owner signed. Since v0.15 it also publishes NEAR's receipt of the payment and the decision behind it, whose hash the payment carried: see R15. The **reserve's remaining size is never published**. The file holds only what proves each rescue: an entry looks the same whether or not the loan has another sealed vault, so it does not say if the loan is still defended.
 
@@ -256,12 +256,12 @@ Then it words the policy from the policy itself. If anything does not match, the
 - An exit can delay or drop connections, which ends in another tunnel. It can't change them: a false certificate is refused by the agent.
 - The door, with a network and without keys, is new code: a hole in it could give it away to the network, not the agent's keys.
 
-**R17. A guest's link moves real money, a little of it.** Whoever has the code of a link can order rescues of the loan and the amount the owner fixed: as many as the link allows, three an hour and twelve a day among all the links.
-- The money can only pay the owner's own debt, through a vault the owner signed. So a link in the wrong hands costs sealed vaults and reserve, not funds.
+**R17. A guest moves real money, a little of it.** Whoever has the code of a link, or anybody at all while the owner keeps the website's button open, can order rescues of the loan and the amount the owner fixed. Guests get half of the payments that the signed rules allow in an hour, and forty a day. Of that, the button for everyone can take two thirds, so whoever has a code always finds a turn.
+- The money can only pay the owner's own debt, through a vault the owner signed. So whoever presses it over and over costs sealed vaults, gas and reserve, not funds, and only up to those limits.
 - It never takes the last sealed vault in reserve or the last 5 USDC. It doesn't run with a defense due or with money set aside, and it doesn't make the next defense wait.
-- Each one shows that the reserve held that amount. And a "not right now" may mean that the loan, its vaults or its reserve are short: it doesn't say which, and only who has a code gets it.
+- Each one shows that the reserve held that amount. And a "not right now" may mean that the loan, its vaults or its reserve are short, or that the day's share is spent: it doesn't say which. With the button open, everyone can ask.
 - Phala's gateway ends the TLS, so it could read a code. The owner's orders don't depend on that: they go encrypted to the enclave.
-- `guest off` takes the links back at once.
+- `guest close` closes the button and `guest off` takes the links back, at once.
 
 **R18. An alert has a time.** Whoever carries the owner's alerts (Apple, Google, Mozilla or Microsoft) can't read them or see where they come from, but knows whose device each one is for, that Shield sends it, and when. A rescue is public the moment it happens, so an alert seconds later would tie that loan to that person.
 - *Today (v0.18):* each device can be told of payments every morning at nine, whatever happened, in a message of the same size every day. The panel says this where the choice is made. Told at once is what it does until someone chooses, and alerts are off until someone turns them on.
@@ -273,6 +273,12 @@ Then it words the policy from the policy itself. If anything does not match, the
 - *What remains:* a payout close in time and size to the last rescue can be guessed to be its remainder. NEAR Intents' operators see all of it (R3).
 
 **R20. The agent's ID names its keeper.** The entry in BNB Chain's registry (ERC-8004) is held by the keeper and says «Sentinel Shield». The keeper's address was already public in every rescue, and the ID says nothing about loans. An owner who doesn't want one doesn't register it.
+
+**R21. Anybody can make the agent ask for a payment.** On the website's robbery page, a visitor gives an address and the agent orders NEAR Intents to pay it, live, with its own key. That is the point: NEAR refuses, because the owner never signed that address.
+- Before asking, the agent reads the signed rules. It only goes on if they name one by one the addresses that can be paid, and this isn't one of them. If NEAR ever paid, the owner's log would say so in capitals.
+- It can't be used to find a sealed vault. The address must have sent something on BNB Chain, which a vault before its rescue never has, or be one that the enclave makes up. Any other unused address gets the same answer.
+- One attempt at a time, eight a minute and three hundred a day. NEAR refuses them before they count toward the agent's own limits.
+- The visitor's address reaches NEAR Intents and a BNB Chain node, through the mixnet. Shield doesn't keep it.
 
 ---
 

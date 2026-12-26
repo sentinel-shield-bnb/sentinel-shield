@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shield · console</title>
+<title>The owner's side · Shield</title>
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#a5d0f5">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2314112f'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%23f4f3ff' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%23ffd02e' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#060807">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%23eef3ef' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%2366df9c' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="estilo.css">
 <script src="cielo.js"></script>
 <script src="tee.js" defer></script>
@@ -16,7 +16,7 @@
 <body>
 <header class="cab-sitio">
   <a class="marca" href="./">
-    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 54 14v16c0 14-9.4 24.4-22 28-12.6-3.6-22-14-22-28V14z" fill="currentColor"/><path d="m21.5 31.5 7.5 7.5L43 25" fill="none" stroke="#ffd02e" stroke-width="6" stroke-linecap="square"/></svg>
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 54 14v16c0 14-9.4 24.4-22 28-12.6-3.6-22-14-22-28V14z" fill="#66df9c"/><path d="m21.5 31.5 7.5 7.5L43 25" fill="none" stroke="#060807" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span>Shield</span>
   </a>
   <span class="de">Owner</span>
@@ -24,8 +24,8 @@
 
 <main class="dueno consola">
   <section class="paso" id="puerta">
-    <h1>The enclave's console</h1>
-    <p class="lead">Give orders to Shield's agent from this phone. It checks the enclave first; then your orders and keys travel encrypted for it, and nobody on the way can read them.</p>
+    <h1>The owner's side</h1>
+    <p class="lead">Everything of yours is behind this button: your loan, your money, your guests and your rules. This phone checks the enclave first, and then what you say to it travels encrypted.</p>
     <p class="veredicto" id="veredicto" role="status">Checking the enclave…</p>
     <details class="caja" id="detalle" hidden>
       <summary>What this phone has checked</summary>
@@ -65,12 +65,19 @@
       <ol class="tareas" id="tareas"></ol>
     </section>
 
+    <section class="paso" id="publico" hidden>
+      <h2>The button for everyone</h2>
+      <p class="intro" id="boton-como"></p>
+      <button class="boton" id="boton-abre" type="button"></button>
+    </section>
+
     <section class="paso" id="ordenes">
-      <h2>Give an order</h2>
-      <div class="atajos" id="atajos"></div>
+      <h2>What you can do</h2>
+      <div class="grupos" id="atajos"></div>
+      <h3>Any other order</h3>
       <form class="buscar" id="libre">
         <label class="sr" for="linea">An order, as in the terminal</label>
-        <input class="direccion" id="linea" placeholder="keeper fund status" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <input class="direccion" id="linea" placeholder="help" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
         <button class="boton" type="submit">Run</button>
       </form>
       <p class="nota">Every order of <span class="mono">shield-agente</span> works here: <span class="mono">help</span> lists them.</p>

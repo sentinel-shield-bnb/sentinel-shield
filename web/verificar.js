@@ -139,21 +139,43 @@
       : sin ? `${bien} checks passed, and ${sin} could not be made: no public node answered. Reload the page to try again.`
       : `Verified. All ${bien} checks passed in this browser.`;
     veredicto.className = 'veredicto ' + (mal ? 'no' : sin ? '' : 'si');
+    if (!mal && !sin && window.shieldApp) window.shieldApp.hecho('check');
   }
 
+  const usd = (x) => Number(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const deDia = (iso) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' }).format(new Date(iso));
+
+  /** One line per rescue: what it paid, when, and who set it off. */
+  function deLista(x, puesta) {
+    const r = x.lastRescue;
+    const quien = !r ? '' : r.orderedBy === 'guest' ? 'launched by a guest' : r.orderedBy ? 'by hand' : 'on its own';
+    return el('li', {}, el('a', { href: '#vault=' + x.vault, 'aria-current': puesta ? 'true' : null },
+      el('strong', {}, r ? `${usd(r.repaid)} ${r.asset || ''} paid` : corta(x.vault)),
+      el('span', {}, r ? `${deDia(r.at)}, ${quien}. Debt from ${usd(r.debtBefore)} to ${usd(r.debtAfter)}` : `Seal opened on ${deDia(x.revealedAt)}`),
+      el('b', {}, puesta ? 'Checked below' : 'Check it')));
+  }
+
+  let primera = true;
   async function main() {
     const [d, v] = await Promise.all([
       fetch('datos/defensa.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
       fetch('shieldvault.json').then((r) => r.json()),
     ]);
     const loans = ((d && d.loans) || []).slice().reverse(); // the latest rescue first
+    if (d) {
+      $('modo-defensa').hidden = false;
+      $('modo-defensa').replaceChildren(d.mode === 'live' ? 'The defense is live: it pays on its own when a loan needs it. How many loans it protects, and which, is never published.' : 'The defense is in simulation right now: it works out every rescue and pays none.');
+    }
     if (!loans.length) {
-      $('rescates').replaceChildren(el('p', { class: 'nota' }, 'No rescues yet. When Shield rescues a loan, its seal is published and appears here.'));
+      $('rescates').replaceChildren(el('li', { class: 'nota' }, 'No rescues yet. When Shield rescues a loan, its seal is published and appears here.'));
       return;
     }
     const pedido = (location.hash.match(/vault=(0x[0-9a-fA-F]{40})/) || [])[1];
     const L = loans.find((x) => pedido && x.vault.toLowerCase() === pedido.toLowerCase()) || loans[0];
-    $('rescates').replaceChildren(...loans.map((x) => el('a', { href: '#vault=' + x.vault, class: x === L ? 'pill ok' : 'pill tenue' }, `${x.lastRescue ? dia(x.lastRescue.at).split(',')[0] + ', ' : ''}${corta(x.vault)}`)));
+    $('rescates').replaceChildren(...loans.map((x) => deLista(x, x === L)));
+    // whoever asks for one wants its checks, not the list
+    if (pedido || !primera) $('checks').scrollIntoView({ behavior: primera ? 'auto' : 'smooth' });
+    primera = false;
     try {
       await comprobar(L, v, $('resultado'));
     } catch (e) {

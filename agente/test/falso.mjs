@@ -121,6 +121,8 @@ export class ApiFalsa {
     const publicas = ["/v1/network", "/v1/tokens"];
     if (!publicas.includes(u.pathname) && !["clave-de-prueba", CLAVE_LARGA].includes(h["x-api-key"])) return this.resp(err(401, "invalid_api_key", "auth", "bad key"));
     const r = await this.ruta(init.method ?? "GET", u, h, cuerpo);
+    // NEAR names each request, and a refusal brings the name
+    if (r.cuerpo?.errors) r.cuerpo.meta = { request_id: `req_${this.peticiones.length}` };
     return this.resp(r);
   };
 

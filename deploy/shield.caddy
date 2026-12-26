@@ -3,6 +3,9 @@ shield.h10xindex.xyz {
 	encode zstd gzip
 	# what this site sees of whoever asks, for the mixnet page to compare by both roads. Nothing is kept
 	respond /ip "{remote_host}"
+	# two addresses to remember; what comes after a # goes along
+	redir /judges /judges.html 302
+	redir /owner /console.html 302
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"

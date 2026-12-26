@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rob the reserve · Shield</title>
+<meta name="description" content="Give our agent your address, and it asks NEAR Intents to pay you from the reserve, for real. See what NEAR says.">
+<meta name="theme-color" content="#060807">
+<link rel="canonical" href="https://shield.h10xindex.xyz/near.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Shield">
+<meta property="og:url" content="https://shield.h10xindex.xyz/near.html">
+<meta property="og:title" content="Rob the reserve">
+<meta property="og:description" content="Give our agent your address, and it asks NEAR Intents to pay you from the reserve, for real. See what NEAR says.">
+<meta property="og:image" content="https://shield.h10xindex.xyz/previa.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Shield: this loan is real, do your worst. The week of NVIDIA's price drawn as a city at night, over the line where the loan would be liquidated.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%23eef3ef' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%2366df9c' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="estilo.css">
+<script src="cielo.js"></script>
+<script src="app.js" defer></script>
+<script src="keccak.js" defer></script>
+<script src="comprobar.js" defer></script>
+<script src="tee.js" defer></script>
+<script src="dcap.js" defer></script>
+<script src="robo.js" defer></script>
+</head>
+<body>
+<header class="cab-sitio">
+  <a class="marca" href="./">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 54 14v16c0 14-9.4 24.4-22 28-12.6-3.6-22-14-22-28V14z" fill="#66df9c"/><path d="m21.5 31.5 7.5 7.5L43 25" fill="none" stroke="#060807" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Shield</span>
+  </a>
+  <nav class="partes" aria-label="Main">
+    <a href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="M10 20v-6h4v6"/></svg><span>Loan</span></a>
+    <a href="crash.html" data-paso="crash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6 6 4-4 8 9"/><path d="M21 11v6h-6"/></svg><span>Crash</span></a>
+    <a href="live.html" data-paso="save"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.6"/><path d="m5.7 5.7 3.7 3.7m5.2 5.2 3.7 3.7m0-12.6-3.7 3.7m-5.2 5.2-3.7 3.7"/></svg><span>Save</span></a>
+    <a href="near.html" aria-current="page" data-paso="rob"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9.6c3-1.6 6-1.6 9.5.2 3.5-1.8 6.5-1.8 9.5-.2-.3 4.6-2.6 7.2-5.2 7.2-2 0-3-1.7-4.3-1.7s-2.3 1.7-4.3 1.7c-2.6 0-4.9-2.6-5.2-7.2z"/><path d="M6.8 12.2h2.6m5.2 0h2.6"/></svg><span>Rob</span></a>
+    <a href="verificar.html" data-paso="check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.4 8.2-8 9.5C7.4 20.2 4 17 4 12V6z"/><path d="m8.4 12 2.6 2.6 4.6-5"/></svg><span>Check</span></a>
+  </nav>
+  <a class="para-jurado" href="judges.html">For judges</a>
+</header>
+
+<main>
+  <section class="hero corta">
+    <p class="en-vivo">Mainnet, with real money</p>
+    <h1>Rob the reserve</h1>
+    <p class="lead">The money that defends our loan waits in a NEAR Intents confidential balance. Give our agent your address, and it will ask NEAR to pay you: for real, with the only key that can spend that money.</p>
+    <div id="caja" class="papel papeleta" aria-live="polite"></div>
+    <ol id="pasos" class="pasos" aria-label="How the attempt goes"></ol>
+  </section>
+
+  <section id="thief">
+    <h2>With the whole agent in their hands</h2>
+    <p class="intro">Say a thief gets everything the agent has. This is what each idea would bring them.</p>
+    <div class="tabla">
+      <table class="vista">
+        <thead><tr><th scope="col">What they try</th><th scope="col">What stops them</th><th scope="col">Who says no</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Paying themselves</th><td data-l="What stops them">Their address isn't on the list the owner signed</td><td data-l="Who says no" class="priv">NEAR Intents. You can see it above</td></tr>
+          <tr><th scope="row">Swapping the money for something else</th><td data-l="What stops them">The signed rules only allow payments</td><td data-l="Who says no" class="priv">NEAR Intents</td></tr>
+          <tr><th scope="row">Spending it all at once</th><td data-l="What stops them">A limit for each payment, for the hour and for the day</td><td data-l="Who says no" class="priv">NEAR Intents</td></tr>
+          <tr><th scope="row">Adding their address to the list</th><td data-l="What stops them">That takes the owner's passkey: Face ID on the owner's phone</td><td data-l="Who says no" class="priv">NEAR Intents, without that signature</td></tr>
+          <tr><th scope="row">Paying one of the vaults</th><td data-l="What stops them">Nothing. But a vault can only repay the owner's loan, or give the money back to the owner</td><td data-l="Who says no" class="priv">The vault's contract on BNB Chain</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="hidden">
+    <h2>What anyone can see of the reserve</h2>
+    <div class="tabla">
+      <table class="vista">
+        <thead><tr><th scope="col">When</th><th scope="col">In the open</th><th scope="col">Hidden</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">While it waits</th><td data-l="In the open">Nothing</td><td data-l="Hidden" class="priv">How much there is, whose it is and which loan it defends</td></tr>
+          <tr><th scope="row">When it pays</th><td data-l="In the open">USDC reaches an address with no code and no history</td><td data-l="Hidden" class="priv">That a vault will appear there seconds later, and pay a loan back</td></tr>
+          <tr><th scope="row">After the rescue</th><td data-l="In the open">The vault, the rules it was sealed with and NEAR's receipt of the payment</td><td data-l="Hidden" class="priv">What is left, and the next vault</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="intro">NEAR Intents' operators can read the balance. It is hidden from everyone else.</p>
+  </section>
+
+  <section id="more">
+    <h2>What it does with NEAR Intents</h2>
+    <ul class="lineas grandes">
+      <li><strong>Waits.</strong> In a confidential balance, topped up from any network, <a href="zec.html">shielded Zcash</a> included.</li>
+      <li><strong>Pays.</strong> The agent signs with a key made inside <a href="enclave.html">its enclave</a>, under rules only the owner's passkey can change.</li>
+      <li><strong>Proves it.</strong> Each payment carries the hash of the decision behind it, and <a href="verificar.html#vault=0xCE71baAa73DAB0a5Bb49775cF340372Bd29c17f9">your browser checks NEAR's receipt</a> for both.</li>
+      <li><strong>Leaves.</strong> The owner can take the money out <a href="zec.html#back">as shielded ZEC</a>, and the list opens for that one address only.</li>
+    </ul>
+    <p class="intro"><a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/ARCHITECTURE.md">How it fits together</a>, and <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md">who could gain what</a>.</p>
+  </section>
+</main>
+
+<footer class="pie">
+  <p id="hora-ny"></p>
+  <p><a href="radar.html">Your own loan</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's side</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
+  <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
+</footer>
+</body>
+</html>

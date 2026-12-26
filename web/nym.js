@@ -132,7 +132,9 @@
     dice = paso('Who does the other end see?', 'Asking this site for your address by both roads');
     let fuera, dentro;
     try {
-      [fuera, dentro] = await Promise.all([pedir(ECO).then((x) => x.trim()), fetch('/ip', { cache: 'no-store' }).then((r) => r.text()).then((x) => x.trim())]);
+      // the first question through a new tunnel is the one that gets lost: it is asked twice before giving up
+      const eco = () => pedir(ECO).then((x) => x.trim());
+      [fuera, dentro] = await Promise.all([eco().catch(() => pausa(1500).then(eco)), fetch('/ip', { cache: 'no-store' }).then((r) => r.text()).then((x) => x.trim())]);
     } catch (e) {
       dice('no', 'This tunnel brings nothing back', `Try again: the next one goes out by another gateway. What it said: ${dicho(e)}`);
       dejarTunel();

@@ -1,8 +1,10 @@
 // The website as a whole: the home page's weekend, played on Lista's real contract; pages that link
 // only to what exists and load nothing from anyone else; and the installer that publishes them.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 const WEB = new URL("../../web/", import.meta.url);
 const leer = (f) => readFileSync(new URL(f, WEB), "utf8");
@@ -27,6 +29,11 @@ async function finde({ caida, reserva }) {
   }
   return { m, tu: await m.prestamo("tu"), vecino: await m.prestamo("vecino") };
 }
+
+test("every script of the website parses", () => {
+  // a stray quote stops a whole page, and nothing else here would notice
+  for (const f of readdirSync(WEB).filter((x) => x.endsWith(".js"))) execFileSync(process.execPath, ["--check", fileURLToPath(new URL(f, WEB))], { stdio: "pipe" });
+});
 
 test("the home page's weekend: on Lista's own contract, a 17% fall liquidates the loan on its own, and not with Shield", async () => {
   const { m, tu, vecino } = await finde({ caida: 17, reserva: 2000 });
@@ -82,6 +89,27 @@ test("the copy keeps BNB Chain's addresses and market, and signs for a chain tha
   assert.ok(!/"clave|private/i.test(leer("mundo.json")));
 });
 
+test("the four steps: what is done stays on the tab, and the next one is what is left", () => {
+  const guardado = new Map(), enlaces = [{ dataset: { tras: "rob" } }], texto = { textContent: "" };
+  const clase = () => ({ puestas: new Set(), toggle(c, si) { si ? this.puestas.add(c) : this.puestas.delete(c); } });
+  const pasos = ["crash", "save", "rob", "check"].map((paso) => ({ dataset: { paso }, classList: clase() }));
+  const window = { addEventListener() {} };
+  const document = { querySelectorAll: (q) => (q === "[data-paso]" ? pasos : enlaces), querySelector: () => null, getElementById: (id) => (id === "cuantas" ? texto : null) };
+  const sessionStorage = { getItem: (k) => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, v) };
+  const location = { hash: `#${"c".repeat(22)}` };
+  new Function("window", "document", "sessionStorage", "location", leer("app.js"))(window, document, sessionStorage, location);
+  const { hecho, hechos, codigo } = window.shieldApp;
+  assert.equal(codigo(), "c".repeat(22), "a judge's link can lead to any page");
+  assert.deepEqual([hechos(), enlaces[0].hidden, texto.textContent], [[], true, ""]);
+  hecho("rob");
+  assert.deepEqual([enlaces[0].hidden, enlaces[0].href, enlaces[0].textContent, texto.textContent], [false, "verificar.html", "Next: check our word", "1 of 4 done."]);
+  hecho("check");
+  assert.equal(enlaces[0].href, "crash.html", "what was skipped comes round again");
+  for (const p of ["crash", "save", "save"]) hecho(p);
+  assert.deepEqual([enlaces[0].href, enlaces[0].textContent, texto.textContent], ["./", "Back to the loan", "You have tried everything, and the loan is still standing."]);
+  assert.ok(pasos.every((p) => p.classList.puestas.has("hecho")));
+});
+
 test("the site's sky and the watcher keep the same New York calendar", () => {
   const rust = readFileSync(new URL("../../crates/lista/src/horario.rs", import.meta.url), "utf8");
   const lista = (n) => [...rust.slice(rust.indexOf(`const ${n}`)).split("];")[0].matchAll(/\((202[67]), (\d+), (\d+)\)/g)].map(([, a, m, d]) => `${a}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`).filter((d) => d >= "2026-12-23");
@@ -113,7 +141,7 @@ test("every page loads only this site's files, and links to pages and sections t
 });
 
 test("each script finds the elements it asks its page for", () => {
-  for (const [pagina, js] of [["index.html", "finde.js"], ["data.html", "datos.js"], ["radar.html", "radar.js"], ["verificar.html", "verificar.js"], ["zec.html", "zec.js"], ["panel.html", "panel.js"], ["enclave.html", "enclave.js"], ["nym.html", "nym.js"], ["console.html", "console.js"], ["dueno.html", "dueno.js"]]) {
+  for (const [pagina, js] of [["index.html", "vivo.js"], ["crash.html", "finde.js"], ["live.html", "live.js"], ["near.html", "robo.js"], ["data.html", "datos.js"], ["radar.html", "radar.js"], ["verificar.html", "verificar.js"], ["zec.html", "zec.js"], ["panel.html", "panel.js"], ["enclave.html", "enclave.js"], ["nym.html", "nym.js"], ["console.html", "console.js"], ["dueno.html", "dueno.js"]]) {
     const html = leer(pagina), codigo = leer(js);
     assert.ok(html.includes(`src="${js}"`), `${pagina} loads ${js}`);
     for (const [, id] of codigo.matchAll(/\$\(['"]([\w-]+)['"]\)/g)) assert.ok(html.includes(`id="${id}"`), `${js} asks for #${id}`);

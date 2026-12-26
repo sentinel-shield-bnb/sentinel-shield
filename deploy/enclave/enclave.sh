@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shield's agent in its enclave (Intel TDX, on Phala Cloud), from the server. As root:
 #
-#   bash /root/shield-v0.18.4/deploy/enclave/enclave.sh deploy
+#   bash /root/shield-v0.18.5/deploy/enclave/enclave.sh deploy
 #
 #   deploy     creates the machine with this version's image, waits for it, checks what it attests and
 #              publishes it on the website, where the owner's phone will compare it. It asks for a Phala

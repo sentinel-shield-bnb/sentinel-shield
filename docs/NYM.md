@@ -53,6 +53,8 @@ A mixnet is a network of volunteers and it will fail some day. A loan that isn't
 - Everything else waits for the mixnet: receipts, prices, the copilot, top-ups.
 - The door writes down each connection that went straight, and why. The website shows them.
 
+Both sides of that have happened. On Christmas Day the agent made 3,600 connections through the mixnet and none straight, two rescues included. On 26 December, a little after 03:00 UTC, three reads in a row didn't come back in time. For ten minutes, ten reads of BNB Chain and two questions to NEAR Intents went straight, and then everything went back to the mixnet by itself. The [rescue of that morning](https://bscscan.com/tx/0xeff9520de9a09cfb57782d15cf7fd4ff3c2a5f6e1750ab07eb054a5bee71903d), two hours later, went through it whole.
+
 `DOOR_FALLBACK=never` turns the exception off, for an owner who prefers it that way. Either way the setting is in the attested compose.
 
 ### One lost packet

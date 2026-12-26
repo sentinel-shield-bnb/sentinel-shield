@@ -18,21 +18,66 @@
     return out;
   }
 
+  const limpio = (x) => String(x).slice(2).toLowerCase();
+  /**
+   * A reader that is never deployed: an eth_call without a destination runs this code, with the markets'
+   * ids after it, and answers what the code returns. In each market it asks Moolah for the position of one
+   * address, and it returns only those with something in them: which market, debt shares and collateral.
+   * A question about 350 markets weighs 23 kB this way and its answer next to nothing; call by call they
+   * were 340 kB between both. Through the mixnet, that is seconds instead of minutes.
+   */
+  const lector = (moolah, quien) => [
+    '6393c5206260e01b5f52', // the call will be position(bytes32,address)…
+    `73${limpio(quien)}602452`, // …and always about this address
+    '610100608d5b', // the answers go from 0x100 on, and the markets start after this code
+    '38811060375750', // is any market left?
+    '61010080910390f3', // no: return the answers
+    '5b602081600439', // yes: put it in the call…
+    `6060608060445f73${limpio(moolah)}5afa`, // …and ask Moolah
+    '6062575f5ffd5b', // if that fails, so does all of this
+    '60a05160c0511715608657', // neither debt nor collateral: on to the next
+    '80825260a051826020015260c05182604001529060600190', // otherwise keep which market it is, its debt shares and its collateral
+    '5b602001602756', // the next market
+  ].join('');
+  const LECTOR = 141;
+  /** The data of that eth_call for these markets. */
+  const ligera = (moolah, quien, ids) => `0x${lector(moolah, quien)}${ids.map(limpio).join('')}`;
+
+  /** The positions with something in them, asked the light way: [{m, participaciones, colateral}]. */
+  async function posiciones({ quien, mercados, contratos, pedir }) {
+    const w = A.palabras(await pedir([{ data: ligera(contratos.moolah, quien, mercados.map((m) => m.id)) }, 'latest']));
+    const usados = [];
+    for (let i = 0; i + 2 < w.length; i += 3) usados.push({ m: mercados[(Number(w[i]) - LECTOR) / 32], participaciones: w[i + 1], colateral: w[i + 2] });
+    if (w.length % 3 || usados.some((u) => !u.m)) throw Object.assign(new Error('an answer that makes no sense'), { rpc: true });
+    return usados;
+  }
+
   /**
    * The loans of `quien` in `mercados` (radar.json's): [{m, colateral, deuda, estado: {precio,
    * usdColateral, usdPrestado, abierta, minimo}}]. It asks about every market at once, so the node
-   * learns which address is of interest, but not in which market.
+   * learns which address is of interest, but not in which market. `ligero` asks it in one light question,
+   * for a slow road, and the long way if the node answers that with an error (one with `rpc`).
    */
-  async function leer({ quien, mercados, contratos = LISTA, pedir }) {
+  async function leer({ quien, mercados, contratos = LISTA, pedir, ligero = false }) {
     if (!esDireccion(quien)) throw new Error('not a BNB Chain address');
     const k = contratos;
-    const r = await agregado(mercados.map((m) => ({ to: k.moolah, data: A.llamada('position(bytes32,address)', m.id, quien) })), pedir);
-    const usados = [];
-    r.forEach((x, i) => {
-      if (!x.ok) return;
-      const [, prestado, colateral] = A.palabras(x.data);
-      if (prestado > 0n || colateral > 0n) usados.push({ m: mercados[i], participaciones: prestado, colateral });
-    });
+    let usados = null;
+    if (ligero) {
+      try {
+        usados = await posiciones({ quien, mercados, contratos, pedir });
+      } catch (e) {
+        if (!e.rpc) throw e;
+      }
+    }
+    if (!usados) {
+      usados = [];
+      const r = await agregado(mercados.map((m) => ({ to: k.moolah, data: A.llamada('position(bytes32,address)', m.id, quien) })), pedir);
+      r.forEach((x, i) => {
+        if (!x.ok) return;
+        const [, prestado, colateral] = A.palabras(x.data);
+        if (prestado > 0n || colateral > 0n) usados.push({ m: mercados[i], participaciones: prestado, colateral });
+      });
+    }
     if (!usados.length) return [];
     const llamadas = [];
     for (const { m } of usados) {
@@ -66,5 +111,5 @@
     });
   }
 
-  global.shieldPrestamos = { MULTICALL, LISTA, esDireccion, agregado, leer };
+  global.shieldPrestamos = { MULTICALL, LISTA, esDireccion, agregado, ligera, leer };
 })(typeof window !== 'undefined' ? window : globalThis);

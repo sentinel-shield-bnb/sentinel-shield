@@ -2,6 +2,11 @@
 
 What changed in each version of Shield.
 
+## 0.18.5 (26 Dec 2026)
+
+- The mixnet page answers in seconds. It asked about every stock market on Lista one call at a time, 340 kB of question and answer, and on a phone that took 107 seconds. Now it is one question of 23 kB that comes back almost empty: a small reader that travels inside the `eth_call` and is never deployed. A node that doesn't run it is asked the old way.
+- The routing report tells two real days: Christmas Day, with everything through the mixnet, and ten minutes of 26 December when it was too slow and the reads of the loan went straight.
+
 ## 0.18.4 (26 Dec 2026)
 
 - Fixed, on the mixnet page: in Safari the page's policy did not stop a question that went straight to the node, and the page said so with a red cross. The question itself did go through the mixnet. Safari takes leave for any `wss:` as leave for `https:` too, so the policy now names the port of Nym's gateways, 9001, which is the one that all 569 that take browsers use. Tried in the engines of Safari and Chrome.

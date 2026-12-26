@@ -178,10 +178,10 @@
         for (const nodo of [NODOS[0], NODOS[1], NODOS[0]]) {
           try {
             const loans = await P.leer({
-              quien, mercados, contratos,
+              quien, mercados, contratos, ligero: true,
               pedir: async (params) => {
                 const j = JSON.parse(await pedir(nodo, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params }) }));
-                if (j.error) throw new Error(j.error.message);
+                if (j.error) throw Object.assign(new Error(j.error.message), { rpc: true });
                 return j.result;
               },
             });

@@ -114,3 +114,103 @@ test("an address's loans are read a hundred markets at a time, and a call that f
   assert.deepEqual([...await ctx.shieldPrestamos.leer({ quien, mercados: mercados.slice(20, 40), pedir })], []);
   await assert.rejects(ctx.shieldPrestamos.leer({ quien: "0x123", mercados, pedir }), /not a BNB Chain address/);
 });
+
+/** Just enough of the EVM to run the reader that never gets deployed. `mundo(to, data)` answers a STATICCALL, or null to fail. */
+function ejecutar(codigo, mundo) {
+  const c = Buffer.from(codigo.slice(2), "hex");
+  const m = Buffer.alloc(64 * 1024);
+  const p = [];
+  const W = 1n << 256n;
+  const saca = () => { assert.ok(p.length, "stack underflow"); return p.pop(); };
+  const n = () => Number(saca());
+  const palabra = (i) => BigInt(`0x${m.subarray(i, i + 32).toString("hex")}`);
+  const guarda = (i, v) => Buffer.from(v.toString(16).padStart(64, "0"), "hex").copy(m, i);
+  for (let pc = 0; pc < c.length; pc++) {
+    const op = c[pc];
+    const salta = (a) => { assert.equal(c[a], 0x5b, `jump to ${a}, which is no JUMPDEST`); pc = a; };
+    if (op >= 0x5f && op <= 0x7f) { const k = op - 0x5f; p.push(BigInt(`0x${c.subarray(pc + 1, pc + 1 + k).toString("hex") || "0"}`)); pc += k; }
+    else if (op >= 0x80 && op <= 0x8f) p.push(p.at(-(op - 0x7f)));
+    else if (op >= 0x90 && op <= 0x9f) { const j = p.length - 1 - (op - 0x8f); [p[j], p[p.length - 1]] = [p.at(-1), p[j]]; }
+    else if (op === 0x01) p.push((saca() + saca()) % W);
+    else if (op === 0x03) { const a = saca(); p.push((a - saca() + W) % W); }
+    else if (op === 0x10) { const a = saca(); p.push(a < saca() ? 1n : 0n); }
+    else if (op === 0x15) p.push(saca() === 0n ? 1n : 0n);
+    else if (op === 0x17) p.push(saca() | saca());
+    else if (op === 0x1b) { const s = saca(); p.push((saca() << s) % W); }
+    else if (op === 0x38) p.push(BigInt(c.length));
+    else if (op === 0x39) { const [a, b, l] = [n(), n(), n()]; m.fill(0, a, a + l); c.copy(m, a, b, b + l); }
+    else if (op === 0x50) saca();
+    else if (op === 0x51) p.push(palabra(n()));
+    else if (op === 0x52) { const a = n(); guarda(a, saca()); }
+    else if (op === 0x56) salta(n());
+    else if (op === 0x57) { const a = n(); if (saca()) salta(a); }
+    else if (op === 0x5a) p.push(50_000_000n);
+    else if (op === 0x5b) continue;
+    else if (op === 0xf3) { const a = n(); return `0x${m.subarray(a, a + n()).toString("hex")}`; }
+    else if (op === 0xfa) {
+      saca();
+      const [to, a, l, r, rl] = [saca(), n(), n(), n(), n()];
+      const x = mundo(`0x${to.toString(16).padStart(40, "0")}`, `0x${m.subarray(a, a + l).toString("hex")}`);
+      if (x) Buffer.from(x.slice(2), "hex").copy(m, r, 0, rl);
+      p.push(x ? 1n : 0n);
+    } else if (op === 0xfd) return null;
+    else assert.fail(`opcode 0x${op.toString(16)} at ${pc}`);
+  }
+  return assert.fail("it ran off the end, into the markets");
+}
+
+test("the light question: one eth_call for every market, and only the ones with something come back", async () => {
+  const P = ctx.shieldPrestamos;
+  const quien = Wallet.createRandom().address;
+  const mercados = Array.from({ length: 351 }, (_, i) => ({ id: hexlify(randomBytes(32)), symbol: `S${i}`, loan: A20(), collateral: A20(), oracle: A20(), irm: A20(), lltv: "750000000000000000", decLoan: 18, decCollateral: 18 }));
+  // with debt in one, only collateral in another, and something lent (which is nobody's loan) in a third
+  const tiene = new Map([[mercados[0].id, [0n, 5n, 7n]], [mercados[173].id, [0n, 0n, 9n]], [mercados[200].id, [3n, 0n, 0n]], [mercados[350].id, [1n, (1n << 128n) - 1n, 1n]]]);
+  const pedidos = [];
+  const pedir = async ([c]) => {
+    pedidos.push(c);
+    if (!c.to) {
+      return ejecutar(c.data, (to, data) => {
+        assert.equal(to, P.LISTA.moolah.toLowerCase());
+        const [id, u] = moolah.decodeFunctionData("position", data);
+        assert.equal(u, quien);
+        return moolah.encodeFunctionResult("position", tiene.get(id) ?? [0n, 0n, 0n]);
+      });
+    }
+    const [l] = multicall.decodeFunctionData("aggregate3", c.data);
+    return multicall.encodeFunctionResult("aggregate3", [l.map((x) => {
+      if (x.callData.startsWith(moolah.getFunction("position").selector)) return [true, moolah.encodeFunctionResult("position", tiene.get(moolah.decodeFunctionData("position", x.callData)[0]) ?? [0n, 0n, 0n])];
+      return [true, abi.encode(Array(6).fill("uint256"), [1n, 2n, 3n, 4n, 5n, 6n])];
+    })]);
+  };
+  const ligero = await P.leer({ quien, mercados, pedir, ligero: true });
+  const pesa = pedidos.reduce((s, c) => s + c.data.length, 0);
+  assert.equal(pedidos.length, 2, "one for the positions and one for the loans' details");
+  assert.equal(pedidos[0].to, undefined);
+  assert.deepEqual(Array.from(ligero, (x) => [x.m.symbol, x.colateral]), [["S0", 7n], ["S173", 9n], ["S350", 1n]]);
+  // the long way says the same, and weighs several times more
+  pedidos.length = 0;
+  const largo = await P.leer({ quien, mercados, pedir });
+  assert.equal(JSON.stringify(largo, (k, v) => (typeof v === "bigint" ? `${v}` : v)), JSON.stringify(ligero, (k, v) => (typeof v === "bigint" ? `${v}` : v)));
+  assert.ok(pedidos.reduce((s, c) => s + c.data.length, 0) > 5 * pesa);
+  // nothing anywhere: an empty answer
+  tiene.clear();
+  assert.equal((await P.leer({ quien, mercados, pedir, ligero: true })).length, 0);
+});
+
+test("the light question: a node that does not run it is asked the long way, and a road that fails is said", async () => {
+  const P = ctx.shieldPrestamos;
+  const mercados = [{ id: hexlify(randomBytes(32)) }];
+  let n = 0;
+  const pedir = async ([c]) => {
+    n++;
+    if (!c.to) throw Object.assign(new Error("missing to"), { rpc: true });
+    return multicall.encodeFunctionResult("aggregate3", [[[true, moolah.encodeFunctionResult("position", [0n, 0n, 0n])]]]);
+  };
+  assert.equal((await P.leer({ quien: A20(), mercados, pedir, ligero: true })).length, 0);
+  assert.equal(n, 2);
+  await assert.rejects(P.leer({ quien: A20(), mercados, ligero: true, pedir: async () => { throw new Error("the tunnel is gone"); } }), /the tunnel is gone/);
+  // if Moolah's call fails, the whole reader does: null here, an error at a node
+  assert.equal(ejecutar(P.ligera(P.LISTA.moolah, A20(), [mercados[0].id]), () => null), null);
+});
+
+function A20() { return hexlify(randomBytes(20)); }

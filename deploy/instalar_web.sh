@@ -5,7 +5,7 @@
 # `shield` pointing to the same IP as sentinel.h10xindex.xyz.
 #
 # Usage, as root, from the package copy:
-#   bash /root/shield-v0.18.4/deploy/instalar_web.sh
+#   bash /root/shield-v0.18.5/deploy/instalar_web.sh
 #
 # What it does:
 #   1. Checks the DNS (if it does not resolve yet, it goes on: Caddy gets the certificate once it does).
@@ -51,7 +51,7 @@ PAGINA=(index.html data.html judges.html radar.html verificar.html enclave.html 
 for f in "${PAGINA[@]/#/web/}" deploy/shield-web.service deploy/shield-web.timer deploy/shield-radar.service deploy/shield-radar.timer deploy/shield.caddy; do
   [ -f "$AQUI/$f" ] || fallo "$AQUI/$f is missing"
 done
-case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.18.4)" ;; esac
+case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.18.5)" ;; esac
 id "$USR" >/dev/null 2>&1 || fallo "user $USR does not exist: install Shield first with deploy/instalar.sh"
 [ -x "$BIN" ] || fallo "$BIN is missing: install Shield first with deploy/instalar.sh"
 "$BIN" web --help >/dev/null 2>&1 || fallo "$BIN has no web command: install this version first with deploy/instalar.sh"
@@ -225,6 +225,20 @@ else
   else
     echo "  WARNING: the mixnet page does not have its own Content-Security-Policy"
   fi
+  # the mixnet page asks about every market in one light question (web/prestamos.js), run by the node
+  # without being deployed; a node that refuses it is asked the long way, some fifteen times heavier
+  LIGERA=$(/srv/shield/node/bin/node -e '
+    const vm = require("node:vm"), fs = require("node:fs");
+    for (const f of ["keccak", "abi", "prestamos"]) vm.runInThisContext(fs.readFileSync(`${process.argv[1]}/web/${f}.js`, "utf8"));
+    const P = globalThis.shieldPrestamos;
+    console.log(P.ligera(P.LISTA.moolah, "0xFcC4343f766Af57a157BCe775631eaC1736a3b38", ["0x0f0b5f3b7b57e54b0cc23cff602a83ae1eb6080a0c6d7fb58e9523888b0fc17a"]));' "$AQUI" 2>/dev/null || true)
+  for N in https://bsc-rpc.publicnode.com https://bsc-dataseed.bnbchain.org; do
+    if [ -n "$LIGERA" ] && curl -s --max-time 15 -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\",\"params\":[{\"data\":\"$LIGERA\"},\"latest\"]}" "$N" | grep -qE '"result": *"0x[0-9a-f]*"'; then
+      echo "  light question:    ${N#https://} answers it"
+    else
+      echo "  light question:    ${N#https://} does not answer it now; the mixnet page asks it the long way"
+    fi
+  done
   [ "$CODIGO" = 200 ] || echo "  WARNING: the page does not answer 200 yet; Caddy may take a minute to get the certificate"
 fi
 

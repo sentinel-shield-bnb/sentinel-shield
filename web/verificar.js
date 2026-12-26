@@ -145,10 +145,13 @@
   const usd = (x) => Number(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const deDia = (iso) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' }).format(new Date(iso));
 
+  // the first one was started by hand, before the public file told who sets a rescue off
+  const PRIMERO = '0x3a2bddfddc03d4340d93d636412b90d53b611a70';
+
   /** One line per rescue: what it paid, when, and who set it off. */
   function deLista(x, puesta) {
     const r = x.lastRescue;
-    const quien = !r ? '' : r.orderedBy === 'guest' ? 'launched by a guest' : r.orderedBy ? 'by hand' : 'on its own';
+    const quien = !r ? '' : r.orderedBy === 'guest' ? 'launched by a guest' : r.orderedBy || x.vault.toLowerCase() === PRIMERO ? 'by hand' : 'on its own';
     return el('li', {}, el('a', { href: '#vault=' + x.vault, 'aria-current': puesta ? 'true' : null },
       el('strong', {}, r ? `${usd(r.repaid)} ${r.asset || ''} paid` : corta(x.vault)),
       el('span', {}, r ? `${deDia(r.at)}, ${quien}. Debt from ${usd(r.debtBefore)} to ${usd(r.debtAfter)}` : `Seal opened on ${deDia(x.revealedAt)}`),

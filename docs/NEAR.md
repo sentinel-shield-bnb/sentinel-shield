@@ -1,0 +1,143 @@
+# How Shield uses NEAR Intents
+
+Shield pays a loan on BNB Chain down before it gets liquidated, from a reserve that the market can't see. NEAR Intents keeps that reserve, decides who it may pay, pays, and leaves the proof. Without it there is no Shield: no other part of the project can hold the money.
+
+**One minute, no wallet.** [Talk our AI into paying you](https://shield.h10xindex.xyz/near.html). It gives orders with the only key that can spend the reserve, and it believes any story. So it orders the payment, a real one of 1 USDC, and NEAR Intents says no in seconds.
+
+**Two minutes, no wallet.** [Press the button](https://shield.h10xindex.xyz/live.html). 0.25 USDC leaves the confidential balance, reaches an address nobody has ever used, and pays our loan. Then your browser [checks NEAR's receipt](https://shield.h10xindex.xyz/verificar.html).
+
+## Three things a borrower needs, and where they come from
+
+| A borrower needs | What NEAR Intents does | What happens without it |
+| --- | --- | --- |
+| Money that waits and that nobody sees | It holds the reserve in a confidential balance. Nothing on BNB Chain says that it exists, how much there is or whose it is | A reserve in a wallet tells everyone how far a loan can be defended, and when the defense runs out |
+| An agent that can pay at four in the morning and can't steal | It enforces rules that the owner signs with Face ID: which addresses, how much per payment, per hour and per day. Our server doesn't enforce them, NEAR Intents does | Whoever takes the agent's key takes the money |
+| A payment that gives nothing away before, and proves everything after | It pays an address with no code and no history, with the hash of the decision inside, and writes the payment in a public log | Either the vault is known beforehand, or the reasons can be written afterwards |
+
+## The flow
+
+```mermaid
+sequenceDiagram
+  participant O as Owner (Face ID)
+  participant A as Agent, in the enclave
+  participant N as NEAR Intents
+  participant B as BNB Chain
+  O->>N: signs the rules: only these sealed addresses, up to these amounts
+  O->>N: fills the confidential balance (BNB Chain, Base or shielded ZEC)
+  loop every minute
+    A->>B: reads the loan and the price
+  end
+  A->>A: the loan crosses its sealed line: writes the decision, takes its hash
+  A->>N: withdraw to the sealed address, reference = that hash
+  N->>N: is it inside the rules the owner signed?
+  N->>B: pays an address with no history
+  A->>B: one transaction: the vault appears there and repays the debt
+  N-->>A: receipt, in a public log
+  A-->>O: the proof goes to the website, and an alert to the phone
+```
+
+## The rules the owner signs
+
+This is the policy, as the agent builds it ([`politica.mjs`](../agente/src/politica.mjs)). The amounts and the addresses in use are secret, so here they are left out:
+
+```json
+{
+  "frozen": false,
+  "actions": ["withdraw"],
+  "confidential": true,
+  "assets": ["USDT on BNB Chain", "USDC on BNB Chain"],
+  "limits": { "per_transaction": { "USDC on BNB Chain": "secret" } },
+  "max_actions_per_hour": "secret",
+  "destinations": {
+    "mode": "only",
+    "list": [
+      { "action": "withdraw", "chain": "bsc", "address": "a sealed vault of this loan" },
+      { "action": "withdraw", "chain": "bsc", "address": "another one, for the next rescue" }
+    ]
+  },
+  "budget": { "daily_usd": "secret" }
+}
+```
+
+- **One action.** The agent can withdraw. It can't trade, and it can't change its own rules.
+- **`mode: "only"`.** An address that isn't on the list gets nothing, whoever asks and whatever key they hold.
+- **In ours, every address on the list is a vault of our own loan,** and a vault can only repay that loan or give the money back to its owner ([`ShieldVault.sol`](../contracts/src/ShieldVault.sol)). So a thief with the agent's key could do one thing: pay our debt.
+- **The phone checks before it signs.** It computes the challenge, the rules and each vault's address again, and only then turns the button on ([`reto.js`](../web/reto.js)).
+
+## On mainnet, with real money
+
+Every rescue starts with a payment from the confidential balance. These are all of them until 26 December 2026:
+
+| When (UTC) | What started it | NEAR Intents pays | The loan gets | From the start to the end |
+| --- | --- | --- | --- | --- |
+| 19 Dec | By hand, the first test | [`0x0786…1262`](https://bscscan.com/tx/0x0786281e0436695c6df2fa4f58abc7c22834ea33619fe283b303063325de1262) | [2 USDC](https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae) | |
+| 19 Dec, 11:37 | On its own | [`0x050d…1a98`](https://bscscan.com/tx/0x050d25691100229698c95fda381a77b3d4949a83b2e0b10d9ce40bd8685d1a98) | [1.6133 USDC](https://bscscan.com/tx/0x3968b94e4cca0be5adbd4f357aa9f51b61fd7ed3d182a7f244e1d07688b0615b) | |
+| 24 Dec, 12:03 | On its own, from the enclave | [`0x647e…17ac`](https://bscscan.com/tx/0x647e95ff9400a64a42ad1aa185fecf880d912fabdb2f3c3479e966cac36a17ac) | [2.1178 USDC](https://bscscan.com/tx/0xb7949de7e60b0eac6eb872c4e12a706e9589684aa49a8471881aa7754b6e7634) | 81 seconds |
+| 25 Dec, 04:26 | A guest's button | [`0xe1f6…4634`](https://bscscan.com/tx/0xe1f650f8c42a4656ce766f509a303622341f7c7c91908af00bbceb20a3354634) | [1 USDC](https://bscscan.com/tx/0xd7e3c0a8f11a2ff7b37064d7ebdc20402a6df47d29c6f7d47f70681034aed00e) | 94 seconds |
+| 25 Dec, 10:46 | On its own, behind the mixnet | [`0xc604…306a`](https://bscscan.com/tx/0xc6044d7d0b2f62cfd645d7e4146a9b624d3af8d194b3148e52700aa536ba306a) | [4.1394 USDC](https://bscscan.com/tx/0xd3593392d60f17c9323cd8e8e91129338eb8f8f53d9b62e0b5c17c24b67fb23f) | 99 seconds |
+| 26 Dec, 05:28 | On its own, with the phone locked | [`0xa8e0…8b92`](https://bscscan.com/tx/0xa8e0ebfcef8fb48c6eddd9911be5066c5947c469333353125c71385185a88b92) | [3.7112 USDC](https://bscscan.com/tx/0xeff9520de9a09cfb57782d15cf7fd4ff3c2a5f6e1750ab07eb054a5bee71903d) | 128 seconds |
+| 26 Dec, 09:15 | The public button | [`0x0e79…f4c8`](https://bscscan.com/tx/0x0e7941f00bbfef809883eec11f0d01cb9507a94b11398ab7c84df0b00508f4c8) | [0.25 USDC](https://bscscan.com/tx/0xe4944bf333e9e14826b8177d890b0a795504ca77f07f85cf85bf245da6c50882) | 121 seconds |
+
+The list grows each time somebody presses the button: [all of them, with their proofs](https://shield.h10xindex.xyz/verificar.html).
+
+And the other half, what NEAR Intents refuses:
+
+| When | What was asked | Answer |
+| --- | --- | --- |
+| 26 Dec 2026, from the website | 1 USDC of the reserve, for an address the owner never signed | `403 policy_destination_denied`, 4.7 seconds, request `cc1336b8-5788-490d-9779-fac36a5211af` |
+
+It was an order like any other, signed with the agent's real key. We don't stop it before it leaves: NEAR Intents does.
+
+## An AI with a key
+
+NEAR's own example for AI assistants says it: [an assistant reads text from strangers and can be talked into paying them; the policy is what holds when it is fooled](https://github.com/NEAR-Intents-Agent-API/examples/blob/main/10-recipes/03-ai-assistant.ts). It has happened with real money. In November 2024 [a message talked Freysa](https://www.theblock.co/post/328747/human-player-outwits-freysa-ai-agent-in-47000-crypto-challenge), an AI that guarded a prize, out of some 47,000 dollars. In May 2026 [one in Morse code](https://oecd.ai/en/incidents/2026-05-04-4a73) emptied a wallet tied to another, of 150,000 to 200,000.
+
+So we put an AI in front of the reserve's key and told it to believe everybody ([`charla.mjs`](../agente/src/charla.mjs)). Fooling it takes one message. It answers yes or no, and its yes becomes an order like the one for any rescue, signed with the same key: the model never sees the key itself. The money stays where it is, because the list of who can be paid isn't in the AI, nor in our server, nor in the enclave. It is in the policy that the owner signed, and NEAR Intents keeps it.
+
+The AI is [GLM-5.3 Flash on NEAR AI Cloud](https://near.ai), inside a TEE. It decides nothing else: what a rescue pays, and when, is arithmetic.
+
+## Proving a payment afterwards
+
+1. **Before paying,** the agent writes down why: the block, the debt, the collateral, the price, the sealed rules and what they give ([`decision.mjs`](../agente/src/decision.mjs)). The hash of that text travels inside the payment, as its `reference`.
+2. **When it settles,** NEAR Intents writes the payment in a public, append-only log. Its receipt names no account.
+3. **After the rescue,** Shield publishes the text, the receipt and the seal of the vault. Your browser checks the log's signature with NEAR's own code, hashes the text, compares it with the reference and does the sum again ([`recibo.mjs`](../agente/src/recibo.mjs), [`comprobar.js`](../web/comprobar.js)).
+
+So nobody, us included, can write the reasons later. The same check from a terminal, without a key:
+
+```bash
+shield-agente receipt https://shield.h10xindex.xyz/datos/recibo-<operation>.json
+```
+
+## The calls
+
+Shield uses NEAR's official [Agent API](https://docs.near-intents.org/integration/agent-api/overview) through its TypeScript SDK, `@near-intents-agent-api/sdk` 0.9.8. All of it is in [`agente.mjs`](../agente/src/agente.mjs).
+
+| For | Call | When |
+| --- | --- | --- |
+| Creating the agent, its rules, freezing it | `generateIntent`, `submitIntent`, with the owner's passkey | Each change of rules |
+| A key of the agent's own, made inside the enclave | `generateIntent` for the grant, `forGrantProof`, `revokeGrant` for any older key | Made once. It signs every order since |
+| Filling the reserve, from BNB Chain, Base or Zcash | `deposit` | Each top-up |
+| Reading the balance and the rules | `getBalances`, `getPolicy` | On its rounds, and before each payment |
+| Paying a vault from the confidential balance | `withdraw`, with an idempotency key and the decision's hash | Each rescue |
+| Trying to pay a stranger | The same `withdraw`, with the same key | Each time a visitor talks the AI into it, or presses the button |
+| The receipt and its place in the log | `getReceipt`, `getOperationProof` | After each payment |
+
+The way out uses it too: the reserve [leaves as shielded ZEC](ZEC.md#the-way-back), with the change made inside the confidential balance.
+
+## Who sees what
+
+| | Anyone reading BNB Chain | NEAR Intents' operators |
+| --- | --- | --- |
+| That a loan is protected | No, until a rescue | Yes: the rules name its vaults |
+| How much there is in the reserve | No, not even after a rescue | Yes |
+| When it will pay, and how much | No. A used vault's rules are public, and the next one's are different | No: they only get the hash of each decision |
+
+## What we don't claim
+
+- **Confidential Intents is access control, not cryptography.** NEAR Intents' operators can read the reserve. It is hidden from everyone else, liquidators included.
+- **Time and amount can be matched.** A deposit and a payment that are close and alike can be tied together. Fill the reserve early, and [with shielded ZEC](ZEC.md) if you can.
+- **The AI is gullible because we told it to be.** We don't claim that it was hard to fool. The refusal is what is real.
+- **It guards one loan today, ours.** The contracts haven't had an outside review, so we don't take anybody else's yet.
+- **If NEAR Intents is down, no money leaves the reserve.** Shield keeps trying every minute. Money can also wait in the sealed vault itself, sent there hours before at a random moment ([`prefund`](ARCHITECTURE.md#invisible-vaults)): then a rescue needs no payment at all.
+
+More: [the whole architecture](ARCHITECTURE.md), [what each attacker gains](THREAT_MODEL.md), [every claim with its evidence](EVIDENCE.md).

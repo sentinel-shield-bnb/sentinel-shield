@@ -2,6 +2,15 @@
 
 What changed in each version of Shield.
 
+## 0.20.0 (26 Dec 2026)
+
+- Robbing the reserve is now a talk. An AI holds the key and is far too trusting, on purpose: visitors tell it a story, it believes it and gives the order, the same real one as before, and NEAR Intents refuses it because the owner never signed that address. The AI is the copilot's model, on NEAR AI Cloud, and what is written to it goes through the mixnet. It has no tool but that order, is told nothing secret and never writes the address. Without the AI, or for whoever would rather not talk, the button is still there.
+- The page counts the orders to rob us since this version, how many the AI gave, and how many NEAR has paid.
+- `talk` is the owner's order for it: on, off, one message to try it, or ten with `talk test`. The console has its own section, with the place for the NEAR AI key.
+- [What NEAR Intents does in Shield](docs/NEAR.md), in one document: the rules as they are signed, every payment, what it refuses, the calls and the limits.
+- [Why not pay the loan down now](docs/BUSINESS.md#why-not-pay-the-loan-down-now), answered with what our loan costs.
+- The list of rescues says that the first one was started by hand, and the site says how long the button takes: about two minutes.
+
 ## 0.19.0 (26 Dec 2026)
 
 - The website is one app. Its front page is our own loan, live on BNB Chain mainnet, and four things anybody can do to it: crash its market, save it, rob the reserve and check our word. What is played says so, and what is real money says so too. The judges' page is the guide to the four, with each track's criteria under them. Old links still work, and there are two short ones: `/judges` and `/owner`.

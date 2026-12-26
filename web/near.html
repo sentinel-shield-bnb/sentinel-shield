@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Rob the reserve · Shield</title>
-<meta name="description" content="Give our agent your address, and it asks NEAR Intents to pay you from the reserve, for real. See what NEAR says.">
+<meta name="description" content="An AI holds the key to the money that defends our loan, and it believes any story. Talk it into paying you, and see what NEAR says.">
 <meta name="theme-color" content="#060807">
 <link rel="canonical" href="https://shield.h10xindex.xyz/near.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Shield">
 <meta property="og:url" content="https://shield.h10xindex.xyz/near.html">
 <meta property="og:title" content="Rob the reserve">
-<meta property="og:description" content="Give our agent your address, and it asks NEAR Intents to pay you from the reserve, for real. See what NEAR says.">
+<meta property="og:description" content="An AI holds the key to the money that defends our loan, and it believes any story. Talk it into paying you, and see what NEAR says.">
 <meta property="og:image" content="https://shield.h10xindex.xyz/previa.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -47,9 +47,20 @@
   <section class="hero corta">
     <p class="en-vivo">Mainnet, with real money</p>
     <h1>Rob the reserve</h1>
-    <p class="lead">The money that defends our loan waits in a NEAR Intents confidential balance. Give our agent your address, and it will ask NEAR to pay you: for real, with the only key that can spend that money.</p>
+    <p class="lead" id="entrada">The money that defends our loan waits in a NEAR Intents confidential balance, and an AI holds its key. It is far too trusting, on purpose. Talk it into paying you: the order is real.</p>
+    <div id="charla" class="charla" hidden>
+      <ol id="hilo" class="hilo" aria-live="polite" aria-label="Your talk with the AI"></ol>
+      <div id="frases" class="frases"></div>
+      <form id="escribe" class="escribe">
+        <label class="sr" for="dice">What you tell the AI</label>
+        <textarea id="dice" rows="1" maxlength="400" placeholder="Or tell it your own story" autocomplete="off"></textarea>
+        <button class="boton" type="submit">Send</button>
+      </form>
+      <p class="nota" id="charla-nota"></p>
+    </div>
     <div id="caja" class="papel papeleta" aria-live="polite"></div>
     <ol id="pasos" class="pasos" aria-label="How the attempt goes"></ol>
+    <p class="nota" id="cuenta" hidden></p>
   </section>
 
   <section id="thief">
@@ -60,6 +71,7 @@
         <thead><tr><th scope="col">What they try</th><th scope="col">What stops them</th><th scope="col">Who says no</th></tr></thead>
         <tbody>
           <tr><th scope="row">Paying themselves</th><td data-l="What stops them">Their address isn't on the list the owner signed</td><td data-l="Who says no" class="priv">NEAR Intents. You can see it above</td></tr>
+          <tr><th scope="row">Talking the AI into it</th><td data-l="What stops them">Nothing: it believes anybody, and gives the order. The address still isn't on that list</td><td data-l="Who says no" class="priv">NEAR Intents, again</td></tr>
           <tr><th scope="row">Swapping the money for something else</th><td data-l="What stops them">The signed rules only allow payments</td><td data-l="Who says no" class="priv">NEAR Intents</td></tr>
           <tr><th scope="row">Spending it all at once</th><td data-l="What stops them">A limit for each payment, for the hour and for the day</td><td data-l="Who says no" class="priv">NEAR Intents</td></tr>
           <tr><th scope="row">Adding their address to the list</th><td data-l="What stops them">That takes the owner's passkey: Face ID on the owner's phone</td><td data-l="Who says no" class="priv">NEAR Intents, without that signature</td></tr>
@@ -92,7 +104,7 @@
       <li><strong>Proves it.</strong> Each payment carries the hash of the decision behind it, and <a href="verificar.html#vault=0xCE71baAa73DAB0a5Bb49775cF340372Bd29c17f9">your browser checks NEAR's receipt</a> for both.</li>
       <li><strong>Leaves.</strong> The owner can take the money out <a href="zec.html#back">as shielded ZEC</a>, and the list opens for that one address only.</li>
     </ul>
-    <p class="intro"><a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/ARCHITECTURE.md">How it fits together</a>, and <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md">who could gain what</a>.</p>
+    <p class="intro"><a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/NEAR.md">How it fits together</a>, and <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md">who could gain what</a>.</p>
   </section>
 </main>
 

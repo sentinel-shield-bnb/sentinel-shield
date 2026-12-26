@@ -7,13 +7,14 @@ People borrow against tokenized stocks on Lista Lending, on BNB Chain. Lista can
 The website is one app around one real loan, ours. Four things can be done to it, with no wallet:
 
 - [Crash the market](https://shield.h10xindex.xyz/crash.html): a weekend on a copy of BNB Chain that runs in the page, with Lista's own lending contract. The only one of the four that is played.
-- [Save it yourself](https://shield.h10xindex.xyz/live.html): a button that launches a real rescue on mainnet. It takes a minute and a half.
-- [Rob the reserve](https://shield.h10xindex.xyz/near.html): the agent orders NEAR Intents to pay any address, for real, and NEAR refuses, because the owner's passkey never signed it.
+- [Save it yourself](https://shield.h10xindex.xyz/live.html): a button that launches a real rescue on mainnet. It takes about two minutes.
+- [Rob the reserve](https://shield.h10xindex.xyz/near.html): an AI holds the key to the reserve and is far too trusting, on purpose. Visitors talk it into paying them; it orders NEAR Intents to pay, for real, and NEAR refuses, because the owner's passkey never signed that address.
 - [Check our word](https://shield.h10xindex.xyz/verificar.html): every rescue so far, checked by the browser against NEAR's public log and BNB Chain.
 
 ## For judges
 
 - [The guide, with each track's criteria](https://shield.h10xindex.xyz/judges.html)
+- [What NEAR Intents does here](https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/NEAR.md)
 - [Evidence, claim by claim](https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/EVIDENCE.md)
 - [Threat model: what stays private, from whom, and what doesn't](https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md)
 

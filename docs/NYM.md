@@ -50,7 +50,7 @@ A mixnet is a network of volunteers and it will fail some day. A loan that isn't
 
 - With the mixnet down for 60 seconds, or a host out of its reach twice in a row (with three attempts each time), what saves a loan goes straight to its destination: the BNB Chain node, the private relay and NEAR Intents.
 - The same for ten minutes if three reads of a loan in a row don't come back in time. The agent then asks by the door's second socket, the one for hurries. Which services go straight there is still the door's list, not the agent's word.
-- Everything else waits for the mixnet: receipts, prices, the copilot, top-ups.
+- Everything else waits for the mixnet: receipts, prices, the AI, top-ups.
 - The door writes down each connection that went straight, and why. The website shows them.
 
 Both sides of that have happened. On Christmas Day the agent made 3,600 connections through the mixnet and none straight, two rescues included. On 26 December, a little after 03:00 UTC, three reads in a row didn't come back in time. For ten minutes, ten reads of BNB Chain and two questions to NEAR Intents went straight, and then everything went back to the mixnet by itself. The [rescue of that morning](https://bscscan.com/tx/0xeff9520de9a09cfb57782d15cf7fd4ff3c2a5f6e1750ab07eb054a5bee71903d), two hours later, went through it whole.
@@ -113,7 +113,7 @@ As [Nym's documentation](https://nym.com/docs) asks for it (*Routing Report*), i
 | Each payment's receipt | `log.agentsonintents.com` | Mixnet | Waits |
 | Gas for the keeper, top-ups from other networks | `1click.chaindefuser.com` | Mixnet | Waits |
 | What the stock trades at outside New York's hours | `api.hyperliquid.xyz` | Mixnet | Does without |
-| The private copilot and the proof of its GPU | `cloud-api.near.ai`, `nras.attestation.nvidia.com` | Mixnet | Waits |
+| [The AI that visitors talk to](https://shield.h10xindex.xyz/near.html), the private copilot and the proof of its GPU | `cloud-api.near.ai`, `nras.attestation.nvidia.com` | Mixnet | Waits |
 | What a browser needs to check the enclave | `pccs.phala.network`, `api.trustedservices.intel.com`, `certificates.trustedservices.intel.com` | Mixnet | Waits |
 | The list of borrowers the loan's reads hide in | `shield.h10xindex.xyz` | Mixnet | The last one |
 | Alerts for the owner's devices, encrypted for each one | `web.push.apple.com`, `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.notify.windows.com` | Mixnet | Wait |

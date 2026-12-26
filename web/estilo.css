@@ -320,6 +320,7 @@ body.panel #pie { display: flex; flex-direction: column; align-items: flex-start
 .papeleta label { display: block; margin-bottom: 4px; color: var(--ink-2); }
 .papeleta input { font-family: var(--display); width: 100%; padding: 2px 0 6px; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; background: none; color: var(--ink); font-size: 32px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .papeleta .letra { margin-top: 10px; }
+.papeleta .remate { font: 650 20px/1.25 var(--display); letter-spacing: -0.015em; text-wrap: balance; }
 .papeleta .direccion-z { margin-top: 2px; font-family: var(--mono); font-size: 15px; overflow-wrap: anywhere; }
 .papeleta .botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .papeleta .boton { margin: 0; }
@@ -339,6 +340,26 @@ body.panel #pie { display: flex; flex-direction: column; align-items: flex-start
 .pasos li.ahora::before { background: none; box-shadow: inset 0 0 0 2px var(--luz), 0 0 0 5px var(--menta-s); animation: latido 1.6s ease-in-out infinite; }
 .pasos li.si::before { background: var(--tuyo); box-shadow: none; }
 .pasos span { color: var(--tinta-2); font-size: 15px; font-weight: 400; }
+/* the talk with the AI: what it says on the left, what the visitor says on the right */
+.charla { max-width: 720px; margin-top: 26px; }
+.hilo { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.hilo li { max-width: min(86%, 46ch); padding: 11px 16px; border-radius: 18px; overflow-wrap: anywhere; }
+.hilo .ia { justify-self: start; border-bottom-left-radius: 5px; background: var(--carta-2); box-shadow: inset 0 0 0 1px var(--raya); }
+.hilo .tu { justify-self: end; border-bottom-right-radius: 5px; background: var(--luz); color: var(--ink); }
+.piensa { display: flex; align-items: center; gap: 5px; min-height: 48px; }
+.piensa i { width: 7px; height: 7px; border-radius: 50%; background: var(--tinta-2); animation: piensa 1.2s ease-in-out infinite; }
+.piensa i:nth-of-type(2) { animation-delay: 0.16s; }
+.piensa i:nth-of-type(3) { animation-delay: 0.32s; }
+@keyframes piensa { 0%, 70%, 100% { opacity: 0.35; transform: none; } 35% { opacity: 1; transform: translateY(-3px); } }
+.frases { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.frase { min-height: 46px; padding: 9px 17px; border: 0; border-radius: 99px; background: none; box-shadow: inset 0 0 0 1px var(--menta-l); font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; }
+.frase:hover { background: var(--menta-s); }
+.escribe { display: flex; align-items: flex-end; gap: 8px; margin-top: 12px; }
+.escribe textarea { flex: 1; min-width: 0; min-height: 50px; max-height: 40vh; padding: 12px 14px; border: 0; border-radius: var(--radius); background: var(--carta); box-shadow: inset 0 0 0 1px var(--raya); resize: none; field-sizing: content; }
+.escribe textarea::placeholder { color: var(--tinta-3); opacity: 1; }
+.escribe .boton { margin: 0; min-height: 50px; }
+.enlace { padding: 0; border: 0; background: none; color: var(--tinta); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.charla + .papeleta { margin-top: 16px; }
 .reloj { display: inline-block; margin: 0 0 18px; padding: 10px 16px 8px; border-radius: var(--radius); background: var(--hondo); box-shadow: var(--filo); color: var(--luz); font: 900 clamp(44px, 13vw, 72px)/1 var(--tablero); letter-spacing: -0.02em; }
 .orden { margin: 0 0 20px; padding: 14px 18px; overflow-x: auto; border-radius: var(--radius); background: var(--hondo); box-shadow: var(--filo); color: var(--tinta); font: 15px/1.5 var(--mono); }
 

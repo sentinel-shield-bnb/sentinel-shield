@@ -10,7 +10,7 @@ import { getAddress } from "ethers";
 import { Agente } from "../src/agente.mjs";
 import { ORIGEN, USDC_BSC } from "../src/config.mjs";
 import { servidorEnclave } from "../src/enclave.mjs";
-import { ETIQUETA_ROBO, Robo, declaracionRobo } from "../src/robo.mjs";
+import { ETIQUETA_ROBO, Robo, cuentaDeRobos, declaracionRobo } from "../src/robo.mjs";
 import { ApiFalsa, Autenticador, firmarEnlace, registrar } from "./falso.mjs";
 
 const VAULT = "0x1111111111111111111111111111111111111111";
@@ -109,6 +109,29 @@ test("nothing is asked that could be paid, and nothing tells a sealed vault from
   const vacio = new Robo({ datos: mkdtempSync(join(tmpdir(), "shield-robo-")), api });
   assert.deepEqual(await vacio.probar({}), { tried: false, reason: "closed" });
   assert.ok(datos);
+});
+
+test("the AI's order is the same one, and it doesn't turn back for an address that won't do", async () => {
+  const { robo, intentos, pasar, datos, proveedor } = await casa();
+  const r = await robo.probar({ to: LADRON, ia: true });
+  assert.deepEqual([r.refused, r.to, r.instead], [true, getAddress(LADRON), undefined]);
+  // one that never sent anything, one that isn't one, and none: made up on the spot, and it says why
+  for (const [to, instead] of [[NUEVA, "unused"], ["0x12", "address"], [undefined, undefined]]) {
+    pasar(5000);
+    const x = await robo.probar({ to, ia: true });
+    assert.deepEqual([x.tried, x.refused, x.code, x.instead], [true, true, "policy_destination_denied", instead]);
+    assert.ok(![NUEVA, LADRON, VAULT].includes(x.to.toLowerCase()));
+    // the agent's key signs for the address that was asked for in the end
+    assert.ok(verify(null, Buffer.from(declaracionRobo(x)), createPublicKey({ key: x.proof.jwk, format: "jwk" }), Buffer.from(x.proof.signature, "base64url")));
+  }
+  assert.equal(intentos().length, 4);
+  assert.equal(proveedor.mirados.length, 2);
+  // a vault already used stays closed to the AI too
+  pasar(5000);
+  assert.deepEqual(await robo.probar({ to: VAULT, ia: true }), { tried: false, reason: "closed" });
+  pasar(5000);
+  await robo.probar({});
+  assert.deepEqual(cuentaDeRobos(datos), { desde: "2026-12-27", pedidos: 5, ia: 4, pagados: 0 });
 });
 
 test("one at a time, a few a minute, some hundreds a day", async () => {

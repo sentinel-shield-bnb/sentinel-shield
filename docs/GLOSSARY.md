@@ -36,6 +36,7 @@ Shield was written in Spanish. Everything a user sees is in English, but code id
 | `despliegue`, `secreto`, `huella` | deployment, secret, fingerprint | |
 | `invitado`, `pedido`, `turno`, `directo` | guest, order, turn, live | A guest's real rescue ([`agente/src/invitados.mjs`](../agente/src/invitados.mjs)) |
 | `robo`, `ladron` | robbery, thief | Anybody's order to pay their own address, which NEAR refuses ([`agente/src/robo.mjs`](../agente/src/robo.mjs)) |
+| `charla`, `hablar`, `instrucciones` | talk, to speak, instructions | The AI that anybody can fool, and what it is told ([`agente/src/charla.mjs`](../agente/src/charla.mjs)) |
 | `retirada`, `salida` (its file), `abrirSalida`, `cerrarSalida` | cash-out, way out, open it, close it | Taking money out of the reserve ([`agente/src/retirada.mjs`](../agente/src/retirada.mjs)); [`zcash.mjs`](../agente/src/zcash.mjs) reads Zcash addresses |
 | `alertas`, `avisos`, `aparato`, `resumen` | alerts, alerts (on the page), device, the morning summary | What the owner's devices are told ([`agente/src/alertas.mjs`](../agente/src/alertas.mjs), [`web/avisos.js`](../web/avisos.js)) |
 | `identidad`, `ficha` | ID, its registration file | The agent in BNB Chain's ERC-8004 registry ([`agente/src/identidad.mjs`](../agente/src/identidad.mjs)) |

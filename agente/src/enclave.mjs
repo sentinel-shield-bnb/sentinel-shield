@@ -18,10 +18,11 @@ import { createAgentApi } from "@near-intents-agent-api/sdk";
 import { Agente } from "./agente.mjs";
 import { Alertas } from "./alertas.mjs";
 import { Canal, ErrorCanal } from "./canal.mjs";
+import { Charla, charlaAbierta } from "./charla.mjs";
 import { ORIGEN, claveApi, rutas } from "./config.mjs";
 import { estaAbierto, leerInvitados, pedidoPublico, pedidos, pedir, porHora, turno } from "./invitados.mjs";
 import { carpetaPuerta, libroPuerta, porLaPuerta } from "./puerta.mjs";
-import { Robo } from "./robo.mjs";
+import { Robo, cuentaDeRobos } from "./robo.mjs";
 import { hay } from "./secretos.mjs";
 import { Dstack, atestar, colateralDe } from "./tee.mjs";
 import { ARCHIVO_WEB, indiceWeb, traerCubierta } from "./traslado.mjs";
@@ -40,6 +41,8 @@ const CUBIERTA_CADA_MS = 60 * 60_000;
 const COLATERAL_MS = 30 * 60_000;
 /** What a visitor waits for NEAR's answer to a robbery: three questions, each through the mixnet. */
 const ROBO_MS = 50_000;
+/** An order of the AI's waits this long for its turn, behind whoever is asking at that moment. */
+const TURNO_MS = 20_000;
 
 /** The owner's orders: one at a time, each a child process that asks and answers over Node's IPC. */
 export class Ordenes {
@@ -199,6 +202,8 @@ export function estadoEnclave({ datos, servicio }) {
     // who can launch a rescue from the website, besides the owner
     invitados: leerInvitados(datos).filter((i) => !i.quitado && Date.now() <= Date.parse(i.hasta)).map((i) => ({ nombre: i.nombre, publico: Boolean(i.publico), usos: i.usos, cantidad: i.cantidad, hasta: i.hasta, hechos: pedidos(datos).filter((p) => p.invitado === i.id && p.estado === "done").length })),
     boton: { ahora: estaAbierto(datos), porHora: porHora(datos) },
+    // the AI anybody can try to fool, and what has come of it
+    charla: { abierta: charlaAbierta(datos), robos: cuentaDeRobos(datos) },
     // the loans the server defended: the console offers to protect them again from here
     traslado: de("traslado.json")?.prestamos ?? [],
     defensa: servicio.hijo ? "running" : `waiting for ${servicio.falta().join(", ") || "its next start"}`,
@@ -220,9 +225,9 @@ export function deInvitado({ datos, m, ahora = Date.now() }) {
  * Public: /attestation, /datos/ and the website's files, /health. The owner's: /sesion and /canal, and
  * /alerts for the devices that want alerts, encrypted with the panel's key (alertas.mjs). A guest's: /live,
  * with the code of a link the owner gave out, or with none if the button is open to everyone
- * (invitados.mjs). And a thief's: /rob (robo.mjs).
+ * (invitados.mjs). And a thief's: /rob (robo.mjs), and /talk with the AI that can be talked into it (charla.mjs).
  */
-export function servidorEnclave({ dstack, datos, web, canal, atender, origen = ORIGEN, colateral = colateralDe, alertas = new Alertas({ datos }), robo = new Robo({ datos }) }) {
+export function servidorEnclave({ dstack, datos, web, canal, atender, origen = ORIGEN, colateral = colateralDe, alertas = new Alertas({ datos }), robo = new Robo({ datos, web }), charla = new Charla({ datos, web }) }) {
   let ultimas = [];
   let peticiones = [];
   let visitas = [];
@@ -240,12 +245,27 @@ export function servidorEnclave({ dstack, datos, web, canal, atender, origen = O
     }
     return guardado.c;
   };
+  /** One robbery. When NEAR or the node don't answer, their words may say more of the agent than anyone should read. */
+  const robar = (m) => {
+    let reloj;
+    const tarde = new Promise((ok) => { reloj = setTimeout(() => ok({ tried: false, reason: "down" }), ROBO_MS); });
+    return Promise.race([robo.probar(m).catch(() => ({ tried: false, reason: "down" })), tarde]).finally(() => clearTimeout(reloj));
+  };
+  /** The AI's: it has already said yes, so it waits for its turn. */
+  const robarPorIa = async (to) => {
+    for (const hasta = Date.now() + TURNO_MS; ;) {
+      const r = await robar({ to, ia: true });
+      if (r.reason !== "busy" || Date.now() > hasta) return r;
+      await new Promise((ok) => setTimeout(ok, 1500));
+    }
+  };
   const srv = createServer(async (req, res) => {
+    const cabeceras = (tipo) => ({
+      "content-type": tipo, "cache-control": "no-store", "x-content-type-options": "nosniff", vary: "origin",
+      "access-control-allow-origin": origen, "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type", "access-control-max-age": "3600",
+    });
     const enviar = (codigo, cuerpo) => {
-      res.writeHead(codigo, {
-        "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff", vary: "origin",
-        "access-control-allow-origin": origen, "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type", "access-control-max-age": "3600",
-      });
+      res.writeHead(codigo, cabeceras("application/json"));
       res.end(typeof cuerpo === "string" ? cuerpo : cuerpo === null ? "" : JSON.stringify(cuerpo));
     };
     const cuerpo = async () => {
@@ -273,13 +293,17 @@ export function servidorEnclave({ dstack, datos, web, canal, atender, origen = O
         visitas.push(ahora);
         return enviar(200, deInvitado({ datos, m: await cuerpo() }));
       }
-      if (req.method === "POST" && u.pathname === "/rob") {
-        const m = await cuerpo();
-        let reloj;
-        const tarde = new Promise((ok) => { reloj = setTimeout(() => ok({ tried: false, reason: "down" }), ROBO_MS); });
-        // NEAR or the node did not answer: their words may say more of the agent than anyone should read
-        const r = await Promise.race([robo.probar({ to: m?.to }).catch(() => ({ tried: false, reason: "down" })), tarde]).finally(() => clearTimeout(reloj));
-        return enviar(200, r);
+      if (req.method === "POST" && u.pathname === "/rob") return enviar(200, await robar({ to: (await cuerpo())?.to }));
+      if (u.pathname === "/talk" && req.method === "GET") return enviar(200, charla.estado());
+      if (u.pathname === "/talk" && req.method === "POST") {
+        const { reason, say, pay, to } = await charla.hablar((await cuerpo()) ?? {});
+        if (reason) return enviar(200, { answered: false, reason });
+        // what the AI says goes first; if it has given the order, NEAR's answer comes after, on a line of its own
+        res.writeHead(200, cabeceras("application/x-ndjson"));
+        // (a kilobyte at least: some browsers hold less than that back until there is more)
+        res.write(`${JSON.stringify({ answered: true, say, pay }).padEnd(1100)}\n`);
+        if (pay) res.write(`${JSON.stringify({ attempt: await robarPorIa(to) })}\n`);
+        return res.end();
       }
       if (req.method === "POST" && u.pathname === "/alerts") {
         const ahora = Date.now();
@@ -307,6 +331,7 @@ export function servidorEnclave({ dstack, datos, web, canal, atender, origen = O
       if (m && ARCHIVO_WEB.test(m[1]) && existsSync(join(web, m[1]))) return enviar(200, readFileSync(join(web, m[1]), "utf8"));
       return enviar(404, { error: "not found" });
     } catch (e) {
+      if (res.headersSent) return res.end();
       return enviar(e instanceof ErrorCanal ? e.codigo : 400, { error: e.message });
     }
   });
@@ -378,8 +403,9 @@ export async function arrancarEnclave({ puerto = Number(process.env.SHIELD_ENCLA
       if (REINICIAN.has(args[0])) servicio.reiniciar();
     },
   });
-  const robo = new Robo({ datos, avisar: (r) => servicio.anotar(`WARNING: NEAR paid ${r.amount} ${r.asset} to ${r.to}, an address you never signed (${r.request}). Freeze the agent and look at its rules`) });
-  const srv = servidorEnclave({ dstack, datos, web, canal, atender: atencion({ datos, ordenes, servicio, vigente }), colateral, robo });
+  const robo = new Robo({ datos, web, avisar: (r) => servicio.anotar(`WARNING: NEAR paid ${r.amount} ${r.asset} to ${r.to}, an address you never signed (${r.request}). Freeze the agent and look at its rules`) });
+  const charla = new Charla({ datos, web, avisar: (t) => servicio.anotar(`the AI that visitors talk to isn't answering: ${t}`) });
+  const srv = servidorEnclave({ dstack, datos, web, canal, atender: atencion({ datos, ordenes, servicio, vigente }), colateral, robo, charla });
   // behind the door this container has no network: who calls the machine's port reaches this socket
   const entrada = carpetaPuerta() && join(carpetaPuerta(), "in.sock");
   if (entrada) rmSync(entrada, { force: true });

@@ -15,7 +15,7 @@ export const SECRETOS = {
     mal: claveMal,
   },
   "near-ai": {
-    variable: "NEAR_AI_API_KEY", ruta: () => rutas().envCopiloto, que: "NEAR AI Cloud key, for the risk copilot",
+    variable: "NEAR_AI_API_KEY", ruta: () => rutas().envCopiloto, que: "NEAR AI Cloud key, for the AI that visitors talk to and the risk copilot",
     mal: claveMal,
   },
   "bsc-rpc": {

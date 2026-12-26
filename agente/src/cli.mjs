@@ -66,7 +66,7 @@ Control:
   cash-out [--to <u1... or 0x...> --amount 5|all] [--dry-run]
                               takes money out of the reserve: to your Zcash address, shielded and with nothing on
                               BNB Chain, or to a wallet on BNB Chain. The owner signs twice: to open that way out
-                              and, ten minutes later, to close it. Cut halfway, it goes on where it stopped
+                              and, some minutes later, to close it. Cut halfway, it goes on where it stopped
   cash-out --close            closes a way out that stayed open
   freeze | unfreeze           the owner stops or resumes the agent (passkey signature)
   key-grant                   gives the agent a key that never leaves this server: the owner signs a grant bound

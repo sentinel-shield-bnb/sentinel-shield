@@ -90,14 +90,15 @@
   /** Whether this page may go round the mixnet: it asks the node directly, and the browser must refuse. */
   async function sinRodeo() {
     let bloqueada = null;
-    const oir = (e) => { bloqueada = e.blockedURI; };
+    const oir = (e) => { if (String(e.blockedURI).startsWith(NODOS[0])) bloqueada = e.blockedURI; };
     document.addEventListener('securitypolicyviolation', oir);
     try {
       await fetch(NODOS[0], { method: 'POST', body: '{}', signal: AbortSignal.timeout(5000) });
       return false;
     } catch {
-      await pausa(50);
-      return Boolean(bloqueada && bloqueada.startsWith(NODOS[0]));
+      // the browser says that it was its policy, and not the network, in an event that may come later
+      for (let i = 0; i < 20 && !bloqueada; i++) await pausa(50);
+      return Boolean(bloqueada);
     } finally {
       document.removeEventListener('securitypolicyviolation', oir);
     }

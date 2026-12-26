@@ -823,7 +823,8 @@ export class Agente {
   }
 
   /**
-   * NEAR leaves some ten minutes between two changes of rules, and refuses one asked before
+   * NEAR leaves some minutes between two changes of rules (its documents say ten; five on 26 December
+   * 2026), and refuses one asked before
    * (`policy_change_throttled`). Whoever has to wait is told until when and may leave; the signature is
    * asked for once they are back, because it is only good for five minutes.
    */

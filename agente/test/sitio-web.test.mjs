@@ -135,7 +135,8 @@ test("the installer publishes every file of the website", () => {
   assert.match(caddy, /@pagina not path \/nym\.html\n/, "each page has one policy: with two, the order would decide");
   assert.deepEqual(hosts(politicas["@pagina"]), ["https://bsc-dataseed.bnbchain.org", "https://bsc-rpc.publicnode.com"]);
   // the mixnet page has no BNB Chain node to go to: that is what keeps its question in the mixnet
-  assert.deepEqual(hosts(politicas["/nym.html"]), ["wss:", "https://validator.nymtech.net"]);
+  // (with the gateways' port: Safari takes leave for a bare wss: as leave for https: too)
+  assert.deepEqual(hosts(politicas["/nym.html"]), ["wss://*:9001", "https://validator.nymtech.net"]);
   const nym = leer("nym.js");
   for (const n of hosts(politicas["@pagina"])) assert.ok(nym.includes(n), `nym.js tries ${n} directly, to show that it cannot`);
   // the client the page asks for is the one the installer brings, checked

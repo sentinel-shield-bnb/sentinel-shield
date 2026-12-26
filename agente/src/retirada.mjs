@@ -1,7 +1,7 @@
 // Taking money out of the reserve («cash-out»): to a shielded Zcash address, or to a wallet on BNB Chain.
 // The signed rules let the agent pay sealed vaults and nobody else, so nothing leaves without the owner:
-// one signature opens a way out, to one address and for about that amount, and another closes it, some ten
-// minutes later: NEAR leaves that time between two changes of rules. In between, for Zcash, the agent turns
+// one signature opens a way out, to one address and for about that amount, and another closes it, some
+// minutes later: NEAR leaves a wait between two changes of rules. In between, for Zcash, the agent turns
 // the money into ZEC inside the confidential balance, where nobody sees it, and sends it. Each step is
 // written down before the next one, so an order that was cut goes on where it stopped and pays nothing twice.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -149,7 +149,7 @@ export class Retirada {
       if (sale <= 0n) throw no(que, { code: "it gives no price" });
       if (sale < (BigInt(s.previsto) * 95n) / 100n) {
         const antes = deAtomico(s.previsto, 8);
-        anotar(this.datos, s, { previsto: sale.toString() });
+        anotar(this.datos, s, { previsto: sale.toString(), llega: null });
         throw new Aviso(`NEAR Intents now gives ${deAtomico(sale, 8)} ZEC for it, and it was worth ${antes} when you signed. Nothing has moved. «cash-out» again takes it, and «cash-out --close» closes the way out`);
       }
       minimo = BigInt(q.quote?.min_amount_out ?? (sale * 98n) / 100n);
@@ -161,7 +161,14 @@ export class Retirada {
     if (pega(q, falta)) throw no(que, pega(q, falta));
     const llega = BigInt(q.quote?.amount_out ?? 0);
     const x = s.red === "zec" ? ZEC : { simbolo: s.simbolo, decimales: 18 };
-    if (llega > 0n) this.decir(`NEAR's own trial run agrees, now that the rules allow it: ${deAtomico(llega, x.decimales)} ${x.simbolo} will arrive.`);
+    const dicho = BigInt(s.llega ?? 0);
+    if (llega > 0n) this.decir(`NEAR's own trial run agrees, now that the rules allow it: about ${deAtomico(llega, x.decimales)} ${x.simbolo} will arrive.`);
+    if (llega > 0n && llega < (dicho * 95n) / 100n) {
+      // on mainnet NEAR has charged more for the payment than 1Click's public price said: the owner decides
+      const r = await this.ag.io.preguntar(`That is ${100 - Number((llega * 100n) / dicho)} % less than the ${deAtomico(dicho, x.decimales)} you were shown before signing: NEAR charges more for the payment. Answer yes to send it, or no to leave the money where it is: `);
+      if (!/^\s*(y|yes|s|si|sí|ok)\s*$/i.test(r ?? "")) throw new Aviso("Nothing has moved, and the money is in the reserve. «cash-out --close» closes the way out, and «cash-out» asks this again");
+      anotar(this.datos, s, { llega: llega.toString() });
+    }
     return { minimo };
   }
 
@@ -219,11 +226,11 @@ export class Retirada {
       return { ...v, simulada: true };
     }
     s = anotar(this.datos, {
-      estado: "firmando", creada: new Date().toISOString(), red: d.red, destino: d.direccion, asset: m.asset, simbolo: m.simbolo, cantidad: importe, entra: entra.toString(), previsto: v.previsto?.toString() ?? null,
+      estado: "firmando", creada: new Date().toISOString(), red: d.red, destino: d.direccion, asset: m.asset, simbolo: m.simbolo, cantidad: importe, entra: entra.toString(), previsto: v.previsto?.toString() ?? null, llega: v.llega?.toString() ?? null,
       antes: { actions: pol.actions, assets: pol.assets, limites: pol.limits?.per_transaction ?? {}, diario: pol.budget?.daily_usd ?? null, destino: pol.destinations.list.some((x) => x.chain === d.red && x.address === d.direccion) },
     }, {});
     await this.ag.esperarTurno();
-    this.decir("", "First signature: it opens the way out, to that address only. The one that closes it comes some ten minutes later: NEAR leaves that time between two changes of rules.");
+    this.decir("", "First signature: it opens the way out, to that address only. The one that closes it comes some minutes later: NEAR leaves a wait between two changes of rules.");
     await this.ag.firmarPolitica(nueva, [`Open a way out of the reserve: ${importe} ${m.simbolo} to ${d.direccion} on ${d.red === "zec" ? "Zcash" : "BNB Chain"}`, "A second signature closes it when the money has left."], [], { sal: { chain: d.red, address: d.direccion } });
     return this.seguir(anotar(this.datos, s, { estado: "abierta" }));
   }
@@ -235,7 +242,7 @@ export class Retirada {
       this.decir(`NEAR has prepared the rules that open it, and your phone would accept them (${g.preview?.wallet_request ? "a step of NEAR's wallet contract" : "a message to NEAR"}). Nothing is signed: that request expires by itself.`);
     } catch (e) {
       if (e?.code !== "policy_change_throttled") throw e;
-      this.decir(`The rules can't be changed before ${e.availableAt ?? "a few minutes from now"}: NEAR leaves some ten minutes between two changes.`);
+      this.decir(`The rules can't be changed before ${e.availableAt ?? "a few minutes from now"}: NEAR leaves some minutes between two changes.`);
     }
   }
 
@@ -295,7 +302,7 @@ export class Retirada {
     const x = s.red === "zec" ? ZEC : { simbolo: s.simbolo, decimales: 18 };
     anotar(this.datos, s, { estado: "enviada", llego: d.amount_out ? deAtomico(d.amount_out, x.decimales) : null, tx: d.destination_tx_hash ?? null });
     this.decir(
-      `Sent: ${s.llego ? `${s.llego} ${x.simbolo}` : "done"} · operation ${s.op_envio}`,
+      `Sent: ${s.llego ? `about ${s.llego} ${x.simbolo}` : "done"} · operation ${s.op_envio}`,
       ...(s.tx ? [`  ${s.red === "zec" ? `Zcash transaction ${s.tx}` : `https://bscscan.com/tx/${s.tx}`}`] : []),
     );
   }

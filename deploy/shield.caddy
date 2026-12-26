@@ -13,10 +13,12 @@ shield.h10xindex.xyz {
 	}
 	@pagina not path /nym.html
 	header @pagina Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://bsc-dataseed.bnbchain.org https://bsc-rpc.publicnode.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-	# the mixnet page can reach this site, Nym's directory and its gateways (their names come from the
-	# network, so only the scheme can be written here), and no BNB Chain node: the browser itself keeps
-	# its question from going round the mixnet. Nym's client is WebAssembly in a worker of its own
-	header /nym.html Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' wss: https://validator.nymtech.net; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	# the mixnet page can reach this site, Nym's directory and its gateways, and no BNB Chain node: the
+	# browser itself keeps its question from going round the mixnet. The gateways' names come from the
+	# network, so what can be written here is their port: all that take browsers use 9001 (569 of 569 on
+	# 26 December 2026). Without the port it would be no lock in Safari, which takes leave for wss: as
+	# leave for https: too. Nym's client is WebAssembly in a worker of its own
+	header /nym.html Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' wss://*:9001 https://validator.nymtech.net; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 	# pages and scripts are checked on every visit, so an update shows at once and never half mixed
 	@vigente not path /datos/* /fuentes/* /nym/* /ip
 	header @vigente Cache-Control "no-cache"

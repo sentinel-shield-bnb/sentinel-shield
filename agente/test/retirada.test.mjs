@@ -212,7 +212,7 @@ test("cash-out: NEAR's own trial runs come after the first signature and before 
   await m.r().retirar({ hacia: U1, cantidad: "5" });
   assert.deepEqual(m.pasos(), ["submit-intent", "swap dry", "withdraw dry", "swap", "withdraw", "submit-intent"]);
   assert.deepEqual(m.tanteos.map((x) => [x.origen, x.destino, x.cantidad, x.recibe]), [[USDC_BSC, ZEC_ASSET, 5n * E18, U1]]);
-  assert.match(m.salida.join("\n"), /trial run agrees, now that the rules allow it: 0\.00\d+ ZEC will arrive/);
+  assert.match(m.salida.join("\n"), /trial run agrees, now that the rules allow it: about 0\.00\d+ ZEC will arrive/);
   // the documents say a trial run only warns: then it does the same
   const d = await montar();
   d.falsa.ensayoEstricto = false;
@@ -292,4 +292,23 @@ test("cash-out closed with its ZEC still inside: it goes back to what a rescue i
   assert.deepEqual(m.politica().actions, ["withdraw"]);
   assert.equal(salidaPendiente(m.datos), null);
   assert.equal(m.falsa.retiradas.length, 0);
+});
+
+test("cash-out: when NEAR's trial says that less would arrive than was shown, the owner decides before anything moves", async () => {
+  // as on mainnet on 26 December 2026: 1Click's price said 0.00217877 ZEC and NEAR's trial, 0.00186628
+  const m = await montar();
+  const tantear = m.recarga.tantear;
+  m.recarga.tantear = async (x) => ((await tantear(x)) * 116n) / 100n;
+  const preguntas = [];
+  const preguntar = m.ag.io.preguntar;
+  const contesta = ["no", "yes"];
+  m.ag.io.preguntar = async (q) => (/less than the/.test(q) ? (preguntas.push(q), contesta.shift()) : preguntar(q));
+  await assert.rejects(m.r().retirar({ hacia: U1, cantidad: "5" }), /Nothing has moved, and the money is in the reserve/);
+  assert.match(preguntas[0], /^That is 1[34] % less than the 0\.00\d+ you were shown before signing/);
+  assert.equal(m.falsa.cambios, undefined);
+  assert.equal(m.falsa.saldoUsdc, 20n * E18);
+  await m.r().retirar({});
+  assert.equal(preguntas.length, 2);
+  assert.equal(m.falsa.retiradas.length, 1);
+  assert.equal(salidaPendiente(m.datos), null);
 });

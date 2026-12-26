@@ -44,7 +44,7 @@ What is done, version by version, is in the [changelog](../CHANGELOG.md): the wa
 | --- | --- | --- | --- |
 | Agent in an attested TEE | Dec 2026 – Jan 2027 | The agent's keys and the rules live only inside an enclave that the owner's phone, and anyone's browser, can check | [Live](https://shield.h10xindex.xyz/enclave.html) since 24 December 2026 |
 | The agent behind the Nym mixnet, and rescues a guest can launch | Dec 2026 | Whoever answers the agent can't tell where it runs; anyone with a link sees a real rescue happen | [Live](https://shield.h10xindex.xyz/nym.html) with v0.17 |
-| Alerts, the way back to shielded ZEC and an ID on BNB Chain | Dec 2026 | The owner's own devices are told when Shield pays or needs them; the reserve can leave without touching BNB Chain; anyone finds the agent in the public registry and checks its machine | Built, v0.18 |
+| Alerts, the way back to shielded ZEC and an ID on BNB Chain | Dec 2026 | The owner's own devices are told when Shield pays or needs them; the reserve can leave without touching BNB Chain; anyone finds the agent in the public registry and checks its machine | In use since 25 and 26 Dec 2026, v0.18 |
 | v1.0: hackathon submission | Jan 2027 | Demo and pitch videos, final evidence | Planned |
 | Owner dashboard and hosted mode | Q1 2027 | Loan health, forecasts and proofs per owner; multi-owner service; second keeper on a separate host; external contract review | Planned |
 | Lending-partner pilot | Q2 2027 | "Protect this loan" inside a lender's interface | Planned |

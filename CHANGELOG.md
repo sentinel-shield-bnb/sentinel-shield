@@ -2,6 +2,18 @@
 
 What changed in each version of Shield.
 
+## 0.18.4 (26 Dec 2026)
+
+- Fixed, on the mixnet page: in Safari the page's policy did not stop a question that went straight to the node, and the page said so with a red cross. The question itself did go through the mixnet. Safari takes leave for any `wss:` as leave for `https:` too, so the policy now names the port of Nym's gateways, 9001, which is the one that all 569 that take browsers use. Tried in the engines of Safari and Chrome.
+- The routing report of Christmas Day is closed: 3,600 connections through the mixnet and none straight.
+
+## 0.18.3 (26 Dec 2026)
+
+- The way back is used on mainnet: 2 USDC of the reserve reached our own shielded Zcash address. [docs/ZEC.md](docs/ZEC.md#state) has the transaction, the times and what it cost.
+- `cash-out` asks the owner again, before anything moves, when NEAR's own figure is lower than the one shown before signing. On mainnet NEAR charged more for the payment than 1Click's public price had said.
+- The wait between two changes of the rules is some minutes. NEAR's documents say ten; it was five.
+- Two automatic rescues more, the first ones with the agent behind the mixnet and an alert on its owner's phone: [docs/EVIDENCE.md](docs/EVIDENCE.md).
+
 ## 0.18.2 (25 Dec 2026)
 
 - Fixed: `cash-out` didn't work on mainnet. NEAR refuses even a trial run while the signed rules don't allow it, and Shield asked for one before the owner's first signature. Nothing had moved. Now the price before signing is 1Click's public one, and NEAR's own trial runs come after that signature and before anything moves. (0.18.1 was never published: trying it on the server showed that 1Click takes no burn address as the one to refund, not even in a dry quote.)

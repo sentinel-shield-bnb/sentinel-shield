@@ -1,14 +1,14 @@
 {
   "v": 2,
   "origen": "https://82a6c860dc2d8657a2a276750d545c9ded6def07-8080.dstack-base-prod5.phala.network",
-  "compose_hash": "dc6ed8c98c6e64631aecee6d1b6d802ae2a84e68422eada42b269d746f71417e",
+  "compose_hash": "991c5afbfe5f7f99491235933f6e58b07f6eff5082986367f254d5f012d4e43c",
   "app_id": "82a6c860dc2d8657a2a276750d545c9ded6def07",
   "key_provider": {
     "name": "kms",
     "id": "3059301306072a8648ce3d020106082a8648ce3d030107034200048bf84f52911056474c207cb50b4e8010d984f8975ea57b8f0c8b17502181c283e93a68a9864ad19f629508cc699f125be3871ec2e26ab0597e5bca4e29b7425f"
   },
   "dueno": "57236f9565857a2fe087ac9963cacfccf86e289a93512a87b4a06c92ec2701d7",
-  "imagen": "ghcr.io/sentinel-shield-bnb/sentinel-shield@sha256:db5eb0b0c96ae6b19ec8c61b4e6780470a61a625d5cd1bab91e1cce2bc32d290",
+  "imagen": "ghcr.io/sentinel-shield-bnb/sentinel-shield@sha256:a74b84e2f498a06e6725949d07107b13be6e3cb005c4dbc4d53085826b15b26a",
   "medidas": [
     {
       "os": "dstack-0.6.7",
@@ -16,7 +16,7 @@
       "rtmr0": "68102e7b524af310f7b7d426ce75481e36c40f5d513a9009c046e9d37e31551f0134d954b496a3357fd61d03f07ffe96",
       "rtmr1": "21d36d7a206505748362d8d6621add7d1ffd286f9f0621a9186f78f4cf83d7534453349f8ba88e4855e43c083628c33a",
       "rtmr2": "d234c5ee806a40c0290470f72eba805ef56d002a03b671b663370d9567a4fde7e0e9b16860a12bf4c5bbafa75f5a85a6",
-      "medidas_el": "2026-12-25T12:16:27.547Z"
+      "medidas_el": "2026-12-26T09:02:55.380Z"
     }
   ],
   "tcb": [

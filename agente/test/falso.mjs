@@ -4,7 +4,7 @@
 import { createHash, createPublicKey, generateKeyPairSync, randomBytes, sign as firmarEc, verify as verificarFirma } from "node:crypto";
 import { agentCreateCommitment, offchainMessageChallenge, walletRequestChallenge } from "@near-intents-agent-api/sdk";
 import { verifyAuthenticationResponse } from "@simplewebauthn/server";
-import { ORIGEN, RP_ID, USDC_BSC, USDT_BSC, ZEC_ASSET } from "../src/config.mjs";
+import { BNB_ASSET, ORIGEN, RP_ID, USDC_BSC, USDT_BSC, ZEC_ASSET } from "../src/config.mjs";
 
 export const USDC_BASE = "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near";
 import * as web from "../../web/webauthn.js";
@@ -99,7 +99,11 @@ export class ApiFalsa {
     this.trampa = trampa; // "politica": the preview shows a policy other than the signed one
     // as on mainnet, when a test asks for it: the wait between two changes of rules, how long the new ones
     // take to be in force, the changes that go through the wallet's contract, and a stricter trial of a payment
-    Object.assign(this, { enfriamiento: 0, tarda: 0, enCadena: false, ensayoEstricto: false, precioZec: 612.4 });
+    Object.assign(this, { enfriamiento: 0, tarda: 0, enCadena: false, ensayoEstricto: false, precioZec: 612.4, precioBnb: 468.9 });
+    // whether a payment's preview asks for a 1 % more than it ends up taking, as NEAR does
+    this.realista = false;
+    // whether each agent has a balance of its own (`bolsa`), or they all share this one's, as most tests do
+    this.separados = false;
     this.saldo = 0n;
     this.retiradas = [];
     this.peticiones = [];
@@ -130,6 +134,11 @@ export class ApiFalsa {
     return new Response(JSON.stringify(cuerpo), { status, headers: { "content-type": "application/json" } });
   }
 
+  /** Whose balance an agent spends: its own, or the one they all share. */
+  bolsa(a) {
+    return this.separados ? (a.bolsa ??= { saldo: 0n, saldoUsdc: 0n, saldoZec: 0n, saldoBnb: 0n }) : this;
+  }
+
   estado(op) {
     return { correlation_id: op.id, agent_id: op.agente ?? null, status: op.status, failure_code: op.fallo ?? null, created_at: op.t, updated_at: op.t, dispatch_committed_at: null, grant: null, type: op.tipo, details: op.detalles ?? {} };
   }
@@ -142,6 +151,7 @@ export class ApiFalsa {
       ...[USDT_BSC, USDC_BSC].map((asset_id, i) => ({ asset_id, symbol: i ? "USDC" : "USDT", decimals: 18, blockchain: "bsc", price: 1, price_updated_at: null, price_expires_at: null })),
       { asset_id: USDC_BASE, symbol: "USDC", decimals: 6, blockchain: "base", price: 1, price_updated_at: null, price_expires_at: null },
       { asset_id: ZEC_ASSET, symbol: "ZEC", decimals: 8, blockchain: "zec", price: this.precioZec, price_updated_at: null, price_expires_at: null },
+      { asset_id: BNB_ASSET, symbol: "BNB", decimals: 18, blockchain: "bsc", price: this.precioBnb, price_updated_at: null, price_expires_at: null },
     ] } };
     if (m === "GET" && p === "/v1/whoami") return { cuerpo: { api_key_id: "a".repeat(64), tenant_id: this.tenant } };
     if (m === "POST" && p === "/v1/generate-intent") return this.generar(c);
@@ -159,13 +169,14 @@ export class ApiFalsa {
       if (m === "GET" && sub === "/balances") {
         // the price comes with each asset, unless a test takes it away
         const fila = (asset_id, symbol, decimals, v, price) => ({ asset_id, symbol, decimals, price: this.sinPrecios ? null : price, balance_raw: v.toString(), balance: null, available_raw: v.toString(), available: null });
-        return { cuerpo: { balances: [fila(USDT_BSC, "USDT", 18, this.saldo, 1), fila(USDC_BSC, "USDC", 18, this.saldoUsdc ?? 0n, 1), ...(this.saldoZec ? [fila(ZEC_ASSET, "ZEC", 8, this.saldoZec, this.precioZec)] : []), ...(this.otros ?? []).map(([id, simbolo, v, dec = 18, precio = 1]) => fila(id, simbolo, dec, v, precio))] } };
+        const b = this.bolsa(a);
+        return { cuerpo: { balances: [fila(USDT_BSC, "USDT", 18, b.saldo, 1), fila(USDC_BSC, "USDC", 18, b.saldoUsdc ?? 0n, 1), ...(b.saldoZec ? [fila(ZEC_ASSET, "ZEC", 8, b.saldoZec, this.precioZec)] : []), ...(b.saldoBnb ? [fila(BNB_ASSET, "BNB", 18, b.saldoBnb, this.precioBnb)] : []), ...(this.otros ?? []).map(([id, simbolo, v, dec = 18, precio = 1]) => fila(id, simbolo, dec, v, precio))] } };
       }
       if (m === "POST" && sub === "/deposit") {
         if (!h["idempotency-key"]) return err(400, "validation_failed", "request", "idempotency");
         const base = c.origin_asset === USDC_BASE;
         const zec = c.origin_asset === ZEC_ASSET;
-        const op = { id: this.id("op"), tipo: "deposit", status: "PENDING_DEPOSIT", agente: a.id, t: new Date().toISOString(), detalles: { action: "deposit", deposit_address: zec ? "t1KdMAE4XFqpQto2LdLpHssXJ3WoVvMxqka" : "0x" + "d".repeat(40), min_amount: zec ? "2000000" : base ? "1000000" : "1000000000000000000", expires_at: "2026-12-29T00:00:00Z", refund_to: "x" } };
+        const op = { id: this.id("op"), tipo: "deposit", status: "PENDING_DEPOSIT", agente: a.id, t: new Date().toISOString(), detalles: { action: "deposit", deposit_address: zec ? "t1KdMAE4XFqpQto2LdLpHssXJ3WoVvMxqka" : "0x" + "d".repeat(40), min_amount: zec ? "2000000" : base ? "1000000" : "1000000000000000000", expires_at: new Date(Date.now() + 3 * 86_400_000).toISOString(), refund_to: "x" } };
         this.ops.set(op.id, op);
         return { status: 202, cuerpo: this.estado(op) };
       }
@@ -321,6 +332,8 @@ export class ApiFalsa {
     this.firmasValidas = (this.firmasValidas ?? 0) + 1;
     if (op.tipo === "agent_create") {
       this.agentes.set(op.agente, { id: op.agente, nombre: op.c.name, dueno: op.c.owner, politica: op.firmada, grant: op.grantCredencial, grantId: op.grantId, status: "ACTIVE", congelado: false, gastado: 0 });
+      // the first credential may be a key, instead of a token
+      if (op.grantCredencial?.type === "public_key") Object.assign(this.agentes.get(op.agente), { grant: null, claves: [{ id: op.grantId, jwk: op.grantCredencial.jwk, label: op.c.grant.label }] });
       op.status = "SUCCESS";
       op.detalles = { revision: 1, policy_hash: "h", transaction_hash: "tx", agent_id: op.agente, grant_install: "installed" };
     } else if (op.tipo === "grant_issue") {
@@ -398,7 +411,7 @@ export class ApiFalsa {
 
   /** What an action takes from the day's budget, in USD; false if it does not fit. */
   gasta(a, asset, raw) {
-    const usd = asset === ZEC_ASSET ? (Number(raw) / 1e8) * this.precioZec : Number(raw) / 1e18;
+    const usd = asset === ZEC_ASSET ? (Number(raw) / 1e8) * this.precioZec : (Number(raw) / 1e18) * (asset === BNB_ASSET ? this.precioBnb : 1);
     if (this.presupuesta && a.gastado + usd > Number(a.politica.budget.daily_usd)) return false;
     if (this.presupuesta) a.gastado += usd;
     return true;
@@ -413,10 +426,10 @@ export class ApiFalsa {
     const mal = c.dry && !h["x-grant-token"] && !h["x-grant-proof"] ? null : this.acredita(a, h);
     if (mal) return mal;
     const entra = BigInt(c.amount);
-    const vuelta = c.origin_asset === ZEC_ASSET;
+    const vuelta = c.origin_asset === ZEC_ASSET, aBnb = c.destination_asset === BNB_ASSET, b = this.bolsa(a);
     const [precio, porMil] = [BigInt(Math.round((this.precioReal ?? this.precioZec) * 1e4)), this.cambioPorMil ?? 997n];
-    const sale = vuelta ? (entra * precio * 1_000_000n * porMil) / 1000n : (entra * porMil) / precio / 1_000_000_000n;
-    const saldo = vuelta ? this.saldoZec ?? 0n : c.origin_asset === USDC_BSC ? this.saldoUsdc ?? 0n : this.saldo;
+    const sale = aBnb ? (entra * porMil * 10n) / BigInt(Math.round(this.precioBnb * 1e4)) : vuelta ? (entra * precio * 1_000_000n * porMil) / 1000n : (entra * porMil) / precio / 1_000_000_000n;
+    const saldo = vuelta ? b.saldoZec ?? 0n : c.origin_asset === USDC_BSC ? b.saldoUsdc ?? 0n : b.saldo;
     const p = a.politica;
     const avisos = [...(p.actions.includes("swap") ? [] : ["policy_action_denied"]), ...(p.assets.includes(c.destination_asset) ? [] : ["policy_asset_denied"]), ...(entra > saldo ? ["insufficient_balance"] : [])];
     if (c.dry && avisos.some((x) => x.startsWith("policy_"))) return err(403, "policy_denied", "policy", "The account's wallet policy refuses this request (token, capability, destination, per-token limit or rate).");
@@ -428,12 +441,13 @@ export class ApiFalsa {
     if (c.min_amount_out && BigInt(c.min_amount_out) > suelo) return err(409, "below_min_amount_out", "provider", "the quote guarantees less than that");
     if (!this.gasta(a, c.origin_asset, entra)) return err(409, "spend_budget_exceeded", "budget", "the day's budget");
     if (vuelta) {
-      this.saldoZec = saldo - entra;
-      this.saldoUsdc = (this.saldoUsdc ?? 0n) + sale;
+      b.saldoZec = saldo - entra;
+      b.saldoUsdc = (b.saldoUsdc ?? 0n) + sale;
     } else {
-      if (c.origin_asset === USDC_BSC) this.saldoUsdc = saldo - entra;
-      else this.saldo -= entra;
-      this.saldoZec = (this.saldoZec ?? 0n) + sale;
+      if (c.origin_asset === USDC_BSC) b.saldoUsdc = saldo - entra;
+      else b.saldo -= entra;
+      if (aBnb) b.saldoBnb = (b.saldoBnb ?? 0n) + sale;
+      else b.saldoZec = (b.saldoZec ?? 0n) + sale;
     }
     this.cambios = [...(this.cambios ?? []), c];
     const op = { id: this.id("op"), tipo: "swap", status: this.lento ? "PROCESSING" : "SUCCESS", agente: a.id, t: new Date().toISOString(), detalles: { action: "swap", amount_in: c.amount, amount_out: sale.toString() } };
@@ -451,30 +465,32 @@ export class ApiFalsa {
     if (c.chain === "zec" && !/^(u1|t1)/.test(c.recipient)) return err(400, "invalid_address", "request", "not a Zcash address");
     const activoFuera = !a.politica.assets.includes(c.asset);
     const esUsdc = c.asset === USDC_BSC;
-    const esZec = c.asset === ZEC_ASSET;
-    const saldo = esZec ? this.saldoZec ?? 0n : esUsdc ? (this.saldoUsdc ?? 0n) : this.saldo;
+    const esZec = c.asset === ZEC_ASSET, b = this.bolsa(a);
+    const [cual, saldo] = ((k) => [k, b[k] ?? 0n])(esZec ? "saldoZec" : c.asset === BNB_ASSET ? "saldoBnb" : esUsdc ? "saldoUsdc" : "saldo");
     const importe = BigInt(c.amount_out ?? c.amount);
-    const entra = c.amount_out ? (importe * 1002n) / 1000n : importe;
+    const entra = c.amount_out ? (this.realista && !c.dry ? importe + 10n ** 16n : (importe * 1002n) / 1000n) : importe;
+    // what it has to be able to take, which is what NEAR holds against the balance, the limit and the caller's own maximum
+    const puede = c.amount_out && this.realista ? ((importe + 10n ** 16n) * 101n) / 100n : entra;
     // an exact input pays the network's fee out of it: 0.00047 ZEC on Zcash
     const sale = c.amount_out ? importe : esZec ? importe - 47_000n : importe - importe / 500n;
     if (c.dry && this.ensayoEstricto && (fuera || activoFuera)) return err(403, "policy_denied", "policy", "The account's wallet policy refuses this request (token, capability, destination, per-token limit or rate).");
+    // as NEAR does (seen on 27 Dec 2026): the most that the payment may take has to fit in the limit, preview and all
+    if (!activoFuera && BigInt(c.max_amount_in ?? puede) > BigInt(a.politica.limits.per_transaction[c.asset] ?? 0)) return err(403, "policy_denied", "policy", "The account's wallet policy refuses this request (token, capability, destination, per-token limit or rate). A larger USD budget or a new grant does not lift it; the owner changes the blocking rule with policy_update. Read GET /agents/{agent_id}/policy.");
     if (c.dry) {
       const warnings = [];
       if (fuera) warnings.push({ code: "policy_destination_denied", detail: "not in policy" });
       if (activoFuera) warnings.push({ code: "policy_asset_denied", detail: "asset not in policy" });
-      if (entra > saldo) warnings.push({ code: "insufficient_balance", detail: "saldo", available_amount: saldo.toString() });
-      return { cuerpo: { dry: true, type: "withdraw", quote: { amount_in: entra.toString(), amount_out: sale.toString() }, spend: { amount_usd: "1.00", budget: {} }, owner_approval: false, fee: { amount_usd: "0.02", percent: "0.2" }, warnings } };
+      if (puede > saldo) warnings.push({ code: "insufficient_balance", detail: "saldo", available_amount: saldo.toString() });
+      return { cuerpo: { dry: true, type: "withdraw", quote: { amount_in: puede.toString(), amount_out: sale.toString() }, spend: { amount_usd: "1.00", budget: {} }, owner_approval: false, fee: { amount_usd: "0.02", percent: "0.2" }, warnings } };
     }
     if (a.congelado) return err(409, "wallet_frozen", "policy", "frozen");
     if (fuera) return err(403, "policy_destination_denied", "policy", `${c.recipient} is not an allowed destination`);
     if (activoFuera) return err(403, "policy_asset_denied", "policy", "asset not in policy");
-    if (c.max_amount_in && entra > BigInt(c.max_amount_in)) return err(409, "above_max_amount_in", "provider", "ceiling");
-    if (entra > saldo) return err(409, "insufficient_balance", "balance", "saldo", { retryable: false, available_amount: saldo.toString() });
+    if (c.max_amount_in && puede > BigInt(c.max_amount_in)) return err(409, "above_max_amount_in", "provider", "ceiling");
+    if (puede > saldo) return err(409, "insufficient_balance", "balance", "saldo", { retryable: false, available_amount: saldo.toString() });
     if (BigInt(a.politica.limits.per_transaction[c.asset] ?? 0) < entra && this.presupuesta) return err(403, "policy_transaction_limit_exceeded", "policy", "too much at once");
     if (!this.gasta(a, c.asset, entra)) return err(409, "spend_budget_exceeded", "budget", "the day's budget");
-    if (esZec) this.saldoZec = saldo - entra;
-    else if (esUsdc) this.saldoUsdc = saldo - entra;
-    else this.saldo -= entra;
+    b[cual] = saldo - entra;
     this.retiradas.push(c);
     const op = { id: this.id("op"), tipo: "withdraw", status: "SUCCESS", agente: a.id, t: new Date().toISOString(), detalles: { action: "withdraw", request: c, amount_in: entra.toString(), amount_out: sale.toString(), destination_tx_hash: esZec ? "cd".repeat(32) : "0x" + "ab".repeat(32) } };
     this.ops.set(op.id, op);

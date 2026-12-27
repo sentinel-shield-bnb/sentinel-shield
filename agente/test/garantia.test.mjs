@@ -227,6 +227,25 @@ test("the dollars don't reach: ZEC is sold for the whole rescue, and the decisio
   }
 });
 
+test("a rescue over the limit of each payment, with too few dollars: ZEC is sold for what one payment takes, and the rest goes next", async () => {
+  // 12 USDC due, and a signed limit of 10
+  const m = await montar({ dolares: 3.92, zec: 2_600_000n });
+  Object.assign(m.o, { decision: "defender", deuda: 42.1, repago: 12.07 });
+  const e = Object.values(await m.d.ciclo())[0];
+  assert.equal(e.error, null);
+  assert.deepEqual([m.pagos(), m.pasos()], [["9.8"], ["swap", "withdraw"]]);
+  assert.deepEqual([e.ultima.luego, e.ultima.corto], ["2.27", null]);
+  const v = leerVentas(m.datos).at(-1);
+  assert.deepEqual([v.entera, v.contada], [true, true]);
+  assert.equal(JSON.parse(e.ultima.decision).pay, wei(9.8).toString());
+  assert.equal(m.publico().at(-1).lastRescue.collateral.nearOperation, v.op, "and it is told with the rescue that it paid for");
+  // the rest, a minute later, with the dollars that are left
+  Object.assign(m.o, { deuda: 32.3, repago: 2.27 });
+  m.t += 60_000;
+  await m.d.ciclo();
+  assert.deepEqual(m.pagos(), ["9.8", "2.27"]);
+});
+
 test("neither reaches: all the ZEC is sold, the loan takes what there is, and nothing is told of the sale", async () => {
   const m = await montar({ dolares: 1.5, zec: 300_000n });
   Object.assign(m.o, { decision: "defender", repago: 6 });

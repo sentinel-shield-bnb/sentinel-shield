@@ -85,6 +85,12 @@ The agent reads the address itself before anyone signs: its checksum, its networ
 
 Use a new address for it, and not the day after a rescue.
 
+## A loan that doesn't say whose it is
+
+Since v0.23 the same road is open to others. Whoever makes a wallet in [the app](https://shield.h10xindex.xyz/app) can make [an agent of their own](NEAR.md#an-agent-for-each-person), and fill it from a shielded balance: «ZEC» gives a one-time address and its QR code. The ZEC lands as USDC in a confidential balance, part of it goes on to the wallet that borrows, at another moment and in a round amount, and the rest stays behind the loan. On the way out, the address can be a shielded one again.
+
+So shielded ZEC goes in at one end, a loan against Tesla stands on BNB Chain in the middle, and shielded ZEC comes out at the other. Zcash hides who sent it, NEAR Intents hides where it went, and BNB Chain shows a loan of nobody's.
+
 ## Try it
 
 **Without setting anything up.** Open https://shield.h10xindex.xyz/zec.html.
@@ -121,7 +127,8 @@ The page needs the site too (`deploy/instalar_web.sh`). Without it the command s
 
 ## State
 
-- **The collateral in ZEC is new in v0.21.0** (27 December 2026): built and tested, with no rescue of its own on mainnet yet. The change it is made of has run there in the other direction, dollars into ZEC inside the confidential balance, on 26 December (below).
+- **The first rescue paid with ZEC, on mainnet on 27 December 2026.** That Sunday our demo loan needed 9.07 USDC and the dollars in the reserve didn't reach. The agent sold 0.0121102 ZEC inside the confidential balance, for 9.77 USDC, and paid the loan's sealed vault: [the rescue](https://bscscan.com/tx/0xd35ed51fd4518cc62cfd1af804e181749a6ecf16f89663a1123a94dba1e08fd7), 118 seconds after the pass that saw it. The debt went from 39.17 to 30.10 USDC, and no share was sold. ZEC from Zodl's shielded balance had topped it up an hour and a half before. [Your browser checks](https://shield.h10xindex.xyz/verificar.html#vault=0x04fD3D69eec28F03949daaafC1aa0d9B248a330C) the payment, the decision behind it and the sale.
+- **What went wrong first.** The rescue had begun by needing a few cents more than the owner's signed limit for one payment, and NEAR Intents refused it three times. The owner paid back one dollar and the next try went through. Since v0.23 a rescue like that goes in two payments. [When, and the transactions](EVIDENCE.md).
 - **Used on mainnet on 23 December 2026.** 0.025 ZEC, paid from Zodl's shielded balance, became 17.73 USDC in our demo loan's reserve three minutes later. The [Zcash transaction](https://mainnet.zcashexplorer.app/transactions/d33b9b93dec0a3f5ef8a2a85e2922547533bf4ecf3c0ebd767da05341922de32) shows an amount reaching a one-time address, and no sender. NEAR's receipt is on the [ZEC page](https://shield.h10xindex.xyz/zec.html), where your browser checks it.
 - **Again on 24 December 2026, with NoirWallet, and all the way to a rescue.** 0.0015 ZEC left its shielded balance at 08:55:32 UTC and was 1.0885 USDC in the reserve 2 minutes 50 seconds later. The [Zcash transaction](https://mainnet.zcashexplorer.app/transactions/452eb1977083ad1d60703f654bf4d4268b0bd09b049e2a40dc658cdc5cdbc875) has no transparent input: 0.001536 ZEC leaves the shielded pool, 0.0015 of it for the one-time address and the rest for the fee. Three hours later that reserve paid [a rescue of our loan](https://bscscan.com/tx/0xb7949de7e60b0eac6eb872c4e12a706e9589684aa49a8471881aa7754b6e7634) on BNB Chain, on its own and from inside the enclave.
 - That payment was sent from NoirWallet's own *Shielded Send*, to the address our page had given. The page's button had connected with the extension and asked it for the payment, with the right address, amount and shielded source, but the extension stopped at a *Retry* with no message while its node caught up with the network. The page now says what to do then.

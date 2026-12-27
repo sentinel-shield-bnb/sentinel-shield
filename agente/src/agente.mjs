@@ -124,6 +124,19 @@ export const conHolgura = (importe, decimales) => {
   return parte > fija ? parte : fija;
 };
 
+/** What a payment's fee can come to, at most: 2 %, or 5 cents if that is more. */
+const conFee = (importe, decimales) => {
+  const [parte, fija] = [(importe * 102n) / 100n, importe + 10n ** BigInt(decimales) / 20n];
+  return parte > fija ? parte : fija;
+};
+/** The most that fits in a limit with its fee, in whole cents. */
+const cabeEn = (limite, decimales) => {
+  const centimo = 10n ** BigInt(Math.max(0, decimales - 2)), [a, b] = [(limite * 100n) / 102n, limite - 10n ** BigInt(decimales) / 20n], x = a < b ? a : b;
+  return x > 0n ? (x / centimo) * centimo : 0n;
+};
+/** The code of a payment that is larger than the rules let through at once. */
+export const PASADO = "over_the_limit";
+
 export class Agente {
   /**
    * @param {{api: import("@near-intents-agent-api/sdk").AgentApi, io: {decir: (t: string) => void, preguntar: (t: string) => Promise<string>},
@@ -337,7 +350,14 @@ export class Agente {
     return this._tenant;
   }
 
-  /** Shows the signing link, collects the passkey signature and submits it. `extra` goes in the link,
+  /** Hands the owner a request to sign and brings back the block with the signature: a link that opens the owner's
+   * page, and a paste. Somebody who is already on a page that talks to their agent signs there (personas.mjs). */
+  async pedirFirma(generado, lineas, extra) {
+    this.decir("", `Open this link on the iPhone and sign with Face ID (${generado.type}, valid until ${generado.expires_at}):`, "", enlaceFirma(generado, lineas, extra), "");
+    return this.io.preguntar("Paste the block the page gives you: ");
+  }
+
+  /** Shows the signing request, collects the passkey signature and submits it. `extra` goes with the request,
    * so the owner's page can recompute on the phone what the passkey signs. */
   async firmarComoDueno(generado, lineas, extra = {}) {
     if (!verifyPasskeyChallenge(generado)) {
@@ -346,9 +366,7 @@ export class Agente {
     const aviso = generado.preview?.summary;
     if (aviso) this.decir("", "What NEAR Intents says about this signature (the page shows it before the button):", ...String(aviso).split("\n").map((l) => `  ${l}`));
     const mostrado = new Date().toISOString();
-    this.decir("", `Open this link on the iPhone and sign with Face ID (${generado.type}, valid until ${generado.expires_at}):`, "", enlaceFirma(generado, lineas, extra), "");
-    const pegado = await this.io.preguntar("Paste the block the page gives you: ");
-    const firmado = leerFirma(pegado, generado);
+    const firmado = leerFirma(await this.pedirFirma(generado, lineas, extra), generado);
     await this.api.submitIntent({ type: generado.type, correlation_id: generado.correlation_id, signed_data: firmado });
     // evidence of what the owner was shown and signed (the API terms ask to keep it)
     mkdirSync(this.ruta("aceptaciones"), { recursive: true, mode: 0o700 });
@@ -467,30 +485,41 @@ export class Agente {
     return dueno;
   }
 
-  async crear({ destinos, presupuesto, maximo, porHora, nombre = "Shield", diasGrant = 90, monedas }) {
+  /**
+   * Creates the agent, with its first rules and its first credential in one signature: a token, or with `conClave`, a
+   * key made here that signs each request. `politica`: rules already built, instead of the parts to build them with.
+   * `vaults`: the seals of the vaults among them, for the owner's page to recompute their addresses.
+   */
+  async crear({ destinos, presupuesto, maximo, porHora, nombre = "Shield", diasGrant = 90, monedas, politica = null, conClave = false, vaults = null }) {
     if (existsSync(this.ruta("agente.json"))) throw new Aviso(`there already is an agent: ${this.agente().agent_id}`);
     if (!existsSync(this.ruta("dueno.json"))) throw new Aviso("first the owner's passkey: «owner»");
     const dueno = leerJson(this.ruta("dueno.json"));
-    const politica = construirPolitica({ destinos, presupuestoDiarioUsd: presupuesto, maximoPorPago: maximo, accionesPorHora: porHora, monedas });
-    // the agent's grant: the token stays here; the owner signs only its commitment
-    const { token, commitment } = createGrantCredential();
-    writeFileSync(this.ruta("grant.pendiente"), `${token}\n`, { mode: 0o600 });
+    politica ??= construirPolitica({ destinos, presupuestoDiarioUsd: presupuesto, maximoPorPago: maximo, accionesPorHora: porHora, monedas });
+    // the agent's grant: what it acts with stays here, and the owner signs only its commitment or its public part
+    const clave = conClave ? createWorkloadKey("Ed25519") : null;
+    const { token, commitment } = clave ? {} : createGrantCredential();
+    if (token) writeFileSync(this.ruta("grant.pendiente"), `${token}\n`, { mode: 0o600 });
     const grant = {
       label: "shield-defensa",
-      credential: commitment,
+      credential: clave ? { type: "public_key", jwk: clave.publicJwk } : commitment,
       expires_at: new Date(Date.now() + diasGrant * 86_400_000).toISOString(),
     };
+    if (clave) escribirJson(this.ruta("clave-grant.pendiente.json"), { ...clave, creada: new Date().toISOString() });
     const generado = await this.api.generateIntent({ type: "agent_create", name: nombre, owner: dueno, policy: politica, grant });
     // what the passkey signs must be exactly this policy and this grant
     verifyAgentCreateIntent(generado, { grant });
     const lineas = [...resumir(generado.preview.policy ?? politica), `Key for the Shield server ("${grant.label}") valid until ${grant.expires_at.slice(0, 10)}`];
     this.decir("Rules you are about to sign:", ...lineas.map((l) => `  ${l}`));
     const om = generado.preview.grant?.owner_message;
-    const s = await this.firmarComoDueno(generado, lineas, { p: generado.preview.policy, ten: om?.tenant_id, g: om });
+    const s = await this.firmarComoDueno(generado, lineas, { p: generado.preview.policy, ten: om?.tenant_id, g: om, ...(vaults ? { vs: vaults } : {}) });
     if (s.status !== "SUCCESS") throw new Aviso(`creation ended in ${s.status}${s.failure_code ? ` (${s.failure_code})` : ""}`);
     const instalado = s.details?.grant_install;
     if (instalado !== "installed") throw new Aviso(`agent created, but not its grant: ${instalado ?? "no data"}`);
-    renameSync(this.ruta("grant.pendiente"), this.ruta("grant.token"));
+    if (clave) {
+      const huella = jwkThumbprintUri(clave.publicJwk).split(":").pop();
+      escribirJson(this.ruta("clave-grant.json"), { grantId: generado.preview.grant.grant_id, ...clave, huella, emitida: new Date().toISOString(), caduca: grant.expires_at });
+      rmSync(this.ruta("clave-grant.pendiente.json"), { force: true });
+    } else renameSync(this.ruta("grant.pendiente"), this.ruta("grant.token"));
     const a = { agent_id: generado.agent_id, nombre, creado: new Date().toISOString(), destinos: destinosDe(politica), porHora: politica.max_actions_per_hour, grant: { label: grant.label, expires_at: grant.expires_at } };
     escribirJson(this.ruta("agente.json"), a);
     this.decir(`Agent created: ${a.agent_id}. Its grant stays on the server; only your passkey can change the policy.`);
@@ -739,10 +768,14 @@ export class Agente {
     if (!permitidos.includes(a)) throw new Aviso(`${a} is not in the signed policy (${permitidos.join(", ") || "none"})`);
     if (!activosDe(politica).includes(m.asset)) throw new Aviso(`the signed policy does not allow paying ${m.simbolo}: change it with «change» (the owner signs)`);
 
-    const asistente = this.asistente();
+    // the rules let so much out in one payment, its fee included. NEAR refuses the rest outright, preview and all
+    // (seen on mainnet, by a few cents), so it is told here how much would go through
+    const limite = BigInt(politica.limits?.per_transaction?.[m.asset] ?? 0);
+    if (limite > 0n && conFee(importe, m.decimales) > limite) throw Object.assign(new Aviso(`${importeDe(importe, m)} and its fee are more than the signed rules let out in one payment (${importeDe(limite, m)}). «change» sets another limit, and the owner signs it`), { codigo: PASADO, cabe: cabeEn(limite, m.decimales) });
+    const holgura = conHolgura(importe, m.decimales), asistente = this.asistente();
     const base = { asset: m.asset, amount_out: importe.toString(), chain: CADENA, recipient: a };
     // preview: fee, budget and policy warnings, without moving anything
-    const q = await asistente.withdraw(agent_id, { ...base, max_amount_in: conHolgura(importe, m.decimales).toString(), dry: true });
+    const q = await asistente.withdraw(agent_id, { ...base, max_amount_in: (limite > 0n && holgura > limite ? limite : holgura).toString(), dry: true });
     const entra = BigInt(q.quote?.amount_in ?? (importe * 103n) / 100n);
     this.decir(
       `Payment: ${importeDe(importe, m)} to ${a} on BSC · out of the balance ${importeDe(entra, m)} · fee ${q.fee ? `${q.fee.amount_usd} USD (${q.fee.percent} %)` : "-"}`,
@@ -755,7 +788,7 @@ export class Agente {
 
     const peticion = {
       ...base,
-      max_amount_in: ((entra * 101n) / 100n).toString(),
+      max_amount_in: (limite > 0n && (entra * 101n) / 100n > limite ? limite : (entra * 101n) / 100n).toString(),
       // never the address or the rules: an invisible vault's must not appear in any other record
       reference: decision?.referencia ?? `shield-${Date.now()}`,
       ...(decision ? { note: NOTA } : razon ? { note: unaLinea(razon, 500) } : {}),

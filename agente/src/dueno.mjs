@@ -28,15 +28,17 @@ export const enlaceRegistro = () => `${PAGINA_DUENO}#registro`;
  * what the page needs to recompute the rest on the phone: the policy (`p`), its revision (`rev`),
  * the tenant (`ten`), the first grant (`g`) and the seals of new vaults (`vs`).
  */
-export function enlaceFirma(generado, lineas, extra = {}) {
+export const enlaceFirma = (generado, lineas, extra = {}) => `${PAGINA_DUENO}#z=${comprimir(datosFirma(generado, lineas, extra))}`;
+
+/** The same request as it is, for a page that already talks to the agent (personas.mjs). */
+export function datosFirma(generado, lineas, extra = {}) {
   if (generado?.intent?.standard !== "webauthn") throw new Error(`a passkey signature was expected, not ${generado?.intent?.standard}`);
   const pv = generado.preview ?? {};
   const aviso = typeof pv.summary === "string" ? pv.summary : null;
-  const datos = {
+  return {
     v: 2, t: generado.type, c: generado.correlation_id, r: lineas, s: aviso, o: generado.intent.payload, e: generado.expires_at,
     w: pv.wallet_request, m: pv.offchain_message, ag: generado.agent_id, ...extra,
   };
-  return `${PAGINA_DUENO}#z=${comprimir(datos)}`;
 }
 
 /** Validates the block the page returns after creating the passkey. */

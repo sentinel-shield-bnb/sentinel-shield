@@ -3,6 +3,7 @@
 //   - serves the website's files the agent writes, public or encrypted, and nothing else;
 //   - holds the owner's channel (canal.mjs) and runs the owner's orders, each in its own process with
 //     the same command line the server has;
+//   - holds everybody else's, each with their own passkey and an agent of their own (personas.mjs);
 //   - keeps the automatic defense running, and brings the cover list its reads hide in.
 // There is no shell, no login and no other way in. Its log stays in memory, for the owner only.
 // Behind the door (puerta.mjs) its container has no network either: what it asks for, and who calls,
@@ -20,7 +21,9 @@ import { Alertas } from "./alertas.mjs";
 import { Canal, ErrorCanal } from "./canal.mjs";
 import { Charla, charlaAbierta } from "./charla.mjs";
 import { ORIGEN, claveApi, rutas } from "./config.mjs";
+import { leerGente, personas, quedanSitios } from "./gente.mjs";
 import { estaAbierto, leerInvitados, pedidoPublico, pedidos, pedir, porHora, turno } from "./invitados.mjs";
+import { Personas } from "./personas.mjs";
 import { carpetaPuerta, libroPuerta, porLaPuerta } from "./puerta.mjs";
 import { Robo, cuentaDeRobos } from "./robo.mjs";
 import { hay } from "./secretos.mjs";
@@ -36,6 +39,8 @@ const NO_POR_CANAL = new Set(["watch", "vigilar", "enclave", "enclave-measure", 
 const REINICIAN = new Set(["secret", "secreto", "import", "importar"]);
 /** Orders after which the owner's loans are others, and so are those they are read among. */
 const TRAEN = new Set(["import", "importar", "protect", "proteger"]);
+/** How often the money of the people with an agent of their own is looked at, to move what is due. */
+const GENTE_CADA_MS = 5000;
 const MAX_LINEAS = 2000;
 const MAX_CUERPO = 256 << 10;
 const CUBIERTA_CADA_MS = 60 * 60_000;
@@ -213,6 +218,8 @@ export function estadoEnclave({ datos, servicio }) {
         acciones: m.acciones.map((a) => ({ simbolo: a.simbolo, nombre: a.nombre, cantidad: a.cantidad, vaults: listas.filter((x) => x.accion === a.simbolo).length, motivo: s.shares.find((y) => y.symbol === a.simbolo).reason })),
       };
     })(),
+    // the people with an agent of their own: how many, and nothing more
+    gente: { ...leerGente(datos), hay: personas(datos).length },
     // the ZEC that waits in the reserve, as the last pass saw it, and the last that was sold
     garantia: (() => {
       const g = de("garantia.json"), z = de("saldos.json")?.zec, v = (de("ventas.json") ?? []).findLast((x) => x.estado === "done");
@@ -252,7 +259,8 @@ export function deVisitante({ datos, m, ahora = Date.now() }) {
 
 /**
  * The enclave's HTTP server (Phala's gateway terminates TLS; what matters is encrypted inside).
- * Public: /attestation, /datos/ and the website's files, /health. The owner's: /sesion and /canal, and
+ * Public: /attestation, /datos/ and the website's files, /health, /people. The owner's: /sesion and /canal, which
+ * are also those of whoever has an agent of their own in here (personas.mjs), and
  * /alerts for the devices that want alerts, encrypted with the panel's key (alertas.mjs). A guest's: /live,
  * with the code of a link the owner gave out, or with none if the button is open to everyone
  * (invitados.mjs). A visitor's who tries it with the desk's money: /trial (mesa.mjs). And a thief's: /rob
@@ -344,11 +352,13 @@ export function servidorEnclave({ dstack, datos, web, canal, atender, origen = O
       }
       if (req.method !== "GET") return enviar(405, { error: "only GET here" });
       if (u.pathname === "/health") return enviar(200, { ok: true, version: VERSION });
+      // whether somebody new can have an agent of their own, for the page to offer it
+      if (u.pathname === "/people") return enviar(200, { open: quedanSitios(datos) > 0 });
       if (u.pathname === "/attestation") {
-        // a quote costs the machine a little: at most 30 a minute
+        // a quote costs the machine a little: at most 90 a minute, for whoever checks it and for every session
         const ahora = Date.now();
         ultimas = ultimas.filter((t) => ahora - t < 60_000);
-        if (ultimas.length >= 30) return enviar(429, { error: "too many attestations, try again in a minute" });
+        if (ultimas.length >= 90) return enviar(429, { error: "too many attestations, try again in a minute" });
         ultimas.push(ahora);
         const nonce = String(u.searchParams.get("nonce") ?? "").toLowerCase();
         compose ??= await dstack.compose().catch(() => null);
@@ -411,8 +421,9 @@ export const atencion = ({ datos, ordenes, servicio, vigente = claveVigente }) =
 export async function arrancarEnclave({ puerto = Number(process.env.SHIELD_ENCLAVE_PUERTO ?? 8080), dueno = process.env.SHIELD_OWNER, dstack = new Dstack(), colateral, decir = console.log } = {}) {
   const { datos, web, cubierta } = rutas();
   await porLaPuerta();
-  const canal = new Canal({ duenoSha256: dueno });
   const servicio = new Servicio({ datos });
+  const gente = new Personas({ datos, decir: (t) => servicio.anotar(t) });
+  const canal = new Canal({ duenoSha256: dueno, conoce: (h) => gente.conoce(h) });
   const traer = async () => {
     try {
       const n = await traerCubierta({ datos, destino: cubierta });
@@ -435,7 +446,9 @@ export async function arrancarEnclave({ puerto = Number(process.env.SHIELD_ENCLA
   });
   const robo = new Robo({ datos, web, avisar: (r) => servicio.anotar(`WARNING: NEAR paid ${r.amount} ${r.asset} to ${r.to}, an address you never signed (${r.request}). Freeze the agent and look at its rules`) });
   const charla = new Charla({ datos, web, avisar: (t) => servicio.anotar(`the AI that visitors talk to isn't answering: ${t}`) });
-  const srv = servidorEnclave({ dstack, datos, web, canal, atender: atencion({ datos, ordenes, servicio, vigente }), colateral, robo, charla });
+  const duena = atencion({ datos, ordenes, servicio, vigente });
+  // the owner's session and everybody else's never get to each other's side
+  const srv = servidorEnclave({ dstack, datos, web, canal, atender: (m, persona) => (persona ? gente.atender(m, persona) : duena(m)), colateral, robo, charla });
   // behind the door this container has no network: who calls the machine's port reaches this socket
   const entrada = carpetaPuerta() && join(carpetaPuerta(), "in.sock");
   if (entrada) rmSync(entrada, { force: true });
@@ -446,14 +459,18 @@ export async function arrancarEnclave({ puerto = Number(process.env.SHIELD_ENCLA
   decir(`Shield ${VERSION} in its enclave: ${entrada ? "behind its door, with no network of its own" : `port ${puerto}`}, owner ${canal.dueno.slice(0, 16)}…`);
   await traer();
   const reloj = setInterval(traer, CUBIERTA_CADA_MS);
+  // a loan that somebody has just put Shield behind is read among the others from the first time
+  gente.alVigilar = () => { traer(); };
+  const relojGente = setInterval(() => { gente.tic().catch((e) => servicio.anotar(`the money of the people with an agent of their own: ${e.message}`)); }, GENTE_CADA_MS);
   servicio.arrancar();
   const cerrar = () => {
     clearInterval(reloj);
+    clearInterval(relojGente);
     servicio.parar();
     srv.close();
     setTimeout(() => process.exit(0), 3000).unref();
   };
   process.on("SIGTERM", cerrar);
   process.on("SIGINT", cerrar);
-  return { srv, canal, servicio, ordenes, cerrar };
+  return { srv, canal, servicio, ordenes, gente, cerrar };
 }

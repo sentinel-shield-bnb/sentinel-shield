@@ -170,7 +170,7 @@
       titulo: 'The decision follows the sealed rules',
       detalle: fallos.length
         ? `Computed again here, it does not hold: ${fallos.join('; ')}.`
-        : `At block ${d.read.block.toLocaleString('en-US')} the loan owed ${deuda} ${simbolo}, ${aPct(hecho.ltv).toFixed(1)}% of its collateral.${d.read.lower24hPrice ? ` The 24/7 market ${d.read.lower24hPrice.market} already traded lower.` : ''}${d.plan.assumedDropPct ? ` With the ${d.plan.assumedDropPct}% drop the rules assume, that is ${aPct(hecho.ltvPrevisto).toFixed(1)}%` : ' That is'}, over the ${aPct(hecho.disparo).toFixed(1)}% trigger. Computed again here, the repayment is the same: ${resumida(unidades(hecho.repago))} ${simbolo}.${habia > 0n ? ` The vault already held ${resumida(unidades(habia))}.` : ''}${falto > 0n ? ` The reserve held less, so it paid what was left: ${resumida(unidades(BigInt(d.pay)))}.` : ''}`,
+        : `At block ${d.read.block.toLocaleString('en-US')} the loan owed ${deuda} ${simbolo}, ${aPct(hecho.ltv).toFixed(1)}% of its collateral.${d.read.lower24hPrice ? ` The 24/7 market ${d.read.lower24hPrice.market} already traded lower.` : ''}${d.plan.assumedDropPct ? ` With the ${d.plan.assumedDropPct}% drop the rules assume, that is ${aPct(hecho.ltvPrevisto).toFixed(1)}%` : ' That is'}, over the ${aPct(hecho.disparo).toFixed(1)}% trigger. Computed again here, the repayment is the same: ${resumida(unidades(hecho.repago))} ${simbolo}.${habia > 0n ? ` The vault already held ${resumida(unidades(habia))}.` : ''}${falto > 0n ? ` This payment covered ${resumida(unidades(BigInt(d.pay)))} of it: the reserve held no more, or its owner's signed rules let no more out at once.` : ''}`,
     });
     return pasos;
   }

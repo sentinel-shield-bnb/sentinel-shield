@@ -24,13 +24,14 @@ const HOLGURA = 1.1;
 const seCambia = (s) => s.red === "zec" && s.asset !== ZEC.asset;
 
 const ruta = (datos) => join(datos, FICHERO);
+/** The last way out, finished or not. */
+export const leerSalida = (datos) => (existsSync(ruta(datos)) ? JSON.parse(readFileSync(ruta(datos), "utf8")) : null);
 /** The way out that is not finished, or null. */
 export function salidaPendiente(datos) {
-  const r = ruta(datos);
-  const s = existsSync(r) ? JSON.parse(readFileSync(r, "utf8")) : null;
+  const s = leerSalida(datos);
   return s && s.estado !== "cerrada" ? s : null;
 }
-function anotar(datos, s, mas) {
+export function anotar(datos, s, mas) {
   Object.assign(s, mas, { movida: new Date().toISOString() });
   writeFileSync(`${ruta(datos)}.tmp`, `${JSON.stringify(s, null, 2)}\n`, { mode: 0o600 });
   renameSync(`${ruta(datos)}.tmp`, ruta(datos));

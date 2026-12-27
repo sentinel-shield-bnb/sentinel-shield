@@ -9,6 +9,9 @@
 //   3. Both derive two AES-256-GCM keys from an ECDH (P-256) and HKDF-SHA256, one per direction. Every
 //      message is numbered, so none can be repeated, reordered or answered with another's reply.
 //
+// Whoever has an agent of their own in here (personas.mjs) talks to it the same way, with their own passkey, and reaches
+// nothing but that agent. And whoever has none yet opens a channel with no signature, which is only good to ask for one.
+//
 // The other end is web/canal.js. Sessions live in memory: a restart of the enclave closes them all.
 import { createCipheriv, createDecipheriv, createECDH, createHash, createPublicKey, hkdfSync, randomBytes, timingSafeEqual, verify } from "node:crypto";
 import { p256 } from "@noble/curves/nist.js";
@@ -24,6 +27,11 @@ const NONCE_MS = 10 * 60_000;
 const MAX_NONCES = 500;
 const MAX_SESIONES = 4;
 const MAX_INTENTOS_MINUTO = 20;
+/** The same for everybody else: their sessions never take the owner's place. */
+const MAX_VISITAS = 80;
+const MAX_VISITAS_MINUTO = 40;
+/** Of whoever comes with a signature, apart: those who bring none can't leave them out. */
+const MAX_FIRMADAS_MINUTO = 120;
 
 const b64u = (b) => Buffer.from(b).toString("base64url");
 const de = (t) => Buffer.from(String(t ?? ""), "base64url");
@@ -48,11 +56,11 @@ export function huellaDueno(spkiB64u) {
 export const retoSesion = ({ canal, epk, nonce }) => sha256(Buffer.from(`${ETIQUETA_SESION}|${canal}|${epk}|${nonce}`, "utf8"));
 
 /**
- * Checks a WebAuthn assertion by the owner's passkey over `reto`, made on Shield's site with Face ID.
- * Only the hash of the owner's public key is pinned, so the key is recovered from the signature (an
- * ECDSA signature allows at most four) and must have exactly that hash. Throws if anything is off.
+ * Whose passkey made this WebAuthn assertion over `reto`, on Shield's site and with Face ID: {huella, publica}, its hash
+ * and its public key (SPKI). A signature doesn't say its key, but allows four at most: `admite(huella)` says which one
+ * is somebody known here. Throws if anything is off or nobody is.
  */
-export function comprobarPasskey({ firma, reto, duenoSha256, rpId = RP_ID, origen = ORIGEN }) {
+export function quienFirma({ firma, reto, admite, rpId = RP_ID, origen = ORIGEN }) {
   const cliente = de(firma?.clientDataJSON);
   const auth = de(firma?.authenticatorData);
   const der = de(firma?.signature);
@@ -67,8 +75,6 @@ export function comprobarPasskey({ firma, reto, duenoSha256, rpId = RP_ID, orige
   if (auth.length < 37 || !auth.subarray(0, 32).equals(sha256(rpId))) throw new ErrorCanal("the passkey belongs to another site");
   if ((auth[32] & 0x05) !== 0x05) throw new ErrorCanal("the passkey did not verify its owner (Face ID)");
   const firmado = Buffer.concat([auth, sha256(cliente)]);
-  const esperada = Buffer.from(String(duenoSha256), "hex");
-  if (esperada.length !== 32) throw new Error("the owner's hash is not configured");
   let s;
   try {
     s = p256.Signature.fromBytes(der, "der");
@@ -82,11 +88,24 @@ export function comprobarPasskey({ firma, reto, duenoSha256, rpId = RP_ID, orige
     } catch {
       continue; // no point for this candidate
     }
-    if (!timingSafeEqual(sha256(spki), esperada)) continue;
-    // the usual verification, by OpenSSL, with the key whose hash is the owner's
-    if (verify("sha256", firmado, createPublicKey({ key: spki, format: "der", type: "spki" }), der)) return true;
+    const huella = sha256(spki).toString("hex");
+    if (!admite(huella)) continue;
+    // the usual verification, by OpenSSL, with the key that has that hash
+    if (verify("sha256", firmado, createPublicKey({ key: spki, format: "der", type: "spki" }), der)) return { huella, publica: b64u(spki) };
   }
-  throw new ErrorCanal("that passkey is not the owner's");
+  throw new ErrorCanal("that passkey is not one this enclave knows");
+}
+
+/** Checks that it is the owner's, of which only the hash is pinned. */
+export function comprobarPasskey({ duenoSha256, ...o }) {
+  const esperada = Buffer.from(String(duenoSha256), "hex");
+  if (esperada.length !== 32) throw new Error("the owner's hash is not configured");
+  try {
+    return Boolean(quienFirma({ ...o, admite: (h) => timingSafeEqual(Buffer.from(h, "hex"), esperada) }));
+  } catch (e) {
+    if (/not one this enclave knows/.test(e.message)) throw new ErrorCanal("that passkey is not the owner's");
+    throw e;
+  }
 }
 
 const cifrar = (clave, aad, objeto) => {
@@ -106,8 +125,10 @@ const descifrar = (clave, aad, { iv, ct }) => {
 };
 
 export class Canal {
-  /** @param {{duenoSha256: string, ahora?: () => number, origen?: string, rpId?: string}} o */
+  /** `conoce(huella)`: whether somebody has an agent of their own here with that passkey.
+   * @param {{duenoSha256: string, ahora?: () => number, origen?: string, rpId?: string, conoce?: (huella: string) => boolean}} o */
   constructor(o) {
+    this.conoce = o.conoce ?? null;
     this.dueno = String(o.duenoSha256 ?? "").toLowerCase();
     if (!/^[0-9a-f]{64}$/.test(this.dueno)) throw new Error("SHIELD_OWNER must be the SHA-256 of the owner's passkey (64 hex characters)");
     this.ahora = o.ahora ?? Date.now;
@@ -120,6 +141,9 @@ export class Canal {
     this.nonces = new Map();
     this.sesiones = new Map();
     this.intentos = [];
+    this.visitas = new Map();
+    this.intentosVisitas = [];
+    this.intentosFirmados = [];
   }
 
   /** Remembers the nonce of an attestation just given: a session needs one, and uses it up. */
@@ -131,19 +155,26 @@ export class Canal {
 
   limpiar() {
     const t = this.ahora();
-    for (const [id, s] of this.sesiones) if (t - s.ultimo > SESION_OCIOSA_MS || t - s.inicio > SESION_MAXIMA_MS) this.sesiones.delete(id);
+    for (const l of [this.sesiones, this.visitas]) for (const [id, s] of l) if (t - s.ultimo > SESION_OCIOSA_MS || t - s.inicio > SESION_MAXIMA_MS) l.delete(id);
   }
 
-  /** Opens a session for the owner's phone. Returns the answer to send, the first one encrypted. */
-  abrir({ nonce, epk, firma }, saludo = {}) {
-    const t = this.ahora();
-    this.intentos = this.intentos.filter((x) => t - x < 60_000);
-    if (this.intentos.length >= MAX_INTENTOS_MINUTO) throw new ErrorCanal("too many attempts, try again in a minute", 429);
-    this.intentos.push(t);
+  /**
+   * Opens a session for the owner's phone, or with `persona`, for somebody else's: the one with an agent here, if the
+   * passkey says so, or nobody yet. Returns the answer to send, the first one encrypted.
+   */
+  abrir({ nonce, epk, firma, persona }, saludo = {}) {
+    const t = this.ahora(), otra = persona !== undefined;
+    if (otra && !this.conoce) throw new ErrorCanal("this enclave takes orders from its owner only");
+    const [suyos, tope] = !otra ? ["intentos", MAX_INTENTOS_MINUTO] : firma ? ["intentosFirmados", MAX_FIRMADAS_MINUTO] : ["intentosVisitas", MAX_VISITAS_MINUTO];
+    this[suyos] = this[suyos].filter((x) => t - x < 60_000);
+    if (this[suyos].length >= tope) throw new ErrorCanal("too many attempts, try again in a minute", 429);
+    this[suyos].push(t);
     const visto = this.nonces.get(nonce);
     if (visto === undefined || t - visto > NONCE_MS) throw new ErrorCanal("ask for a new attestation first: this one is used or too old", 409);
     const reto = retoSesion({ canal: this.publica, epk, nonce });
-    comprobarPasskey({ firma, reto, duenoSha256: this.dueno, rpId: this.rpId, origen: this.origen });
+    let quien = null;
+    if (!otra) comprobarPasskey({ firma, reto, duenoSha256: this.dueno, rpId: this.rpId, origen: this.origen });
+    else if (firma) quien = quienFirma({ firma, reto, admite: (h) => this.conoce(h), rpId: this.rpId, origen: this.origen });
     this.nonces.delete(nonce);
     let secreto;
     try {
@@ -153,20 +184,24 @@ export class Canal {
     }
     const clave = (quien) => Buffer.from(hkdfSync("sha256", secreto, reto, `${ETIQUETA_CANAL}|${quien}`, 32));
     this.limpiar();
-    while (this.sesiones.size >= MAX_SESIONES) this.sesiones.delete(this.sesiones.keys().next().value);
+    const l = otra ? this.visitas : this.sesiones;
+    // whoever has come with a signature is the last to lose their place
+    while (l.size >= (otra ? MAX_VISITAS : MAX_SESIONES)) l.delete(([...l].find(([, y]) => y.persona && !y.persona.huella) ?? [l.keys().next().value])[0]);
     const s = b64u(randomBytes(16));
-    const x = { telefono: clave("phone"), enclave: clave("enclave"), n: 0, inicio: t, ultimo: t };
-    this.sesiones.set(s, x);
+    // `persona`: whose agent this session can reach. With nobody's yet, `huella` waits for the one that it makes
+    const x = { telefono: clave("phone"), enclave: clave("enclave"), n: 0, inicio: t, ultimo: t, ...(otra ? { persona: { huella: quien?.huella ?? null } } : {}) };
+    l.set(s, x);
     return { v: 1, s, ...cifrar(x.enclave, `${ETIQUETA_CANAL}|enclave|${s}|0`, { ok: true, caduca: new Date(t + SESION_MAXIMA_MS).toISOString(), ...saludo }) };
   }
 
   /**
    * Reads one message of an open session, hands it to `atender` and returns the encrypted answer. An
    * error inside `atender` travels encrypted too; one of the channel itself (session, number, seal) throws.
+   * `atender` gets the session's `persona` too, which the owner's hasn't.
    */
   async recibir({ s, n, iv, ct }, atender) {
     this.limpiar();
-    const x = this.sesiones.get(s);
+    const x = this.sesiones.get(s) ?? this.visitas.get(s);
     if (!x) throw new ErrorCanal("the session has ended: unlock again", 401);
     if (!Number.isSafeInteger(n) || n <= x.n) throw new ErrorCanal("a message out of order", 409);
     let m;
@@ -181,7 +216,7 @@ export class Canal {
     x.ultimo = this.ahora();
     let r;
     try {
-      r = { ok: true, ...(await atender(m)) };
+      r = { ok: true, ...(await atender(m, x.persona)) };
     } catch (e) {
       r = { ok: false, error: e.message };
     }

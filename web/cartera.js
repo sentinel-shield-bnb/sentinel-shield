@@ -41,23 +41,26 @@
 
   const NO_PRF = "This device made a passkey that can't open a wallet. It takes iOS 18.4, macOS 15, Android with Google's password manager, or an up-to-date Windows 11. You can connect MetaMask instead.";
   const secretoDe = (c) => { const p = c.getClientExtensionResults().prf; return p && p.results && p.results.first ? new Uint8Array(p.results.first) : null; };
-  async function preguntar(id) {
+  /** With `reto`, the passkey signs that on the way: so one look at the phone opens the wallet and its agent too (privado.js). */
+  async function preguntar(id, reto) {
     const c = await navigator.credentials.get({ publicKey: {
-      challenge: crypto.getRandomValues(new Uint8Array(32)), rpId: location.hostname, userVerification: 'required', timeout: 120_000,
+      challenge: reto || crypto.getRandomValues(new Uint8Array(32)), rpId: location.hostname, userVerification: 'required', timeout: 120_000,
       allowCredentials: id ? [{ type: 'public-key', id: de64(id) }] : [], extensions: { prf: { eval: { first: await pregunta() } } },
     } });
     const s = secretoDe(c);
     if (!s) throw new Error(NO_PRF);
-    return { id: b64(c.rawId), secreto: s };
+    return { id: b64(c.rawId), secreto: s, firma: c };
   }
 
-  const abierta = async ({ id, secreto, publica }, direccionDe) => {
+  const abierta = async ({ id, secreto, publica, firma }, direccionDe) => {
     const clave = await claveDe(secreto), direccion = direccionDe(clave), g = guardada();
-    // a passkey says its public half only when it is made: whoever wants an agent of their own will need it
-    const p = publica || (g && g.id === id && g.publica);
-    guardar({ id, direccion, ...(p ? { publica: p } : {}) });
-    return { id, clave, direccion };
+    // a passkey says its public half only when it is made: whoever wants an agent of their own needs it
+    const antes = g && g.id === id ? g : {}, p = publica || antes.publica;
+    guardar({ id, direccion, ...(p ? { publica: p } : {}), ...(antes.agente ? { agente: true } : {}) });
+    return { id, clave, direccion, firma };
   };
+  /** Whether this wallet has an agent of its own: then one Face ID opens both. */
+  const anotarAgente = (si) => { const g = guardada(); if (g && !!g.agente !== si) { const { agente: _, ...x } = g; guardar(si ? { ...x, agente: true } : x); } };
 
   /** Makes a new passkey, and the wallet that comes out of it. `direccionDe` turns a private key into its address. */
   async function crear(direccionDe) {
@@ -74,11 +77,10 @@
     return abierta({ ...(secreto ? { id, secreto } : await preguntar(id)), publica: k ? b64(k) : null }, direccionDe);
   }
   /** Opens the wallet again: the one of this device, or the one of whichever passkey its owner chooses. */
-  async function abrir(direccionDe, cualquiera = false) {
+  async function abrir(direccionDe, { cualquiera = false, reto = null } = {}) {
     const g = cualquiera ? null : guardada();
-    const w = await abierta(await preguntar(g && g.id), direccionDe);
-    return w;
+    return abierta(await preguntar(g && g.id, reto), direccionDe);
   }
 
-  global.shieldCartera = { crear, abrir, guardada, puede, claveDe };
+  global.shieldCartera = { crear, abrir, guardada, puede, claveDe, anotarAgente };
 })(typeof window !== 'undefined' ? window : globalThis);

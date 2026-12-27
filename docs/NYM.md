@@ -107,7 +107,7 @@ As [Nym's documentation](https://nym.com/docs) asks for it (*Routing Report*), i
 
 | Flow | Where | Road | If the mixnet is down |
 | --- | --- | --- | --- |
-| Read the loan, its market and its vaults; send the rescue if the relay doesn't take it; and see whether the address given to [the robbery](https://shield.h10xindex.xyz/near.html) has ever been used | `bsc-rpc.publicnode.com`, `bsc-dataseed.bnbchain.org`, `bsc-dataseed1.defibit.io` | Mixnet | Straight, counted |
+| Read the loan, its market and its vaults; send the rescue if the relay doesn't take it; the loans, the questions and the transactions of [whoever has an agent of their own](NEAR.md#an-agent-for-each-person), if they tick it; and see whether the address given to [the robbery](https://shield.h10xindex.xyz/near.html) has ever been used | `bsc-rpc.publicnode.com`, `bsc-dataseed.bnbchain.org`, `bsc-dataseed1.defibit.io` | Mixnet | Straight, counted |
 | Hand the rescue to block builders | `bsc.blockrazor.xyz` | Mixnet | Straight, counted |
 | The signed rules, the confidential balance and every payment, with the ones that a visitor asks for and NEAR refuses | `api.agentsonintents.com` | Mixnet | Straight, counted |
 | Each payment's receipt | `log.agentsonintents.com` | Mixnet | Waits |
@@ -125,6 +125,7 @@ Outside the agent, and in the open on purpose:
 
 - **The website's data.** The Lista radar and the public price history run on the web server and read whole markets and years of blocks, about every borrower alike. There is nobody in them to protect, and a mixnet is the worst tool for that much data.
 - **The owner's phone.** The console and the signing page talk to the enclave, to NEAR Intents and to a BNB Chain node like any browser.
+- **A visitor's browser, unless they say otherwise.** The app asks two public nodes of BNB Chain about the visitor's wallet, and each sees the network address that asks. Whoever has an agent in the enclave can tick «Hide my network address too». From then on what the page asks and what the wallet signs travel encrypted to the enclave and leave through its door ([`personas.mjs`](../agente/src/personas.mjs): `nodo`). The node sees an exit gateway, and if the enclave doesn't answer nothing goes straight instead: the page asks first. The page that checks their rescues does the same: it says that a node would see their address, and asks it only if they press the button.
 - **Who asks the enclave.** Visitors and our web server reach it through Phala's gateway. What it answers is public, or encrypted for the owner.
 
 ### 2. The address the Internet sees

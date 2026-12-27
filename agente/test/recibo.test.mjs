@@ -57,6 +57,26 @@ test("a receipt is checked against the log, kept with its proof, and checked aga
   }
 });
 
+test("the first rescue paid with ZEC on mainnet: NEAR's own receipts, checked by the code that the browser runs", async () => {
+  // as published on 27 December 2026. Nothing here is a stand-in: the log, its witness and the key are NEAR's
+  const { loan: L, payment, sale } = JSON.parse(readFileSync(new URL("./mainnet/rescue-with-zec.json", import.meta.url), "utf8"));
+  const w = navegador("keccak.js", "comprobar.js", "abi.js", "near.js"), C = w.shieldComprobar, u = L.lastRescue;
+  const pago = await w.shieldNear.comprobarPrueba(payment), venta = await w.shieldNear.comprobarPrueba(sale);
+  assert.deepEqual([pago.id, pago.hoja, venta.id, venta.hoja], [u.nearOperation, 22_438n, u.collateral.nearOperation, 22_429n]);
+  const pasos = [...C.revisarPago(L, u, pago, payment.decision, { referenciaDe: w.shieldNear.referenciaDe, plan: w.shieldAbi.plan, aPct: w.shieldAbi.aPct, dia: (x) => x }), ...C.revisarVenta(u, venta, pago, payment.decision)];
+  assert.deepEqual(pasos.map((x) => [x.titulo, x.ok]), [
+    ["NEAR's log holds the payment", true], ["It came from a confidential balance", true], ["The decision came before the payment", true], ["The decision follows the sealed rules", true],
+    ["ZEC nobody had seen was sold for it", true], ["This sale, and for this rescue", true],
+  ]);
+  // the sealed rules give that address, and no other
+  const contrato = JSON.parse(readFileSync(new URL("../../web/shieldvault.json", import.meta.url), "utf8"));
+  assert.equal(C.sello(L.nonce, L.strategy), L.seal);
+  assert.equal(getAddress(C.direccionVault({ fabrica: L.factory, mercado: L.market, prestatario: L.borrower, dueno: L.owner, sello: L.seal, ...contrato })), L.vault);
+  // and another sale, or the same one with a figure changed, proves nothing
+  assert.equal([...C.revisarVenta({ ...u, collateral: { ...u.collateral, nearOperation: "op_other" } }, venta, pago, payment.decision)][0].ok, false);
+  await assert.rejects(w.shieldNear.comprobarPrueba(JSON.parse(JSON.stringify(sale).replace("1211020", "1211021"))));
+});
+
 test("a proof that was touched, or signed by another witness, proves nothing", async () => {
   const recibo = registro.emitir(TERMINOS);
   registro.crecer(600);
@@ -245,7 +265,7 @@ test("the decision is computed again from its own readings: 24/7 price, New York
   }
 });
 
-test("a payment smaller than the plan is explained: the reserve held no more", async () => {
+test("a payment smaller than the plan is explained", async () => {
   const { d, falsa, web, publico, avanzar } = await conDefensa();
   falsa.saldoUsdc = 12n * E18 / 10n;
   await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, disparo: 11, objetivo: 14 });
@@ -261,7 +281,7 @@ test("a payment smaller than the plan is explained: the reserve held no more", a
   const prueba = JSON.parse(readFileSync(join(web, L.lastRescue.proof), "utf8"));
   const pasos = await revisar(L, { nearOperation: L.lastRescue.nearOperation, paymentTx: L.lastRescue.paymentTx }, prueba);
   assert.deepEqual(pasos.map((p) => p[1]), [true, true, true, true]);
-  assert.match(pasos[3][2], /the repayment is the same: 1\.4\d+ USDC\. The reserve held less, so it paid what was left: 1\.18\.$/);
+  assert.match(pasos[3][2], /the repayment is the same: 1\.4\d+ USDC\. This payment covered 1\.18 of it: the reserve held no more, or its owner's signed rules let no more out at once\.$/);
   // paying more than what is missing is never right
   const x = JSON.parse(prueba.decision);
   assert.match(C.rehacerDecision({ ...x, vaultHeld: E18.toString() }, { caida: 10, disparo: 11, objetivo: 14 }, abi.plan).fallos.join(), /pays more than it repays/);

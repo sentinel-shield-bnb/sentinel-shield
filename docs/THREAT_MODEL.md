@@ -1,6 +1,6 @@
 # Shield threat model
 
-This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.22.0. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). Since 24 December 2026 it does, and [the enclave's page](https://shield.h10xindex.xyz/enclave.html) lets anyone check it.
+This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.23.0. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). Since 24 December 2026 it does, and [the enclave's page](https://shield.h10xindex.xyz/enclave.html) lets anyone check it.
 
 Short version: **Shield hides who is defended, with how much and by which rules, until the moment it defends. It never puts the owner's money in a place where anyone but the owner's own loan can use it.** What it does not hide, and what still has to be trusted, is listed in [Residual risks](#7-residual-risks) without softening.
 
@@ -17,6 +17,7 @@ Short version: **Shield hides who is defended, with how much and by which rules,
 | P3 | **The rules** (forecast drop, trigger, target) | They say exactly when Shield will act and how much it will repay, so an attacker can time a move just before or beyond them. |
 | P4 | **The link between the owner and the agent** | It turns a private reserve back into a labeled wallet. |
 | P5 | **The loan facts sent to the risk copilot** | Debt, collateral and reserve are the same information as P1 to P3. |
+| P6 | **Whose a loan is**, for whoever has an agent of their own | A wallet with a name is a list of what somebody has, what they owe and when they can be squeezed. |
 
 ### Security assets
 
@@ -122,6 +123,7 @@ The website says nothing about sealed loans, not even how many there are.
 | Information | A1 / A2 before protection | After protection, before a rescue | After a rescue | Shield server | NEAR Intents insider (A6) |
 | --- | --- | --- | --- | --- | --- |
 | Loan exists (debt, collateral) | Yes (Lista is public) | Yes | Yes | Yes | No, unless linked |
+| Whose it is (P6), with an agent of their own | No: NEAR Intents paid it | **No** | **No** | No: the enclave does | Yes: the balance that pays it |
 | Loan is defended (P1) | No | **No** | Yes | Yes | Yes (destination in the policy) |
 | Reserve size (P2) | Only the funding deposit (R1) | **No** | **No** | Yes | Yes |
 | Rules (P3) | No | **No** | Yes, for that seal (R2) | Yes | No: the address and, with each payment, the salted hash of a decision |
@@ -150,6 +152,9 @@ The server's column is for a defense that runs on the server. Once the enclave d
 | Read the copilot's prompt or forge its answer | A6, A4 | Only numbers are sent, never addresses. Every answer must carry a NEAR AI signature over the exact request and response, from a key attested right now (Intel TDX quote with our nonce, NVIDIA NRAS with our nonce). Unverified answers cannot be applied | `agente/src/copiloto.mjs`; copilot tests with fake TEE servers |
 | Make the copilot act | A4, prompt injection | It cannot: it returns strict JSON, Shield recomputes its numbers, and only the owner's signature applies a proposal | `aplicarPropuesta()` |
 | Have a visitor sign something they didn't mean, in the app | A4, A7 | The page writes each transaction itself, for the exact amount typed: no open allowance, no message to sign, no address that comes from a server. Lista's, Uniswap's and PancakeSwap's contracts are written in the code, and each transaction is tried on the chain before the wallet is asked. What a rewritten page could do is in R24 | `web/lista.js`, `web/usar.js`; `lista-web.test.mjs`, against ethers |
+| Learn whose a loan is, by following its wallet back | A1, A2 | With an agent of their own, that wallet's money comes from NEAR Intents, in a round amount and, if they like, at a random moment. What was sent in, and from where, isn't on BNB Chain next to it. What can still be guessed is in R26 | `agente/src/personas.mjs`; `personas.test.mjs` |
+| Reach somebody else's agent, or the owner's, with a passkey of one's own | A7, anyone | The channel works out which passkey signed. Its session reads one folder and knows a short list of orders; the owner's orders don't exist there, and the owner's session doesn't reach them | `agente/src/canal.mjs`, `enclave.mjs`; `personas.test.mjs` |
+| Have somebody sign rules that let their agent pay another | A4, A9 | The page works out the hash of the rules and each vault's address again, and signs only if every address is their wallet, a vault of their own loans, or the one they typed to leave to | `web/privado.js`, `web/reto.js`; `personas.test.mjs`, and in a browser with an enclave that lies |
 | Take the money that the visitors' desk lends | anyone | A visitor's account can only trade on a fixed route, borrow, repay and give back. No function takes an address, and nothing goes out of it but to Lista, the exchange or the desk, whose only way out is its owner's wallet. What trading against it could give is in R25 | `contracts/src/ShieldTrial.sol`; `ShieldTrial.test.cjs`, with random visitors |
 | Send the reserve to an address of the attacker's, with `cash-out` | A4, A7 | It takes the owner's passkey, twice. The rules it signs open one address and just enough budget, for some minutes, and the phone shows that address. In the enclave's console it refuses to sign for one that wasn't typed there in the last half hour | `agente/src/retirada.mjs`, `web/reto.js`; `retirada.test.mjs`, `dueno-web.test.mjs` |
 | Read the owner's alerts, send false ones, or use them to make the enclave call somewhere | A7, A9 | Each is encrypted for one device and signed with a key made in the enclave, and a browser takes them from no other. A device is added with a request encrypted under the panel's key, good for five minutes and once, and only Apple's, Google's, Mozilla's and Microsoft's services are accepted: the door opens no other | `agente/src/alertas.mjs`; `alertas.test.mjs`, with RFC 8291's own example |
@@ -312,12 +317,30 @@ Then it words the policy from the policy itself. If anything does not match, the
 - *What it says of the visitor:* their address, and that they are trying Shield. The wallet that the page makes is new. The enclave knows the address it lends to, and keeps it with the trial.
 - The accounts and their loans are public and easy to find, since the desk makes them. Only what is behind each one isn't, until it pays.
 
+**R26. A loan of nobody's can still be guessed.** An agent of one's own cuts the trail that BNB Chain keeps. It doesn't erase what can be worked out.
+- *The hour and the amount.* Somebody who sees 41 USDC reach NEAR Intents and 30 leave for a new wallet a minute later may put them together. The page says so, sends only round amounts, and offers a random moment in the next six hours. With few people, few payments look alike: this gets better with more of them.
+- *NEAR Intents* sees which balance pays which wallet: it is access control, not cryptography. The exchange that the money came from knows that it went to NEAR Intents, and no further.
+- *The enclave* knows the wallet, and nobody can read inside it. *Phala's gateway* and the network see that somebody's address talks to the enclave, encrypted.
+- *The public nodes* that answer the page see the network address that asks about that wallet. «Hide my network address too» sends all of it through the enclave and the mixnet ([NYM.md](NYM.md#1-outbound-flows)). It is off until somebody ticks it, because each step takes some seconds more.
+- *Their own hand.* Money sent straight to the wallet, or taken from it to a known address, ties the two. The page keeps that road folded, and says what it is.
+- After a rescue, everybody knows that this loan had a Shield. Not whose it is.
+
+**R27. A few people trust an enclave of ours with small amounts.** Up to 25, each with their own agent.
+- *What we can't do:* pay ourselves, or read what they have. Their rules name their wallet and their vaults, and our console only counts them.
+- *What we can do:* turn it off. Then nothing defends their loans, and the balance waits: taking it out needs the agent, and their passkey alone doesn't move it. So the page asks for no more than 100 dollars, and before switching it off for good we have to give everyone time to leave.
+- *What fails if ours fails:* they share the keeper, its gas and the pass. In a crash that reached many loans at once, rescues go one after another: the closest to its limit first, with a look at ours every minute. With 25 people and up to a minute for each payment, the last one could wait a good while.
+- *Their wallet* lives in a page, as R24 says. Its key can be taken elsewhere, and the vaults give back to it whatever they don't use, without us.
+- *An end:* the key that each agent acts with lasts 90 days, and the page can't renew it yet. It says the day from a month before: by then the money has to be out.
+- *The door they share:* what a wallet asks BNB Chain through the enclave goes by the same mixnet as the defense. So it has a limit for each person and another for all of them, eight questions at a time at most, and long answers are cut. Whoever comes with no signature has a line apart, and can't fill the one of those who have an agent.
+- *A place taken for nothing:* making an agent is free, so somebody could take the 25. One that never had money gives its place up after some days, and the owner can open more.
+
 ## 8. What is verified, and how
 
 | Property | Evidence |
 | --- | --- |
 | Deployed factory bytecode equals this repository's | Source verified on BscScan and Sourcify (exact match); `npm test` in `contracts/` recompiles the standard JSON input and compares byte for byte |
 | A vault can only repay or refund | 14 contract tests against Lista's real Moolah code, including 200 random repayment amounts, and random sequences of everybody's actions over the same code ([SECURITY.md](SECURITY.md)) |
+| Each person reaches their own agent only, signs rules that pay nobody else, and is defended with their own money | `agente/test/personas.test.mjs`, 12 tests: the phone's real channel and checks against the enclave's real server, and payments that are cut, refused or repeated |
 | ZEC is sold only for a rescue, for what it takes and with a floor, and a sale whose answer is lost is never made twice | `agente/test/garantia.test.mjs`, 21 tests |
 | Payments outside the policy are refused | Refused on mainnet by the Agent API; agent tests against an in-memory API |
 | Every agent payment is provable | Proof checked against NEAR Intents' transparency log (mainnet: 7 events, tree of 17,056) |

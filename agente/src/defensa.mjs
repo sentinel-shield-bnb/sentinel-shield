@@ -23,7 +23,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { join } from "node:path";
 import { formatEther, getAddress } from "ethers";
 import { MONEDAS, monedaDeToken } from "./config.mjs";
-import { Aviso, conHolgura, describirError } from "./agente.mjs";
+import { Aviso, PASADO, conHolgura, describirError } from "./agente.mjs";
 import { Alertas, alertasDe, resumen } from "./alertas.mjs";
 import { escribirDecision } from "./decision.mjs";
 import { Garantia, cuentaZec } from "./garantia.mjs";
@@ -34,6 +34,7 @@ import { aAtomico, deAtomico, destinosDe, direccion } from "./politica.mjs";
 import { cambiarNodo, carpetaPuerta, conPrisa, libroPuerta, redPropia, salidaPublica } from "./puerta.mjs";
 import { estrategiaTexto, nuevoSello, reglasDeReserva } from "./sello.mjs";
 import { publicarFicha } from "./identidad.mjs";
+import { Guardia } from "./guardia.mjs";
 import { AAD_AUDITOR, cifrarPanel, datosAuditor, datosPanel, leerAuditor, leerClavePanel } from "./panel.mjs";
 
 const ENFRIAMIENTO_MS = 10 * 60_000;
@@ -92,7 +93,7 @@ export function cantidadAdelanto(p, { cantidad = null } = {}, azar = 0.5, decima
   if (x > tope) x = tope;
   return (x / centimo) * centimo;
 }
-const VERSION = "0.22.0";
+const VERSION = "0.23.0";
 
 /**
  * What the next rescue of a loan may take, in the loan's currency: what brings it back from its trigger to its
@@ -136,6 +137,9 @@ export class Defensa {
     this.garantia = o.garantia ?? new Garantia({ ag: this.agente, datos: o.datos, ahora: this.ahora, decir: (...l) => l.forEach((t) => this.agente.decir(t)) });
     // the desk that lends visitors real money to try it with, and stands behind their loans (mesa.mjs)
     this.mesa = o.mesa ?? new Mesa({ defensa: this, datos: o.datos, ahora: this.ahora });
+    // the loans of whoever has an agent of their own in here (guardia.mjs). Each of them has a defense like this one,
+    // and those have nobody else's
+    this.gente = o.gente === undefined ? new Guardia({ defensa: this, datos: o.datos, ahora: this.ahora }) : o.gente;
   }
 
   ruta(n) {
@@ -394,6 +398,7 @@ export class Defensa {
     const saldo = await this.keeper.saldoEn(x.vault, token, { privado: true });
     let falta = repago > saldo ? repago - saldo : 0n;
     let corto = 0n;
+    let luego = 0n;
     let pago = null;
     let decision = null;
     let venta = soloDolares ? null : await this.garantia.sinContar();
@@ -402,10 +407,22 @@ export class Defensa {
       decision = escribirDecision({ que, x, p, paga: falta, repago, habia: saldo, venta, simbolo: m.simbolo, ahora: this.ahora() });
       return this.agente.defender({ destino: x.vault, cantidad: deAtomico(falta, m.decimales), moneda: m.clave, motivo, decision });
     };
+    // what a smaller payment may take, so that the debt stays over Lista's minimum loan. An amount that the owner gave
+    // is paid whole or not at all, and so is somebody else's
+    const tope = BigInt(p.deuda_raw ?? 0) - BigInt(p.prestamo_minimo_raw ?? 0) - 2n - saldo;
+    const menos = (e, codigo) => { const cabe = que !== "rescue" || e.codigo !== codigo ? 0n : e.cabe < tope ? e.cabe : tope; return cabe >= 10n ** BigInt(m.decimales) && cabe < falta ? cabe : null; };
     if (falta > 0n) {
       alPaso("paying");
       try {
-        pago = await pagar().catch(async (e) => {
+        pago = await pagar().catch((e) => {
+          // more than the owner's rules let out at once: what fits goes now, and the rest a minute later if it is still due
+          const cabe = menos(e, PASADO);
+          if (cabe === null) throw e;
+          this.agente.decir(`This rescue takes ${deAtomico(falta, m.decimales)} ${m.simbolo}, more than your rules let out in one payment: ${deAtomico(cabe, m.decimales)} go now, and the rest in a minute if the loan still needs it. «change» sets another limit.`);
+          luego = falta - cabe;
+          falta = cabe;
+          return pagar();
+        }).catch(async (e) => {
           // the dollars don't reach: the invisible collateral is sold for it, if there is any (garantia.mjs)
           if (soloDolares || e.codigo !== "insufficient_balance" || !this.agente.garantia?.()) throw e;
           const r = await this.garantia.vender({ necesita: conHolgura(falta, m.decimales), m });
@@ -417,12 +434,9 @@ export class Defensa {
           return pagar();
         });
       } catch (e) {
-        // the reserve holds less than that: what is left still takes the loan away from its limit. It has
-        // to be worth a vault, and to leave the debt over Lista's minimum loan. An amount that the owner
-        // gave is paid whole or not at all
-        const tope = BigInt(p.deuda_raw ?? 0) - BigInt(p.prestamo_minimo_raw ?? 0) - 2n - saldo;
-        const cabe = soloDolares || que !== "rescue" || e.codigo !== "insufficient_balance" ? 0n : e.cabe < tope ? e.cabe : tope;
-        if (cabe < 10n ** BigInt(m.decimales) || cabe >= falta) throw e;
+        // the reserve holds less than that: what is left still takes the loan away from its limit, if it is worth a vault
+        const cabe = soloDolares ? null : menos(e, "insufficient_balance");
+        if (cabe === null) throw e;
         this.agente.decir(`WARNING: the reserve holds less than this rescue needs: paying ${deAtomico(cabe, m.decimales)} of ${deAtomico(falta, m.decimales)} ${m.simbolo}. Top it up: «deposit».`);
         corto = falta - cabe;
         falta = cabe;
@@ -472,6 +486,7 @@ export class Defensa {
       adelanto: adelanto ?? null,
       resto: resto > 0n ? deAtomico(resto, m.decimales) : null,
       corto: corto > 0n ? deAtomico(corto, m.decimales) : null,
+      luego: luego > 0n ? deAtomico(luego, m.decimales) : null,
       que,
     };
   }
@@ -681,7 +696,8 @@ export class Defensa {
         enJuego = true;
         e.ultima = await this.rescate(x, { repago, token: p.prestado.token, m, motivo, p, todo: true, adelanto });
         this._saldos = null;
-        e.enfriamiento = new Date(this.ahora() + ENFRIAMIENTO_MS).toISOString();
+        // the rest of one that didn't fit in a payment doesn't wait as another rescue would
+        e.enfriamiento = new Date(this.ahora() + (e.ultima.luego ? REINTENTO_MS : ENFRIAMIENTO_MS)).toISOString();
         delete e.fallos;
         this.rotar(x, e.ultima);
       } catch (err) {
@@ -1017,11 +1033,11 @@ export class Defensa {
    * receipt's terms after 90 days, and money set aside may wait longer than that. They stay private;
    * `publicar` shows a payment's receipt only once its rescue has made the vault public. It never throws.
    */
-  async recogerRecibos() {
+  async recogerRecibos(ops = null) {
     this._recibosTras ??= new Map();
     let nuevos = 0;
     try {
-      for (const op of this.pagos(leer(this.ruta("defensa-estado.json"), {}))) {
+      for (const op of ops ?? this.pagos(leer(this.ruta("defensa-estado.json"), {}))) {
         const ruta = this.ruta(join("recibos", `${op}.json`));
         if (existsSync(ruta) || this.ahora() < (this._recibosTras.get(op) ?? 0)) continue;
         try {
@@ -1121,14 +1137,11 @@ export class Defensa {
     return nombre;
   }
 
-  /** The public data: every rescue, with all that is needed to check it, and nothing else. It does not
-   * say how many loans are protected, nor whether a rescued loan still is: an entry looks the same
-   * with and without another sealed vault behind it. Never the reserve's balance, never keys. */
-  publicar(estado, modo, { desdeCli = false } = {}) {
-    if (!this.web) return;
-    const lista = this.prestamos();
-    const ultimaDe = (u) => (u ? { at: u.cuando, asset: u.moneda ?? null, paid: u.pagado ?? null, repaid: u.repagado, debtBefore: u.deuda_antes, debtAfter: u.deuda_despues, rescueTx: u.tx_rescate ?? u.tx_defend ?? null, submission: u.envio ?? null, orderedBy: { guest: "guest", manual: "owner" }[u.que] ?? null, paymentTx: u.tx_pago, nearOperation: u.op ?? null, proof: this.publicarRecibo(u.op, u.decision), collateral: u.venta ? { asset: "ZEC", sold: u.venta.vendido, bought: u.venta.comprado, at: u.venta.cuando, nearOperation: u.venta.op, proof: this.publicarRecibo(u.venta.op) } : null, prefunded: u.adelanto ? { at: u.adelanto.cuando, amount: u.adelanto.cantidad, paymentTx: u.adelanto.tx ?? null, nearOperation: u.adelanto.op ?? null, proof: this.publicarRecibo(u.adelanto.op, u.adelanto.decision) } : null } : null);
-    const entrada = (x, v, ultima) => ({
+  /** One rescue, with all that is needed to check it: vault `v` of loan `x`, and what its rescue `u` did. `prueba` says
+   * where NEAR's receipt of an operation is: published next to it, unless it is somebody else's (guardia.mjs). */
+  entrada(x, v, u, prueba = (op, decision) => this.publicarRecibo(op, decision)) {
+    const recibo = (...a) => (prueba ? prueba(...a) : null);
+    return {
       pair: x.simbolo,
       market: x.mercado,
       borrower: x.prestatario,
@@ -1140,8 +1153,22 @@ export class Defensa {
       strategy: v.estrategia,
       revealedAt: v.revelado.cuando,
       revealTx: v.revelado.tx,
-      lastRescue: ultimaDe(ultima),
-    });
+      lastRescue: !u ? null : {
+        at: u.cuando, asset: u.moneda ?? null, paid: u.pagado ?? null, repaid: u.repagado, debtBefore: u.deuda_antes, debtAfter: u.deuda_despues,
+        rescueTx: u.tx_rescate ?? u.tx_defend ?? null, submission: u.envio ?? null, orderedBy: { guest: "guest", manual: "owner" }[u.que] ?? null,
+        paymentTx: u.tx_pago, nearOperation: u.op ?? null, proof: recibo(u.op, u.decision),
+        collateral: u.venta ? { asset: "ZEC", sold: u.venta.vendido, bought: u.venta.comprado, at: u.venta.cuando, nearOperation: u.venta.op, proof: recibo(u.venta.op) } : null,
+        prefunded: u.adelanto ? { at: u.adelanto.cuando, amount: u.adelanto.cantidad, paymentTx: u.adelanto.tx ?? null, nearOperation: u.adelanto.op ?? null, proof: recibo(u.adelanto.op, u.adelanto.decision) } : null,
+      },
+    };
+  }
+
+  /** The public data: every rescue, with all that is needed to check it, and nothing else. It does not
+   * say how many loans are protected, nor whether a rescued loan still is: an entry looks the same
+   * with and without another sealed vault behind it. Never the reserve's balance, never keys. */
+  publicar(estado, modo, { desdeCli = false } = {}) {
+    if (!this.web) return;
+    const lista = this.prestamos(), entrada = (...a) => this.entrada(...a);
     const actuales = lista.flatMap((x) => {
       const out = (x.gastados ?? []).map((v) => entrada(x, v, v.ultima));
       if (x.revelado) out.push(entrada(x, x, estado[claveDe(x)]?.ultima));
@@ -1219,10 +1246,12 @@ export class Defensa {
         this.agente.decir(`ERROR in the pass: ${describirError(err)}`);
       }
       await this.mesa.revisarSitio();
+      await this.gente?.vuelta();
       this.alLado();
       const fin = Date.now() + Math.max(1000, cadaMs - (this.ahora() - t0));
       while (Date.now() < fin && !parar()) {
         await new Promise((r) => setTimeout(r, Math.min(1000, Math.max(1, fin - Date.now()))));
+        if (this.gente?.hayPrisa()) await this.gente.vuelta();
         if ((await this.atenderInvitado()) || (await this.mesa.atender())) break;
       }
     }

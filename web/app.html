@@ -35,6 +35,7 @@
 <script src="mundo.js" defer></script>
 <script src="usar.js" defer></script>
 <script src="prestado.js" defer></script>
+<script src="privado.js" type="module"></script>
 </head>
 <body>
 <header class="cab-sitio">
@@ -116,6 +117,75 @@
         </dl>
         <details class="mia" id="mia" hidden>
           <summary id="mia-t">Put money in, or take it out</summary>
+          <section id="privado" aria-label="An agent of your own" hidden>
+            <div id="pv-nuevo">
+              <p class="suceso">Put it in without showing whose it is</p>
+              <p class="pista">Money sent straight to this wallet leaves a trail: everybody can see where it came from. An agent of your own takes it in, keeps it where nobody can see it, and sends it here later. What stays with it defends your loan.</p>
+              <button class="boton" type="button" id="b-agente">Make my agent</button>
+              <p class="pista" id="pv-otra" hidden><button class="enlace" type="button" id="b-otra">Make another wallet</button>, in five seconds. Take out first what this one has.</p>
+            </div>
+            <p class="pista" id="pv-sin" hidden><span id="pv-sin-t"></span> <button class="enlace" type="button" id="b-reabrir">Open it again</button></p>
+            <ol class="pasos firmas" id="pv-pasos" aria-live="polite"></ol>
+            <div class="firma" id="pv-firma" hidden>
+              <p class="suceso" id="pv-firma-t"></p>
+              <ul class="reglas" id="pv-reglas"></ul>
+              <div class="aviso-near" id="pv-aviso" role="note" aria-label="What NEAR Intents says about this signature" tabindex="0"></div>
+              <div class="dos-botones"><button class="boton" type="button" id="b-firmar">Sign</button><button class="enlace" type="button" id="b-no-firmar">Not now</button></div>
+            </div>
+            <div id="pv-mio" hidden>
+              <p class="cifra"><span>Your private balance</span><output id="pv-saldo"></output></p>
+              <p class="pista" id="pv-que"></p>
+              <button class="boton" type="button" id="b-comprar-ya" hidden></button>
+              <div class="pestanas tres" role="tablist" aria-label="Your private balance">
+                <button type="button" role="tab" id="pt-entra" aria-controls="pv-entra" aria-selected="true">Put in</button>
+                <button type="button" role="tab" id="pt-manda" aria-controls="pv-manda" aria-selected="false">To this wallet</button>
+                <button type="button" role="tab" id="pt-sale" aria-controls="pv-sale" aria-selected="false">Take out</button>
+              </div>
+              <div id="pv-entra" role="tabpanel" aria-labelledby="pt-entra">
+                <fieldset class="moneda"><legend class="sr">What to send</legend>
+                  <label><input type="radio" name="de-que" value="usdc" checked>USDC</label>
+                  <label><input type="radio" name="de-que" value="usdt">USDT</label>
+                  <label><input type="radio" name="de-que" value="zec">ZEC</label>
+                </fieldset>
+                <div class="recibir" id="pv-recibir" hidden>
+                  <div id="pv-qr"></div>
+                  <div>
+                    <p class="pista" id="pv-donde"></p>
+                    <p class="direccion-z" id="pv-dir"></p>
+                    <button class="boton secundario" type="button" id="pv-copiar">Copy the address</button>
+                    <p class="letra" id="pv-min"></p>
+                  </div>
+                </div>
+                <p class="pista" id="pv-espera" aria-live="polite"></p>
+              </div>
+              <form id="pv-manda" role="tabpanel" aria-labelledby="pt-manda" novalidate hidden>
+                <div class="campo">
+                  <label for="mando">Send</label>
+                  <input id="mando" class="n" inputmode="numeric" autocomplete="off">
+                  <span>USDC</span>
+                </div>
+                <fieldset class="caidas cuando"><legend>When</legend>
+                  <label><input type="radio" name="cuando" value="ya" checked>Now</label>
+                  <label><input type="radio" name="cuando" value="luego">Later, at a moment nobody picks</label>
+                </fieldset>
+                <p class="pista" id="mandar-t" aria-live="polite"></p>
+                <button class="boton" type="submit" id="b-mandar" disabled>Send it to this wallet</button>
+              </form>
+              <form id="pv-sale" role="tabpanel" aria-labelledby="pt-sale" novalidate hidden>
+                <button class="boton secundario" type="button" id="b-volver" hidden></button>
+                <p class="pista" id="salir-t"></p>
+                <label class="sr" for="salir-a">To this address</label>
+                <input class="direccion" id="salir-a" placeholder="u1… on Zcash, or 0x… on BNB Chain" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+                <button class="boton" type="submit" id="b-salida">Take it out</button>
+                <p class="letra" id="pv-olvidar" hidden><button class="enlace" type="button" id="b-olvidar">Erase everything about me</button> from the enclave. The wallet is still yours. Money sent later to the addresses you had here would be lost.</p>
+              </form>
+              <ul class="pasos firmas" id="pv-mov"></ul>
+              <label class="casilla"><input type="checkbox" id="pv-nym"><span><b>Hide my network address too.</b> What this page asks BNB Chain, and what you sign, leaves through the enclave and the Nym mixnet. Each step takes some seconds more.</span></label>
+            </div>
+            <p class="error" id="pv-fallo" role="alert" hidden></p>
+          </section>
+          <details id="directo" open>
+          <summary>Or use its own address, in sight of everybody</summary>
           <div class="recibir">
             <div id="qr"></div>
             <div>
@@ -134,6 +204,7 @@
             <input class="direccion" id="envio-a" placeholder="0x… where to, on BNB Chain" autocomplete="off" autocapitalize="off" spellcheck="false">
             <button class="boton secundario" type="submit" id="b-enviar">Send</button>
           </form>
+          </details>
           <p class="letra">Its key comes out of your passkey and is kept nowhere. If you lose the passkey you lose the wallet, so keep small amounts here, or <button class="enlace" type="button" id="b-clave">take its key</button> to another wallet.</p>
           <p class="direccion-z" id="clave" hidden></p>
         </details>
@@ -178,6 +249,10 @@
         <div id="p-defender" role="tabpanel" aria-labelledby="t-defender" hidden></div>
 
         <div id="p-cerrar" role="tabpanel" aria-labelledby="t-cerrar" hidden>
+          <div id="c-fuera" hidden>
+            <p class="pista">Nothing is owed and nothing is left at Lista. What there is can go the way it came, through your private balance: nothing will tie it to where it goes.</p>
+            <button class="boton" type="button" id="b-fuera">Take it out without a trail</button>
+          </div>
           <form id="f-acabar" novalidate hidden>
             <p class="pista" id="acabar-t"></p>
             <button class="boton" type="submit" id="b-acabar">Give it back</button>
@@ -222,6 +297,7 @@
       <h2 class="chico"><span>What anyone can see</span></h2>
       <dl>
         <div><dt>Where</dt><dd id="v-donde">BNB Chain</dd></div>
+        <div id="f-quien" hidden><dt>Whose</dt><dd id="v-quien"></dd></div>
         <div><dt>The loan</dt><dd id="v-prestamo">None yet</dd></div>
         <div><dt>Liquidated</dt><dd id="v-limite">Nothing to take</dd></div>
         <div><dt>Behind it</dt><dd id="v-detras">Nothing</dd></div>
@@ -230,7 +306,7 @@
       <p class="moraleja" id="moraleja" hidden>So the price everyone sees isn't where it breaks.</p>
     </section>
   </section>
-  <p class="nota dentro">Your wallet signs, and Lista, Uniswap and PancakeSwap do the rest. This site only writes the transactions, and tries each one on the chain before asking you. It never holds your money, and its server never learns your address. With money of ours, the enclave that lends it knows which wallet it lends to.</p>
+  <p class="nota dentro">Your wallet signs, and Lista, Uniswap and PancakeSwap do the rest. This site only writes the transactions, and tries each one on the chain before asking you. It never holds your money, and its server never learns your address. With money of ours, or with an agent of your own, Shield's enclave knows which wallet it is, and nobody can look inside it.</p>
 </main>
 
 <footer class="pie">

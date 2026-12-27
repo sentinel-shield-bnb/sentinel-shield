@@ -16,6 +16,10 @@ export const USDC_BSC = "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.o
 export const ZEC_ASSET = "nep141:zec.omft.near";
 export const ZEC = { clave: "zec", simbolo: "ZEC", asset: ZEC_ASSET, decimales: 8 };
 
+/** BNB itself on NEAR Intents, for the gas of a wallet that has none yet (personas.mjs). */
+export const BNB_ASSET = "nep141:bnb.omdep.near";
+export const BNB = { clave: "bnb", simbolo: "BNB", asset: BNB_ASSET, decimales: 18 };
+
 /** Currencies the agent can pay: their BSC token and their NEAR Intents asset. Lista's bStock markets
  *  lend USDT, USD1, U and USDC; NEAR Intents has BSC USDT and USDC. */
 export const MONEDAS = {

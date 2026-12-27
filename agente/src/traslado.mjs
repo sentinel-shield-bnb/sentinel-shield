@@ -15,6 +15,7 @@ import { getAddress, isAddress } from "ethers";
 import { ORIGEN, rutas } from "./config.mjs";
 import { comprimir } from "./dueno.mjs";
 import { leerDepositos } from "./depositos.mjs";
+import { paresVigilados } from "./gente.mjs";
 import { cifrarPanel, descifrarPanel } from "./panel.mjs";
 
 export const AAD_CUBIERTA = "shield-cubierta-v1";
@@ -183,8 +184,10 @@ export async function traerCubierta({ datos, destino = rutas().cubierta, fetch: 
   const v = descifrarPanel(JSON.parse(texto), Buffer.from(c.clave, "base64url"), AAD_CUBIERTA);
   const todas = (v.cuentas ?? []).filter(CUENTA).slice(0, 20_000);
   if (!todas.length) throw new Error("the cover list is empty");
-  const propias = leer(join(datos, "prestamos.json"), []).map((x) => [x.mercado, x.prestatario]).filter(CUENTA);
-  const cuentas = elegirCubierta(todas, { propias, semilla: claveCubierta(join(datos, "cubierta.semilla")) });
+  // and those of the people whose agents are in here, over the number of the others
+  const suyos = paresVigilados(datos), nuestras = [...leer(join(datos, "prestamos.json"), []).map((x) => [x.mercado, x.prestatario]), ...suyos].filter(CUENTA);
+  const propias = [...new Map(nuestras.map((x) => [claveCuenta(x), x])).values()];
+  const cuentas = elegirCubierta(todas, { propias, semilla: claveCubierta(join(datos, "cubierta.semilla")), maximo: CUBIERTA.cuentas + suyos.length });
   guardar(destino, { formato: 1, generado_ms: v.generado_ms ?? null, cuentas });
   return { cuentas: cuentas.length, de: todas.length };
 }

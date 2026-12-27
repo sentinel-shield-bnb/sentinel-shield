@@ -28,6 +28,18 @@ Everything else is fixed when the vault is created: the loan, the market and the
 
 What a dishonest visitor could try is to trade against the account, moving the exchange's price before it buys or sells. Each swap must give at least 95 % of what Lista's oracle says, and an account makes five at most. So what there is to take is 5 % of some 25 dollars each time, and moving one of those pools that much costs more in its own fees. On 27 December 2026 the thinnest of the eight, Google's, took some 2,000 dollars to move 5 %: 2 dollars in fees, in and out, to get 1.25.
 
+## Other people's money
+
+Since v0.23 up to 25 people can have [an agent of their own](NEAR.md#an-agent-for-each-person) in our enclave. No new contract holds anything: their money is in their wallet, in a NEAR Intents balance whose rules they signed, or in a vault like ours for the seconds of a rescue.
+
+| Who | What they could do with it |
+| --- | --- |
+| Whoever runs Shield (us) | Turn the enclave off, and then their balance waits until it is on again. Not move the money: their agent pays their wallet and their vaults, and nobody else |
+| Whoever took the agent's key out of the enclave | The same payments, at a bad moment, and swaps at a bad price, up to 300 dollars a day. None of it to themselves |
+| Whoever has their phone, unlocked, and Face ID | Everything, as with any wallet |
+
+What comes in is theirs to take out at any time, to any address, with one signature. How much there should be is on the page: no more than 100 dollars, while nobody outside has reviewed this.
+
 ## What we have run
 
 | Check | What it covers | Run it |
@@ -78,7 +90,7 @@ The deployed bytecode ends with a hash of its source, so a comment added there t
 
 ## What is missing
 
-- **An outside review of the contracts.** It comes before anyone else's money.
+- **An outside review of the contracts.** It comes before anyone else's money, beyond the small amounts of a few people.
 - **Formal proofs.** Tests and random sequences look for failures; they don't prove there are none.
 - **The app** ([`usar.js`](../web/usar.js)) moves its visitors' own money between their wallet, an exchange and Lista. Our contracts take no part in it. Its transactions are compared with ethers', and the whole way, from buying to selling, has been walked against Lista's real contract on a local chain and simulated on mainnet. Nobody outside has reviewed it either.
 - **The agent and the watcher** have their own tests ([what each one holds](THREAT_MODEL.md#8-what-is-verified-and-how)), but no outside review either.

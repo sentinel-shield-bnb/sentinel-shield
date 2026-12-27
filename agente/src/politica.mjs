@@ -2,11 +2,12 @@
 // vaults, within a daily USD budget and a per-payment limit. With the invisible collateral on
 // (garantia.mjs), it can also change ZEC and dollars into each other inside the confidential balance.
 import { createHash } from "node:crypto";
-import { CADENA, USDT_DECIMALES, ZEC_ASSET, moneda, monedaDeAsset as deReserva } from "./config.mjs";
+import { BNB_ASSET, CADENA, USDT_DECIMALES, ZEC_ASSET, moneda, monedaDeAsset as deReserva } from "./config.mjs";
 
 const DIRECCION = /^0x[0-9a-fA-F]{40}$/;
-/** To word the rules: the reserve's currencies, and ZEC, with the invisible collateral or while a way out is open. */
-const monedaDeAsset = (a) => deReserva(a) ?? (a === ZEC_ASSET ? { simbolo: "ZEC", decimales: 8, red: "Zcash" } : null);
+/** To word the rules: the reserve's currencies; ZEC, with the invisible collateral or while a way out is open; and
+ * BNB, for the gas of somebody's own wallet. */
+const monedaDeAsset = (a) => deReserva(a) ?? { [ZEC_ASSET]: { simbolo: "ZEC", decimales: 8, red: "Zcash" }, [BNB_ASSET]: { simbolo: "BNB", decimales: 18 } }[a] ?? null;
 
 /** "12.5" -> atomic units (bigint) with `decimales`. Digits and one dot only. */
 export function aAtomico(texto, decimales = USDT_DECIMALES) {
@@ -80,6 +81,15 @@ export function conGarantia(politica, { tope, diario }) {
     budget: { ...politica.budget, daily_usd: String(diario) },
   };
 }
+
+/** The same rules with some BNB, up to `tope` (atomic) at once: the agent may change dollars into it, to send a wallet
+ * of its owner's what its transactions take. */
+export const conGas = (politica, { tope }) => ({
+  ...politica,
+  actions: [...new Set([...politica.actions, "swap"])],
+  assets: [...new Set([...politica.assets, BNB_ASSET])],
+  limits: { ...politica.limits, per_transaction: { ...politica.limits?.per_transaction, [BNB_ASSET]: String(tope) } },
+});
 
 /** And without it. `diario`: the day's budget there was before. */
 export function sinGarantia(politica, { diario }) {

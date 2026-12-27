@@ -13,6 +13,8 @@ The website is one app around one real loan, ours. Four things can be done to it
 
 And anybody can be the borrower, [with our money](https://shield.h10xindex.xyz/app): a contract lends some 25 real dollars for half an hour, to buy one of eight tokenized shares, borrow against it on Lista, put Shield behind the loan, take it too far on purpose and see it saved. The page makes the wallet with a passkey. The same page works with one's own wallet and money.
 
+A wallet made there can have an agent of its own on NEAR Intents, owned by the same passkey and run in Shield's enclave. Money goes in from an exchange or as shielded ZEC, waits in a confidential balance and reaches the wallet later, so nothing on BNB Chain says whose the loan is. What stays in the balance defends it. Up to 25 people, with small amounts.
+
 ## For judges
 
 - [The guide, with each track's criteria](https://shield.h10xindex.xyz/judges.html)

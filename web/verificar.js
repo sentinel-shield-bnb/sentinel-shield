@@ -55,8 +55,15 @@
   }
   const dia = (iso) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)) + ' UTC';
 
+  // whoever hides their network address in the app (privado.js) is asked before this page tells a node about their loan
+  let callado = false;
+  const seEsconde = () => { try { return localStorage.getItem('shield.nym') === 'si'; } catch (e) { return false; } };
   /** Reads a transaction's receipt from BNB Chain, showing a row while it waits. */
   async function reciboBnb(lista, tx, titulo) {
+    if (callado) {
+      fila(lista, undefined, titulo, 'Not asked: a node would see your network address next to your rescue.');
+      return null;
+    }
     const espera = el('li', { class: 'info' }, el('strong', {}, titulo));
     lista.append(espera);
     try {
@@ -70,8 +77,12 @@
     }
   }
 
+  // the rescue of a loan of whoever is looking, from their own agent (privado.js). It isn't published anywhere: it is in
+  // this browser, and the checks are the same
+  const mia = () => { try { return /[#&]mine\b/.test(location.hash) ? JSON.parse(localStorage.getItem('shield.mio')) : null; } catch (e) { return null; } };
   // NEAR's receipt of a payment, with the log's tiles and the witness's signature to check it here
   async function leerPrueba(nombre) {
+    if (nombre === 'mine') return (mia() || {}).receipt || null;
     if (!/^recibo-[A-Za-z0-9_-]+\.json$/.test(nombre || '')) return null;
     const r = await fetch('datos/' + nombre, { cache: 'no-store' }).catch(() => null);
     return r && r.ok ? r.json() : null;
@@ -127,6 +138,7 @@
   async function comprobar(L, vault, destino) {
     const veredicto = el('p', { class: 'veredicto', role: 'status' }, 'Checking in this browser');
     const cuerpo = el('div', {});
+    callado = Boolean(L.own) && !preguntado && seEsconde();
     destino.replaceChildren(el('h2', {}, `${L.pair} loan, vault `, enlaceDir(L.vault, corta(L.vault))), veredicto, cuerpo);
     const grupo = (titulo) => {
       const lista = el('ol', { class: 'comprobaciones' });
@@ -156,7 +168,13 @@
       fila(rescate, x.ok && Boolean(x.defendida), 'The same transaction repaid the loan', x.defendida ? `${C.resumida(C.unidades(x.defendida.repagado))} ${u.asset || ''} repaid. The debt went from ${C.resumida(C.unidades(x.defendida.deudaAntes))} to ${C.resumida(C.unidades(x.defendida.deudaDespues))}.` : 'There is no Defended event from the vault.');
     }
     const [bien, mal, sin] = ['li.si', 'li.no', 'li.sin'].map((q) => cuerpo.querySelectorAll(q).length);
+    if (callado) {
+      const b = el('button', { class: 'boton secundario', type: 'button' }, 'Ask BNB Chain too');
+      b.addEventListener('click', () => { preguntado = true; comprobar(L, vault, destino); });
+      veredicto.after(el('p', { class: 'pista' }, 'You hide your network address, so nothing about your loan has been asked from here. The rest needs a public node, and it would see your address.'), b);
+    }
     veredicto.textContent = mal ? `Not verified: ${mal} of ${bien + mal} checks failed.`
+      : callado ? `${bien} checks passed in this browser. ${sin} more would ask BNB Chain.`
       : sin ? `${bien} checks passed, and ${sin} could not be made: no public node answered. Reload the page to try again.`
       : `Verified. All ${bien} checks passed in this browser.`;
     veredicto.className = 'veredicto ' + (mal ? 'no' : sin ? '' : 'si');
@@ -172,20 +190,22 @@
   /** One line per rescue: what it paid, when, and who set it off. */
   function deLista(x, puesta) {
     const r = x.lastRescue;
-    const quien = !r ? '' : x.trial !== undefined ? 'for a visitor' : r.orderedBy === 'guest' ? 'launched by a guest' : r.orderedBy || x.vault.toLowerCase() === PRIMERO ? 'by hand' : 'on its own';
+    const quien = !r ? '' : x.own ? 'from your own agent. Only you see it here' : x.trial !== undefined ? 'for a visitor' : r.orderedBy === 'guest' ? 'launched by a guest' : r.orderedBy || x.vault.toLowerCase() === PRIMERO ? 'by hand' : 'on its own';
     return el('li', {}, el('a', { href: '#vault=' + x.vault, 'aria-current': puesta ? 'true' : null },
       el('strong', {}, r ? `${usd(r.repaid)} ${r.asset || ''} paid` : corta(x.vault)),
       el('span', {}, r ? `${deDia(r.at)}, ${quien}${r.collateral ? `, with ${C.resumida(r.collateral.sold, 4)} ZEC nobody had seen` : ''}. Debt from ${usd(r.debtBefore)} to ${usd(r.debtAfter)}` : `Seal opened on ${deDia(x.revealedAt)}`),
       el('b', {}, puesta ? 'Checked below' : 'Check it')));
   }
 
-  let primera = true, esperando = 0;
+  let primera = true, esperando = 0, preguntado = false;
   async function main() {
     clearTimeout(esperando);
     const datos = (n) => fetch(`datos/${n}?t=${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     // our own loan's rescues, and those of the loans that visitors make with our money (prestado.js)
     const [d, t, v] = await Promise.all([datos('defensa.json'), datos('trials.json'), fetch('shieldvault.json').then((r) => r.json())]);
     const loans = ((d && d.loans) || []).slice().reverse(); // the latest rescue first
+    const suyo = mia();
+    if (suyo) loans.unshift({ ...suyo, own: true, lastRescue: { ...suyo.lastRescue, proof: suyo.receipt ? 'mine' : null } });
     const visitas = ((t && t.loans) || []).slice().reverse();
     if (d) {
       $('modo-defensa').hidden = false;

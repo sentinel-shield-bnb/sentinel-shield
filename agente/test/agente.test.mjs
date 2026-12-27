@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { AgentCreateVerificationError, createAgentApi } from "@near-intents-agent-api/sdk";
-import { Agente, Aviso } from "../src/agente.mjs";
+import { Agente, Aviso, PASADO } from "../src/agente.mjs";
 import { Defensa, cantidadAdelanto } from "../src/defensa.mjs";
 import { ENVIO_PRIVADO, ORIGEN, USDC_BSC, USDT_BSC, rpcEnvio } from "../src/config.mjs";
 import { leerFirma, leerRegistro } from "../src/dueno.mjs";
@@ -191,6 +191,7 @@ test("pay computes the repayment with the watcher's plan and pays nothing if no 
   });
   const { falsa, ag } = await creado({ plan });
   falsa.saldo = 30_000n * E18;
+  politicaDe(falsa).limits.per_transaction[USDT_BSC] = (25_000n * E18).toString();
   const s = await ag.defender({ destino: VAULT, mercado: "0x" + "aa".repeat(32), prestatario: OTRA, caida: 15 });
   assert.equal(s.status, "SUCCESS");
   assert.equal(falsa.retiradas[0].amount_out, (22_000n * E18).toString());
@@ -198,6 +199,21 @@ test("pay computes the repayment with the watcher's plan and pays nothing if no 
   decision = "vigilar";
   assert.equal(await ag.defender({ destino: VAULT, mercado: "0x" + "aa".repeat(32), prestatario: OTRA }), null);
   assert.equal(falsa.retiradas.length, 1);
+});
+
+test("a payment over the limit the owner signed is not even asked for, and one next to it asks for no more than the limit", async () => {
+  const { falsa, ag } = await creado(); // 100 at once
+  falsa.saldo = 500n * E18;
+  // what NEAR said on mainnet, on 27 December 2026, to a rescue that was some cents over
+  const cruda = await ag.asistente().withdraw(ag.agente().agent_id, { asset: USDT_BSC, amount_out: (99n * E18).toString(), chain: "bsc", recipient: VAULT, max_amount_in: (101n * E18).toString(), dry: true }).catch((e) => e);
+  assert.equal(cruda.code, "policy_denied");
+  const e = await ag.defender({ destino: VAULT, cantidad: "98.5" }).catch((x) => x);
+  assert.match(e.message, /98.5 USDT and its fee are more than the signed rules let out in one payment \(100 USDT\)/);
+  assert.deepEqual([e.codigo, e.cabe], [PASADO, 9803n * E18 / 100n]);
+  assert.equal(falsa.retiradas.length, 0);
+  await ag.defender({ destino: VAULT, cantidad: "98" });
+  assert.equal(falsa.retiradas[0].amount_out, (98n * E18).toString());
+  assert.ok(BigInt(falsa.retiradas[0].max_amount_in) <= 100n * E18);
 });
 
 test("a destination outside the policy: the agent does not try, and the API refuses it without moving anything", async () => {
@@ -507,6 +523,42 @@ test("when the reserve holds less than a rescue needs, it pays what is left, say
   falsa.saldo = 500n * E18;
   await assert.rejects(d.rescatar({ mercado: MERCADO, prestatario: PRESTATARIO, cantidad: "1000" }), /insufficient_balance/);
   assert.equal(falsa.retiradas.length, 1);
+});
+
+test("a rescue that doesn't fit in one payment goes in two: what fits now, and the rest a minute later if it is still due", async () => {
+  let repago = 60_000n;
+  const { d, falsa, avanzar, salida } = await conDefensa({ keeper: keeperFalso(), plan: (args) => ({ ...planDe()(args), repago: String(repago), repago_raw: (repago * E18).toString(), decision: repago ? "defender" : "vigilar" }) });
+  falsa.saldo = 500_000n * E18;
+  await d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vaults: 4 });
+  d.ponerModo("real");
+  let e = Object.values(await d.ciclo())[0];
+  // the owner's limit is 25,000 a payment, with its fee inside
+  const cabe = 2_450_980n * E18 / 100n;
+  assert.deepEqual(falsa.retiradas.map((r) => BigInt(r.amount_out)), [cabe]);
+  assert.ok(BigInt(falsa.retiradas[0].max_amount_in) <= 25_000n * E18);
+  assert.deepEqual([e.error, e.ultima.luego, e.ultima.corto], [null, "35490.2", null], "it isn't the reserve that was short");
+  assert.equal(JSON.parse(e.ultima.decision).pay, cabe.toString(), "the decision tells what was paid");
+  assert.ok(salida.some((l) => /takes 60000 USDT, more than your rules let out in one payment: 24509.8 go now/.test(l)));
+  // the rest doesn't wait the ten minutes of another rescue, and goes from another vault
+  repago = 35_490n;
+  await d.ciclo();
+  assert.equal(falsa.retiradas.length, 1, "nor does it go in the same minute");
+  avanzar(60_000);
+  await d.ciclo();
+  repago = 10_000n;
+  avanzar(60_000);
+  e = Object.values(await d.ciclo())[0];
+  assert.deepEqual(falsa.retiradas.map((r) => BigInt(r.amount_out)), [cabe, cabe, 10_000n * E18]);
+  assert.equal(new Set(falsa.retiradas.map((r) => r.recipient)).size, 3);
+  assert.equal(e.ultima.luego, null);
+  // after a whole one, the usual pause
+  repago = 5_000n;
+  avanzar(60_000);
+  await d.ciclo();
+  assert.equal(falsa.retiradas.length, 3);
+  // an amount that the owner gives is paid whole or not at all
+  await assert.rejects(d.rescatar({ mercado: MERCADO, prestatario: PRESTATARIO, cantidad: "30000" }), /more than the signed rules let out in one payment/);
+  assert.equal(falsa.retiradas.length, 3);
 });
 
 test("what is left never takes the debt under Lista's minimum loan", async () => {

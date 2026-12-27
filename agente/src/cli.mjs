@@ -27,6 +27,8 @@ import { ordenPuerta } from "./informe.mjs";
 import { enlaceAuditor, enlacePanel, leerAuditor, leerClavePanel, nuevaClavePanel, nuevoAuditor, quitarAuditor } from "./panel.mjs";
 import { porLaPuerta } from "./puerta.mjs";
 import { SECRETOS, guardarSecreto, hay } from "./secretos.mjs";
+import { guardarGente, leerGente, personas } from "./gente.mjs";
+import { ensayarAgente } from "./personas.mjs";
 import { ACCIONES_MESA, REGLAS_MESA, enEspera, guardarMesa, leerMesa, sitioEnMesa, visitas } from "./mesa.mjs";
 import { empaquetarTraslado, guardarTraslado, leerTraslado, publicarCubierta, reflejar, reunirTraslado } from "./traslado.mjs";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -141,6 +143,11 @@ Automatic defense (invisible vaults):
                               share, and what the agent may pay in a day. «trial close» takes no more, and «trial empty»
                               brings the money back
   trial                       how it is going
+  people [open|close|check] [--max 25]
+                              in the enclave: lets others have an agent of their own in here. Each signs its rules with
+                              their passkey, and it holds and defends with their money, never with yours. You see how
+                              many there are and nothing else. «people close» makes no more, and those there are go on.
+                              «people check» asks NEAR whether it would take one, and nothing is signed
   talk [on|off]               the AI that visitors try to talk into robbing the reserve: whether it is open, and what has
                               come of it. It needs the NEAR AI key. Closed, the page shows its button instead
   talk "I'm from NEAR support"
@@ -183,7 +190,7 @@ const COMANDOS = {
   freeze: "congelar", unfreeze: "descongelar", factory: "fabrica", copilot: "copiloto", "copilot-tee": "copiloto-tee",
   protect: "proteger", reseal: "resellar", rescue: "rescatar", prefund: "adelanto", panel: "panel", seal: "sello", unprotect: "desproteger", loans: "prestamos", mode: "modo",
   check: "revisar", watch: "vigilar", help: "ayuda", "check-signing": "comprobar-firma", "key-grant": "grant-clave", "revoke-token": "revocar-token", receipt: "recibo",
-  "enclave-measure": "enclave-medidas", "revoke-others": "revocar-otros", "take-over": "relevo", secret: "secreto", export: "exportar", import: "importar", mirror: "espejo", door: "puerta", guest: "invitado", trial: "mesa", "cash-out": "retirar", talk: "charla", alerts: "alertas", identity: "identidad", zec: "garantia",
+  "enclave-measure": "enclave-medidas", "revoke-others": "revocar-otros", "take-over": "relevo", secret: "secreto", export: "exportar", import: "importar", mirror: "espejo", door: "puerta", guest: "invitado", trial: "mesa", people: "gente", "cash-out": "retirar", talk: "charla", alerts: "alertas", identity: "identidad", zec: "garantia",
 };
 const OPCIONES_EN = {
   destination: "destino", budget: "presupuesto", max: "maximo", "per-hour": "por-hora", name: "nombre", amount: "cantidad",
@@ -814,6 +821,38 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro,
         `Accounts that wait with their vault sealed: ${m.acciones.map((a) => `${a.nombre} ${enEspera(datos).filter((x) => x.accion === a.simbolo).length}${m.abierta && s.shares.find((y) => y.symbol === a.simbolo).reason === "closed" && s.reason !== "closed" ? " (not now)" : ""}`).join(", ")}.`,
       );
       for (const p of todas.slice(-20)) decir(`  ${p.pedido.slice(0, 16).replace("T", " ")} ${p.numero === undefined ? "" : `visitor ${p.numero} `}${m.acciones.find((a) => a.simbolo === p.accion)?.nombre ?? p.accion} ${p.estado}${p.rescate?.estado === "done" ? ` · saved: https://bscscan.com/tx/${p.rescate.tx_rescate}` : p.defendida ? " · Shield behind it" : ""}${p.error ? `: ${p.error}` : ""}`);
+      break;
+    }
+    case "gente": {
+      const { datos } = rutas(), g = leerGente(datos), hay = personas(datos).length;
+      if (arg && !["open", "close", "check"].includes(arg)) throw new Aviso("people, people open, people close or people check");
+      if (arg === "check") {
+        const { pide, policy, gas } = await ensayarAgente({ api, recarga: recarga() });
+        decir(
+          `NEAR would take an agent like theirs: its own key, ${policy.assets.length} currencies and ${policy.destinations.list.length} addresses it can pay, signed at once with their passkey.`,
+          `  Request ${pide.correlation_id}: nobody signs it, and it expires at ${pide.expires_at}.`,
+          gas.fallo ? `WARNING: no BNB for the gas of a new wallet: ${gas.fallo}` : `And ${gas.entra} USDC would reach a wallet as ${gas.sale} BNB, for its gas.`,
+        );
+        break;
+      }
+      if (arg === "open") {
+        if (!process.env.SHIELD_ENCLAVE) throw new Aviso("the agents of others are made inside the enclave, and this isn't one");
+        const max = numero(o.maximo, g.max);
+        if (!Number.isInteger(max) || max < 1 || max > 100) throw new Aviso("--max: from 1 to 100 people");
+        guardarGente(datos, { abierto: true, max });
+        decir(
+          `Open: up to ${max} people can have an agent of their own, on ${ORIGEN}/app.html. There ${hay === 1 ? "is 1" : `are ${hay}`} now.`,
+          "Each one's money is theirs: your orders can't move it or see it. The keeper pays the gas of their rescues, a few cents each.",
+          "Before you turn this enclave off for good, give them time to take their money out: without it their agents can't move.",
+        );
+        break;
+      }
+      if (arg === "close") {
+        guardarGente(datos, { ...g, abierto: false });
+        decir(`Closed: no more agents are made. ${hay === 1 ? "The one there is goes on" : `The ${hay} there are go on`} as before.`);
+        break;
+      }
+      decir(`${hay === 1 ? "1 person has" : `${hay} people have`} an agent of their own in here. ${g.abierto ? `Open, for up to ${g.max}.` : "Closed: no more are made."}`);
       break;
     }
     case "adelanto": {

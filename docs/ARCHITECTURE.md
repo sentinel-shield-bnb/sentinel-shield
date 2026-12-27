@@ -200,7 +200,7 @@ A withdrawal anywhere else is refused by the API with `policy_destination_denied
 
 1. **Seal.** `protect` draws a random 32-byte nonce and seals the loan's rules with it: `seal = keccak256(abi.encode(nonce, keccak256(rules)))`. The factory puts the seal in the CREATE2 salt, so the vault's address depends on market, borrower, owner and seal. Without the seal nobody can derive it from the loan.
 2. **Sign.** `protect` also seals reserve vaults (two by default), each with its own nonce and rules moved toward an earlier defense: the trigger up to 1 point further below the LLTV, the forecast drop up to 2 points larger. The owner signs all the addresses as destinations with one Face ID, and the phone recomputes each address from its seal before the button works. Nothing exists on BNB Chain yet.
-3. **Rescue.** When a defense is due, the agent pays the sealed address from its confidential balance, and the keeper calls `createAndDefend`, which deploys the vault and repays the loan in one transaction. If the reserve holds less than that, it pays what is left (from a dollar up, and never below Lista's minimum loan), and the owner's panel asks for a top-up. With no money there, the whole transaction reverts and leaves nothing behind.
+3. **Rescue.** When a defense is due, the agent pays the sealed address from its confidential balance, and the keeper calls `createAndDefend`, which deploys the vault and repays the loan in one transaction. If that is more than the owner's rules let out in one payment, what fits goes now and the rest a minute later. If the reserve holds less than that, it pays what is left (from a dollar up, and never below Lista's minimum loan), and the owner's panel asks for a top-up. With no money there, the whole transaction reverts and leaves nothing behind.
 4. **Prove.** That transaction emits the seal. Shield then publishes the nonce and the rules, so anyone can recompute the seal and the address, and check that the vault and its rules were fixed before the owner signed. With them go NEAR's receipt of the payment and the decision behind it (below).
 5. **Private submission.** The keeper sends the rescue through a private BNB Chain RPC first (BlockRazor *fullprivacy* by default), so it never sits in the public mempool; if it is not included in time, the same signed transaction goes public.
 6. **Move on.** The loan switches to its next reserve vault. The published vault is marked spent, and the next defense comes from an address nobody knows, with rules that are not exactly the published ones. When the reserve runs out, `reseal` signs new ones; until then the last vault keeps working, in the open.
@@ -304,6 +304,20 @@ Whoever wants to try Shield with real money and has none to put in borrows ours.
 **What it costs.** A rescue takes about 5 % of what was lent out of the reserve and leaves it at the desk, which has the same owner. What is really spent is the gas and what the exchanges keep: some cents for each visitor.
 
 `trial deploy` makes the desk, `trial open` seals the vaults and opens it, `trial close` takes nobody else, and `trial empty` sends its money to the wallet that was written in it when it was made, the only place where it can go.
+
+## An agent for each person
+
+Whoever makes a wallet in the app can have an agent like the owner's, with their own passkey, money, rules and vaults, all of them in the same enclave. [What it is for, and its rules](NEAR.md#an-agent-for-each-person). How it works:
+
+- **Who is who.** A person is a passkey: the hash of its public key names a folder of the enclave's disk (`personas/<hash>/`), with what the owner's folder has: the agent's key, the seals, the payments. The channel ([`canal.mjs`](../agente/src/canal.mjs)) works out from the signature which passkey opened it, and a session reaches that folder and no other. A session that nobody has signed can do one thing, ask for an agent.
+- **One Face ID.** The page asks the passkey for the wallet's secret and for the channel's signature at the same time. The secret stays in the page.
+- **Making it** (`crear`). The enclave seals two vaults for each of eight shares, for loans that this wallet hasn't taken yet, since only the wallet's address goes into them. It makes a key, writes the rules and asks NEAR Intents for the request to sign. The page checks it and signs. An agent that nobody finishes leaves nothing behind.
+- **Money** ([`personas.mjs`](../agente/src/personas.mjs)). Every operation is written down with its key before it is asked for, so one that is cut goes on, and nothing is paid twice. A payment for later keeps its moment in the enclave, and the page only says by when.
+- **The defense** ([`guardia.mjs`](../agente/src/guardia.mjs)). After each pass over the owner's loan, one question reads everybody's, among the hundred borrowers that hide the owner's. The ones close to their line get the watcher's plan, and a rescue if it says so: that person's agent pays, their vault repays, and the keeper sends the transaction. They go one after another, the closest to its limit first and six a day for each person, and the owner's loan is looked at again after each minute of it.
+- **The server and the defense are two processes.** Each file has one writer, and a lock keeps both from moving the same person's money at once. Nobody's Face ID holds it.
+- **What is told.** To each person, everything of theirs, and the proof of each rescue, which their browser checks on the usual page. To the enclave's log, which Shield's owner reads, that somebody's loan was defended.
+
+`people open --max 25` opens it and `people close` makes no more. `people check` asks NEAR Intents for an agent like these with a passkey made up on the spot, and signs nothing. When it is full, an agent that never had any money and whose addresses have expired gives its place to whoever comes.
 
 ## Alerts
 

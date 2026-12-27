@@ -61,7 +61,7 @@ What is done, version by version, is in the [changelog](../CHANGELOG.md): the wa
 | An AI that anybody can fool, with a key that can't pay a thief | Dec 2026 | Visitors talk it into robbing the reserve. It gives the order, and NEAR Intents refuses it | [v0.20](https://shield.h10xindex.xyz/near.html) |
 | Anybody borrows with our money and sees their own loan saved | Dec 2026 | Eight shares to choose from, some 25 real dollars for half an hour, and a wallet made with Face ID | [v0.22](https://shield.h10xindex.xyz/app) |
 | Collateral nobody can see, in ZEC, and an app for anyone's own loan | Dec 2026 | What is behind the loan stays in ZEC until a rescue sells it. Anybody buys, borrows and pays back from the website, with their wallet or a practice one | [v0.21](https://shield.h10xindex.xyz/app) |
-| Shield behind other people's loans, a few at first | Jan 2027 | Each with their own passkey, their own rules and their own reserve, capped while the contracts have no outside review | In progress |
+| Shield behind other people's loans, a few at first | Dec 2026 | Each with [an agent of their own](NEAR.md#an-agent-for-each-person): their passkey, their money and their sealed vaults, in our enclave. Up to 25 people and 100 dollars at once, while the contracts have no outside review | Built, v0.23 |
 | v1.0: hackathon submission | Jan 2027 | Demo and pitch videos, final evidence | Planned |
 | Owner dashboard and hosted mode | Q1 2027 | Loan health, forecasts and proofs per owner; multi-owner service; second keeper on a separate host; external contract review | Planned |
 | Lending-partner pilot | Q2 2027 | "Protect this loan" inside a lender's interface | Planned |

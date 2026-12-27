@@ -2,6 +2,16 @@
 
 What changed in each version of Shield.
 
+## 0.23.0 (27 Dec 2026)
+
+- A loan that doesn't say whose it is. Whoever makes a wallet in [the app](https://shield.h10xindex.xyz/app) can make an agent of their own, with the same Face ID. Money goes in from an exchange, or as shielded ZEC, and waits in a NEAR Intents confidential balance. The agent sends some to the wallet, with its gas, in a round amount, now or at a random moment. BNB Chain shows a wallet with no past. What stays in the balance defends the loan, and everything can leave the way it came, to a shielded Zcash address too. [How, and what can still be guessed](docs/NEAR.md#an-agent-for-each-person).
+- Each agent runs in our enclave, with a key made there, and its rules let it pay that person's wallet and vaults and nobody else. We can't move their money or see it: the console counts them, and that is all. `people open`, `people close` and `people check` are the owner's orders for it. It starts closed. Up to 25 people, and 100 dollars at once.
+- What the wallet asks BNB Chain, and what it signs, can leave through the enclave and the Nym mixnet, with a tick. If the enclave doesn't answer, nothing goes straight without asking.
+- «Check our word» checks a rescue of one's own from what the page brings, without publishing it.
+- The channel to the enclave takes any passkey now, and each one reaches its own side only.
+- A rescue that needs more than the signed limit of a payment goes in two: what fits now, and the rest a minute later, if it is still due. Before, NEAR Intents refused the whole of it. That is how we found out, on mainnet, on 27 December: our loan needed a few cents more than the limit that its owner had signed.
+- The first rescue paid with ZEC, on mainnet, that same day: [what happened](docs/ZEC.md#state).
+
 ## 0.22.0 (27 Dec 2026)
 
 - Try it with our money. A contract of ours lends each visitor some 25 real dollars for half an hour. They choose one of eight shares, buy it, borrow against it on Lista, put Shield behind the loan with a button, take it too far on purpose and see it saved, on mainnet, from a sealed vault like any other loan. They decide everything the money does, and it can only come back to us. Their wallet is made there and then with Face ID, and its gas is paid. [How it works](docs/ARCHITECTURE.md#the-visitors-desk), and [what the contract can do](docs/SECURITY.md#the-visitors-desk).

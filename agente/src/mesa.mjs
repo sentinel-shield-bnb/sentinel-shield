@@ -183,7 +183,7 @@ export function visitaPublica(p) {
 
 // ----- the defense's half
 const iMultis = new Interface(["function aggregate3((address target,bool allowFailure,bytes callData)[]) payable returns ((bool success,bytes returnData)[])"]);
-const iMoolah = new Interface([
+export const iMoolah = new Interface([
   "function position(bytes32,address) view returns (uint256 supplyShares,uint128 borrowShares,uint128 collateral)",
   "function market(bytes32) view returns (uint128 totalSupplyAssets,uint128 a,uint128 totalBorrowAssets,uint128 totalBorrowShares,uint128 b,uint128 c)",
   "function getPrice((address,address,address,address,uint256)) view returns (uint256)",

@@ -45,6 +45,8 @@
   const guardar = (v) => { try { v ? localStorage.setItem('shield.cartera', v) : localStorage.removeItem('shield.cartera'); } catch (e) { /* private browsing */ } };
   const guardada = () => { try { return localStorage.getItem('shield.cartera'); } catch (e) { return null; } };
 
+  /** The agent of whoever opened this wallet, if they have one in Shield's enclave (privado.js). */
+  const privado = () => (E.cadena && E.cadena.propia && window.shieldPrivado && window.shieldPrivado.hay() ? window.shieldPrivado : null);
   const E = { cadena: null, m: null, de: null, mercados: [], prestamos: [], radar: null, series: new Map(), pestana: '', ocupado: false, comprar: true };
   const ciudad = window.shieldCiudad({ lienzo: $('ciudad'), raya: $('r-limite'), quieta: true });
   const nombre = (m = E.m) => NOMBRES[m.symbol.replace(/B$/, '')] || m.symbol.replace(/B$/, '');
@@ -54,7 +56,15 @@
   const respaldo = (m = E.m) => (/^(QQQ|SPY|GLD)/.test(m.symbol) ? `shares of ${m.symbol.startsWith('SPY') ? 'an' : 'a'} ${nombre(m).replace(/ fund$/, '').replace('Gold', 'gold')} fund` : `${nombre(m)} shares`);
 
   // ----- BNB Chain, with the visitor's wallet to sign
+  /** Another road to it, for whoever doesn't want its nodes to see where they are (privado.js). While it is on there is
+   * no other: what can't go by it doesn't go. */
+  let via = null;
   async function rpc(metodo, params) {
+    if (via) {
+      const r = await via(metodo, params);
+      if (r.error) throw Object.assign(new Error(r.error.message), { suyo: /revert/i.test(r.error.message), data: r.error.data });
+      return r.result;
+    }
     let ultimo;
     for (const url of RPCS) {
       try {
@@ -163,11 +173,11 @@
     $('f-dolares').hidden = !!k.mira;
     $('s-dolares').textContent = usd(num(d.dinero.USDT) + num(d.dinero.USDC));
     $('s-deuda').textContent = usd(d.deuda * d.prestado);
-    const oculto = k.mundo ? k.mundo.reserva : 0;
-    $('f-oculto').hidden = !(k.mundo && k.mundo.w.inicial > 0n);
+    const V = privado(), oculto = k.mundo ? k.mundo.reserva : V ? V.oculto() : 0;
+    $('f-oculto').hidden = !(V || (k.mundo && k.mundo.w.inicial > 0n));
     $('s-oculto').textContent = usd(oculto);
     const nuestra = k.real && k.quien.toLowerCase() === NUESTRO.toLowerCase() && m.symbol === 'NVDAB';
-    const defendida = nuestra || (k.mundo && k.mundo.w.inicial > 0n) || (k.modo && k.modo.defendida());
+    const defendida = nuestra || (k.mundo && k.mundo.w.inicial > 0n) || (k.modo && k.modo.defendida()) || (V && V.defendida());
     $('t-comprar').classList.toggle('hecha', d.acciones + d.colateral > 0);
     $('t-pedir').classList.toggle('hecha', d.deuda > 0);
     $('t-defender').classList.toggle('hecha', !!defendida && d.deuda > 0);
@@ -175,6 +185,9 @@
     if (k.propia) pintarMia();
     // the public record
     $('v-donde').replaceChildren(...(k.real ? ['BNB Chain, ', enlace(`https://bscscan.com/address/${k.quien}#tokentxns`, corta(k.quien))] : [`The copy in this page, ${corta(k.quien)}`]));
+    // a wallet that only NEAR Intents has paid has no past to look at
+    $('f-quien').hidden = !(V && V.anonima());
+    if (!$('f-quien').hidden && !$('v-quien').hasChildNodes()) $('v-quien').append(tachado('NEAR Intents paid it'));
     $('v-prestamo').textContent = d.deuda ? `${dos(d.deuda)} ${m.loanSymbol} on ${cto(d.colateral)} ${m.symbol}` : d.colateral ? `Nothing owed, ${cto(d.colateral)} ${m.symbol} locked` : 'None yet';
     $('v-limite').textContent = d.deuda ? `Below ${usd(c.limite)}, now ${usd(d.precio)}` : 'Nothing to take';
     if (defendida && d.deuda) $('v-detras').replaceChildren(tachado('a reserve in NEAR Intents'));
@@ -224,6 +237,14 @@
     return L.mejor(todos, await E.cadena.varias(todos));
   }
   const moneda = () => (E.cadena.real && !E.cadena.modo ? $('moneda').querySelector(':checked').value : 'USDC');
+  /** Pays with what there is, until the visitor says otherwise. */
+  function conLoQueHay() {
+    const d = E.de.dinero, hay = ['USDT', 'USDC'].find((x) => num(d[x]) >= 1);
+    if (!E.cadena.real || E.cadena.modo || E.pagaCon || !hay || num(d[moneda()]) >= 1) return;
+    $('moneda').querySelector(`[value=${hay}]`).checked = true;
+    // a wallet made here has been filled to buy with it, and another one may have a lot more
+    if (E.cadena.propia || num(d[hay]) < Number($('pago').value)) $('pago').value = abajo(num(d[hay]), 2);
+  }
   let turno = 0;
   /** Asks again a moment after the last key, and forgets the answers that come late. */
   function alEscribir(que) {
@@ -239,6 +260,7 @@
       $('comprar-aviso').replaceChildren(`Buying from here is closed right now. Get ${E.m.symbol} on Uniswap or PancakeSwap, on BNB Chain, and come back to borrow against it.`);
       return;
     }
+    conLoQueHay();
     $('comprar-aviso').replaceChildren(...(k.modo ? k.modo.aviso() : k.real
       ? [`${E.m.symbol} is a bStock, a token backed by real ${respaldo()}. You buy it from Uniswap or PancakeSwap, not from us. `, `Its issuer doesn't offer it in some countries, among them the United States, the European Union, the United Kingdom, Australia and Japan, and it can freeze the tokens. `, enlace('https://www.binance.com/en/learn/bstocks', 'Read its terms'), ' before you buy.']
       : ["The copy has no exchange, so this page plays it, at NVIDIA's last price on Lista. The rest is real code."]));
@@ -304,7 +326,7 @@
     const cabe = tope >= min && tope > 0;
     r.disabled = $('pido').disabled = !cabe;
     r.min = min.toFixed(2); r.max = Math.max(min, tope).toFixed(2); r.step = '0.01';
-    if (propon) $('pido').value = cabe ? abajo(Math.max(min + 0.01, Math.min(tope, (con.valor * (E.cadena.modo ? E.cadena.modo.propone : PROPONE[E.cadena.real])) / d.prestado - d.deuda)), 2) : '';
+    if (propon) $('pido').value = cabe ? abajo(Math.max(min + 0.01, Math.min(tope, (con.valor * (E.cadena.modo ? E.cadena.modo.propone : privado() ? privado().propone(E.m) : PROPONE[E.cadena.real])) / d.prestado - d.deuda)), 2) : '';
     const { deuda } = pedido(), nuevo = cuentas(acciones, deuda);
     r.value = deuda;
     r.style.setProperty('--lleno', `${Math.max(0, Math.min(100, ((deuda - min) / Math.max(0.01, tope - min)) * 100))}%`);
@@ -324,6 +346,8 @@
   function pintarCierre() {
     const d = E.de, m = E.m, u = m.loanSymbol, tengo = num(d.dinero[u] || 0n), modo = E.cadena.modo;
     $('f-acabar').hidden = !modo;
+    // with an agent, the way back is as quiet as the way in
+    $('c-fuera').hidden = !(privado() && !d.deuda && !d.colateral && !d.acciones && num(d.dinero.USDC) + num(d.dinero.USDT) >= 1);
     if (modo) { $('f-devolver').hidden = $('f-retirar').hidden = $('f-vender').hidden = true; return modo.cierre(); }
     $('f-devolver').hidden = !d.deuda;
     $('f-retirar').hidden = !d.colateral || !!d.deuda;
@@ -345,7 +369,7 @@
   }
   const arriba = (x) => (Math.ceil(x * 100 - 1e-9) / 100).toFixed(2);
   const enVenta = () => { const n = campo('vendo'); return n && num(n) >= E.de.acciones - 1e-6 ? E.de.accionesRaw : n; };
-  const porVender = () => (E.cadena.real ? 'USDT' : 'USDC');
+  const porVender = () => (E.cadena.real && !privado() ? 'USDT' : 'USDC');
   async function tasar(sigue) {
     const n = enVenta(), t = $('vender-t'), b = $('b-vender');
     b.disabled = true;
@@ -446,6 +470,7 @@
     const caja = $('p-defender'), d = E.de, k = E.cadena, m = E.m;
     if (k.modo) return k.modo.defensa(caja);
     if (!k.real) return pintarEnsayo(caja);
+    if (privado()) return privado().defensa(caja);
     if (!d.deuda) { caja.replaceChildren(el('p', { class: 'pista' }, k.mira ? `${corta(k.quien)} owes nothing against ${enFrase()} on Lista.` : 'There is nothing to defend yet. Borrow first.')); return; }
     const c = cuentas(), l = Number(m.lltv) / 1e18;
     if (k.quien.toLowerCase() === NUESTRO.toLowerCase() && m.symbol === 'NVDAB') {
@@ -461,8 +486,16 @@
     caja.replaceChildren(
       el('p', { class: 'suceso' }, `Everyone can see that ${k.mira ? 'this loan' : 'your loan'} breaks at ${usd(c.limite)}.`),
       el('p', { class: 'pista' }, ya ? `That is only ${c.caida.toFixed(1)}% away. With its usual rules, Shield would pay ` : `With its usual rules, Shield would pay about `, el('b', {}, `${dos(paga)} ${m.loanSymbol}`), paga === d.deuda ? `, which is all of it because Lista doesn't keep loans under ${dos(d.minimo)}, ${ya ? 'right now' : `if ${enFrase()} fell to ${usd(actua)}`}, from money nobody can see.` : ya ? ' of it right now, from money nobody can see.' : ` of it if ${enFrase()} fell to ${usd(actua)}, from money nobody can see. No share would be sold.`),
-      el('p', { class: 'pista' }, 'Today it defends our own loan. In January it opens to a few more, each with their own Face ID and their own rules.'),
-      ...(k.mira ? [] : [el('a', { class: 'boton secundario', href: 'crash.html' }, 'See it work on a copy')]));
+      ...deLosDemas(k));
+  }
+  /** Who else than us has Shield behind a loan: whoever makes an agent of their own, while there is room. */
+  function deLosDemas(k) {
+    const V = window.shieldPrivado, abierto = V && V.abierto(), copia = k.mira ? null : el('a', { class: 'boton secundario', href: 'crash.html' }, 'See it work on a copy');
+    if (!abierto) return [el('p', { class: 'pista' }, 'Today it defends our own loan, and those of a few people with an agent of their own. There is no room for more right now.'), copia];
+    if (!k.propia) return [el('p', { class: 'pista' }, `For a loan like this one, somebody needs an agent of their own. It takes a wallet made here, with ${CON}.`), copia];
+    const b = el('button', { class: 'boton', type: 'button' }, 'Make an agent of my own');
+    b.addEventListener('click', () => { $('mia').open = true; $('mia').scrollIntoView({ block: 'start', behavior: quieto ? 'auto' : 'smooth' }); });
+    return [el('p', { class: 'pista' }, 'An agent of your own can do that, from a balance that nobody can see.'), b];
   }
 
   // the practice wallet hides some money, and then the visitor makes the price fall
@@ -591,6 +624,8 @@
         await cargado;
         if (!E.radar) throw new Error("Lista's list of shares did not load. Try again in a minute.");
         E.mercados = L.mercados(E.radar);
+        // of a share with several markets, the one that the agent can stand behind
+        if (cadena.propia && window.shieldPrivado && window.shieldPrivado.hay()) E.mercados = window.shieldPrivado.mercados(E.mercados, E.radar);
         const [prestamos, saldos] = await Promise.all([
           P.leer({ quien: cadena.quien, mercados: E.radar.markets, pedir: (params) => rpc('eth_call', params) }),
           cadena.mira ? [] : cadena.varias(E.mercados.map((m) => L.saldo(m.collateral, cadena.quien))),
@@ -599,7 +634,7 @@
         // a loan counts in the market where it is, and the largest one of each share
         const usdDe = (x) => num(x.deuda) * (x.estado.usdPrestado || 1);
         for (const x of prestamos.sort((a, b) => usdDe(a) - usdDe(b))) { suyas.add(x.m.symbol); E.mercados = [x.m, ...E.mercados.filter((m) => m.symbol !== x.m.symbol)]; }
-        saldos.forEach((x, i) => { if (x.ok && A.palabras(x.data)[0] > 0n) suyas.add(E.mercados[i] ? L.mercados(E.radar)[i].symbol : ''); });
+        saldos.forEach((x, i) => { if (x.ok && A.palabras(x.data)[0] > 0n) suyas.add(L.mercados(E.radar)[i].symbol); });
         if (cadena.mira && !prestamos.length) throw new Error(`${corta(cadena.quien)} has no loan against a share on Lista.`);
       } else {
         E.mercados = [cadena.mercado];
@@ -623,6 +658,7 @@
     const modo = E.cadena && E.cadena.modo;
     E.cadena = E.de = null;
     if (modo) modo.fuera();
+    if (window.shieldPrivado) window.shieldPrivado.cerrar();
     $('plazo').hidden = true;
     $('usar').hidden = $('b-salir').hidden = true;
     $('entrar').hidden = false;
@@ -729,21 +765,38 @@
     $('nueva-t').textContent = g ? `With ${CON}. Its key is made again each time, and kept nowhere.` : 'A real one, in five seconds. Nothing to install and no words to write down: only your device can open it.';
   }
   const direccionDe = (clave) => L.conMayusculas(window.shieldEvm.direccion(clave));
-  $('b-nueva').addEventListener('click', async () => {
-    const b = $('b-nueva');
+  /** Opens the wallet of this device, or makes it. With `otra`, a new one, and this device forgets which it had. */
+  async function nueva(otra = false) {
+    const b = $('b-nueva'), V = window.shieldPrivado;
     b.disabled = true;
     fallo('');
     try {
       await Promise.all([guion('evm.js'), guion('qr.js')]);
-      const x = W.guardada() ? await W.abrir(direccionDe) : await W.crear(direccionDe);
+      const g = !otra && W.guardada();
+      // with an agent of its own, the same look at the phone opens both
+      const x = !g ? await W.crear(direccionDe) : g.agente && V ? await V.abrir() : await W.abrir(direccionDe);
       guardar(null);
       history.replaceState(null, '', location.pathname);
       await entrar({ ...enBnb(x.direccion, { clave: x.clave }), propia: true }, 'Your wallet');
     } catch (e) {
       fallo(e.name === 'NotAllowedError' ? 'It was cancelled, or it took too long. Nothing happened.' : L.porque(e));
     } finally { b.disabled = false; pintarNueva(); }
-  });
+  }
+  $('b-nueva').addEventListener('click', () => nueva());
 
+  /** An address as a QR code. */
+  function qr(texto) {
+    const f = window.shieldQr(texto), n = f.length, s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    for (const [a, v] of Object.entries({ class: 'qr', viewBox: `0 0 ${n} ${n}`, role: 'img', 'aria-label': 'QR code with the address', 'shape-rendering': 'crispEdges' })) s.setAttribute(a, v);
+    p.setAttribute('d', f.flatMap((fila, y) => fila.map((negro, x) => (negro ? `M${x} ${y}h1v1h-1z` : ''))).join(''));
+    p.setAttribute('fill', 'currentColor');
+    s.append(p);
+    return s;
+  }
+  function copiar(b, texto) {
+    const dice = (t) => { b.textContent = t; setTimeout(() => { b.textContent = 'Copy the address'; }, 1600); };
+    navigator.clipboard.writeText(texto).then(() => dice('Copied'), () => dice('Select it and copy it'));
+  }
   const vacia = () => E.de && !E.de.acciones && !E.de.colateral && !Object.values(E.de.dinero).some((x) => x > 0n);
   let mia = '';
   function pintarMia() {
@@ -751,23 +804,16 @@
     if (mia !== k.quien) {
       mia = k.quien;
       $('mi-dir').textContent = k.quien;
-      const f = window.shieldQr(k.quien), n = f.length, s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      for (const [a, v] of Object.entries({ class: 'qr', viewBox: `0 0 ${n} ${n}`, role: 'img', 'aria-label': "QR code with this wallet's address", 'shape-rendering': 'crispEdges' })) s.setAttribute(a, v);
-      p.setAttribute('d', f.flatMap((fila, y) => fila.map((negro, x) => (negro ? `M${x} ${y}h1v1h-1z` : ''))).join(''));
-      p.setAttribute('fill', 'currentColor');
-      s.append(p);
-      $('qr').replaceChildren(s);
+      $('qr').replaceChildren(qr(k.quien));
       $('mia').open = vacia();
     }
-    $('mia-t').textContent = vacia() ? 'First, put some money in' : `Put money in, or take it out (${cto(num(d.dinero.BNB))} BNB for the gas)`;
+    $('mia-t').textContent = vacia() ? 'First, put some money in' : privado() ? 'Your private balance' : `Put money in, or take it out (${cto(num(d.dinero.BNB))} BNB for the gas)`;
     const hay = [['BNB', d.dinero.BNB], ['USDT', d.dinero.USDT], ['USDC', d.dinero.USDC], [E.m.symbol, d.accionesRaw]].filter(([, x]) => x > 0n).map(([t]) => t);
+    if (window.shieldPrivado) window.shieldPrivado.pintar();
     $('f-enviar').hidden = !hay.length;
     if ([...$('envio-que').options].map((o) => o.value).join() !== hay.join()) $('envio-que').replaceChildren(...hay.map((t) => el('option', { value: t }, t)));
   }
-  $('b-copiar').addEventListener('click', () => {
-    const b = $('b-copiar'), dice = (t) => { b.textContent = t; setTimeout(() => { b.textContent = 'Copy the address'; }, 1600); };
-    navigator.clipboard.writeText(E.cadena.quien).then(() => dice('Copied'), () => dice('Select it and copy it'));
-  });
+  $('b-copiar').addEventListener('click', () => copiar($('b-copiar'), E.cadena.quien));
   $('f-enviar').addEventListener('submit', async (e) => {
     e.preventDefault();
     const que = $('envio-que').value, a = $('envio-a').value.trim(), n = campo('envio');
@@ -798,7 +844,7 @@
   });
   $('accion').addEventListener('change', () => elegir($('accion').value).catch((e) => fallo(L.porque(e))));
   $('pago').addEventListener('input', () => alEscribir(preciar));
-  $('moneda').addEventListener('change', () => alEscribir(preciar));
+  $('moneda').addEventListener('change', () => { E.pagaCon = true; alEscribir(preciar); });
   $('dejo').addEventListener('input', () => { tocado = true; limites(true); });
   $('b-todas').addEventListener('click', () => { tocado = true; $('dejo').value = abajo(E.de.acciones, 6); limites(true); });
   $('pido').addEventListener('input', () => { tocado = true; limites(); });
@@ -842,5 +888,5 @@
   if (a) { $('direccion').value = a; mirar(a); }
   if (location.hash === '#practice') ensayar();
 
-  window.shieldUsar = { E, el, $, num, dos, usd, cto, corta, enlace, pausa, quieto, rpc, enBnb, irABnb, entrar, salir, leer, pintar, abrir, firmar, fallo, cuentas, guion, carteras, conPasaporte, direccionDe, CON, nombre, enFrase, respaldo, semana };
+  window.shieldUsar = { porOtroCamino: (f) => { via = f; }, E, el, $, num, dos, usd, cto, corta, enlace, pausa, quieto, rpc, enBnb, irABnb, entrar, salir, leer, pintar, abrir, firmar, fallo, cuentas, guion, carteras, conPasaporte, direccionDe, CON, nueva, qr, copiar, nombre, enFrase, respaldo, semana };
 })();

@@ -128,6 +128,7 @@
     'nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near': { simbolo: 'USDT', decimales: 18 },
     'nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near': { simbolo: 'USDC', decimales: 18 },
     'nep141:zec.omft.near': { simbolo: 'ZEC', decimales: 8, red: 'Zcash' },
+    'nep141:bnb.omdep.near': { simbolo: 'BNB', decimales: 18 },
   };
   const REDES = { bsc: 'BNB Chain', zec: 'Zcash' };
   function cantidad(v, decimales) {

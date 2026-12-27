@@ -32,8 +32,12 @@ async function llamar(url, cuerpo) {
 }
 
 export class Canal {
-  /** `firmar(reto)` asks the passkey for a signature over those 32 bytes (navigator.credentials.get). */
-  static async abrir({ origen, atestacion, nonce, firmar }) {
+  /**
+   * `firmar(reto)` asks the passkey for a signature over those 32 bytes (navigator.credentials.get). With `persona`, it is
+   * not Shield's owner who calls, but somebody with an agent of their own in there; without `firmar`, somebody who still
+   * has none, and can only ask for one.
+   */
+  static async abrir({ origen, atestacion, nonce, firmar = null, persona = false }) {
     const par = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
     const epk = aB64u(await crypto.subtle.exportKey("raw", par.publicKey));
     const reto = await retoSesion({ canal: atestacion.canal, epk, nonce });
@@ -44,7 +48,7 @@ export class Canal {
     c.origen = origen;
     c.mia = await clave("phone", "encrypt");
     c.suya = await clave("enclave", "decrypt");
-    const r = await llamar(`${origen}/sesion`, { v: 1, nonce, epk, firma: await firmar(reto) });
+    const r = await llamar(`${origen}/sesion`, { v: 1, nonce, epk, ...(firmar ? { firma: await firmar(reto) } : {}), ...(persona ? { persona: true } : {}) });
     c.s = r.s;
     c.n = 0;
     // only the enclave of that attestation can have written this

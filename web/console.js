@@ -344,6 +344,7 @@ function pintar(e) {
   pintarZec(e);
   pintarBoton(e, armados[0]);
   pintarMesa(e, armados[0]);
+  pintarGente(e);
   pintarCharla(e);
   const de = armados[0], elPrestamo = de ? ["--market", de.mercado, "--borrower", de.prestatario] : [];
   const grupos = [
@@ -413,6 +414,19 @@ function pintarMesa(e, prestamo) {
   if (!m) return;
   const b = (t, a) => el("button", { type: "button", onclick: () => correr(t, a) }, t);
   $("mesa-que").replaceChildren(b("How it is going", ["trial"]), b("Bring its money back", ["trial", "empty"]), ...(m.abierta && m.acciones.some((a) => a.vaults < 3) ? [b("Seal more vaults", ["trial", "open"])] : []));
+}
+
+/** Whoever has an agent of their own in here (privado.js): how many, and whether more can come. Nothing else is known. */
+function pintarGente(e) {
+  $("gente").hidden = !e.gente || !e.agente;
+  if ($("gente").hidden) return;
+  const { abierto, max, hay } = e.gente, son = `${hay === 1 ? "1 person has" : `${hay} people have`} one`;
+  $("gente-como").textContent = abierto
+    ? `Open. On «Yours», whoever makes a wallet can make an agent too, up to ${max} people. ${son}. Their money is theirs: you can't see it or move it. Your keeper pays the gas of their rescues.`
+    : `Others can have an agent like yours in here, each with their own passkey, money and rules, for loans that don't show whose they are. You would never see their money or be able to move it.${hay ? ` ${son}, and they go on.` : ""}`;
+  $("gente-abre").textContent = abierto ? "Take nobody else" : "Open it";
+  $("gente-abre").className = abierto ? "boton secundario" : "boton";
+  $("gente-abre").onclick = () => correr(abierto ? "Take nobody else" : "Open the agents to others", ["people", abierto ? "close" : "open"]);
 }
 
 /** The AI on «Rob»: its key, whether visitors can talk to it, and what has come of it. */

@@ -41,7 +41,7 @@ Shield was written in Spanish. Everything a user sees is in English, but code id
 | `alertas`, `avisos`, `aparato`, `resumen` | alerts, alerts (on the page), device, the morning summary | What the owner's devices are told ([`agente/src/alertas.mjs`](../agente/src/alertas.mjs), [`web/avisos.js`](../web/avisos.js)) |
 | `identidad`, `ficha` | ID, its registration file | The agent in BNB Chain's ERC-8004 registry ([`agente/src/identidad.mjs`](../agente/src/identidad.mjs)) |
 | `estado` (`estado.json`), `parada` | state, stop | How awake the enclave is, day by day ([`agente/src/estado.mjs`](../agente/src/estado.mjs)) |
-| `vivo`, `finde`, `mundo`, `cielo`, `datos`, `acciones` | live, weekend, world, sky, data, stocks | Files of the website |
+| `vivo`, `finde`, `mundo`, `cielo`, `datos`, `acciones` | live, weekend, world, sky, data, stocks | Files of the website. `finde` is the page «Crash», which used to be a weekend and is now one night |
 | `estudio`, `liquidaciones`, `historias` | study, liquidations, stories | Lista's liquidations, played again with a reserve ([`estudio/`](../estudio/)) |
 | `instalar`, `publicar`, `verificar` | install, publish, verify | The scripts in [`deploy/`](../deploy/) |
 | `aviso` | warning | `Aviso` is an error shown to the user without a stack trace |

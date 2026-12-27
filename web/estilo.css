@@ -5,7 +5,7 @@
 @font-face { font-family: "Doto"; src: url(fuentes/doto.woff2) format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
 
 /* H10X's colours: a green black, and mint. The light behind the page follows New York: it comes up while
-   Wall Street is open and goes down when it closes (cielo.js; in the weekend's page, the bell). */
+   Wall Street is open and goes down when it closes (cielo.js; «Crash» has its own night). */
 @property --sol { syntax: "<number>"; inherits: true; initial-value: 0.05; }
 :root {
   --cielo: #060807; --hondo: #020303; --carta: #0c110e; --carta-2: #111814; --linea: #1c2621; --raya: #2b3831;
@@ -488,7 +488,9 @@ body.panel #pie { display: flex; flex-direction: column; align-items: flex-start
 .viva .grafico { height: 176px; }
 .viva .registro { padding: 14px 16px 15px; }
 .viva .registro dl { gap: 7px; }
-@media (max-width: 859px) { .viva .aparte { display: none; } }
+.moraleja { margin: 14px 0 0; padding-top: 12px; border-top: 2px solid var(--ink); font-family: var(--display); font-size: 20px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; text-wrap: balance; }
+.viva h2.peor:not(.chico) { margin: 18px var(--borde) -4px; font: 600 27px/1.2 var(--font); font-stretch: 125%; letter-spacing: -0.01em; }
+@media (max-width: 1299px) { .viva .aparte { display: none; } }
 .viva .registro, .viva .retos, .viva #cuantas { margin: 0 var(--borde); }
 .viva .registro dl > div { grid-template-columns: 82px minmax(0, 1fr); }
 .retos { list-style: none; padding: 0; display: grid; gap: 10px; counter-reset: reto; }
@@ -507,10 +509,11 @@ body.panel #pie { display: flex; flex-direction: column; align-items: flex-start
 .retos .hecho::after { right: 20px; top: 20px; width: 9px; height: 16px; border-width: 0 3px 3px 0; border-color: var(--tuyo); transform: rotate(45deg); }
 .viva .buscar { margin-top: 22px; }
 @media (min-width: 860px) {
-  .frente { grid-template: "titulo titulo" "escena registro" "retos retos" "cuantas cuantas" / 8fr minmax(370px, 5fr); gap: 22px clamp(20px, 2vw, 32px); padding: 0 var(--borde); }
+  .frente { grid-template: "titulo titulo" "escena registro" "peor peor" "retos retos" "cuantas cuantas" / 8fr minmax(370px, 5fr); gap: 22px clamp(20px, 2vw, 32px); padding: 0 var(--borde); }
   .viva .titulo { padding: 14px 0 0; }
   .viva .registro { margin: 0; padding: 22px 24px; align-self: stretch; display: grid; align-content: center; }
   .viva .registro dl { gap: 16px; }
+  .viva h2.peor:not(.chico) { grid-area: peor; margin: 14px 0 -6px; font-size: 38px; }
   .viva .retos { grid-area: retos; margin: 0; }
   .viva #cuantas { grid-area: cuantas; margin: 0; }
   .viva .grafico { height: clamp(230px, 31vh, 320px); }

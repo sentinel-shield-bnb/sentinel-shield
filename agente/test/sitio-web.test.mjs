@@ -1,4 +1,4 @@
-// The website as a whole: the home page's weekend, played on Lista's real contract; pages that link
+// The website as a whole: the night of «Crash», played on Lista's real contract; pages that link
 // only to what exists and load nothing from anyone else; and the installer that publishes them.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -15,8 +15,8 @@ for (const f of ["keccak.js", "abi.js", "evm.js", "mundo.js", "cielo.js"]) (0, e
 const { shieldMundo, shieldAbi, shieldCielo } = globalThis;
 const base = JSON.parse(leer("mundo.json"));
 
-/** A weekend: a loan of 6,500 against 74 shares at $135, a reserve, and the fall in half-point steps. */
-async function finde({ caida, reserva }) {
+/** One night: a loan of 6,500 against 74 shares at $135, a reserve, and the fall in half-point steps. */
+async function noche({ caida, reserva }) {
   const m = await shieldMundo.crear(base, { acciones: 74, precio: 135 });
   await m.pedir(6500);
   await m.guardar(reserva);
@@ -35,8 +35,8 @@ test("every script of the website parses", () => {
   for (const f of readdirSync(WEB).filter((x) => x.endsWith(".js"))) execFileSync(process.execPath, ["--check", fileURLToPath(new URL(f, WEB))], { stdio: "pipe" });
 });
 
-test("the home page's weekend: on Lista's own contract, a 17% fall liquidates the loan on its own, and not with Shield", async () => {
-  const { m, tu, vecino } = await finde({ caida: 17, reserva: 2000 });
+test("the night of «Crash»: on Lista's own contract, a 17% fall liquidates the loan on its own, and not with Shield", async () => {
+  const { m, tu, vecino } = await noche({ caida: 17, reserva: 2000 });
   assert.deepEqual(m.ventas.map((v) => v.victima), ["vecino"]);
   // by hand: 6,500 owed over 75 % of 74 shares is a limit of $117.12, reached at −13.5 %
   assert.equal(m.ventas[0].precio, 135 * 0.865);
@@ -71,12 +71,12 @@ test("hiding a reserve leaves no trace: its addresses are born in the transactio
 });
 
 test("Lista's contract refuses to liquidate a loan that Shield has just paid down", async () => {
-  const { m } = await finde({ caida: 17, reserva: 2000 });
+  const { m } = await noche({ caida: 17, reserva: 2000 });
   assert.deepEqual(await m.liquidar("tu"), { ok: false, error: "position is healthy" });
 });
 
 test("a reserve that runs out pays what it has, and then the loan is on its own", async () => {
-  const { m, tu } = await finde({ caida: 30, reserva: 500 });
+  const { m, tu } = await noche({ caida: 30, reserva: 500 });
   assert.deepEqual([m.rescates.length, m.rescates[0].pagado, m.rescates[0].corto, m.reserva], [1, 500, true, 0]);
   assert.deepEqual(m.ventas.map((v) => v.victima), ["vecino", "tu"]);
   assert.equal(tu.debe, 0);

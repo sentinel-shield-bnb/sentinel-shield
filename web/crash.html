@@ -1,21 +1,21 @@
 <!doctype html>
-<html lang="en" data-hora="dia" data-campana>
+<html lang="en" data-hora="dia" data-su-hora>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Crash the market · Shield</title>
-<meta name="description" content="Borrow against NVIDIA, hide a reserve, ring the closing bell and see who keeps their shares. Lista's own contract decides, on a copy of BNB Chain in your browser.">
+<meta name="description" content="Borrow against NVIDIA, hide a reserve, make the price fall and see who keeps their shares. Lista's own contract decides, on a copy of BNB Chain in your browser.">
 <meta name="theme-color" content="#060807">
 <link rel="canonical" href="https://shield.h10xindex.xyz/crash.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Shield">
 <meta property="og:url" content="https://shield.h10xindex.xyz/crash.html">
-<meta property="og:title" content="Wall Street sleeps. Your loan doesn't.">
-<meta property="og:description" content="Borrow against NVIDIA, hide a reserve, ring the closing bell and see who keeps their shares. Lista's own contract decides, on a copy of BNB Chain in your browser.">
+<meta property="og:title" content="Crash the market. Keep your shares.">
+<meta property="og:description" content="Borrow against NVIDIA, hide a reserve, make the price fall and see who keeps their shares. Lista's own contract decides, on a copy of BNB Chain in your browser.">
 <meta property="og:image" content="https://shield.h10xindex.xyz/previa.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Shield: this loan is real, do your worst. The week of NVIDIA's price drawn as a city at night, over the line where the loan would be liquidated.">
+<meta property="og:image:alt" content="Shield: everyone can see this loan, nobody can see its Shield. The week of NVIDIA's price drawn as a city at night, over the line where the loan would be liquidated.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%23eef3ef' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%2366df9c' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preload" href="fuentes/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -49,8 +49,8 @@
   <section class="prueba" id="try" aria-label="Try it">
     <div class="titulo">
       <p class="en-vivo ensayo">On a copy of BNB Chain, in your browser</p>
-      <h1>Wall Street sleeps. <span class="ancha">Your loan doesn't.</span></h1>
-      <p class="lead">Borrow against NVIDIA, ring the closing bell and see who keeps their shares.</p>
+      <h1>Crash the market. <span class="ancha">Keep your shares.</span></h1>
+      <p class="lead">Borrow against NVIDIA, hide some money behind the loan, and make the price fall.</p>
     </div>
 
     <div class="cartera" id="cartera">
@@ -74,25 +74,25 @@
           <p class="pista" id="reserva-t">In a confidential NEAR Intents balance. It's yours, and it can only pay your own debt.</p>
           <button class="boton" type="submit" id="b-guardar">Hide it</button>
         </form>
-        <form id="p-campana" hidden>
-          <fieldset class="semanas">
-            <legend>How far does NVIDIA fall over the weekend?</legend>
-            <label><input type="radio" name="caida" value="8"><b>−8%</b>A bad one</label>
+        <form id="p-caida" hidden>
+          <fieldset class="caidas">
+            <legend>How far does NVIDIA fall tonight?</legend>
+            <label><input type="radio" name="caida" value="8"><b>−8%</b>A bad night</label>
             <label><input type="radio" name="caida" value="17" checked><b>−17%</b>DeepSeek Monday</label>
             <label><input type="radio" name="caida" value="30"><b>−30%</b>A crash</label>
           </fieldset>
-          <button class="boton" type="submit" id="b-campana">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a1.6 1.6 0 0 1 1.6 1.6v.5A6 6 0 0 1 18 11v4l2 3H4l2-3v-4a6 6 0 0 1 4.4-5.9v-.5A1.6 1.6 0 0 1 12 3zM9.6 19.4h4.8a2.4 2.4 0 0 1-4.8 0z" fill="currentColor"/></svg>
-            Ring the closing bell</button>
+          <button class="boton" type="submit" id="b-caida">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 6 6 4-4 8 9"/><path d="M21 11v6h-6"/></svg>
+            Make it fall</button>
         </form>
         <div id="p-noche" hidden>
           <div aria-live="polite">
             <p class="suceso" id="suceso" tabindex="-1"></p>
             <p class="pista" id="suceso-t"></p>
           </div>
-          <button class="texto" type="button" id="b-saltar">Skip to Monday</button>
+          <button class="texto" type="button" id="b-saltar">Skip to the morning</button>
         </div>
-        <div id="p-lunes" hidden>
+        <div id="p-amanece" hidden>
           <p class="suceso" id="final" tabindex="-1"></p>
           <table class="resultado">
             <thead><tr><th scope="col"><span class="sr">What</span></th><th scope="col">You</th><th scope="col">Without Shield</th></tr></thead>
@@ -100,7 +100,7 @@
           </table>
           <div class="dos-botones">
             <a class="boton" href="live.html" data-tras="crash">Next: save it yourself</a>
-            <button class="boton secundario" type="button" id="b-otra">Another weekend</button>
+            <button class="boton secundario" type="button" id="b-otra">Another night</button>
           </div>
         </div>
         <p class="pista" id="fallo" hidden></p>
@@ -109,8 +109,8 @@
     </div>
 
     <div class="escena" id="escena">
-      <div class="tablero" aria-hidden="true"><span id="t-hora">FRI 15:45</span><span id="t-precio">NVDA 135.00</span><span id="t-caida"></span></div>
-      <div class="grafico" id="grafico" role="img" aria-label="NVIDIA's price over the weekend, and the price at which each loan can be liquidated">
+      <div class="tablero" aria-hidden="true"><span id="t-hora">TUE 15:45</span><span id="t-precio">NVDA 135.00</span><span id="t-caida"></span></div>
+      <div class="grafico" id="grafico" role="img" aria-label="NVIDIA's price through the night, and the price at which each loan can be liquidated">
         <canvas id="lienzo"></canvas>
         <span class="raya suya" id="r-suya" hidden></span>
         <span class="raya mia" id="r-mia" hidden></span>

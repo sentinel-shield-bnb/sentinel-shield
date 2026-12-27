@@ -4,15 +4,15 @@
 
 | User | Pain today | What Shield gives them |
 | --- | --- | --- |
-| **bStocks borrowers on Lista**: holders who borrow stablecoins against NVDAB, TSLAB, MUB… instead of selling | Their loan can be liquidated at any hour, including the 49 hours of every weekend when nothing trades in New York and liquidity is thin. A liquidation costs them the incentive (8.11 % in Lista's NVDAB/USDC market) on top of a forced sale | Automatic, private repayment before the limit, from a reserve nobody can size |
+| **bStocks borrowers on Lista**: holders who borrow stablecoins against NVDAB, TSLAB, MUB… instead of selling | Everyone can see their loan and the price that breaks it, at any hour, and [a price can be pushed](PROBLEM.md#2-and-a-price-can-be-pushed). A liquidation costs them the incentive (8.11 % in Lista's NVDAB/USDC market) on top of a forced sale | Automatic, private repayment before the limit, from a reserve nobody can size |
 | **Funds and treasuries** holding tokenized equities | A visible backstop broadcasts their defense capacity to anyone who wants to push the price | The same protection, with the reserve, the rules and the protected positions hidden until used |
-| **Lending protocols and curators** listing bStocks (Lista, its curators, later other lenders) | Thin off-hours markets mean cascades of liquidations and bad-debt risk | An opt-in protection layer that keeps borrowers healthy, which they can offer in their own interface |
+| **Lending protocols and curators** listing bStocks (Lista, its curators, later other lenders) | Loans that break at prices everyone knows mean cascades of liquidations and bad-debt risk | An opt-in protection layer that keeps borrowers healthy, which they can offer in their own interface |
 
 Lista's bStocks market is young and growing. Borrowing utilization went from 5.5 % to 46.2 % in under three months, on a collateral base of $9.64 million, with new bStocks being added (see [PROBLEM.md](PROBLEM.md)). And it gets liquidated: 182 loans between June and December 2026. [Played again](PROBLEM.md#5-it-has-happened-182-times) with 20% of the debt in reserve, almost nine in ten would have stayed open.
 
 ## The value, in numbers
 
-An example, worked out with the agent's own plan: $10,000 of NVDAB, $6,500 borrowed (65 % LTV) in a market with a 75 % LLTV and an 8.11 % liquidation incentive, and a 17 % fall over a weekend, the size of Nvidia's on Monday 27 January 2025.
+An example, worked out with the agent's own plan: $10,000 of NVDAB, $6,500 borrowed (65 % LTV) in a market with a 75 % LLTV and an 8.11 % liquidation incentive, and a 17 % fall, the size of Nvidia's on Monday 27 January 2025.
 
 | | Without Shield | With Shield |
 | --- | --- | --- |

@@ -1,4 +1,4 @@
-// The sandbox: one weekend on a copy of BNB Chain that lives in this page. Lista's lending contract and
+// The sandbox: one night on a copy of BNB Chain that lives in this page. Lista's lending contract and
 // Shield's vaults are the real ones, and the agent decides with the watcher's own plan (abi.js). Two
 // things are played by this script: the price of the stock, and the payment that NEAR Intents makes.
 // No page in here; tested in Node.

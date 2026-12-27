@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Shield: this loan is real. Do your worst.</title>
-<meta name="description" content="A loan against NVIDIA shares on BNB Chain, guarded by a reserve nobody can see. Crash its market, save it, rob it and check our word: on mainnet, with real money.">
+<title>Shield: everyone can see this loan. Nobody can see its Shield.</title>
+<meta name="description" content="A real loan against NVIDIA shares, on BNB Chain. Everyone can see it, and the price where it breaks. Nobody can see the reserve that defends it. Crash its market, save it, rob it and check our word.">
 <meta name="theme-color" content="#060807">
 <link rel="canonical" href="https://shield.h10xindex.xyz/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Shield">
 <meta property="og:url" content="https://shield.h10xindex.xyz/">
-<meta property="og:title" content="This loan is real. Do your worst.">
-<meta property="og:description" content="A loan against NVIDIA shares on BNB Chain, guarded by a reserve nobody can see. Crash its market, save it, rob it and check our word: on mainnet, with real money.">
+<meta property="og:title" content="Everyone can see this loan. Nobody can see its Shield.">
+<meta property="og:description" content="A real loan against NVIDIA shares, on BNB Chain. Everyone can see it, and the price where it breaks. Nobody can see the reserve that defends it. Crash its market, save it, rob it and check our word.">
 <meta property="og:image" content="https://shield.h10xindex.xyz/previa.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Shield: this loan is real, do your worst. The week of NVIDIA's price drawn as a city at night, over the line where the loan would be liquidated.">
+<meta property="og:image:alt" content="Shield: everyone can see this loan, nobody can see its Shield. The week of NVIDIA's price drawn as a city at night, over the line where the loan would be liquidated.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%23eef3ef' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%2366df9c' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preload" href="fuentes/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -51,12 +51,12 @@
   <section class="frente">
     <div class="titulo">
       <p class="en-vivo">Live on BNB Chain mainnet, with real money</p>
-      <h1>This loan is real. <span class="ancha" id="peor">Do your worst.</span></h1>
-      <p class="lead" id="entrada">Our own dollars, borrowed against our own NVIDIA shares. If the shares fall <b id="cuanto">a third</b>, anyone can sell them from under us, day or night. Something nobody can see is guarding them.</p>
+      <h1>Everyone can see this loan. <span class="ancha">Nobody can see its Shield.</span></h1>
+      <p class="lead" id="entrada">We borrowed dollars against our own NVIDIA shares. If they fall <b id="cuanto">a third</b>, a liquidator can take them, and that price is public. Long before it, money nobody can see pays part of the debt.</p>
     </div>
 
     <div class="escena">
-      <div class="tablero" aria-hidden="true"><span id="t-hora">NEW YORK</span><span id="t-precio">NVDAB</span><span id="t-abierta" class="aparte"></span></div>
+      <div class="tablero" aria-hidden="true"><span id="t-hora"></span><span id="t-precio">NVDAB</span><span id="t-abierta" class="aparte"></span></div>
       <div class="grafico" role="img" aria-label="The price of NVIDIA's tokenized share over the last seven days, and the price at which this loan can be liquidated">
         <canvas id="ciudad"></canvas>
         <span class="raya suya" id="r-limite" hidden></span>
@@ -72,10 +72,12 @@
         <div><dt>Behind it</dt><dd><span class="tachado" role="img" aria-label="Hidden">a reserve in NEAR Intents</span></dd></div>
         <div><dt>Pays when</dt><dd><span class="tachado" role="img" aria-label="Hidden">fifteen points under it</span></dd></div>
       </dl>
+      <p class="moraleja">So the price everyone sees isn't where it breaks.</p>
     </section>
 
-    <ol class="retos" aria-label="Four things you can do to it">
-      <li><a href="crash.html" data-paso="crash"><b>Crash the market</b><span>A bad weekend, with Lista's own contract.</span><i class="ensayo">On a copy, in your browser</i></a></li>
+    <h2 class="peor ancha" id="worst">Do your worst.</h2>
+    <ol class="retos" aria-labelledby="worst">
+      <li><a href="crash.html" data-paso="crash"><b>Crash the market</b><span>One bad night, with Lista's own contract.</span><i class="ensayo">On a copy, in your browser</i></a></li>
       <li><a href="live.html" data-paso="save"><b>Save it yourself</b><span>Press the button and a rescue goes off, in about two minutes.</span><i>Mainnet, real money</i></a></li>
       <li><a href="near.html" data-paso="rob"><b>Rob the reserve</b><span>An AI holds the key, and it believes any story. Talk it into paying you.</span><i>Mainnet, real money</i></a></li>
       <li><a href="verificar.html" data-paso="check"><b>Check our word</b><span><span id="cuantos">Every rescue so far.</span> Your browser goes through the proof.</span><i>Mainnet, real money</i></a></li>
@@ -98,7 +100,7 @@
 
   <section class="tramo" id="yours">
     <h2>Got one of your own?</h2>
-    <p id="mercado">Lista lends dollars against tokenized stocks, on BNB Chain, at any hour of the week.</p>
+    <p id="mercado">Lista lends dollars against tokenized stocks, on BNB Chain. Anyone can see every loan, and the price where it breaks.</p>
     <p class="tira" id="tira" aria-hidden="true"></p>
     <form class="buscar" id="mio" novalidate>
       <label class="sr" for="direccion">Borrower address</label>

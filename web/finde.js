@@ -1,15 +1,15 @@
 'use strict';
-// The home page's weekend: the visitor borrows, hides a reserve and rings the bell. The chain it happens
+// «Crash»: the visitor borrows, hides a reserve and makes the price fall, one night. The chain it happens
 // on is in mundo.js; here it is only shown. Nothing is sent anywhere.
 (() => {
   const $ = (id) => document.getElementById(id);
   const A = window.shieldAbi;
   const ACCIONES = 74, PRECIO = 135, LIMITE = 0.75;
-  const PASOS = 44, VIERNES = 5, LUNES = 4, BARRAS = VIERNES + PASOS + LUNES;
-  const HORAS = 65.5; // from Friday's close to Monday's open
+  const PASOS = 44, TARDE = 5, AMANECER = 4, BARRAS = TARDE + PASOS + AMANECER;
+  const HORAS = 17.5; // from the close, at 16:00 in New York, to the next open
   const TOPE = 144, SUELO = 66; // dollars at the top and at the bottom of the drawing
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let prisa = false; // «Skip to Monday»
+  let prisa = false; // «Skip to the morning»
   const pausa = (ms) => new Promise((ok) => { const t = setInterval(() => { if (prisa || quieto || (ms -= 30) <= 0) { clearInterval(t); ok(); } }, 30); });
   const entero = (n) => Math.round(n).toLocaleString('en-US');
   const usd = (n) => '$' + entero(n);
@@ -17,7 +17,7 @@
   const corta = (d) => d.slice(0, 6) + '…' + d.slice(-4);
   const el = (t, props = {}, ...hijos) => { const e = document.createElement(t); Object.assign(e, props); e.append(...hijos); return e; };
 
-  // ----- the drawing: each building is an hour and a half, and its roof is the price
+  // ----- the drawing: each building is a stretch of the night, and its roof is the price
   const lienzo = $('lienzo'), g = lienzo.getContext('2d');
   const dibujo = { precios: [134.2, 135.9, 134.8, 135.4, 135], luces: 1, noche: 0, suya: null, mia: null, pagos: [], corte: null, ultima: 0 };
   const suerte = (i, j) => { const x = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -44,14 +44,14 @@
     // the buildings
     const b = ancho / BARRAS, hueco = b > 9 ? 1.5 : 1;
     d.precios.forEach((p, i) => {
-      const techo = y(p), fuera = i >= VIERNES && i < VIERNES + PASOS;
+      const techo = y(p), fuera = i >= TARDE && i < TARDE + PASOS;
       const tono = 0.9 + 0.2 * suerte(i, 11), de = (c) => c.map((v) => Math.min(255, v * tono));
       const muro = g.createLinearGradient(0, techo, 0, alto);
       muro.addColorStop(0, tinte(de([32, 60, 45]), de(fuera ? [30, 51, 40] : [24, 40, 32])));
       muro.addColorStop(1, tinte(de([16, 29, 22]), de([10, 17, 13])));
       g.fillStyle = muro;
       g.fillRect(x(i), techo, b - hueco, alto - techo);
-      // an antenna is the high of that hour and a half, like the wick of a candle
+      // an antenna is the high of that stretch, like the wick of a candle
       if (suerte(i, 5) > 0.55) { const h = y(p * (1 + 0.004 + 0.012 * suerte(i, 6))); g.fillRect(x(i) + (b - hueco) / 2 - (b > 9 ? 0.75 : 0.5), h, b > 9 ? 1.5 : 1, techo - h); }
       // the roofs, one after another, are the chart
       g.fillStyle = tinte([169, 220, 192], [62, 158, 112]);
@@ -106,6 +106,7 @@
   const traer = (async () => {
     if (!window.shieldEvm) await guion('evm.js');
     base = window.shieldBase || (await (await fetch('mundo.json')).json());
+    base = { ...base, hora: base.hora + 4 * 86_400 }; // the copy was made on a Friday, and this is a Tuesday
     await nueva();
   })();
   traer.catch(() => {});
@@ -137,7 +138,7 @@
   const pagos = () => $('v-quien').querySelector('ul');
   /** Shows one step, and leaves the keyboard on it. */
   const paso = (id) => {
-    for (const p of ['p-prestar', 'p-guardar', 'p-campana', 'p-noche', 'p-lunes']) $(p).hidden = p !== id;
+    for (const p of ['p-prestar', 'p-guardar', 'p-caida', 'p-noche', 'p-amanece']) $(p).hidden = p !== id;
     const f = $(id).querySelector('input:checked, input[type="range"], .suceso');
     if (f) f.focus({ preventScroll: true });
   };
@@ -191,23 +192,12 @@
       $('v-quien').replaceChildren(tachado(24));
       await pantallas();
       $('v-intento').textContent = n ? `You have hidden ${usd(n)}, and nothing new has appeared here.` : '';
-      paso('p-campana');
+      paso('p-caida');
     } catch (e) { fallo(e); }
   });
 
-  // ----- 3. the weekend
-  function campanada() {
-    try {
-      const c = new (window.AudioContext || window.webkitAudioContext)(), t = c.currentTime;
-      for (const golpe of [0, 0.42, 0.84]) for (const [f, v, d] of [[523, 0.1, 1.9], [1318, 0.06, 1.3], [2217, 0.035, 0.8], [3180, 0.02, 0.5]]) {
-        const o = c.createOscillator(), a = c.createGain();
-        o.frequency.value = f; a.gain.setValueAtTime(0, t + golpe); a.gain.linearRampToValueAtTime(v, t + golpe + 0.006); a.gain.exponentialRampToValueAtTime(0.0001, t + golpe + d);
-        o.connect(a).connect(c.destination); o.start(t + golpe); o.stop(t + golpe + d);
-      }
-      setTimeout(() => c.close(), 4000);
-    } catch (e) { /* no sound here: the bell is also seen */ }
-  }
-  /** The price along the weekend: calm at first, and most of the fall from Sunday on. */
+  // ----- 3. the night
+  /** The price through the night: calm at first, and most of the fall in the small hours. */
   function camino(caida) {
     const v = [];
     for (let i = 1; i <= PASOS; i++) {
@@ -235,7 +225,7 @@
     pintar(); rotular();
     if (!pagos()) $('v-quien').replaceChildren(el('ul', { className: 'pagos' }), tachado(24));
     pagos().append(el('li', {}, el('span', { textContent: cuando(r.hora) }), el('span', { textContent: usd(r.pagado) }), el('span', { textContent: corta(r.vault) })));
-    dice(`Shield pays ${usd(r.pagado)} of your debt.`, i <= VIERNES ? 'At the close, before any fall: with New York shut, it plans for another 10% down.' : `From an address that nobody had seen, and that is empty again. You're safe down to ${usd(r.despues.limite)}.`);
+    dice(`Shield pays ${usd(r.pagado)} of your debt.`, i <= TARDE ? 'Before any fall: outside New York’s regular hours, it plans for another 10% down.' : `From an address that nobody had seen, and that is empty again. You're safe down to ${usd(r.despues.limite)}.`);
     await pantallas(); lista();
     await pausa(1500);
   }
@@ -248,24 +238,23 @@
     await pausa(1900);
   }
 
-  $('p-campana').addEventListener('submit', async (ev) => {
+  $('p-caida').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const caida = Number(new FormData(ev.target).get('caida'));
     try {
-      campanada();
       const conReserva = mundo.reserva > 0;
       $('v-intento').textContent = ''; dibujo.suya = dibujo.mia[0][1]; dibujo.pagos = []; dibujo.corte = null; seLiquida = false;
       if (!conReserva) dibujo.mia = null;
-      paso('p-noche'); prisa = false; dice('New York is closed.', 'NVIDIA still trades on BNB Chain, and loans can be liquidated at any hour.');
+      paso('p-noche'); prisa = false; dice('It starts to fall.', 'NVIDIA trades on BNB Chain all night, and everyone can see where each loan breaks.');
       hora('noche'); mundo.cerrar(true); mundo.reloj(base.hora); tablero(base.hora, PRECIO); rotular();
       $('escena').scrollIntoView({ block: 'center', behavior: quieto ? 'auto' : 'smooth' });
       await anima(1500, (u) => { dibujo.noche = u; dibujo.luces = 1 - u; });
       await pausa(500);
       const primero = await mundo.vigilar();
-      if (primero) await alPagar(primero, VIERNES);
+      if (primero) await alPagar(primero, TARDE);
       const precios = camino(caida), vivos = new Set(['vecino', 'tu']);
       for (let k = 0; k < PASOS; k++) {
-        const t0 = performance.now(), p = precios[k], i = VIERNES + k;
+        const t0 = performance.now(), p = precios[k], i = TARDE + k;
         const h = base.hora + Math.round(((k + 1) / PASOS) * HORAS * 3600);
         mundo.reloj(h);
         await mundo.fijar(p);
@@ -281,21 +270,21 @@
         }
         await pausa(Math.max(0, 140 - (performance.now() - t0)));
       }
-      await lunes();
+      await amanece();
     } catch (e) { fallo(e); }
   });
 
-  async function lunes() {
+  async function amanece() {
     mundo.cerrar(false);
     hora('dia');
     await anima(1500, (u) => { dibujo.noche = 1 - u; dibujo.luces = u; });
     const p = mundo.w.precio;
-    for (let k = 0; k < LUNES; k++) { dibujo.precios.push(p * (1 + (suerte(k, 3) - 0.5) * 0.01)); pintar(); await pausa(70); }
+    for (let k = 0; k < AMANECER; k++) { dibujo.precios.push(p * (1 + (suerte(k, 3) - 0.5) * 0.01)); pintar(); await pausa(70); }
     const tu = await mundo.prestamo('tu'), el2 = await mundo.prestamo('vecino'), n = mundo.rescates.length;
     const pagado = mundo.rescates.reduce((s, r) => s + r.pagado, 0), v = mundo.ventas.find((z) => z.victima === 'vecino'), mia = mundo.ventas.find((z) => z.victima === 'tu');
     $('final').textContent = seLiquida
-      ? (n ? 'Monday. Your reserve ran out, and nobody can defend a loan with nothing.' : 'Monday. There was nothing behind your loan, and it is gone.')
-      : v ? `Monday. You still have your ${ACCIONES} shares.` : `Monday. Everybody still has their shares, and your loan is ${n ? 'safer than on Friday' : 'as it was'}.`;
+      ? (n ? 'Morning. Your reserve ran out, and nobody can defend a loan with nothing.' : 'Morning. There was nothing behind your loan, and it is gone.')
+      : v ? `Morning. You still have your ${ACCIONES} shares.` : `Morning. Everybody still has their shares, and your loan is ${n ? 'safer than last night' : 'as it was'}.`;
     const fila = (q, a, b, malo, color = true) => el('tr', {}, el('th', { scope: 'row', textContent: q }), el('td', { textContent: a, className: color ? (seLiquida ? 'suya' : 'mia') : '' }), el('td', { textContent: b, className: malo ? 'suya' : '' }));
     $('tabla-final').replaceChildren(
       fila('Shares left', cto(tu.acciones), cto(el2.acciones), !!v),
@@ -304,7 +293,7 @@
     $('b-abrir').hidden = !n;
     lista();
     if (window.shieldApp) window.shieldApp.hecho('crash');
-    paso('p-lunes');
+    paso('p-amanece');
     if (innerWidth < 860) $('cartera').scrollIntoView({ block: 'start', behavior: quieto ? 'auto' : 'smooth' });
   }
 

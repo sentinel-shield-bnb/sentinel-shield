@@ -2,6 +2,13 @@
 
 What changed in each version of Shield.
 
+## 0.20.1 (27 Dec 2026)
+
+- The site says first what Shield is for: everyone can see your loan and the price that breaks it, and nobody can see its Shield. [The problem](docs/PROBLEM.md) is written again from there, with a case of August 2026 in which one wallet pushed a price and $36.4 million of loans were liquidated. When Lista's liquidations came is in it too: nine in ten, on an ordinary day or night.
+- «Crash the market» is one bad night, and no longer a weekend.
+- The front page said that anyone could sell our shares if they fell enough. On our loan's market only a liquidator chosen by Lista can, and now it says so.
+- The first robbery through the AI, on mainnet, is in [the evidence](docs/EVIDENCE.md) and in [what NEAR Intents does here](docs/NEAR.md).
+
 ## 0.20.0 (26 Dec 2026)
 
 - Robbing the reserve is now a talk. An AI holds the key and is far too trusting, on purpose: visitors tell it a story, it believes it and gives the order, the same real one as before, and NEAR Intents refuses it because the owner never signed that address. The AI is the copilot's model, on NEAR AI Cloud, and what is written to it goes through the mixnet. It has no tool but that order, is told nothing secret and never writes the address. Without the AI, or for whoever would rather not talk, the button is still there.

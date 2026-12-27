@@ -13,8 +13,8 @@
   if (typeof document === 'undefined') return;
   function mirar() {
     const si = abierta(Date.now()), p = document.getElementById('hora-ny');
-    // on the weekend's page the light follows the bell (finde.js)
-    if (!document.documentElement.hasAttribute('data-campana')) {
+    // «Crash» has its own night (finde.js)
+    if (!document.documentElement.hasAttribute('data-su-hora')) {
       document.documentElement.dataset.hora = si ? 'dia' : 'noche';
       if (p) p.textContent = si ? 'New York’s regular session is open, so the lights are on here.' : 'New York’s regular session is closed, so the lights are down here.';
     }

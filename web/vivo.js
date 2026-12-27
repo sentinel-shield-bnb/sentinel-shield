@@ -42,6 +42,7 @@
     $('v-limite').textContent = `Below $${dos(limite)}, now $${dos(ahora)}`;
     if ($('cuanto')) $('cuanto').textContent = `${Math.round(caida)}%`;
     $('t-precio').textContent = `NVDAB ${ahora.toFixed(2)}`;
+    $('t-abierta').textContent = `BREAKS AT ${limite.toFixed(2)}`;
     pintar();
   }
 
@@ -70,7 +71,7 @@
     });
   }
 
-  // ----- the city, as in the weekend's (finde.js)
+  // ----- the city, as in «Crash» (finde.js)
   const lienzo = $('ciudad'), g = lienzo.getContext('2d');
   const suerte = (i, j) => { const x = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return x - Math.floor(x); };
   let ancho = 0, alto = 0;
@@ -129,8 +130,7 @@
   const reloj = () => {
     const f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
     const de = (t) => f.find((x) => x.type === t).value;
-    $('t-hora').textContent = `${de('weekday').toUpperCase()} ${de('hour')}:${de('minute')}`;
-    $('t-abierta').textContent = window.shieldCielo.abierta(Date.now()) ? 'NY AWAKE' : 'NY ASLEEP';
+    $('t-hora').textContent = `${de('weekday').toUpperCase()} ${de('hour')}:${de('minute')} NY`;
   };
 
   /** How the market is doing, in one line, and how many rescues there have been. */
@@ -142,7 +142,7 @@
     if (r && r.loans && r.loans.count) {
       const mill = (x) => (x >= 1e6 ? `$${(x / 1e6).toFixed(1)} million` : `$${Math.round(x).toLocaleString('en-US')}`);
       const acciones = (r.stocks || []).filter((s) => s.loans);
-      $('mercado').textContent = `${r.loans.count} loans on Lista today owe ${mill(r.loans.debtUsd)}${acciones.length ? ` against ${acciones.length} stocks and funds` : ''}, and each can be liquidated at any hour of the week.`;
+      $('mercado').textContent = `${r.loans.count} loans on Lista today owe ${mill(r.loans.debtUsd)}${acciones.length ? ` against ${acciones.length} stocks and funds` : ''}. Anyone can see every one of them, and the price where it breaks.`;
       const caben = innerWidth < 520 ? 7 : 15, resto = acciones.length - caben;
       $('tira').replaceChildren(...acciones.slice(0, caben).map((s) => window.shieldAccion(s.symbol)), ...(resto > 0 ? [`+${resto}`] : []));
     }

@@ -2,11 +2,11 @@
 
 > Shield pays a stock-backed loan down before it gets liquidated, from a reserve the market can't see. It runs on BNB Chain mainnet, with real money. Built for the BNB Chain Privacy Hackathon: NEAR Intents (Confidential DeFi), ZEC and Nym tracks.
 
-People borrow against tokenized stocks on Lista Lending, on BNB Chain. Lista can liquidate a loan at any hour of the week. Shield watches the loan every minute and repays just enough when liquidation gets close. The money waits in a NEAR Intents confidential balance and reaches the loan through a vault whose address exists on BNB Chain only from the transaction that rescues the loan. Before a rescue nobody can tell that the loan is defended, with how much or when. Afterwards anyone can verify it in a browser.
+People borrow against tokenized stocks on Lista Lending, on BNB Chain. Everyone can see every loan there, and the exact price where it breaks. Nobody can see its Shield. Shield watches the loan every minute and repays just enough when liquidation gets close. The money waits in a NEAR Intents confidential balance and reaches the loan through a vault whose address exists on BNB Chain only from the transaction that rescues the loan. Before a rescue nobody can tell that the loan is defended, with how much or when. Afterwards anyone can verify it in a browser.
 
 The website is one app around one real loan, ours. Four things can be done to it, with no wallet:
 
-- [Crash the market](https://shield.h10xindex.xyz/crash.html): a weekend on a copy of BNB Chain that runs in the page, with Lista's own lending contract. The only one of the four that is played.
+- [Crash the market](https://shield.h10xindex.xyz/crash.html): one bad night on a copy of BNB Chain that runs in the page, with Lista's own lending contract. The only one of the four that is played.
 - [Save it yourself](https://shield.h10xindex.xyz/live.html): a button that launches a real rescue on mainnet. It takes about two minutes.
 - [Rob the reserve](https://shield.h10xindex.xyz/near.html): an AI holds the key to the reserve and is far too trusting, on purpose. Visitors talk it into paying them; it orders NEAR Intents to pay, for real, and NEAR refuses, because the owner's passkey never signed that address.
 - [Check our word](https://shield.h10xindex.xyz/verificar.html): every rescue so far, checked by the browser against NEAR's public log and BNB Chain.

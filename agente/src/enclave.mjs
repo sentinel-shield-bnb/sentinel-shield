@@ -202,6 +202,11 @@ export function estadoEnclave({ datos, servicio }) {
     // who can launch a rescue from the website, besides the owner
     invitados: leerInvitados(datos).filter((i) => !i.quitado && Date.now() <= Date.parse(i.hasta)).map((i) => ({ nombre: i.nombre, publico: Boolean(i.publico), usos: i.usos, cantidad: i.cantidad, hasta: i.hasta, hechos: pedidos(datos).filter((p) => p.invitado === i.id && p.estado === "done").length })),
     boton: { ahora: estaAbierto(datos), porHora: porHora(datos) },
+    // the ZEC that waits in the reserve, as the last pass saw it, and the last that was sold
+    garantia: (() => {
+      const g = de("garantia.json"), z = de("saldos.json")?.zec, v = (de("ventas.json") ?? []).findLast((x) => x.estado === "done");
+      return { activa: Boolean(g?.activa), cantidad: g?.activa ? z?.cantidad ?? null : null, valor: z?.valor ?? null, cuenta: z?.cuenta ?? null, ultima: v ? { cuando: v.hecha, cambio: v.cambio, por: v.por, para: v.para } : null };
+    })(),
     // the AI anybody can try to fool, and what has come of it
     charla: { abierta: charlaAbierta(datos), robos: cuentaDeRobos(datos) },
     // the loans the server defended: the console offers to protect them again from here

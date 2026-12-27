@@ -1,10 +1,11 @@
 // The policy the owner signs: the agent can only withdraw BSC USDT or USDC to the addresses of its
-// vaults, within a daily USD budget and a per-payment limit.
+// vaults, within a daily USD budget and a per-payment limit. With the invisible collateral on
+// (garantia.mjs), it can also change ZEC and dollars into each other inside the confidential balance.
 import { createHash } from "node:crypto";
 import { CADENA, USDT_DECIMALES, ZEC_ASSET, moneda, monedaDeAsset as deReserva } from "./config.mjs";
 
 const DIRECCION = /^0x[0-9a-fA-F]{40}$/;
-/** To word the rules: the reserve's currencies, and ZEC while a way out is open (retirada.mjs). */
+/** To word the rules: the reserve's currencies, and ZEC, with the invisible collateral or while a way out is open. */
 const monedaDeAsset = (a) => deReserva(a) ?? (a === ZEC_ASSET ? { simbolo: "ZEC", decimales: 8, red: "Zcash" } : null);
 
 /** "12.5" -> atomic units (bigint) with `decimales`. Digits and one dot only. */
@@ -65,6 +66,36 @@ export function construirPolitica(p) {
   };
 }
 
+/**
+ * The same rules with the invisible collateral: the agent may also `swap`, up to `tope` ZEC (atomic) at once.
+ * What can leave the balance, and where to, stays as it was. A sale and the payment it is for both count in the
+ * day's budget, `diario`.
+ */
+export function conGarantia(politica, { tope, diario }) {
+  return {
+    ...politica,
+    actions: [...new Set([...politica.actions, "swap"])],
+    assets: [...new Set([...politica.assets, ZEC_ASSET])],
+    limits: { ...politica.limits, per_transaction: { ...politica.limits?.per_transaction, [ZEC_ASSET]: String(tope) } },
+    budget: { ...politica.budget, daily_usd: String(diario) },
+  };
+}
+
+/** And without it. `diario`: the day's budget there was before. */
+export function sinGarantia(politica, { diario }) {
+  const { [ZEC_ASSET]: _, ...limites } = politica.limits?.per_transaction ?? {};
+  return {
+    ...politica,
+    actions: politica.actions.filter((a) => a !== "swap"),
+    assets: politica.assets.filter((a) => a !== ZEC_ASSET),
+    limits: { ...politica.limits, per_transaction: limites },
+    budget: { ...politica.budget, daily_usd: diario ?? politica.budget?.daily_usd ?? null },
+  };
+}
+
+/** Whether some rules let the agent change ZEC inside the balance. */
+export const cambiaZec = (politica) => Boolean(politica?.actions?.includes("swap") && activosDe(politica).includes(ZEC_ASSET));
+
 /** The addresses the policy allows withdrawing to on BSC. */
 export function destinosDe(politica) {
   return (politica?.destinations?.list ?? [])
@@ -81,8 +112,9 @@ export function resumir(politica) {
   l.push(`Assets: ${activos.length ? activos.map(nombre).join(", ") : politica.assets}`);
   for (const a of activos) {
     const maximo = politica.limits?.per_transaction?.[a];
-    if (maximo) l.push(`At most ${deAtomico(maximo, monedaDeAsset(a)?.decimales ?? USDT_DECIMALES)} ${monedaDeAsset(a)?.simbolo ?? a} per payment`);
+    if (maximo) l.push(`At most ${deAtomico(maximo, monedaDeAsset(a)?.decimales ?? USDT_DECIMALES)} ${monedaDeAsset(a)?.simbolo ?? a} ${politica.actions.includes("swap") ? "at once" : "per payment"}`);
   }
+  if (politica.actions.includes("swap")) l.push("Changes between currencies happen inside the confidential balance: nothing leaves it. NEAR's rules limit how much is spent in them, not what is bought or at what price");
   l.push(`Budget: ${politica.budget.daily_usd ?? "no"} USD per day · at most ${politica.max_actions_per_hour ?? "unlimited"} actions per hour`);
   l.push(`Destinations (${politica.destinations.mode}):`);
   for (const d of politica.destinations.list) l.push(`  ${d.action} on ${d.chain === "zec" ? "Zcash" : d.chain ?? "NEAR Intents"} to ${d.address}`);

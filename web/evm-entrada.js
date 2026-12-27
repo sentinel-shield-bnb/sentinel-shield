@@ -1,5 +1,6 @@
 // The sandbox's chain: an Ethereum virtual machine that lives in the page (ethereumjs, MPL-2.0), with
-// its accounts in memory. It signs, runs and hashes transactions as a node would, one per block.
+// its accounts in memory. It signs, runs and hashes transactions as a node would, one per block. And, for
+// the wallet that a passkey opens, it signs them for the real BNB Chain.
 /*! ethereumjs 10.2.0 (Mozilla Public License 2.0). Its source: https://github.com/ethereumjs/ethereumjs-monorepo */
 import { createEVM } from '@ethereumjs/evm';
 import { runTx, createVM } from '@ethereumjs/vm';
@@ -84,4 +85,15 @@ async function crear({ cadena, estado = null, bloque = 1, hora = 0 }) {
   };
 }
 
-globalThis.shieldEvm = { crear };
+/**
+ * For the wallet that a passkey opens (cartera.js): signs one transaction for a real chain, here in the page.
+ * Returns it ready to be sent, and its hash.
+ */
+function firmar({ clave, cadena, nonce, precioGas, gas, a, valor = 0n, datos = '0x' }) {
+  const common = createCustomCommon({ chainId: cadena }, Mainnet, { hardfork: Hardfork.Cancun });
+  const tx = createLegacyTx({ nonce, gasPrice: precioGas, gasLimit: gas, to: createAddressFromString(a), value: valor, data: hexToBytes(datos) }, { common }).sign(hexToBytes(clave));
+  return { cruda: bytesToHex(tx.serialize()), hash: bytesToHex(tx.hash()) };
+}
+const direccion = (clave) => createAddressFromPrivateKey(hexToBytes(clave)).toString();
+
+globalThis.shieldEvm = { crear, firmar, direccion };

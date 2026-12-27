@@ -77,8 +77,9 @@
     return r && r.ok ? r.json() : null;
   }
 
+  /** Returns the payment's receipt once checked, with its decision, for what depends on it. */
   async function comprobarPago(lista, L, pago) {
-    let detalle = null;
+    let detalle = null, comprobado = null;
     const prueba = await leerPrueba(pago.proof);
     if (!prueba) {
       fila(lista, null, 'Paid from the NEAR Intents confidential balance', ['Operation ', el('code', {}, pago.nearOperation), ". Its receipt from NEAR's log is not published yet."]);
@@ -86,6 +87,7 @@
       const N = window.shieldNear;
       try {
         const v = await N.comprobarPrueba(prueba);
+        comprobado = { v, decision: prueba.decision };
         for (const p of C.revisarPago(L, pago, v, prueba.decision, { referenciaDe: N.referenciaDe, plan: window.shieldAbi.plan, aPct: window.shieldAbi.aPct, dia })) fila(lista, p.ok, p.titulo, p.detalle);
         const textos = [JSON.stringify(v.terminos, null, 2), prueba.decision && JSON.stringify(JSON.parse(prueba.decision), null, 2)].filter(Boolean);
         detalle = el('li', { class: 'mas' }, el('details', {}, el('summary', {}, textos.length > 1 ? 'What NEAR logged, and the decision' : 'What NEAR logged'), textos.map((t) => el('pre', {}, t))));
@@ -102,6 +104,24 @@
       fila(lista, llego > 0n && (!debia || C.resumida(C.unidades(llego)) === debia), 'BNB Chain shows the payment', [`${C.resumida(C.unidades(llego))} ${simbolo} reached the vault's address in `, enlaceTx(pago.paymentTx, corta(pago.paymentTx)), `, in block ${parseInt(x.r.blockNumber, 16).toLocaleString('en-US')}. Read from ${x.nodo}, not from Shield.`]);
     }
     if (detalle) lista.append(detalle);
+    return comprobado;
+  }
+
+  // the ZEC that was sold for a rescue: its invisible collateral, until then
+  async function comprobarVenta(lista, u, pago) {
+    const c = u.collateral;
+    const prueba = await leerPrueba(c.proof);
+    if (!prueba || !pago) {
+      fila(lista, null, 'ZEC nobody had seen was sold for it', [`${C.resumida(c.sold, 8)} ZEC for ${C.resumida(c.bought)} ${u.asset}, operation `, el('code', {}, c.nearOperation), ". Its receipt from NEAR's log is not published yet."]);
+      return;
+    }
+    try {
+      const v = await window.shieldNear.comprobarPrueba(prueba);
+      for (const p of C.revisarVenta(u, v, pago.v, pago.decision)) fila(lista, p.ok, p.titulo, p.detalle);
+      lista.append(el('li', { class: 'mas' }, el('details', {}, el('summary', {}, 'What NEAR logged'), el('pre', {}, JSON.stringify(v.terminos, null, 2)))));
+    } catch (e) {
+      fila(lista, false, "NEAR's log holds the sale", `The published receipt does not prove it: ${e.message}.`);
+    }
   }
 
   async function comprobar(L, vault, destino) {
@@ -123,7 +143,8 @@
     const u = L.lastRescue || {};
     const ad = u.prefunded;
     if (ad && ad.nearOperation) await comprobarPago(grupo(`Money set aside, on ${dia(ad.at)}`), L, ad);
-    if (u.nearOperation) await comprobarPago(grupo('The payment'), L, { nearOperation: u.nearOperation, paymentTx: u.paymentTx, amount: u.paid, proof: u.proof });
+    const pago = u.nearOperation ? await comprobarPago(grupo('The payment'), L, { nearOperation: u.nearOperation, paymentTx: u.paymentTx, amount: u.paid, proof: u.proof }) : null;
+    if (u.collateral) await comprobarVenta(grupo('The invisible collateral'), u, pago);
 
     const rescate = grupo('The rescue');
     const y = await reciboBnb(rescate, L.revealTx, 'The rescue on BNB Chain');
@@ -154,7 +175,7 @@
     const quien = !r ? '' : r.orderedBy === 'guest' ? 'launched by a guest' : r.orderedBy || x.vault.toLowerCase() === PRIMERO ? 'by hand' : 'on its own';
     return el('li', {}, el('a', { href: '#vault=' + x.vault, 'aria-current': puesta ? 'true' : null },
       el('strong', {}, r ? `${usd(r.repaid)} ${r.asset || ''} paid` : corta(x.vault)),
-      el('span', {}, r ? `${deDia(r.at)}, ${quien}. Debt from ${usd(r.debtBefore)} to ${usd(r.debtAfter)}` : `Seal opened on ${deDia(x.revealedAt)}`),
+      el('span', {}, r ? `${deDia(r.at)}, ${quien}${r.collateral ? `, with ${C.resumida(r.collateral.sold, 4)} ZEC nobody had seen` : ''}. Debt from ${usd(r.debtBefore)} to ${usd(r.debtAfter)}` : `Seal opened on ${deDia(x.revealedAt)}`),
       el('b', {}, puesta ? 'Checked below' : 'Check it')));
   }
 

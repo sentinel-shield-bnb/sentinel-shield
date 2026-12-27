@@ -6,7 +6,7 @@ On [Lista Lending](https://lista.org), as on every lending market of a public ch
 
 > price = debt / (shares × limit)
 
-[Our website does it](https://shield.h10xindex.xyz/radar.html) for any address on Lista, in the visitor's own browser, and so can any bot. When the price gets there, a liquidator repays the debt and takes shares worth more than what they paid: 8.11 % more in the NVDAB/USDC market, where our own loan is.
+[Our website does it](https://shield.h10xindex.xyz/app.html) for any address on Lista, in the visitor's own browser, and so can any bot. When the price gets there, a liquidator repays the debt and takes shares worth more than what they paid: 8.11 % more in the NVDAB/USDC market, where our own loan is.
 
 ## 2. And a price can be pushed
 
@@ -51,7 +51,7 @@ What a fall does to a loan in the NVDAB/USDC market (read on-chain with `shield 
 | --- | --- | --- |
 | LTV 65 %, 10 points of margin | LTV 75 %: liquidatable | LTV 78.3 %: liquidated, and the borrower pays an 8.11 % incentive on the liquidated amount |
 
-It isn't a problem of weekends. This is when Lista's liquidations came, by New York's calendar, as [the radar](https://shield.h10xindex.xyz/radar.html#radar) counts them:
+It isn't a problem of weekends. This is when Lista's liquidations came, by New York's calendar, as [the radar](https://shield.h10xindex.xyz/data.html#radar) counts them:
 
 | When | Liquidations |
 | --- | --- |

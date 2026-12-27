@@ -53,7 +53,7 @@
 <main>
   <section id="recarga" class="hero corta" hidden>
     <h1>Top up the reserve</h1>
-    <p class="lead">Send ZEC from a shielded balance. It turns into USDC and waits in the confidential reserve, where nobody can see it or tell who sent it.</p>
+    <p class="lead" id="entrada">Send ZEC from a shielded balance. It turns into USDC and waits in the confidential reserve, where nobody can see it or tell who sent it.</p>
     <div id="papeleta" class="papel papeleta"></div>
     <ol id="pasos" class="pasos" aria-label="How far the top-up has come"></ol>
     <p class="nota">Shield's server got this address from NEAR Intents and wrote it here: a link made by someone else opens nothing. Whoever has this link sees this top-up, never the reserve.</p>
@@ -61,8 +61,8 @@
 
   <div id="publica">
     <section class="hero corta">
-      <h1>Fill the reserve with shielded ZEC</h1>
-      <p class="lead">A reserve is only as private as the deposit that filled it. From a shielded Zcash balance there is no sender to follow.</p>
+      <h1>Your ZEC, behind your loan. Nobody knows.</h1>
+      <p class="lead">Send it from a shielded balance and there is no sender to follow. It waits as ZEC in a reserve nobody can see, and only what the loan needs is ever sold.</p>
     </section>
 
     <section id="ejemplo" hidden>
@@ -78,8 +78,9 @@
           <thead><tr><th scope="col">Step</th><th scope="col">In the open</th><th scope="col">Hidden</th></tr></thead>
           <tbody>
             <tr><th scope="row">ZEC goes to a one-time address</th><td data-l="In the open">How much, and when</td><td data-l="Hidden" class="priv">Who sent it</td></tr>
-            <tr><th scope="row">NEAR Intents turns it into USDC</th><td data-l="In the open">That it was a deposit, and an account number</td><td data-l="Hidden" class="priv">Whose account it is, and what for</td></tr>
-            <tr><th scope="row">It waits in the reserve</th><td data-l="In the open">Nothing</td><td data-l="Hidden" class="priv">How much there is, and which loan it defends</td></tr>
+            <tr><th scope="row">NEAR Intents takes it in</th><td data-l="In the open">That it was a deposit, and an account number</td><td data-l="Hidden" class="priv">Whose account it is, and what for</td></tr>
+            <tr><th scope="row">It waits in the reserve, as ZEC</th><td data-l="In the open">Nothing</td><td data-l="Hidden" class="priv">How much there is, and which loan it stands behind</td></tr>
+            <tr><th scope="row">The loan needs money, and just enough is sold</th><td data-l="In the open">Nothing</td><td data-l="Hidden" class="priv">That anything was sold, and at what price</td></tr>
             <tr><th scope="row">It repays the loan on BNB Chain</th><td data-l="In the open">USDC reaches an address with no history, and the debt goes down</td><td data-l="Hidden" class="priv">That it was ever ZEC, and how much is left</td></tr>
           </tbody>
         </table>
@@ -87,15 +88,17 @@
     </section>
 
     <section id="run">
-      <h2>One command</h2>
-      <pre class="orden">shield-agente deposit --from zec</pre>
-      <p class="intro">It prints a link to a page like this one, with the QR code and every step until the money is in the reserve. Pay from Zodl, or press the button if this browser has NoirWallet.</p>
+      <h2>Two orders</h2>
+      <pre class="orden">shield-agente zec on
+shield-agente deposit --from zec --keep</pre>
+      <p class="intro">The first one is signed with Face ID: the agent may sell ZEC inside the reserve, and what leaves still goes to the owner's sealed vaults alone. The second prints a link to a page like this one, with the QR code and every step. Pay from Zodl, or press the button if this browser has NoirWallet.</p>
+      <p class="intro">Without <span class="mono">--keep</span> the ZEC turns into USDC on its way in. Shield counts on half of what your ZEC is worth, because it can fall on the same day as your shares.</p>
     </section>
 
     <section id="back">
       <h2>And back</h2>
       <pre class="orden">shield-agente cash-out --to u1…</pre>
-      <p class="intro">Inside the confidential balance the USDC turns into ZEC, and it leaves for the owner's shielded address. Nothing happens on BNB Chain. The owner signs twice with Face ID: to open that one way out, and some minutes later to close it.</p>
+      <p class="intro">The ZEC you kept goes back as it came. If the reserve is in USDC, it turns into ZEC inside the confidential balance first. Either way it leaves for the owner's shielded address, and nothing happens on BNB Chain. The owner signs twice with Face ID: to open that one way out, and some minutes later to close it.</p>
       <p class="intro">Done on mainnet on 26 December 2026: 2 USDC of our reserve reached our own shielded address as 0.0019 ZEC. <a href="https://mainnet.zcashexplorer.app/transactions/f81731356841c87e52e778b315a3ecffd070ef3c27d9429ffa9803ac10ef9b23">The transaction</a> names neither the reserve nor who received it.</p>
     </section>
 
@@ -114,7 +117,7 @@
 
 <footer class="pie">
   <p id="hora-ny"></p>
-  <p><a href="radar.html">Your own loan</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's side</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
+  <p><a href="app.html">Your own loan</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's side</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
   <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
 </footer>
 </body>

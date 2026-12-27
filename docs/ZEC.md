@@ -1,12 +1,14 @@
-# Fill the reserve with shielded ZEC
+# ZEC behind a loan
 
-Shield defends a loan on BNB Chain from a private reserve. This page is about topping that reserve up with ZEC from a shielded balance, and about [taking it back out](#the-way-back) to one. The page a user sees is https://shield.h10xindex.xyz/zec.html.
+Shield defends a loan on BNB Chain with money that nobody can see. This page is about ZEC in that role: how it gets there from a shielded balance, how it can [stay in ZEC until the loan needs it](#collateral-nobody-can-see), and how it [goes back](#the-way-back) to a shielded address. The page a user sees is https://shield.h10xindex.xyz/zec.html.
 
 ## Why ZEC
 
 A private reserve is only as private as the deposit that filled it. A deposit from BNB Chain, or from Base, comes from an address, and that address has a history: whoever looks can walk back from the reserve to its owner. Our own first deposit did exactly that (it came from the borrower's wallet, see [THREAT_MODEL.md, R1](THREAT_MODEL.md#7-residual-risks)).
 
 A shielded Zcash balance has no address to walk back to. So ZEC gives a borrower on BNB Chain something BNB Chain can't: money with no sender, that only shows up when it repays the loan.
+
+And whoever holds ZEC wants to go on holding it. A reserve in dollars asks them to sell first, for a rescue that may never come. Here they don't.
 
 ## The flow
 
@@ -32,6 +34,31 @@ NEAR keeps a receipt of the top-up in its public log. The owner can show one on 
 | NEAR Intents turns it into USDC | That the address was a NEAR Intents deposit, and the number of the account it credits | Whose account that is, and what the money is for |
 | It waits in the confidential balance | Nothing | How much there is, and which loan it defends |
 | Shield repays the loan | USDC reaches an address with no history on BNB Chain, and one transaction repays the debt | That it was ever ZEC, and how much is left |
+
+## Collateral nobody can see
+
+On Lista, what backs a loan is there for everyone: how many shares, and the price at which somebody can take them. Since v0.21 there can be a second collateral behind the same loan, and nobody can tell that it exists. It is ZEC, in a NEAR Intents confidential balance. It stays ZEC, and its owner's, until the loan needs dollars.
+
+```bash
+shield-agente zec on                      # one Face ID: the rules let the agent change ZEC and dollars into each other
+shield-agente deposit --from zec --keep   # the ZEC arrives, and stays
+```
+
+**One rule.** If the dollars at hand reach, the rescue is paid with them and leaves at once; then, in no hurry, the agent sells the ZEC that the next one would take. If they don't reach, it sells ZEC on the spot for that whole rescue. Not for the part that was missing: the sale is published with the rescue, and the missing part would tell how many dollars there were.
+
+**What it sells, and at what price.** What a rescue takes and no more, as an exact amount of ZEC with a floor: under NEAR's own quote the swap doesn't happen. Every sale is compared first with NEAR's price for ZEC. In a rescue it can go up to 15 % under it, because losing the shares costs more; any other sale waits for a better moment at 4 %.
+
+**What it is worth to Shield: half.** ZEC can fall when the shares do. Between 5 October and 15 December 2026 NVIDIA lost 51 % and ZEC 54 %, and in ZEC's worst month since July it lost 48 % (Kraken's daily prices). So the panel, the alerts and the plan count each ZEC at half its price.
+
+**Proof.** The decision behind a payment names the sale that paid for it, and the payment carries that decision's hash. So the visitor's browser goes from one to the other: NEAR's receipt of the payment, the decision, and NEAR's receipt of the sale, with the ZEC that left and the dollars that came in.
+
+| | Anyone can see | What stays private |
+| --- | --- | --- |
+| Before a rescue | Nothing | That there is any ZEC, and how much |
+| In a rescue paid with dollars | What any rescue shows | That ZEC was sold afterwards for the next one |
+| In a rescue paid with ZEC | That it was, how much was sold and what it gave | How much is left |
+
+**Why not gold, or the shares themselves?** We looked. NEAR Intents lists tokenized gold and stocks too, but no sale of 2 or 20 dollars of stocks had a price on a Sunday (27 December 2026), and shares fall with the loan they would defend. Of what can be sold at any hour in small amounts, only ZEC arrives without a sender.
 
 ## The way back
 
@@ -85,6 +112,7 @@ The page needs the site too (`deploy/instalar_web.sh`). Without it the command s
 | The page: QR code, amount, NoirWallet, each step | [`web/zec.html`](../web/zec.html), [`web/zec.js`](../web/zec.js) |
 | NEAR's receipt, checked in the browser | [`agente/src/recibo.mjs`](../agente/src/recibo.mjs), bundled with NEAR's SDK into `web/near.js` |
 | The way back: the change, the payment, the two signatures | [`agente/src/retirada.mjs`](../agente/src/retirada.mjs), [`agente/src/zcash.mjs`](../agente/src/zcash.mjs); [`retirada.test.mjs`](../agente/test/retirada.test.mjs) |
+| The collateral in ZEC: when to sell, how much, at what price, and a sale whose answer got lost | [`agente/src/garantia.mjs`](../agente/src/garantia.mjs); [`garantia.test.mjs`](../agente/test/garantia.test.mjs) |
 | From the reserve to the loan | [`agente/src/defensa.mjs`](../agente/src/defensa.mjs): `rescate`; [`contracts/src/ShieldVault.sol`](../contracts/src/ShieldVault.sol) |
 
 **NoirWallet.** The page talks to the extension directly (`window.noirwallet.zcash`), with the two requests its own [wallet adapter](https://github.com/NoirWallet/zcash-wallet-adapter) makes: `zcash_requestAccounts`, then `zcash_sendTransaction` with `fundingSource: "shielded"`. We don't bundle the adapter because it has no licence yet; the day it has one, it can take the place of those thirty lines.
@@ -93,6 +121,7 @@ The page needs the site too (`deploy/instalar_web.sh`). Without it the command s
 
 ## State
 
+- **The collateral in ZEC is new in v0.21.0** (27 December 2026): built and tested, with no rescue of its own on mainnet yet. The change it is made of has run there in the other direction, dollars into ZEC inside the confidential balance, on 26 December (below).
 - **Used on mainnet on 23 December 2026.** 0.025 ZEC, paid from Zodl's shielded balance, became 17.73 USDC in our demo loan's reserve three minutes later. The [Zcash transaction](https://mainnet.zcashexplorer.app/transactions/d33b9b93dec0a3f5ef8a2a85e2922547533bf4ecf3c0ebd767da05341922de32) shows an amount reaching a one-time address, and no sender. NEAR's receipt is on the [ZEC page](https://shield.h10xindex.xyz/zec.html), where your browser checks it.
 - **Again on 24 December 2026, with NoirWallet, and all the way to a rescue.** 0.0015 ZEC left its shielded balance at 08:55:32 UTC and was 1.0885 USDC in the reserve 2 minutes 50 seconds later. The [Zcash transaction](https://mainnet.zcashexplorer.app/transactions/452eb1977083ad1d60703f654bf4d4268b0bd09b049e2a40dc658cdc5cdbc875) has no transparent input: 0.001536 ZEC leaves the shielded pool, 0.0015 of it for the one-time address and the rest for the fee. Three hours later that reserve paid [a rescue of our loan](https://bscscan.com/tx/0xb7949de7e60b0eac6eb872c4e12a706e9589684aa49a8471881aa7754b6e7634) on BNB Chain, on its own and from inside the enclave.
 - That payment was sent from NoirWallet's own *Shielded Send*, to the address our page had given. The page's button had connected with the extension and asked it for the payment, with the right address, amount and shielded source, but the extension stopped at a *Retry* with no message while its node caught up with the network. The page now says what to do then.
@@ -102,6 +131,9 @@ The page needs the site too (`deploy/instalar_web.sh`). Without it the command s
 
 ## Limits
 
+- ZEC and the shares can fall together, and this autumn they did. That is why half of its price is what counts, and why it is worth keeping some dollars too: they pay at once.
+- A sale takes its time and has a cost. On 27 December 2026 1Click estimated 12 seconds, and the price was some 1.5 % under the market's, the same for 2 dollars as for 200. A rescue waits for its sale. After five minutes without an end, it pays with the dollars there are.
+- The rules that NEAR enforces limit what the agent spends, not what it buys or at what price. So a thief with the agent's key could change the money badly, up to the day's budget. They still couldn't take any of it out: [R23](THREAT_MODEL.md#7-residual-risks).
 - The ZEC leaves the shielded pool to reach the one-time address, so its amount and time are public on Zcash. NEAR Intents gives transparent addresses for ZEC.
 - ZEC sent from a transparent address brings that address's history with it. Shield it first, and let it rest: ZEC that enters the shielded pool and leaves it minutes later, in a similar amount, can be paired by the clock. Ours, made to be recorded, waited minutes or hours. A real one should wait days.
 - A top-up and a rescue close in time and size can be matched. Fill the reserve early, with more than one rescue takes. `prefund` moves the payment to the vault away from the rescue, too.

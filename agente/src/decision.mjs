@@ -15,10 +15,11 @@ export const NOTA = "Shield: the reason is the salted hash in the reference, pub
 /**
  * @param {{que: "rescue"|"prefund"|"manual", x: object, p: object, paga: bigint, repago?: bigint, habia?: bigint, simbolo: string, ahora: number}} o
  *   x: the protected loan (its rules); p: the watcher's plan; paga: what this payment sends; habia: what
- *   the vault already held.
+ *   the vault already held; venta: the ZEC sold for it (garantia.mjs), if it was all paid with that. The
+ *   payment carries the hash of this text, so it also vouches for which sale it was.
  * @returns {{texto: string, referencia: string}}
  */
-export function escribirDecision({ que, x, p, paga, repago = 0n, habia = 0n, simbolo, ahora }) {
+export function escribirDecision({ que, x, p, paga, repago = 0n, habia = 0n, venta = null, simbolo, ahora }) {
   const texto = JSON.stringify({
     format: FORMATO,
     what: que,
@@ -41,6 +42,7 @@ export function escribirDecision({ que, x, p, paga, repago = 0n, habia = 0n, sim
     plan: { assumedDropPct: p.caida_pct, ltvPct: p.ltv_pct ?? null, forecastLtvPct: p.ltv_previsto_pct ?? null, repay: repago.toString() },
     vaultHeld: habia.toString(),
     pay: paga.toString(),
+    ...(venta ? { sold: { asset: "ZEC", amount: venta.sale, for: simbolo, got: venta.entra, nearOperation: venta.op, at: venta.hecha } } : {}),
     salt: randomBytes(32).toString("hex"),
   });
   return { texto, referencia: referenciaDe(texto) };

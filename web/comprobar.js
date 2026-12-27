@@ -174,7 +174,35 @@
     });
     return pasos;
   }
+  const ZEC = 'nep141:zec.omft.near';
+  /**
+   * What NEAR's receipt says about the ZEC that was sold for a rescue (its invisible collateral): `u` is the rescue,
+   * `v` the sale's receipt and `pago` the payment's, both already known to be in NEAR's log. The payment carried the
+   * hash of a decision that names the sale, and the sale is an earlier leaf of the log.
+   */
+  function revisarVenta(u, v, pago, decision) {
+    const t = v.terminos, c = u.collateral, m = MONEDAS[u.asset];
+    const d = decision ? JSON.parse(decision).sold : null;
+    const vendido = resumida(unidades(BigInt(t.amount || 0), 8), 8), comprado = resumida(unidades(BigInt(t.amount_out || t.min_amount_out || 0)), 4);
+    const esta = t.type === 'swap' && t.origin_asset === ZEC && Boolean(m) && t.destination_asset === m.asset && v.id === c.nearOperation && t.confidential === true;
+    const nombrada = Boolean(d) && d.nearOperation === v.id && d.amount === t.amount && (!t.amount_out || d.got === t.amount_out);
+    const antes = BigInt(v.hoja) < BigInt(pago.hoja);
+    const n = (x) => Number(x).toLocaleString('en-US');
+    return [{
+      ok: esta,
+      titulo: 'ZEC nobody had seen was sold for it',
+      detalle: esta
+        ? `${vendido} ZEC became ${comprado} ${u.asset} inside a confidential balance. It is leaf ${n(v.hoja)} of NEAR's public log, and it names no account. Until this rescue, nothing said that this loan had ZEC behind it.`
+        : 'The receipt is genuine, but it is not of a sale of ZEC in a confidential balance.',
+    }, {
+      ok: nombrada && antes,
+      titulo: 'This sale, and for this rescue',
+      detalle: !nombrada ? 'The decision that the payment vouches for names another sale, or none.'
+        : !antes ? 'NEAR logged the sale after the payment.'
+          : `The decision whose hash the payment carried names this very sale, and NEAR logged it before the payment (leaf ${n(pago.hoja)}).`,
+    }];
+  }
   const corta = (h) => `${h.slice(0, 6)}…${h.slice(-4)}`;
 
-  global.shieldComprobar = { sello, direccionVault, leerRecibo, recibido, rehacerDecision, revisarPago, unidades, resumida, MONEDAS, TOPICO_CREADA, TOPICO_DEFENDIDA, TOPICO_TRANSFER };
+  global.shieldComprobar = { sello, direccionVault, leerRecibo, recibido, rehacerDecision, revisarPago, revisarVenta, unidades, resumida, MONEDAS, TOPICO_CREADA, TOPICO_DEFENDIDA, TOPICO_TRANSFER };
 })(typeof window !== 'undefined' ? window : globalThis);

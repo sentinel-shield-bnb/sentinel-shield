@@ -99,7 +99,7 @@ export class ApiFalsa {
     this.trampa = trampa; // "politica": the preview shows a policy other than the signed one
     // as on mainnet, when a test asks for it: the wait between two changes of rules, how long the new ones
     // take to be in force, the changes that go through the wallet's contract, and a stricter trial of a payment
-    Object.assign(this, { enfriamiento: 0, tarda: 0, enCadena: false, ensayoEstricto: false });
+    Object.assign(this, { enfriamiento: 0, tarda: 0, enCadena: false, ensayoEstricto: false, precioZec: 612.4 });
     this.saldo = 0n;
     this.retiradas = [];
     this.peticiones = [];
@@ -141,7 +141,7 @@ export class ApiFalsa {
     if (m === "GET" && p === "/v1/tokens") return { cuerpo: { data: [
       ...[USDT_BSC, USDC_BSC].map((asset_id, i) => ({ asset_id, symbol: i ? "USDC" : "USDT", decimals: 18, blockchain: "bsc", price: 1, price_updated_at: null, price_expires_at: null })),
       { asset_id: USDC_BASE, symbol: "USDC", decimals: 6, blockchain: "base", price: 1, price_updated_at: null, price_expires_at: null },
-      { asset_id: ZEC_ASSET, symbol: "ZEC", decimals: 8, blockchain: "zec", price: 612.4, price_updated_at: null, price_expires_at: null },
+      { asset_id: ZEC_ASSET, symbol: "ZEC", decimals: 8, blockchain: "zec", price: this.precioZec, price_updated_at: null, price_expires_at: null },
     ] } };
     if (m === "GET" && p === "/v1/whoami") return { cuerpo: { api_key_id: "a".repeat(64), tenant_id: this.tenant } };
     if (m === "POST" && p === "/v1/generate-intent") return this.generar(c);
@@ -155,8 +155,12 @@ export class ApiFalsa {
       if (!a) return err(404, "agent_not_found", "request", "no agent");
       const sub = ag[2] ?? "";
       if (m === "GET" && sub === "") return { cuerpo: { id: a.id, name: a.nombre, status: a.status, archived: false, deleted: false, owner: a.dueno } };
-      if (m === "GET" && sub === "/policy") return { cuerpo: { wallet_id: "w", revision: a.revision ?? 1, policy_hash: shaHex({ domain: "near-intents-agent-api.policy.v1", tenantId: this.tenant, agentId: a.id, revision: a.revision ?? 1, policy: a.politica }), status: "APPLIED", applied_at: null, transaction_hash: null, provider_policy_synced: !(a.sincroniza > Date.now()), cooldowns: { policy_change_available_at: a.hasta > Date.now() && !this.callaEspera ? new Date(a.hasta).toISOString() : null, unfreeze_available_at: null }, policy: a.politica, usage: { budget: { daily: { limit_usd: a.politica.budget.daily_usd, spent_usd: String(a.gastado), remaining_usd: null, resets_at: null } } } } };
-      if (m === "GET" && sub === "/balances") return { cuerpo: { balances: [{ asset_id: USDT_BSC, balance_raw: this.saldo.toString(), balance: null, available_raw: this.saldo.toString(), available: null }, { asset_id: USDC_BSC, balance_raw: (this.saldoUsdc ?? 0n).toString(), balance: null, available_raw: (this.saldoUsdc ?? 0n).toString(), available: null }, ...(this.saldoZec ? [{ asset_id: ZEC_ASSET, balance_raw: this.saldoZec.toString(), balance: null, available_raw: this.saldoZec.toString(), available: null }] : [])] } };
+      if (m === "GET" && sub === "/policy") return { cuerpo: { wallet_id: "w", revision: a.revision ?? 1, policy_hash: shaHex({ domain: "near-intents-agent-api.policy.v1", tenantId: this.tenant, agentId: a.id, revision: a.revision ?? 1, policy: a.politica }), status: "APPLIED", applied_at: null, transaction_hash: null, provider_policy_synced: !(a.sincroniza > Date.now()), cooldowns: { policy_change_available_at: a.hasta > Date.now() && !this.callaEspera ? new Date(a.hasta).toISOString() : null, unfreeze_available_at: null }, policy: a.politica, usage: { budget: { daily: { limit_usd: a.politica.budget.daily_usd, spent_usd: String(a.gastado), remaining_usd: this.presupuesta ? String(Number(a.politica.budget.daily_usd) - a.gastado) : null, resets_at: null } } } } };
+      if (m === "GET" && sub === "/balances") {
+        // the price comes with each asset, unless a test takes it away
+        const fila = (asset_id, symbol, decimals, v, price) => ({ asset_id, symbol, decimals, price: this.sinPrecios ? null : price, balance_raw: v.toString(), balance: null, available_raw: v.toString(), available: null });
+        return { cuerpo: { balances: [fila(USDT_BSC, "USDT", 18, this.saldo, 1), fila(USDC_BSC, "USDC", 18, this.saldoUsdc ?? 0n, 1), ...(this.saldoZec ? [fila(ZEC_ASSET, "ZEC", 8, this.saldoZec, this.precioZec)] : []), ...(this.otros ?? []).map(([id, simbolo, v]) => fila(id, simbolo, 18, v, 1))] } };
+      }
       if (m === "POST" && sub === "/deposit") {
         if (!h["idempotency-key"]) return err(400, "validation_failed", "request", "idempotency");
         const base = c.origin_asset === USDC_BASE;
@@ -363,19 +367,19 @@ export class ApiFalsa {
     return c.htm === h.__metodo.toUpperCase() && c.aud === h.__url && c.body_sha256 === createHash("sha256").update(h.__crudo).digest("hex") && c.idempotency_key === h["idempotency-key"];
   }
 
-  /** The ZEC of a deposit arrives and is swapped: what NEAR reports then. */
-  abonar(id, { recibido, abonado }) {
+  /** The ZEC of a deposit arrives and is swapped, or stays as it is (`abonado` null): what NEAR reports then. */
+  abonar(id, { recibido, abonado = null }) {
     const op = this.ops.get(id);
     op.status = "SUCCESS";
     delete op.detalles.deposited_amount; // the status does not always say it; the receipt does
-    Object.assign(op.detalles, { amount_out: abonado });
-    if (this.registro) op.recibo = this.registro.emitir({ type: "deposit", origin_asset: ZEC_ASSET, destination_asset: USDC_BSC, confidential: true, deposited_amount: recibido, amount_out: abonado, intent_hash: "8".repeat(44) }, { id, cuando: op.t });
+    if (abonado) Object.assign(op.detalles, { amount_out: abonado });
+    if (this.registro) op.recibo = this.registro.emitir({ type: "deposit", origin_asset: ZEC_ASSET, ...(abonado ? { destination_asset: USDC_BSC, amount_out: abonado } : {}), confidential: true, deposited_amount: recibido, intent_hash: "8".repeat(44) }, { id, cuando: op.t });
   }
 
   /** A settled operation's receipt: a leaf of `registro` (registro-falso.mjs), PENDING until its head covers it. */
   recibo(id) {
     const op = this.ops.get(id);
-    if (!op || op.status !== "SUCCESS" || !["withdraw", "deposit"].includes(op.tipo)) return err(409, "receipt_not_available", "request", "no receipt");
+    if (!op || op.status !== "SUCCESS" || !["withdraw", "deposit", "swap"].includes(op.tipo)) return err(409, "receipt_not_available", "request", "no receipt");
     if (!op.recibo) return { cuerpo: { correlation_id: id, type: op.tipo, status: "UNLOGGED", details: {}, receipt: null } };
     const listo = Number(op.recibo.leaf_index) < this.registro.publicadas;
     return { cuerpo: { correlation_id: id, type: op.tipo, status: listo ? "PROVEN" : "PENDING", details: { ...JSON.parse(op.recibo.terms), note: op.detalles.request?.note, settled_at: op.t }, receipt: listo ? op.recibo : null } };
@@ -394,14 +398,14 @@ export class ApiFalsa {
 
   /** What an action takes from the day's budget, in USD; false if it does not fit. */
   gasta(a, asset, raw) {
-    const usd = asset === ZEC_ASSET ? (Number(raw) / 1e8) * 612.4 : Number(raw) / 1e18;
+    const usd = asset === ZEC_ASSET ? (Number(raw) / 1e8) * this.precioZec : Number(raw) / 1e18;
     if (this.presupuesta && a.gastado + usd > Number(a.politica.budget.daily_usd)) return false;
     if (this.presupuesta) a.gastado += usd;
     return true;
   }
 
   /**
-   * USDC or USDT into ZEC, inside the confidential balance, at 612.4 USD and 0.3 % less. NEAR's documents
+   * USDC or USDT into ZEC, or back, inside the confidential balance, at `precioZec` and 0.3 % less. NEAR's documents
    * say that the rules never refuse a trial run and only warn. On mainnet (25 December 2026) they do refuse
    * it, with `policy_denied`, when the rules allow no swap or not that currency.
    */
@@ -410,7 +414,8 @@ export class ApiFalsa {
     if (mal) return mal;
     const entra = BigInt(c.amount);
     const vuelta = c.origin_asset === ZEC_ASSET;
-    const sale = vuelta ? (entra * 6_124_000n * 1_000_000_000n) / 1000n * 997n / 1000n : (entra * (this.cambioPorMil ?? 997n)) / 6_124_000n / 1_000_000_000n;
+    const [precio, porMil] = [BigInt(Math.round((this.precioReal ?? this.precioZec) * 1e4)), this.cambioPorMil ?? 997n];
+    const sale = vuelta ? (entra * precio * 1_000_000n * porMil) / 1000n : (entra * porMil) / precio / 1_000_000_000n;
     const saldo = vuelta ? this.saldoZec ?? 0n : c.origin_asset === USDC_BSC ? this.saldoUsdc ?? 0n : this.saldo;
     const p = a.politica;
     const avisos = [...(p.actions.includes("swap") ? [] : ["policy_action_denied"]), ...(p.assets.includes(c.destination_asset) ? [] : ["policy_asset_denied"]), ...(entra > saldo ? ["insufficient_balance"] : [])];
@@ -418,6 +423,9 @@ export class ApiFalsa {
     if (c.dry) return { cuerpo: { dry: true, type: "swap", quote: { amount_in: c.amount, amount_out: sale.toString(), min_amount_out: ((sale * 99n) / 100n).toString() }, warnings: avisos.map((code) => ({ code, detail: code })) } };
     if (avisos.length) return err(403, avisos[0], "policy", "no");
     if (BigInt(p.limits.per_transaction[c.origin_asset] ?? 0) < entra) return err(403, "policy_transaction_limit_exceeded", "policy", "too much at once");
+    // what is guaranteed, not what is expected; `salto` is a price that moves between the trial and the request
+    const suelo = (((sale * 99n) / 100n) * (this.salto?.shift() ?? 1000n)) / 1000n;
+    if (c.min_amount_out && BigInt(c.min_amount_out) > suelo) return err(409, "below_min_amount_out", "provider", "the quote guarantees less than that");
     if (!this.gasta(a, c.origin_asset, entra)) return err(409, "spend_budget_exceeded", "budget", "the day's budget");
     if (vuelta) {
       this.saldoZec = saldo - entra;
@@ -428,8 +436,9 @@ export class ApiFalsa {
       this.saldoZec = (this.saldoZec ?? 0n) + sale;
     }
     this.cambios = [...(this.cambios ?? []), c];
-    const op = { id: this.id("op"), tipo: "swap", status: "SUCCESS", agente: a.id, t: new Date().toISOString(), detalles: { action: "swap", amount_in: c.amount, amount_out: sale.toString() } };
+    const op = { id: this.id("op"), tipo: "swap", status: this.lento ? "PROCESSING" : "SUCCESS", agente: a.id, t: new Date().toISOString(), detalles: { action: "swap", amount_in: c.amount, amount_out: sale.toString() } };
     this.ops.set(op.id, op);
+    if (this.registro) op.recibo = this.registro.emitir({ type: "swap", origin_asset: c.origin_asset, destination_asset: c.destination_asset, confidential: true, amount: c.amount, min_amount_out: c.min_amount_out, amount_out: sale.toString(), intent_hash: "9".repeat(44) }, { id: op.id, cuando: op.t });
     return { status: 202, cuerpo: { ...this.estado(op), status: "PROCESSING" } };
   }
 

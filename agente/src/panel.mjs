@@ -71,7 +71,7 @@ export function datosPanel({ version, modo, ahora, prestamos, estado, saldos = n
     if (e.error) aviso("aviso", `${x.simbolo}: the last pass failed: ${e.error}`);
     if (a?.error) aviso("aviso", `${x.simbolo}: the last prefund failed: ${a.error}`);
     const corto = e.ultima?.corto;
-    if (corto && !(Number(saldos?.disponible?.[String(e.ultima.moneda).toLowerCase()] ?? 0) >= Number(corto))) aviso("aviso", `${x.simbolo}: the last rescue took what was left of the reserve and was ${corto} ${e.ultima.moneda} short. Top it up: «deposit».`);
+    if (corto && !(Number(saldos?.disponible?.[String(e.ultima.moneda).toLowerCase()] ?? 0) + (saldos?.zec?.cuenta ?? 0) >= Number(corto))) aviso("aviso", `${x.simbolo}: the last rescue took what was left of the reserve and was ${corto} ${e.ultima.moneda} short. Top it up: «deposit».`);
     return {
       simbolo: x.simbolo,
       mercado: x.mercado,
@@ -89,6 +89,7 @@ export function datosPanel({ version, modo, ahora, prestamos, estado, saldos = n
       error: e.error ?? null,
     };
   });
+  if (saldos?.otros?.length) aviso("aviso", `There is something in the reserve that Shield never puts there: ${saldos.otros.join(", ")}. If it wasn't you, «freeze» the agent and look at its rules.`);
   if (gas) {
     if (gas.rescates !== null && gas.rescates < 5) aviso("aviso", `The keeper has gas for about ${gas.rescates} rescues: «keeper fund --chain base».`);
     if (gas.siguiente) aviso("info", `A new keeper is waiting for gas (${gas.siguiente.saldo_bnb} BNB so far).`);
@@ -174,7 +175,8 @@ export function politicaParaAuditor(p) {
  * or the addresses of unspent vaults. Those are what a liquidator would need to plan around a defense.
  */
 export function datosAuditor({ version, modo, ahora, prestamos, estado, saldos = null, politica = null, credencial = null, acceso }) {
-  const total = saldos?.disponible ? Object.values(saldos.disponible).reduce((a, x) => a + Number(x || 0), 0) : null;
+  // the invisible collateral goes in for the part of its price that counts (garantia.mjs)
+  const total = saldos?.disponible ? Object.values(saldos.disponible).reduce((a, x) => a + Number(x || 0), 0) + (saldos.zec?.cuenta ?? 0) : null;
   const lista = prestamos.map((x) => {
     const e = estado[`${x.mercado}:${x.prestatario.toLowerCase()}`] ?? {};
     const rescates = (x.gastados ?? [])

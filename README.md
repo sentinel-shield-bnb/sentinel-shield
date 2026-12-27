@@ -6,9 +6,9 @@
 
 [![Everyone can see this loan. Nobody can see its Shield. The week of NVIDIA's price drawn as a city at night, over the line where our loan would be liquidated.](web/previa.png)](https://shield.h10xindex.xyz)
 
-People borrow against tokenized stocks on [Lista Lending](https://lista.org), on BNB Chain. If the price gets to where the loan breaks, a liquidator takes the shares, at a discount. And a price can be pushed: on 25 August, on another market, one wallet moved one by 3 %, and [$36.4 million of loans were liquidated](docs/PROBLEM.md#2-and-a-price-can-be-pushed). Shield watches the loan every minute and, when that price gets close, repays just enough. **So the price everyone sees isn't where the loan breaks.** The money waits in a **NEAR Intents confidential balance** and reaches the loan through an **invisible vault**, which appears on BNB Chain only in the transaction that rescues the loan. Until then nobody can tell that the loan is defended, with how much, or when. Afterwards anyone can verify it in their browser.
+People borrow against tokenized stocks on [Lista Lending](https://lista.org), on BNB Chain. If the price gets to where the loan breaks, a liquidator takes the shares, at a discount. And a price can be pushed: on 25 August, on another market, one wallet moved one by 3 %, and [$36.4 million of loans were liquidated](docs/PROBLEM.md#2-and-a-price-can-be-pushed). Shield watches the loan every minute and, when that price gets close, repays just enough. **So the price everyone sees isn't where the loan breaks.** The money waits in a **NEAR Intents confidential balance**, in dollars or [in ZEC that is sold only if the loan needs it](docs/ZEC.md#collateral-nobody-can-see), and reaches the loan through an **invisible vault**, which appears on BNB Chain only in the transaction that rescues the loan. Until then nobody can tell that the loan is defended, with how much, or when. Afterwards anyone can verify it in their browser.
 
-Everything is at **[shield.h10xindex.xyz](https://shield.h10xindex.xyz)**, and [one page there](https://shield.h10xindex.xyz/judges.html) is for judges. Built for the BNB Chain Privacy Hackathon: [NEAR Intents](docs/NEAR.md) track, Confidential DeFi. Also for the [ZEC](docs/ZEC.md) and [Nym](docs/NYM.md) tracks: the reserve can be filled from a shielded Zcash balance, and the agent asks for everything through the Nym mixnet.
+Everything is at **[shield.h10xindex.xyz](https://shield.h10xindex.xyz)**, and [one page there](https://shield.h10xindex.xyz/judges.html) is for judges. Built for the BNB Chain Privacy Hackathon: [NEAR Intents](docs/NEAR.md) track, Confidential DeFi. Also for the [ZEC](docs/ZEC.md) and [Nym](docs/NYM.md) tracks: what is behind the loan can come from a shielded Zcash balance and stay in ZEC, and the agent asks for everything through the Nym mixnet.
 
 ## Do your worst
 
@@ -21,7 +21,17 @@ The front page is our own loan: our dollars, borrowed on Lista against our NVIDI
 | [Rob the reserve](https://shield.h10xindex.xyz/near.html) | **Mainnet, real money** | An AI holds the only key that can spend that money, and it is far too trusting, on purpose. Talk it into paying you: it gives the order, a real one, and NEAR Intents refuses it, because the owner never signed your address |
 | [Check our word](https://shield.h10xindex.xyz/verificar.html) | **Mainnet, real money** | Every rescue so far. Your browser recomputes the vault's address from the published seal, checks NEAR's receipt with NEAR's own code, computes the decision again and reads the rescue from a public BNB Chain node |
 
-With more time: [the enclave](https://shield.h10xindex.xyz/enclave.html), whose code your browser checks against Intel's signature; [the mixnet](https://shield.h10xindex.xyz/nym.html), through which your browser can read our loan too; [how shielded ZEC fills the reserve](https://shield.h10xindex.xyz/zec.html); [any other loan on Lista, and all of them together](https://shield.h10xindex.xyz/radar.html); [the owner's phone](https://shield.h10xindex.xyz/panel.html), with sample data; and `cd agente && npm ci && npm test` (Node 24), 202 tests.
+## Then use it yourself
+
+[The app](https://shield.h10xindex.xyz/app) goes the whole way from your own wallet, on mainnet: buy a tokenized share where it is cheaper, Uniswap or PancakeSwap; borrow dollars against it on Lista; see the price at which your loan breaks, as everyone else sees it; pay it back, take the shares out and sell them. The page writes each transaction and tries it on the chain, and your wallet signs it. There is no account, and our server never learns your address.
+
+**Without a wallet, it makes you one with Face ID.** A real account of BNB Chain in some seconds, with nothing to install and no words to write down. Its key comes out of your passkey, in your browser, each time you open it. It is kept nowhere, so we can't open it, and you can take it to another wallet.
+
+With no money to put in, [the practice wallet](https://shield.h10xindex.xyz/app.html#practice) does the same on a copy of BNB Chain in your browser, with $1,000 that isn't real and Lista's own contract. There you also hide the money behind the loan and make the price fall.
+
+What the app doesn't do yet is stand behind somebody else's real loan: Shield defends ours.
+
+With more time: [the enclave](https://shield.h10xindex.xyz/enclave.html), whose code your browser checks against Intel's signature; [the mixnet](https://shield.h10xindex.xyz/nym.html), through which your browser can read our loan too; [how shielded ZEC gets behind a loan](https://shield.h10xindex.xyz/zec.html); [all the loans on Lista together](https://shield.h10xindex.xyz/data.html#radar); [the owner's phone](https://shield.h10xindex.xyz/panel.html), with sample data; and `cd agente && npm ci && npm test` (Node 24), 229 tests.
 
 **Would it have helped?** Almost nine times in ten. Since June, 182 loans against stocks have been liquidated on Lista. [Played again](docs/PROBLEM.md#5-it-has-happened-182-times) with a reserve behind each one, 20% of the debt was enough to keep 124 of the 139 with round-the-clock prices open a week later. The fastest took 17 hours to fall from Shield's line to Lista's limit.
 
@@ -29,11 +39,11 @@ With more time: [the enclave](https://shield.h10xindex.xyz/enclave.html), whose 
 
 | Track | Criterion | Where to see it |
 | --- | --- | --- |
-| **NEAR Intents**, Confidential DeFi | Originality | The payment goes to an address that has no code and no history until the second it saves a loan, and is proved afterwards: [verify one](https://shield.h10xindex.xyz/verificar.html#vault=0xCE71baAa73DAB0a5Bb49775cF340372Bd29c17f9). And [an AI that anybody can fool](https://shield.h10xindex.xyz/near.html), with a key that still can't pay a thief. [What NEAR Intents does here](docs/NEAR.md) |
-| | Real-world applicability | [A public breaking price can be pushed](docs/PROBLEM.md#2-and-a-price-can-be-pushed), and in August it cost $36.4 million of loans on another market. [Every liquidation on Lista since June, played again](docs/PROBLEM.md#5-it-has-happened-182-times): 20% of the debt in reserve saves almost nine in ten. [The loans there are now](https://shield.h10xindex.xyz/radar.html#radar), and how many a 10% fall would reach. [Users and business](docs/BUSINESS.md) |
+| **NEAR Intents**, Confidential DeFi | Originality | [Collateral nobody can see](docs/NEAR.md#collateral-nobody-can-see). What backs a loan on Lista is public; here part of it waits in a confidential balance, in ZEC if its owner likes, and is sold and sent only when the loan needs it. The payment goes to an address that has no code and no history until the second it saves a loan, and is proved afterwards: [verify one](https://shield.h10xindex.xyz/verificar.html#vault=0xCE71baAa73DAB0a5Bb49775cF340372Bd29c17f9). And [an AI that anybody can fool](https://shield.h10xindex.xyz/near.html), with a key that still can't pay a thief. [What NEAR Intents does here](docs/NEAR.md) |
+| | Real-world applicability | [A public breaking price can be pushed](docs/PROBLEM.md#2-and-a-price-can-be-pushed), and in August it cost $36.4 million of loans on another market. [Every liquidation on Lista since June, played again](docs/PROBLEM.md#5-it-has-happened-182-times): 20% of the debt in reserve saves almost nine in ten. [The loans there are now](https://shield.h10xindex.xyz/data.html#radar), and how many a 10% fall would reach. [Users and business](docs/BUSINESS.md) |
 | | Production readiness | In use today with our own loan: [rescues on mainnet](docs/EVIDENCE.md) since 19 December, one more each time [somebody presses the button](https://shield.h10xindex.xyz/live.html), [an enclave anyone can check and its days awake](https://shield.h10xindex.xyz/enclave.html), alerts for the owner, [what we analysed and what is missing](docs/SECURITY.md) |
-| **ZEC** | Functionality | [Two top-ups on mainnet](docs/ZEC.md#state) from shielded balances, one of them NoirWallet's, which hours later paid a rescue. And [the way back](docs/ZEC.md#the-way-back), used on mainnet too |
-| | ZEC adoption | A job only shielded ZEC can do here: money with no sender, that shows up when it repays a loan. [Why](docs/ZEC.md#why-zec) |
+| **ZEC** | Functionality | [ZEC as collateral nobody can see](docs/ZEC.md#collateral-nobody-can-see): it waits as ZEC, and the agent sells what a rescue takes and no more. [Two top-ups on mainnet](docs/ZEC.md#state) from shielded balances, one of them NoirWallet's, which hours later paid a rescue. And [the way back](docs/ZEC.md#the-way-back), used on mainnet too |
+| | ZEC adoption | A reason to hold ZEC, not to pass through it: it goes on being its owner's while it stands behind a loan, and it came with no sender. [Why](docs/ZEC.md#why-zec) |
 | | BNB Chain value | It ends as a repaid loan on Lista, not as a swap. The collateral and the borrower stay on BNB Chain |
 | | User experience | One order from the phone, a QR code and [a page that follows the money](https://shield.h10xindex.xyz/zec.html) to the end |
 | | Adoption potential | Every borrower on Lista is a candidate, and [the whole flow runs with your own agent](docs/ZEC.md#try-it), under the MIT license |
@@ -54,6 +64,9 @@ With more time: [the enclave](https://shield.h10xindex.xyz/enclave.html), whose 
 | It repays just enough: R = D − T × V | [`plan.rs`](bin/shield/src/plan.rs): `calcular`; [`defensa.rs`](crates/lista/src/defensa.rs): `repago` | `cargo test`; [`radar-web.test.mjs`](agente/test/radar-web.test.mjs) holds the browser's copy to the same numbers |
 | Each payment carries the hash of the decision behind it, written before. NEAR's receipt proves both, and the browser computes the decision again | [`decision.mjs`](agente/src/decision.mjs): `escribirDecision`; [`recibo.mjs`](agente/src/recibo.mjs): `comprobarPrueba`; [`comprobar.js`](web/comprobar.js): `revisarPago` | [`recibo.test.mjs`](agente/test/recibo.test.mjs), from the payment to the website; [`decision.test.mjs`](agente/test/decision.test.mjs) and `cargo test`, on the same 240 plans |
 | The reserve can be filled from a shielded Zcash balance, which leaves no sender to follow | [`depositos.mjs`](agente/src/depositos.mjs); [`zec.js`](web/zec.js) | [`depositos.test.mjs`](agente/test/depositos.test.mjs) |
+| What is behind the loan can wait in ZEC. The agent sells it only for a rescue, at no less than NEAR's quote, and the browser checks the sale's receipt | [`garantia.mjs`](agente/src/garantia.mjs); [`comprobar.js`](web/comprobar.js): `revisarVenta` | [`garantia.test.mjs`](agente/test/garantia.test.mjs), with prices that jump, answers that get lost and sales that never end |
+| The app's transactions to Lista, Uniswap and PancakeSwap are the ones their contracts expect, for the exact amount and never an open allowance | [`lista.js`](web/lista.js); [`usar.js`](web/usar.js) | [`lista-web.test.mjs`](agente/test/lista-web.test.mjs), against ethers' own encoding |
+| A passkey opens a real wallet: the same key each time, made in the page and kept nowhere | [`cartera.js`](web/cartera.js) | [`lista-web.test.mjs`](agente/test/lista-web.test.mjs), against ethers |
 | The reserve can leave as shielded ZEC, with two signatures of the owner and nothing on BNB Chain | [`retirada.mjs`](agente/src/retirada.mjs); [`zcash.mjs`](agente/src/zcash.mjs) | [`retirada.test.mjs`](agente/test/retirada.test.mjs) |
 | The owner's own devices get alerts that whoever carries them can't read | [`alertas.mjs`](agente/src/alertas.mjs); [`avisos.js`](web/avisos.js) | [`alertas.test.mjs`](agente/test/alertas.test.mjs), with the standard's own example |
 | Rescues skip the public mempool | [`keeper.mjs`](agente/src/keeper.mjs): `enviar` | [`keeper-privado.test.mjs`](agente/test/keeper-privado.test.mjs) |
@@ -71,13 +84,14 @@ Code and file names are in Spanish; [docs/GLOSSARY.md](docs/GLOSSARY.md) maps th
 ## What is real, and what isn't yet
 
 - **On mainnet:** seven rescues of our own demo loan by 26 December 2026, the last of them from the button that is open to everyone; [the list](https://shield.h10xindex.xyz/verificar.html) has them all. The [first](https://bscscan.com/tx/0x7bfab835b21269242a02968b38f6ebca454fc2f8de01e433cad9500b4fbb66ae) was started by hand. The [second](https://bscscan.com/tx/0x3968b94e4cca0be5adbd4f357aa9f51b61fd7ed3d182a7f244e1d07688b0615b) was automatic, on a Saturday. The [third](https://bscscan.com/tx/0xb7949de7e60b0eac6eb872c4e12a706e9589684aa49a8471881aa7754b6e7634) came from inside the enclave, 81 seconds after the loan crossed its line, with nobody touching it. The [fourth](https://bscscan.com/tx/0xd7e3c0a8f11a2ff7b37064d7ebdc20402a6df47d29c6f7d47f70681034aed00e) was launched by a guest with a link, through the button, and took 94 seconds. The [fifth](https://bscscan.com/tx/0xd3593392d60f17c9323cd8e8e91129338eb8f8f53d9b62e0b5c17c24b67fb23f) was automatic again, with the agent behind the mixnet, and told its owner's iPhone. So was the [sixth](https://bscscan.com/tx/0xeff9520de9a09cfb57782d15cf7fd4ff3c2a5f6e1750ab07eb054a5bee71903d), a day later. Also the confidential payments behind them, two [top-ups of the reserve with shielded ZEC and a withdrawal back to it](docs/ZEC.md#state), the [enclave](docs/ENCLAVE.md), the factory, the watcher, the radar and the verifier. [docs/EVIDENCE.md](docs/EVIDENCE.md) has each claim with its transaction.
-- **In your browser:** the night of [«Crash the market»](https://shield.h10xindex.xyz/crash.html). Lista's contract and our vaults are the real ones, built from their source; the price and NEAR Intents' payment are played.
+- **In your browser:** the night of [«Crash the market»](https://shield.h10xindex.xyz/crash.html), and the app's practice wallet. Lista's contract and our vaults are the real ones, built from their source; the price, the exchange and NEAR Intents' payment are played.
 - **Sample data:** the demo of the owner's panel.
 - **Live since 24 December 2026:** the agent's requests through the Nym mixnet. [The mixnet's page](https://shield.h10xindex.xyz/nym.html) shows which road each connection took.
 - **In use since 25 and 26 December 2026:** the alerts on the owner's phone, the agent's ID on BNB Chain ([number 425733](https://bscscan.com/nft/0x8004A169FB4a3325136EB29fA0ceB6D2e539a432/425733)) and the way back to shielded ZEC, with [2 USDC of the reserve](docs/ZEC.md#state).
 - **New in v0.19:** the button open to everyone, the robbery, and the study of Lista's liquidations. The API refuses a payment outside the signed rules since the first day ([evidence](docs/EVIDENCE.md)); now anybody can ask for one.
 - **New in v0.20:** the AI that visitors talk into giving that order. The order and NEAR's answer are real. The AI is gullible because we told it to be, and [what we told it](agente/src/charla.mjs) is in the code.
-- **Not done yet:** an external review of the contracts, loans that aren't ours.
+- **New in v0.21:** the collateral in ZEC and the app. The app works on mainnet from the first day; the collateral has yet to pay its first rescue there, and [the ZEC page](docs/ZEC.md#state) will say when it does.
+- **Not done yet:** an external review of the contracts, and Shield behind loans that aren't ours.
 
 ## How it works
 
@@ -101,10 +115,10 @@ flowchart LR
   Web["shield.h10xindex.xyz<br/>live data, signing, verifier"] -. "public data" .- Agent
 ```
 
-1. **Fund a private reserve.** USDT or USDC in the agent's NEAR Intents confidential balance, sent from BNB Chain, from another network or, with no sender to follow, from [shielded ZEC](docs/ZEC.md).
-2. **Sign the rules.** The owner's passkey allows one action (withdraw), a daily budget, and only the sealed addresses of the loan's own vaults. The agent can act inside that policy, never change it.
+1. **Fund a private reserve.** USDT or USDC in the agent's NEAR Intents confidential balance, sent from BNB Chain, from another network or, with no sender to follow, from [shielded ZEC](docs/ZEC.md). The ZEC can stay in ZEC.
+2. **Sign the rules.** The owner's passkey allows one action (withdraw, and one more to sell the ZEC if there is any), a daily budget, and only the sealed addresses of the loan's own vaults. The agent can act inside that policy, never change it.
 3. **Seal the vaults.** Each loan gets an invisible vault and reserves for later: the rules are sealed with a random number into each address. Nothing is written to BNB Chain.
-4. **Rescue.** When a defense is due, the agent pays the sealed address, and one transaction deploys the vault and repays the debt. No collateral is sold and there is no liquidation penalty.
+4. **Rescue.** When a defense is due, the agent sells the ZEC it takes if the dollars don't reach, and pays the sealed address, and one transaction deploys the vault and repays the debt. No collateral is sold and there is no liquidation penalty.
 5. **Prove and move on.** Shield publishes the seal, the rules, the decision and NEAR's receipt of the payment. Anyone can check them, and the loan moves to its next sealed vault.
 
 Outside New York's regular hours Shield plans as if the price were already 10% lower, and starts from Hyperliquid's 24/7 stock perpetual when that trades below Lista's price. That way it pays before a gap, not after it. The details, diagrams and every command: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -145,6 +159,8 @@ Configuration lives outside the code, in `/srv/shield/config/`, and secrets are 
 | --- | --- |
 | `shield-agente deposit --from usdc --chain base --amount 5` | Funds the reserve from another network, with no link to the loan on BNB Chain |
 | `shield-agente deposit --from zec` | Funds it from a shielded Zcash balance, with a page that has the QR code and follows the money |
+| `shield-agente zec on` | Lets the agent sell ZEC for dollars inside the confidential balance, when a rescue needs them; one Face ID signs it |
+| `shield-agente deposit --from zec --keep` | ZEC from a shielded balance that stays in ZEC, behind the loan |
 | `shield-agente protect --market <id> --borrower <addr>` | Seals the loan's vaults; one Face ID signs them |
 | `shield-agente mode live` | Lets the defense pay. In simulation, the default, it only computes and logs |
 | `shield-agente cash-out --to <u1…> --amount 5` | Takes money out of the reserve, to a shielded Zcash address or a wallet on BNB Chain. Two Face IDs: to open that way out, and some minutes later to close it |
@@ -162,7 +178,7 @@ agente/            NEAR Intents agent, keeper, invisible vaults, defense loop, c
 bin/shield/        the watcher's commands and services (Rust)
 crates/lista/      Lista's contracts, NYSE's calendar, defense maths, the radar and its history (Rust)
 puerta/            the agent's only way out, through the Nym mixnet (Rust)
-web/               the website: plain HTML, CSS and JavaScript, nothing from third parties
+web/               the website and the app: plain HTML, CSS and JavaScript, nothing from third parties
 deploy/            installers, systemd units, Caddy site, verification and publishing scripts, the enclave's image
 estudio/           every liquidation of a stock-backed loan on Lista, played again with a reserve (Node)
 docs/              problem, threat model, security, architecture, enclave, mixnet, evidence, ZEC top-ups, business and roadmap, glossary
@@ -173,7 +189,7 @@ docs/              problem, threat model, security, architecture, enclave, mixne
 | `ShieldVaultFactory` | [`0x93C4565eBB6996BC030525E4a87787A46AdDefED`](https://bscscan.com/address/0x93c4565ebb6996bc030525e4a87787a46addefed#code), verified on BscScan and [Sourcify](https://repo.sourcify.dev/56/0x93c4565ebb6996bc030525e4a87787a46addefed). `npm test` recompiles it and fails unless the bytecode is the same, byte for byte |
 | Vaults used so far | [The list](https://shield.h10xindex.xyz/verificar.html), each with its proof. The first was [`0x3A2B…1a70`](https://bscscan.com/address/0x3A2BdDFDdc03D4340D93D636412B90d53B611a70) |
 
-Main dependencies: [`alloy`](https://github.com/alloy-rs/alloy) and SQLite in Rust; NEAR's official [Agent API SDK](https://www.npmjs.com/package/@near-intents-agent-api/sdk) 0.9.8, `ethers` 6.17 and Phala's `dcap-qvl` in Node; Nym's [`nym-sdk`](https://crates.io/crates/nym-sdk) 4.0.0 in the door, and its [`mix-tunnel`](https://www.npmjs.com/package/@nymproject/mix-tunnel) 0.3.7 in the browser; [`ethereumjs`](https://github.com/ethereumjs/ethereumjs-monorepo) 10.2 for the copy of the chain that can be crashed; solc 0.8.34 and Hardhat for the contracts. Outside services: a BNB Chain RPC, the Agent API, SQD's public archive (the radar's history), Hyperliquid's public prices for the study and the optional copilot, NEAR AI Cloud and NVIDIA's attestation service, and for the enclave, Phala Cloud, a contract on Base and the Nym mixnet.
+Main dependencies: [`alloy`](https://github.com/alloy-rs/alloy) and SQLite in Rust; NEAR's official [Agent API SDK](https://www.npmjs.com/package/@near-intents-agent-api/sdk) 0.9.8, `ethers` 6.17 and Phala's `dcap-qvl` in Node; Nym's [`nym-sdk`](https://crates.io/crates/nym-sdk) 4.0.0 in the door, and its [`mix-tunnel`](https://www.npmjs.com/package/@nymproject/mix-tunnel) 0.3.7 in the browser; [`ethereumjs`](https://github.com/ethereumjs/ethereumjs-monorepo) 10.2 for the copy of the chain that can be crashed; solc 0.8.34 and Hardhat for the contracts. Outside services: a BNB Chain RPC, the Agent API, Uniswap and PancakeSwap from the visitor's own wallet, SQD's public archive (the radar's history), Hyperliquid's public prices for the study and the optional copilot, NEAR AI Cloud and NVIDIA's attestation service, and for the enclave, Phala Cloud, a contract on Base and the Nym mixnet.
 
 ## More
 

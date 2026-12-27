@@ -2,24 +2,26 @@
 // The signed rules let the agent pay sealed vaults and nobody else, so nothing leaves without the owner:
 // one signature opens a way out, to one address and for about that amount, and another closes it, some
 // minutes later: NEAR leaves a wait between two changes of rules. In between, for Zcash, the agent turns
-// the money into ZEC inside the confidential balance, where nobody sees it, and sends it. Each step is
+// the money into ZEC inside the confidential balance, where nobody sees it, and sends it. ZEC that was kept as
+// invisible collateral (garantia.mjs) goes back as it came, with nothing to change. Each step is
 // written down before the next one, so an order that was cut goes on where it stopped and pays nothing twice.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AgentApiError, createIdempotencyKey } from "@near-intents-agent-api/sdk";
 import { Aviso, describirError } from "./agente.mjs";
-import { CADENA, MONEDAS, ZEC_ASSET, moneda } from "./config.mjs";
+import { CADENA, MONEDAS, ZEC, moneda } from "./config.mjs";
 import { aAtomico, deAtomico, direccion } from "./politica.mjs";
 import { Recarga } from "./recarga.mjs";
 import { direccionZcash } from "./zcash.mjs";
 
 const FICHERO = "salida.json";
-const ZEC = { simbolo: "ZEC", asset: ZEC_ASSET, decimales: 8 };
 const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
 /** What a trial run warns of, unless it is only that the fee is high or `dejar` explains it. */
 const pega = (q, dejar = []) => (q.warnings ?? q.quote?.warnings ?? []).find((w) => w.code !== "high_fee" && !dejar.includes(w.code));
 /** Everything the way out needs from the daily budget is counted twice for Zcash: the change and the payment. */
 const HOLGURA = 1.1;
+/** Whether it has to be turned into ZEC on its way: dollars that go to Zcash, not ZEC that was already ZEC. */
+const seCambia = (s) => s.red === "zec" && s.asset !== ZEC.asset;
 
 const ruta = (datos) => join(datos, FICHERO);
 /** The way out that is not finished, or null. */
@@ -73,7 +75,7 @@ export function cerrarSalida(politica, s) {
   const fuera = new Set([ZEC.asset, s.asset].filter((a) => !antes.assets.includes(a)));
   const limites = Object.fromEntries(Object.entries(politica.limits?.per_transaction ?? {})
     .filter(([a]) => !fuera.has(a))
-    .map(([a, v]) => [a, a === s.asset ? antes.limites?.[a] ?? v : v]));
+    .map(([a, v]) => [a, a === s.asset || a === ZEC.asset ? antes.limites?.[a] ?? v : v]));
   return {
     ...politica,
     actions: politica.actions.filter((a) => a !== "swap" || antes.actions.includes("swap")),
@@ -96,7 +98,7 @@ export class Retirada {
    * NEAR Intents pays through; it also says if it would not pay that address, or so little. Nothing moves.
    */
   async presupuestar({ red, destino, m, entra }) {
-    if (red !== "zec") return { zec: null, previsto: null, llega: null, parte: 0 };
+    if (!seCambia({ red, asset: m.asset })) return { zec: null, previsto: null, llega: null, parte: 0 };
     const tokens = await this.ag.api.getTokens().catch(() => []);
     const precio = (a) => Number(tokens.find((x) => x.asset_id === a)?.price ?? 0);
     let llega = 0n;
@@ -141,7 +143,7 @@ export class Retirada {
       }
     };
     let [asset, sale, minimo] = [s.asset, BigInt(s.entra), null];
-    if (s.red === "zec") {
+    if (seCambia(s)) {
       const que = "change it into ZEC";
       const q = await pedir(que, () => as.swap(agent_id, { origin_asset: s.asset, destination_asset: ZEC.asset, amount: s.entra, dry: true }));
       if (pega(q)) throw no(que, pega(q));
@@ -155,7 +157,7 @@ export class Retirada {
       minimo = BigInt(q.quote?.min_amount_out ?? (sale * 98n) / 100n);
     }
     // the ZEC is not there until it is changed, and the trial of its payment says so
-    const falta = s.red === "zec" ? ["insufficient_balance", "provider_would_refuse"] : [];
+    const falta = seCambia(s) ? ["insufficient_balance", "provider_would_refuse"] : [];
     const que = "pay that address";
     const q = await pedir(que, () => as.withdraw(agent_id, { asset, amount: sale.toString(), chain: s.red, recipient: s.destino, dry: true }), falta);
     if (pega(q, falta)) throw no(que, pega(q, falta));
@@ -197,10 +199,15 @@ export class Retirada {
       return this.seguir(s);
     }
     const d = destinoDe(hacia, red);
-    const hay = await this.ag.saldo({ callado: true });
+    const b = await this.ag.balance();
+    const hay = { ...b.dolares, zec: deAtomico(b.zec.raw, ZEC.decimales) };
+    // the invisible collateral goes back as it came: as ZEC, to Zcash
+    const guardado = String(clave ?? "").toLowerCase() === "zec";
+    if (guardado && !this.ag.garantia()) throw new Aviso("the invisible collateral is not on: without it the reserve holds no ZEC. «zec» says how it is");
+    if (guardado && d.red !== "zec") throw new Aviso("your ZEC goes back to Zcash: --to needs a Zcash address (u1…). «zec sell» turns it into dollars first");
     const todo = String(cantidad ?? "").toLowerCase() === "all";
-    if (!todo && !(Number(cantidad) > 0)) throw new Aviso("cash-out needs --amount: how much, in USDC or USDT, or «all»");
-    const m = clave ? moneda(clave) : Object.values(MONEDAS).filter((x) => Number(hay[x.clave]) > 0).sort((a, b) => Number(hay[b.clave]) - Number(hay[a.clave]))[0];
+    if (!todo && !(Number(cantidad) > 0)) throw new Aviso(`cash-out needs --amount: how much, in ${guardado ? "ZEC" : "USDC or USDT"}, or «all»`);
+    const m = guardado ? ZEC : clave ? moneda(clave) : Object.values(MONEDAS).filter((x) => Number(hay[x.clave]) > 0).sort((a, b) => Number(hay[b.clave]) - Number(hay[a.clave]))[0];
     if (!m) throw new Aviso("the reserve is empty: there is nothing to take out");
     const tiene = aAtomico(hay[m.clave], m.decimales);
     const entra = todo ? tiene : aAtomico(cantidad, m.decimales);
@@ -210,17 +217,19 @@ export class Retirada {
     const v = await this.presupuestar({ red: d.red, destino: d.direccion, m, entra });
     const queda = deAtomico(tiene - entra, m.decimales);
     this.decir(
-      `${importe} ${m.simbolo} out of the reserve: ${v.llega ? `about ${deAtomico(v.llega, 8)} ZEC would arrive, after NEAR Intents' fees` : v.zec ? `about ${deAtomico(v.zec, 8)} ZEC would arrive, less NEAR Intents' fees` : `it would arrive less NEAR Intents' fee, some cents`}.`,
+      `${importe} ${m.simbolo} out of the reserve: ${guardado ? "it arrives as it is, less NEAR Intents' fee for the payment, which was 0.00057 ZEC on 26 December 2026" : v.llega ? `about ${deAtomico(v.llega, 8)} ZEC would arrive, after NEAR Intents' fees` : v.zec ? `about ${deAtomico(v.zec, 8)} ZEC would arrive, less NEAR Intents' fees` : `it would arrive less NEAR Intents' fee, some cents`}.`,
       ...(v.parte >= 5 ? [`  Those fees are ${v.parte.toFixed(0)} % of so small an amount, and hardly grow with a larger one.`] : []),
       `  To ${d.direccion}, on ${d.red === "zec" ? "Zcash" : "BNB Chain"}`,
       ...(d.red !== "zec" ? ["  WARNING: on BNB Chain everybody sees this payment and its address. If your wallet is there, a reserve that has left is tied to it. Zcash (u1…) leaves nothing on BNB Chain."]
         : d.blindada ? ["  It arrives in Zcash's shielded pool, and nothing appears on BNB Chain. NEAR's bridge publishes the address and the amount of what it pays: use an address you have not given to anybody, and it says nothing about you."]
           : ["  WARNING: a t1… address is public, and so is everything it does. A unified one (u1…) keeps the money in the shielded pool."]),
-      `  The reserve keeps ${queda} ${m.simbolo}.${Number(queda) < 1 ? " Your loan is left without a defense until you top it up." : " If that is less than a rescue needs, top it up before the weekend."}`,
+      `  The reserve keeps ${queda} ${m.simbolo}.${guardado ? ` And ${Object.values(MONEDAS).map((x) => `${hay[x.clave]} ${x.simbolo}`).join(" and ")}, which is what the next rescue is paid with.` : Number(queda) < 1 ? " Your loan is left without a defense until you top it up." : " If that is less than a rescue needs, top it up before the weekend."}`,
     );
     const pol = (await this.ag.politicaActual()).policy;
     if (!pol) throw new Aviso("the current policy is not ready yet (policy_not_ready)");
-    const nueva = abrirSalida(pol, { red: d.red, destino: d.direccion, m, entra: (entra * 102n) / 100n, zec: v.zec ? (v.zec * 115n) / 100n : null, gastoUsd: Number(importe) * (v.zec ? 2 : 1) * HOLGURA });
+    const usd = guardado ? Number(importe) * Number(b.zec.precio ?? (await this.ag.api.getTokens()).find((x) => x.asset_id === ZEC.asset)?.price ?? 0) : Number(importe);
+    if (!(usd > 0)) throw new Aviso("NEAR gives no price for ZEC now, and the day's budget is in dollars. Try again in a while");
+    const nueva = abrirSalida(pol, { red: d.red, destino: d.direccion, m, entra: (entra * 102n) / 100n, zec: v.zec ? (v.zec * 115n) / 100n : null, gastoUsd: usd * (v.zec ? 2 : 1) * HOLGURA });
     if (simular) {
       await this.simular(nueva);
       return { ...v, simulada: true };
@@ -253,14 +262,14 @@ export class Retirada {
     if (s.estado !== "enviada" && s.estado !== "deshecha") await this.ag.reglasEnVigor();
     if (s.estado === "abierta") {
       const { minimo } = await this.ensayar(s);
-      if (s.red === "zec") {
+      if (seCambia(s)) {
         this.decir("Turning it into ZEC inside the confidential balance…");
         anotar(this.datos, s, { estado: "cambiando", clave_cambio: createIdempotencyKey(), pide_cambio: { origin_asset: s.asset, destination_asset: ZEC.asset, amount: s.entra, min_amount_out: ((minimo * 99n) / 100n).toString(), note: "Shield: way out of the reserve" } });
       }
     }
     if (s.estado === "cambiando" || s.estado === "enviando") await this.retomar(s);
     if (s.estado === "abierta" || s.estado === "cambiada") {
-      const [asset, sale] = s.red === "zec" ? [ZEC.asset, await this.zecDentro(s)] : [s.asset, BigInt(s.entra)];
+      const [asset, sale] = seCambia(s) ? [ZEC.asset, await this.zecDentro(s)] : [s.asset, BigInt(s.entra)];
       this.decir(`Sending it to ${s.destino}…`);
       anotar(this.datos, s, { estado: "enviando", clave_envio: createIdempotencyKey(), pide_envio: { asset, amount: sale.toString(), chain: s.red, recipient: s.destino, note: "Shield: way out of the reserve" } });
       await this.retomar(s);
@@ -276,7 +285,7 @@ export class Retirada {
     const { agent_id } = this.ag.agente();
     const as = this.ag.asistente();
     const cambio = s.estado === "cambiando";
-    const atras = !cambio && s.red === "zec" ? "cambiada" : "abierta";
+    const atras = !cambio && seCambia(s) ? "cambiada" : "abierta";
     const [que, pide, clave] = cambio ? ["swap", s.pide_cambio, s.clave_cambio] : ["withdraw", s.pide_envio, s.clave_envio];
     let r;
     try {

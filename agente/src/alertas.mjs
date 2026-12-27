@@ -252,6 +252,8 @@ export class Alertas {
 const CIEGO_MS = 5 * 60_000;
 const REPITE_MS = 3 * DIA;
 const n2 = (x) => Number(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** A few decimals, cut and not rounded: "0.00351" is "0.0035". */
+const corto4 = (x) => String(x).replace(/^(\d+\.\d*?[1-9]\d?)\d*$|^(\d+)(?:\.0+)?$/, (_, a, b) => a ?? b);
 const rato = (ms) => (ms < 90 * 60_000 ? `${Math.max(1, Math.round(ms / 60_000))} minutes` : `${Math.round(ms / 3600_000)} hours`);
 
 /**
@@ -282,7 +284,7 @@ export function alertasDe({ prestamos, estado, saldos = null, gas = null, creden
     if (u?.tx_rescate && !v.rescates.includes(u.tx_rescate)) {
       v.rescates.push(u.tx_rescate);
       const deuda = `Its debt went from ${n2(u.deuda_antes)} to ${n2(u.deuda_despues)} ${u.moneda}.`;
-      if (!primera && u.que === "rescue") decir(`Shield paid ${n2(u.repagado)} ${u.moneda}`, `Your ${x.simbolo} loan crossed its line and is safe again. ${deuda} No shares sold.`, u.tx_rescate.slice(0, 20), { publico: true });
+      if (!primera && u.que === "rescue") decir(`Shield paid ${n2(u.repagado)} ${u.moneda}`, `Your ${x.simbolo} loan crossed its line and is safe again. ${deuda}${u.venta ? ` It sold ${corto4(u.venta.vendido)} of your ZEC for it.` : ""} No shares sold.`, u.tx_rescate.slice(0, 20), { publico: true });
       else if (!primera && u.que === "guest") decir("A guest launched a rescue", `${n2(u.repagado)} ${u.moneda} of your ${x.simbolo} loan paid back. ${deuda}`, u.tx_rescate.slice(0, 20), { urgente: false, publico: true });
     }
     if (x.estado !== "armado") continue;
@@ -294,10 +296,14 @@ export function alertasDe({ prestamos, estado, saldos = null, gas = null, creden
     const quedan = (x.reserva ?? []).filter((y) => y.estado === "armado").length;
     dura(`seals-${x.simbolo}`, quedan <= 1, quedan ? "One sealed address left" : "No sealed addresses left", `Sign a few more for ${x.simbolo} from the console: reseal.`);
     // the reserve against what the loan took last time, or one unit if it never took anything
-    const hay = saldos?.disponible?.[String(e.plan?.moneda ?? u?.moneda ?? "").toLowerCase()];
+    // what waits in ZEC counts for the part of its price that Shield counts on (garantia.mjs)
+    const dolares = saldos?.disponible?.[String(e.plan?.moneda ?? u?.moneda ?? "").toLowerCase()];
+    const hay = dolares === undefined || dolares === null ? dolares : Number(dolares) + (saldos.zec?.cuenta ?? 0);
     const pide = Math.max(1, u?.que === "rescue" ? Number(u.pagado) : 0);
     dura(`reserve-${x.simbolo}`, hay !== undefined && hay !== null && (Number(hay) < pide || Boolean(u?.corto && Number(hay) < Number(u.corto))), "Your reserve is running low", "What is left may not be enough for the next rescue. Top it up.");
   }
+  const raro = saldos?.otros ?? [];
+  dura("strange", raro.length > 0, "Something strange in your reserve", `There is ${raro.join(", ")} in it, and Shield never puts that there. If it wasn't you, freeze the agent from the console.`);
   dura("gas", gas?.rescates != null && gas.rescates < 3, "The keeper is running out of gas", `It can pay for ${gas?.rescates ?? 0} more rescue${gas?.rescates === 1 ? "" : "s"}. Send it some from another network: keeper fund.`);
   const falta = credencial?.caduca ? Date.parse(credencial.caduca) - ahora : null;
   dura("key", falta !== null && falta < 7 * DIA, "The agent's key is about to expire", `It is valid until ${String(credencial?.caduca).slice(0, 10)}. Without it Shield can't pay: key-grant makes another.`);

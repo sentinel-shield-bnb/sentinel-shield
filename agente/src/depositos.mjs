@@ -47,7 +47,13 @@ export const terminado = (d) => FINALES.has(d.estado);
 const importes = (d, x) => {
   const entra = x?.deposited_amount ?? x?.amount_in;
   if (entra) d.recibido = deAtomico(entra, d.decimales);
-  if (x?.amount_out && d.estado === "SUCCESS") d.abonado = deAtomico(x.amount_out, d.llega_decimales);
+  if (d.estado !== "SUCCESS") return;
+  if (x?.amount_out) d.abonado = deAtomico(x.amount_out, d.llega_decimales);
+  // ZEC that stays in ZEC: nothing was changed on the way, and NEAR may say only one of the two
+  if (d.llega === d.moneda) {
+    d.abonado ??= d.recibido;
+    d.recibido ??= d.abonado;
+  }
 };
 
 /** What NEAR's status says now, into the note. Returns whether anything changed. */
@@ -79,7 +85,7 @@ export function lineaDeposito(d) {
   return [
     `${d.creado.slice(0, 16).replace("T", " ")} UTC`,
     `${que ? `${que} ` : ""}${d.moneda} from ${d.red}`,
-    d.abonado ? `${d.abonado} ${d.llega} ${EN_PALABRAS.SUCCESS}` : d.fallo === "deposit_expired" ? "expired: nothing arrived" : (EN_PALABRAS[d.estado] ?? "on its way"),
+    d.abonado ? (d.llega === d.moneda ? "kept as it came, in the reserve" : `${d.abonado} ${d.llega} ${EN_PALABRAS.SUCCESS}`) : d.fallo === "deposit_expired" ? "expired: nothing arrived" : (EN_PALABRAS[d.estado] ?? "on its way"),
     ...(d.publico ? ["shown on the ZEC page"] : []),
     d.op,
   ].join(" · ");

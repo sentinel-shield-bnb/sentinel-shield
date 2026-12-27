@@ -134,14 +134,14 @@ test("every page loads only this site's files, and links to pages and sections t
       const [pagina, ancla] = href.split("#");
       const destino = pagina === "" ? p : pagina === "./" ? "index.html" : pagina;
       assert.ok(ids[destino], `${p}: ${href}`);
-      if (ancla && !/^(vault|a)=/.test(ancla)) assert.ok(ids[destino].has(ancla), `${p}: ${href}`);
+      if (ancla && !/^(?:(?:vault|a)=|practice$)/.test(ancla)) assert.ok(ids[destino].has(ancla), `${p}: ${href}`);
     }
   }
-  for (const [, f] of (leer("estilo.css") + leer("finde.css")).matchAll(/url\(([^)]+)\)/g)) assert.ok(existsSync(new URL(f, WEB)), f);
+  for (const [, f] of (leer("estilo.css") + leer("finde.css") + leer("usar.css").replace(/url\("data:[^"]*"\)/g, "")).matchAll(/url\(([^)]+)\)/g)) assert.ok(existsSync(new URL(f, WEB)), f);
 });
 
 test("each script finds the elements it asks its page for", () => {
-  for (const [pagina, js] of [["index.html", "vivo.js"], ["crash.html", "finde.js"], ["live.html", "live.js"], ["near.html", "robo.js"], ["data.html", "datos.js"], ["radar.html", "radar.js"], ["verificar.html", "verificar.js"], ["zec.html", "zec.js"], ["panel.html", "panel.js"], ["enclave.html", "enclave.js"], ["nym.html", "nym.js"], ["console.html", "console.js"], ["dueno.html", "dueno.js"]]) {
+  for (const [pagina, js] of [["index.html", "vivo.js"], ["crash.html", "finde.js"], ["live.html", "live.js"], ["near.html", "robo.js"], ["app.html", "usar.js"], ["data.html", "datos.js"], ["data.html", "radar.js"], ["verificar.html", "verificar.js"], ["zec.html", "zec.js"], ["panel.html", "panel.js"], ["enclave.html", "enclave.js"], ["nym.html", "nym.js"], ["console.html", "console.js"], ["dueno.html", "dueno.js"]]) {
     const html = leer(pagina), codigo = leer(js);
     assert.ok(html.includes(`src="${js}"`), `${pagina} loads ${js}`);
     for (const [, id] of codigo.matchAll(/\$\(['"]([\w-]+)['"]\)/g)) assert.ok(html.includes(`id="${id}"`), `${js} asks for #${id}`);

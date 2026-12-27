@@ -231,7 +231,7 @@
           cifra('Liquidated at', `${A.aPct(BigInt(m.lltv)).toFixed(1)}%`),
           cifra('Owes', usd(cifras(deuda, m.decLoan) * (e.usdPrestado || 1))),
           cifra('A fall that liquidates it', p.caidaLiquidacion == null ? '-' : `−${p.caidaLiquidacion.toFixed(1)}%`)));
-    }), el('p', { class: 'nota' }, el('a', { href: `radar.html#a=${quien}` }, 'What Shield would do for it'), '. That page asks a public node straight from your browser.'));
+    }), el('p', { class: 'nota' }, el('a', { href: `app.html#a=${quien}` }, 'What Shield would do for it'), '. That page asks a public node straight from your browser.'));
   }
 
   // ----- the door's account

@@ -52,6 +52,7 @@ The deployed bytecode ends with a hash of its source, so a comment added there t
 
 - **An outside review of the contracts.** It comes before anyone else's money.
 - **Formal proofs.** Tests and random sequences look for failures; they don't prove there are none.
+- **The app** ([`usar.js`](../web/usar.js)) moves its visitors' own money between their wallet, an exchange and Lista. Our contracts take no part in it. Its transactions are compared with ethers', and the whole way, from buying to selling, has been walked against Lista's real contract on a local chain and simulated on mainnet. Nobody outside has reviewed it either.
 - **The agent and the watcher** have their own tests ([what each one holds](THREAT_MODEL.md#8-what-is-verified-and-how)), but no outside review either.
 - **A reward for finding bugs.** There is none yet.
 

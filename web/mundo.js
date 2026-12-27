@@ -43,9 +43,10 @@
     };
     const saldo = async (ficha, d) => (await lee(ficha, 'balanceOf(address)', d))[0];
 
+    const acunar = async (ficha, a, n) => exige(await c.enviar({ clave: K.lista, a: ficha, datos: A.llamada('mint(address,uint256)', a, n) }));
     for (const x of ['tu', 'vecino']) {
       await c.dar(quien[x], E18 / 10n);
-      exige(await c.enviar({ clave: K.lista, a: D.nvdab, datos: A.llamada('mint(address,uint256)', quien[x], wei(acciones)) }));
+      if (acciones) await acunar(D.nvdab, quien[x], wei(acciones));
     }
     const [minimo] = await lee(D.moolah, `minLoan(${P})`, params);
 
@@ -121,6 +122,17 @@
       return v;
     }
 
+    // ----- the practice wallet (usar.js): it signs what the page asks of it, as any other would
+    const leer = (a, datos) => c.leer({ a, datos, de: quien.tu });
+    const firmar = async (a, datos, que = 'wallet') => exige(await manda('tu', a, datos, que));
+    const dar = (usd) => acunar(D.usdc, quien.tu, wei(usd));
+    /** The exchange is not in the copy, so it is played too: it takes `n` of one token and gives `sale` of the other. */
+    async function cambiar({ vende, compra, n, sale }) {
+      const r = await firmar(vende, A.llamada('transfer(address,uint256)', quien.pagador, n), 'swap');
+      await acunar(compra, quien.tu, sale);
+      return r;
+    }
+
     /** The seals of the addresses that paid, made again from the loan: how many do not match. */
     async function comprobar() {
       let malos = 0;
@@ -137,7 +149,7 @@
 
     return {
       cadena: c, quien, params, reglas: REGLAS, txs, rescates, ventas, w, acciones, mercado: base.mercado, direcciones: D,
-      pedir, prestamo, guardar, fijar, vigilar, liquidar, comprobar, cuentas,
+      pedir, prestamo, guardar, fijar, vigilar, liquidar, comprobar, cuentas, leer, firmar, dar, cambiar,
       usdc: async (x) => num(await saldo(D.usdc, quien[x] || x)), nvdab: async (x) => num(await saldo(D.nvdab, quien[x] || x)),
       cerrar(si) { w.cerrada = si; },
       reloj(hora) { const d = hora - c.hora; if (d > 0) c.avanzar(d); },

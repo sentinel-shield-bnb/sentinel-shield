@@ -23,6 +23,7 @@
 <script src="app.js" defer></script>
 <script src="acciones.js" defer></script>
 <script src="datos.js" defer></script>
+<script src="radar.js" defer></script>
 </head>
 <body>
 <header class="cab-sitio">
@@ -42,7 +43,7 @@
 
 <nav class="apartados" aria-label="Loan">
   <a href="./">Ours</a>
-  <a href="radar.html">Yours</a>
+  <a href="app.html">Yours</a>
   <a href="data.html" aria-current="page">Prices</a>
 </nav>
 
@@ -80,6 +81,20 @@
     <div class="mas" id="fuera-mas"></div>
   </section>
 
+  <section id="radar">
+    <h2>What would one bad day liquidate?</h2>
+    <p class="intro">Every loan against a stock on Lista, read from the chain. Totals only, never an address.</p>
+    <div class="pills" id="cobertura"><span class="pill tenue">Loading the radar</span></div>
+    <ul class="cifras-p radar-n" id="cifras"></ul>
+    <h3 class="sub-h">If every stock fell at once</h3>
+    <div id="exposicion"></div>
+    <p class="nota" id="cortos"></p>
+    <h3 class="sub-h">By stock</h3>
+    <div class="tabla" id="por-accion"></div>
+    <h3 class="sub-h">Latest liquidations</h3>
+    <div id="liquidaciones"></div>
+  </section>
+
   <section id="switch">
     <h2>Every time Lista has switched a stock off</h2>
     <p class="intro" id="sin-cambios">Loading the switch's history.</p>
@@ -99,7 +114,7 @@
 
 <footer class="pie">
   <p id="hora-ny"></p>
-  <p><a href="radar.html">Your own loan</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's side</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
+  <p><a href="app.html">Your own loan</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's side</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
   <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
 </footer>
 </body>

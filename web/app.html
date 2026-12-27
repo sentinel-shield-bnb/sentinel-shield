@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shield: borrow against your shares, and hide what defends them</title>
+<meta name="description" content="Connect a wallet, buy a tokenized share on Uniswap or PancakeSwap, borrow dollars against it on Lista and see the price at which it breaks. Or do it all with a practice wallet, on a copy of BNB Chain in your browser.">
+<meta name="theme-color" content="#060807">
+<link rel="canonical" href="https://shield.h10xindex.xyz/app.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Shield">
+<meta property="og:url" content="https://shield.h10xindex.xyz/app.html">
+<meta property="og:title" content="Borrow against your shares. Hide what defends them.">
+<meta property="og:description" content="Buy a tokenized share, borrow dollars against it on Lista and put Shield behind the loan, from your own wallet or a practice one.">
+<meta property="og:image" content="https://shield.h10xindex.xyz/previa.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Shield: everyone can see this loan, nobody can see its Shield. The week of NVIDIA's price drawn as a city at night, over the line where the loan would be liquidated.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="icono-180.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%23eef3ef' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%2366df9c' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="finde.css">
+<link rel="stylesheet" href="usar.css">
+<script src="cielo.js"></script>
+<script src="app.js" defer></script>
+<script src="keccak.js" defer></script>
+<script src="abi.js" defer></script>
+<script src="prestamos.js" defer></script>
+<script src="lista.js" defer></script>
+<script src="acciones.js" defer></script>
+<script src="ciudad.js" defer></script>
+<script src="cartera.js" defer></script>
+<script src="mundo.js" defer></script>
+<script src="usar.js" defer></script>
+</head>
+<body>
+<header class="cab-sitio">
+  <a class="marca" href="./">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 54 14v16c0 14-9.4 24.4-22 28-12.6-3.6-22-14-22-28V14z" fill="#66df9c"/><path d="m21.5 31.5 7.5 7.5L43 25" fill="none" stroke="#060807" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Shield</span>
+  </a>
+  <nav class="partes" aria-label="Main">
+    <a href="./" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="M10 20v-6h4v6"/></svg><span>Loan</span></a>
+    <a href="crash.html" data-paso="crash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6 6 4-4 8 9"/><path d="M21 11v6h-6"/></svg><span>Crash</span></a>
+    <a href="live.html" data-paso="save"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.6"/><path d="m5.7 5.7 3.7 3.7m5.2 5.2 3.7 3.7m0-12.6-3.7 3.7m-5.2 5.2-3.7 3.7"/></svg><span>Save</span></a>
+    <a href="near.html" data-paso="rob"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9.6c3-1.6 6-1.6 9.5.2 3.5-1.8 6.5-1.8 9.5-.2-.3 4.6-2.6 7.2-5.2 7.2-2 0-3-1.7-4.3-1.7s-2.3 1.7-4.3 1.7c-2.6 0-4.9-2.6-5.2-7.2z"/><path d="M6.8 12.2h2.6m5.2 0h2.6"/></svg><span>Rob</span></a>
+    <a href="verificar.html" data-paso="check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.4 8.2-8 9.5C7.4 20.2 4 17 4 12V6z"/><path d="m8.4 12 2.6 2.6 4.6-5"/></svg><span>Check</span></a>
+  </nav>
+  <a class="para-jurado" href="judges.html">For judges</a>
+</header>
+
+<nav class="apartados" aria-label="Loan">
+  <a href="./">Ours</a>
+  <a href="app.html" aria-current="page">Yours</a>
+  <a href="data.html">Prices</a>
+</nav>
+
+<main class="portada usar">
+  <section class="prueba">
+    <div class="titulo">
+      <p class="en-vivo" id="donde">On BNB Chain mainnet, from your own wallet</p>
+      <h1>Borrow against your shares. <span class="ancha">Hide what defends them.</span></h1>
+      <p class="lead">Buy a tokenized share, borrow dollars against it on Lista, and put money behind the loan that nobody can see.</p>
+    </div>
+
+    <div class="cartera" id="cartera">
+      <h2 class="chico"><span id="de-quien">Your wallet</span><span class="dir"><span id="dir"></span><button class="enlace" type="button" id="b-salir" hidden>Close</button></span></h2>
+
+      <div id="entrar">
+        <div id="nueva" hidden>
+          <button class="boton" type="button" id="b-nueva">Create a wallet with Face ID</button>
+          <p class="pista" id="nueva-t">A real one, in five seconds. Nothing to install and no words to write down: only your device can open it.</p>
+        </div>
+        <div class="carteras" id="carteras"></div>
+        <p class="pista" id="entrar-t"></p>
+        <button class="boton secundario" type="button" id="b-ensayo">Try it with a practice wallet</button>
+        <p class="pista">$1,000 that isn't real, on a copy of BNB Chain in this page, with Lista's own contract.</p>
+        <details class="mirar">
+          <summary>Or look at any loan</summary>
+          <form id="f-mirar" novalidate>
+            <label class="sr" for="direccion">Borrower address</label>
+            <input class="direccion" id="direccion" placeholder="0x… the address that borrowed" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <div class="dos-botones"><button class="boton secundario" type="submit">Look at it</button><button class="enlace" type="button" id="b-nuestro">See ours</button></div>
+          </form>
+        </details>
+        <noscript><p class="pista">The app runs in your browser, so this needs JavaScript.</p></noscript>
+      </div>
+
+      <div id="usar" hidden>
+        <div class="elige">
+          <span id="icono"></span>
+          <label class="sr" for="accion">Share</label>
+          <select id="accion"></select>
+          <b id="precio" class="n"></b>
+        </div>
+        <dl class="saldos">
+          <div><dt>Shares</dt><dd id="s-acciones"></dd></div>
+          <div id="f-dolares"><dt>Dollars</dt><dd id="s-dolares"></dd></div>
+          <div><dt>You owe</dt><dd id="s-deuda"></dd></div>
+          <div class="oculta" id="f-oculto" hidden><dt>Hidden</dt><dd id="s-oculto"></dd></div>
+        </dl>
+        <details class="mia" id="mia" hidden>
+          <summary id="mia-t">Put money in, or take it out</summary>
+          <div class="recibir">
+            <div id="qr"></div>
+            <div>
+              <p class="pista">Send here, on <b>BNB Smart Chain (BEP-20)</b>, from an exchange or another wallet: USDT or USDC to buy with, and a little BNB for the gas. Fifty cents is plenty.</p>
+              <p class="direccion-z" id="mi-dir"></p>
+              <button class="boton secundario" type="button" id="b-copiar">Copy the address</button>
+            </div>
+          </div>
+          <form id="f-enviar" novalidate>
+            <div class="campo">
+              <label for="envio">Take out</label>
+              <input id="envio" class="n" inputmode="decimal" autocomplete="off">
+              <select id="envio-que" aria-label="What to send"></select>
+            </div>
+            <label class="sr" for="envio-a">To this address</label>
+            <input class="direccion" id="envio-a" placeholder="0x… where to, on BNB Chain" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <button class="boton secundario" type="submit" id="b-enviar">Send</button>
+          </form>
+          <p class="letra">Its key comes out of your passkey and is kept nowhere. If you lose the passkey you lose the wallet, so keep small amounts here, or <button class="enlace" type="button" id="b-clave">take its key</button> to another wallet.</p>
+          <p class="direccion-z" id="clave" hidden></p>
+        </details>
+        <div class="pestanas" role="tablist" aria-label="What to do" id="pestanas">
+          <button type="button" role="tab" id="t-comprar" aria-controls="p-comprar">Buy</button>
+          <button type="button" role="tab" id="t-pedir" aria-controls="p-pedir">Borrow</button>
+          <button type="button" role="tab" id="t-defender" aria-controls="p-defender">Defend</button>
+          <button type="button" role="tab" id="t-cerrar" aria-controls="p-cerrar">Pay back</button>
+        </div>
+
+        <form id="p-comprar" role="tabpanel" aria-labelledby="t-comprar" hidden novalidate>
+          <div class="campo">
+            <label for="pago">Spend</label>
+            <input id="pago" class="n" inputmode="decimal" autocomplete="off" value="25">
+            <fieldset class="moneda" id="moneda"><legend class="sr">Pay with</legend>
+              <label><input type="radio" name="con" value="USDT" checked>USDT</label>
+              <label><input type="radio" name="con" value="USDC">USDC</label>
+              <label><input type="radio" name="con" value="BNB">BNB</label>
+            </fieldset>
+          </div>
+          <p class="pista" id="comprar-t" aria-live="polite"></p>
+          <button class="boton" type="submit" id="b-comprar" disabled>Buy</button>
+          <p class="letra" id="comprar-aviso"></p>
+        </form>
+
+        <form id="p-pedir" role="tabpanel" aria-labelledby="t-pedir" hidden novalidate>
+          <div class="campo">
+            <label for="dejo">Shares to lock</label>
+            <input id="dejo" class="n" inputmode="decimal" autocomplete="off">
+            <button class="enlace" type="button" id="b-todas">All</button>
+          </div>
+          <div class="campo">
+            <label for="pido">Borrow</label>
+            <input id="pido" class="n" inputmode="decimal" autocomplete="off">
+            <span id="pido-u">USDC</span>
+          </div>
+          <input id="pido-r" type="range" aria-label="How much to borrow">
+          <p class="pista" id="pedir-t" aria-live="polite"></p>
+          <button class="boton" type="submit" id="b-pedir" disabled>Borrow</button>
+        </form>
+
+        <div id="p-defender" role="tabpanel" aria-labelledby="t-defender" hidden></div>
+
+        <div id="p-cerrar" role="tabpanel" aria-labelledby="t-cerrar" hidden>
+          <form id="f-devolver" novalidate>
+            <div class="campo">
+              <label for="devuelvo">Pay back</label>
+              <input id="devuelvo" class="n" inputmode="decimal" autocomplete="off">
+              <button class="enlace" type="button" id="b-todo">All of it</button>
+            </div>
+            <p class="pista" id="devolver-t"></p>
+            <button class="boton" type="submit" id="b-devolver" disabled>Pay back</button>
+          </form>
+          <form id="f-retirar" novalidate hidden>
+            <p class="pista" id="retirar-t"></p>
+            <button class="boton" type="submit" id="b-retirar">Take the shares out</button>
+          </form>
+          <form id="f-vender" novalidate hidden>
+            <div class="campo">
+              <label for="vendo">Sell</label>
+              <input id="vendo" class="n" inputmode="decimal" autocomplete="off">
+              <button class="enlace" type="button" id="b-vendo">All</button>
+            </div>
+            <p class="pista" id="vender-t" aria-live="polite"></p>
+            <button class="boton secundario" type="submit" id="b-vender" disabled>Sell</button>
+          </form>
+        </div>
+        <ol class="pasos firmas" id="firmas" aria-live="polite"></ol>
+      </div>
+      <p class="error" id="fallo" role="alert" hidden></p>
+    </div>
+
+    <div class="escena">
+      <div class="tablero" aria-hidden="true"><span id="t-hora"></span><span id="t-precio"></span></div>
+      <div class="grafico" role="img" aria-label="The share's price over the last seven days, and the price at which this loan can be liquidated">
+        <canvas id="ciudad"></canvas>
+        <span class="raya suya" id="r-limite" hidden></span>
+      </div>
+    </div>
+
+    <section class="registro">
+      <h2 class="chico"><span>What anyone can see</span></h2>
+      <dl>
+        <div><dt>Where</dt><dd id="v-donde">BNB Chain</dd></div>
+        <div><dt>The loan</dt><dd id="v-prestamo">None yet</dd></div>
+        <div><dt>Liquidated</dt><dd id="v-limite">Nothing to take</dd></div>
+        <div><dt>Behind it</dt><dd id="v-detras">Nothing</dd></div>
+        <div id="f-cuando" hidden><dt>Pays when</dt><dd id="v-cuando"></dd></div>
+      </dl>
+      <p class="moraleja" id="moraleja" hidden>So the price everyone sees isn't where it breaks.</p>
+    </section>
+  </section>
+  <p class="nota dentro">Your wallet signs, and Lista, Uniswap and PancakeSwap do the rest. This site only writes the transactions, and tries each one on the chain before asking you. It never holds your money, and its server never learns your address.</p>
+</main>
+
+<footer class="pie">
+  <p id="hora-ny"></p>
+  <p><a href="app.html">Your own loan</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's side</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
+  <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
+</footer>
+</body>
+</html>

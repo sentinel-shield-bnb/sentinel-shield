@@ -1,0 +1,75 @@
+/* «Yours»: the visitor's wallet. The card, the city and the paper are those of «Crash» (finde.css). */
+.usar h1 { max-width: none; }
+.usar .prueba > * { min-width: 0; }
+.usar .prueba .boton { min-height: 52px; }
+.usar .dir { display: flex; align-items: center; gap: 12px; }
+.carteras { display: grid; gap: 8px; margin-bottom: 8px; }
+.prueba .carteras .boton img { width: 24px; height: 24px; border-radius: 6px; }
+.usar .pista { min-height: 0; }
+#entrar > .pista:empty { display: none; }
+.mirar { border-top: 1px solid var(--linea); padding-top: 12px; }
+.mirar summary { cursor: pointer; color: var(--tinta-2); font-size: 15px; }
+.usar input.direccion { width: 100%; min-height: 48px; margin: 12px 0 10px; padding: 0 14px; border: 0; border-radius: var(--radius); background: var(--carta-2); box-shadow: var(--filo); font-family: var(--mono); font-size: 16px; }
+.mirar .dos-botones { grid-template-columns: 1fr auto; align-items: center; gap: 18px; }
+
+.elige { display: flex; align-items: center; gap: 11px; margin-bottom: 14px; }
+.elige #icono { display: flex; }
+.elige select { flex: 1; min-width: 0; min-height: 44px; margin: 0; padding: 0 30px 0 0; border: 0; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2366df9c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E") 100% 50% / 13px no-repeat; -webkit-appearance: none; appearance: none; color: var(--tinta); font: 700 22px/1.2 var(--display); letter-spacing: -0.02em; text-overflow: ellipsis; cursor: pointer; }
+.elige select:disabled { background-image: none; opacity: 1; cursor: default; }
+.elige option { background: var(--carta-2); font: 16px var(--font); }
+.elige b { font: 700 22px/1.2 var(--display); letter-spacing: -0.02em; }
+.usar .saldos { margin-bottom: 14px; }
+.usar .saldos dd { font-size: 19px; }
+
+.mia { margin: 0 0 14px; padding: 0 14px; border-radius: var(--radius); background: var(--carta-2); box-shadow: var(--filo); }
+.mia summary { padding: 12px 0; cursor: pointer; font-size: 15px; font-weight: 600; }
+.mia[open] { padding-bottom: 14px; }
+.recibir { display: grid; gap: 14px; }
+.recibir .qr { display: block; width: 100%; max-width: 190px; margin: 0 auto; padding: 8px; border-radius: 10px; color: #000; background: #fff; }
+.recibir .pista b { color: var(--tinta); }
+.usar .direccion-z { margin: 0 0 12px; font-family: var(--mono); font-size: 14px; overflow-wrap: anywhere; }
+.mia form { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--raya); }
+.mia select { flex: none; padding: 0; border: 0; background: none; color: var(--tinta); font-size: 15px; font-weight: 600; }
+.mia option { background: var(--carta-2); }
+.mia .direccion { background: var(--hondo); }
+.mia .letra .enlace { font-size: inherit; }
+
+.pestanas { display: grid; grid-template-columns: repeat(4, auto); gap: 4px; margin: 0 0 16px; padding: 4px; border-radius: var(--radius); background: var(--hondo); box-shadow: var(--filo); }
+.pestanas button { min-height: 42px; padding: 0 6px; border: 0; border-radius: 9px; background: none; color: var(--tinta-2); font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.pestanas button:hover { color: var(--tinta); }
+.pestanas button[aria-selected="true"] { background: var(--menta-s); box-shadow: inset 0 0 0 1px var(--menta-l); color: var(--tinta); }
+
+.campo { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; padding-bottom: 7px; border-bottom: 1px solid var(--raya); }
+.campo:focus-within { border-bottom-color: var(--luz); }
+.campo > label { flex: none; font-size: 15px; color: var(--tinta-2); }
+.campo > input { flex: 1; min-width: 0; padding: 0; border: 0; background: none; text-align: right; font-family: var(--display); font-size: 27px; font-weight: 700; letter-spacing: -0.02em; }
+.campo > input:focus { outline: none; }
+.campo > span, .campo .enlace { flex: none; font-size: 15px; font-weight: 600; }
+.moneda { flex: none; display: flex; gap: 2px; margin: 0; padding: 0; border: 0; }
+.moneda label { position: relative; padding: 6px 8px; border-radius: 8px; color: var(--tinta-2); font-size: 14px; font-weight: 600; cursor: pointer; }
+.moneda label:has(:checked) { background: var(--menta-s); box-shadow: inset 0 0 0 1px var(--menta-l); color: var(--tinta); }
+.moneda label:has(:focus-visible) { outline: 2px solid var(--marco); outline-offset: 2px; }
+.moneda input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.usar .letra { margin: 12px 0 0; color: var(--tinta-3); font-size: 13.5px; line-height: 1.45; }
+.usar .letra a, .usar .pista a { color: var(--tinta-2); }
+.usar .alta { color: var(--cuidado); }
+.usar .cartera .error { margin: 14px 0 0; }
+#p-cerrar form + form { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--linea); }
+#p-defender .suceso + .pista { margin-top: 8px; }
+#p-defender { scroll-margin-top: 14px; }
+#p-defender .caidas { margin-top: 4px; }
+
+.pestanas .hecha::after { content: "✓"; margin-left: 5px; color: var(--luz); }
+
+.pasos.firmas { margin: 18px 0 0; }
+.firmas:empty { display: none; }
+.firmas li { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 0 0 12px 28px; font-size: 15px; }
+.firmas li:last-child { padding-bottom: 0; }
+.firmas li strong { font-weight: 600; }
+.firmas li span { flex: none; text-align: right; }
+.firmas li::before { left: 1px; top: 5px; }
+.firmas li:not(:last-child)::after { left: 6px; top: 22px; bottom: 0; }
+.usar .dentro { max-width: 82ch; }
+@media (max-width: 400px) { .pestanas button { padding: 0 3px; font-size: 14.5px; } .pestanas .hecha::after { margin-left: 3px; } }
+@media (max-width: 370px) { .campo > input { font-size: 24px; } .moneda label { padding: 6px; } }
+@media (min-width: 860px) { .usar .cartera { align-self: start; } }

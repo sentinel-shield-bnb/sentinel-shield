@@ -165,8 +165,10 @@
     l.push(`Assets: ${activos.length ? activos.map(nombreActivo).join(', ') : 'any'}`);
     for (const a of activos) {
       const max = p.limits?.per_transaction?.[a];
-      if (max != null) l.push(`At most ${ACTIVOS[a] ? `${cantidad(max, ACTIVOS[a].decimales)} ${ACTIVOS[a].simbolo}` : `${max} units of ${a}`} per payment`);
+      if (max != null) l.push(`At most ${ACTIVOS[a] ? `${cantidad(max, ACTIVOS[a].decimales)} ${ACTIVOS[a].simbolo}` : `${max} units of ${a}`} ${(p.actions ?? []).includes('swap') ? 'at once' : 'per payment'}`);
     }
+    // the invisible collateral (garantia.mjs), or a way out of the reserve on its way to Zcash
+    if ((p.actions ?? []).includes('swap')) l.push('It may change money inside the confidential balance, from one currency to another. NEAR\'s rules limit how much of it, below and above, not what it buys, nor at what price. A change takes nothing out: only what the destinations say can leave.');
     const b = p.budget ?? {};
     const tope = [['day', b.daily_usd], ['week', b.weekly_usd], ['month', b.monthly_usd]].filter(([, v]) => v != null).map(([n, v]) => `${v} USD per ${n}`);
     l.push(`Budget: ${tope.length ? tope.join(', ') : 'no limit'}`);

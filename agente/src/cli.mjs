@@ -7,16 +7,17 @@ import { parseArgs } from "node:util";
 import { createAgentApi } from "@near-intents-agent-api/sdk";
 import { formatEther } from "ethers";
 import { Agente, Aviso, describirError } from "./agente.mjs";
-import { ORIGEN, ZEC_ASSET, claveApi, claveCopiloto, monedaDeAsset, monedaDeToken, rpcBsc, rpcEnvio, rutas } from "./config.mjs";
+import { MONEDAS, ORIGEN, ZEC_ASSET, claveApi, claveCopiloto, monedaDeAsset, monedaDeToken, rpcBsc, rpcEnvio, rutas } from "./config.mjs";
 import { Alertas } from "./alertas.mjs";
 import { anotarEstado } from "./estado.mjs";
 import { Charla, abrirCharla, charlaAbierta, ENSAYO } from "./charla.mjs";
 import { Identidad, REGISTRO_ERC8004 } from "./identidad.mjs";
 import { Copiloto, analizar, aplicarPropuesta, mostrar } from "./copiloto.mjs";
-import { Defensa } from "./defensa.mjs";
+import { Defensa, proximoRescate } from "./defensa.mjs";
 import { guardarDepositos, leerDepositos, lineaDeposito } from "./depositos.mjs";
 import { FABRICA_VERSION, Keeper, bnbTexto, importeTexto } from "./keeper.mjs";
 import { POR_DIA, TODOS, desinvitar, enlaceInvitado, estaAbierto, invitar, leerInvitados, pedidos, porHora } from "./invitados.mjs";
+import { Garantia } from "./garantia.mjs";
 import { deAtomico } from "./politica.mjs";
 import { ErrorRecarga, Recarga, lineaRecarga } from "./recarga.mjs";
 import { comprobarPrueba, referenciaDe, reunirPrueba } from "./recibo.mjs";
@@ -41,13 +42,20 @@ Money:
   deposit [--amount 20] [--from usdc] [--chain base] [--to usdc]
                               address to move USDT (or USDC) into the confidential balance; with --chain, from
                               another network: it lands as BSC USDT/USDC (--to), with no link to the loan on BNB Chain
-  deposit --from zec [--amount 0.05]
+  deposit --from zec [--amount 0.05] [--keep]
                               a top-up in ZEC, from a shielded balance: it also prints the link to its page, with the
-                              QR code and each step until the money is in the reserve
+                              QR code and each step until the money is in the reserve. It turns into USDC on the way;
+                              with --keep it stays in ZEC, as invisible collateral
   deposit list                your top-ups: when, how much, whether the reserve has it, and each one's operation
   deposit show <op_...|last> [--tx <Zcash transaction>] | deposit hide <op_...|last>
                               shows a finished ZEC top-up of yours on the public ZEC page, with NEAR's receipt
   balance                     the agent's confidential balance
+  zec                         the invisible collateral: ZEC that waits in the reserve and is sold only when the loan
+                              needs it. How much there is, what of it counts, and what has been sold
+  zec on | zec off            lets the agent change ZEC and dollars into each other inside the confidential balance,
+                              or stops it (one owner signature each)
+  zec buy --amount 10         turns dollars of the reserve into ZEC, where nobody sees it
+  zec sell --amount 5|all     turns ZEC back into dollars
   plan --market 0x.. --borrower 0x.. [--drop 15]
                               what the watcher computes should be repaid
   pay --destination 0x.. (--amount 10 [--asset usdc] | --market 0x.. --borrower 0x.. [--drop 15])
@@ -65,10 +73,11 @@ Control:
                               NEAR's receipt of a payment or a top-up, checked against its public log. A published one
                               (https://shield.h10xindex.xyz/datos/recibo-op_....json) needs no key: anyone can run this
   proof <op_...>              verifies an operation's cryptographic proof
-  cash-out [--to <u1... or 0x...> --amount 5|all] [--dry-run]
+  cash-out [--to <u1... or 0x...> --amount 5|all] [--asset zec] [--dry-run]
                               takes money out of the reserve: to your Zcash address, shielded and with nothing on
                               BNB Chain, or to a wallet on BNB Chain. The owner signs twice: to open that way out
-                              and, some minutes later, to close it. Cut halfway, it goes on where it stopped
+                              and, some minutes later, to close it. Cut halfway, it goes on where it stopped.
+                              With --asset zec, the ZEC you kept goes back as it came
   cash-out --close            closes a way out that stayed open
   freeze | unfreeze           the owner stops or resumes the agent (passkey signature)
   key-grant                   gives the agent a key that never leaves this server: the owner signs a grant bound
@@ -165,13 +174,13 @@ const COMANDOS = {
   freeze: "congelar", unfreeze: "descongelar", factory: "fabrica", copilot: "copiloto", "copilot-tee": "copiloto-tee",
   protect: "proteger", reseal: "resellar", rescue: "rescatar", prefund: "adelanto", panel: "panel", seal: "sello", unprotect: "desproteger", loans: "prestamos", mode: "modo",
   check: "revisar", watch: "vigilar", help: "ayuda", "check-signing": "comprobar-firma", "key-grant": "grant-clave", "revoke-token": "revocar-token", receipt: "recibo",
-  "enclave-measure": "enclave-medidas", "revoke-others": "revocar-otros", "take-over": "relevo", secret: "secreto", export: "exportar", import: "importar", mirror: "espejo", door: "puerta", guest: "invitado", "cash-out": "retirar", talk: "charla", alerts: "alertas", identity: "identidad",
+  "enclave-measure": "enclave-medidas", "revoke-others": "revocar-otros", "take-over": "relevo", secret: "secreto", export: "exportar", import: "importar", mirror: "espejo", door: "puerta", guest: "invitado", "cash-out": "retirar", talk: "charla", alerts: "alertas", identity: "identidad", zec: "garantia",
 };
 const OPCIONES_EN = {
   destination: "destino", budget: "presupuesto", max: "maximo", "per-hour": "por-hora", name: "nombre", amount: "cantidad",
   from: "origen", chain: "red", to: "hacia", asset: "moneda", market: "mercado", borrower: "prestatario", drop: "caida", reason: "motivo",
   "dry-run": "simular", owner: "dueno", trigger: "disparo", target: "objetivo", question: "pregunta", apply: "aplicar",
-  model: "modelo", lang: "idioma", refund: "reembolso", help: "ayuda", days: "dias", label: "etiqueta", out: "salida", expected: "esperadas", all: "todo", uses: "usos", close: "cerrar",
+  model: "modelo", lang: "idioma", refund: "reembolso", help: "ayuda", days: "dias", label: "etiqueta", out: "salida", expected: "esperadas", all: "todo", uses: "usos", close: "cerrar", keep: "guardar",
 };
 // --vaults keeps its English name (there was no Spanish one)
 
@@ -211,6 +220,7 @@ const base = {
   esperadas: { type: "string" },
   todo: { type: "boolean" },
   cerrar: { type: "boolean" },
+  guardar: { type: "boolean" },
   ayuda: { type: "boolean", short: "h" },
 };
 const opciones = { ...base };
@@ -446,7 +456,7 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro,
       break;
     case "deposito": {
       if (!arg) {
-        await ag.deposito({ cantidad: o.cantidad, origen: o.origen, red: o.red, destino: o.hacia });
+        await ag.deposito({ cantidad: o.cantidad, origen: o.origen, red: o.red, destino: o.hacia, guardar: Boolean(o.guardar) });
         break;
       }
       // the public ZEC page's example: only what the owner chooses to show
@@ -464,7 +474,7 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro,
       d.publico = arg === "show" ? { tx: o.tx?.toLowerCase() ?? null } : null;
       guardarDepositos(ruta, lista);
       decir(arg === "show"
-        ? `Within a minute the ZEC page shows this top-up: ${d.recibido ?? "?"} ZEC in, ${d.abonado ?? "?"} ${d.llega} credited, its time and NEAR's receipt${d.publico.tx ? ", with the Zcash transaction. That transaction shows the one-time address, and NEAR Intents' public status ties it to the agent's account (never to its balance)" : ""}. Not the reserve, and not who sent it.`
+        ? `Within a minute the ZEC page shows this top-up: ${d.recibido ?? "?"} ZEC in, ${d.llega === "ZEC" ? "kept as it came" : `${d.abonado ?? "?"} ${d.llega} credited`}, its time and NEAR's receipt${d.publico.tx ? ", with the Zcash transaction. That transaction shows the one-time address, and NEAR Intents' public status ties it to the agent's account (never to its balance)" : ""}. Not the reserve, and not who sent it.`
         : "Within a minute the ZEC page stops showing it.");
       break;
     }
@@ -474,11 +484,27 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro,
       const pide = !o.cerrar && !salidaPendiente(datos);
       const hacia = o.hacia ?? (pide ? await io.preguntar("Where to? Your Zcash address (u1...), or your wallet on BNB Chain (0x...): ") : undefined);
       if (pide) destinoDe(hacia, o.red); // a typo is said before asking anything else
-      const cantidad = o.cantidad ?? (o.todo ? "all" : pide ? (await io.preguntar("How much, in USDC? A number, or all: ")).trim() : undefined);
+      const cantidad = o.cantidad ?? (o.todo ? "all" : pide ? (await io.preguntar(`How much, in ${String(uno(o.moneda) ?? "usdc").toUpperCase()}? A number, or all: `)).trim() : undefined);
       await r.retirar({ hacia, red: o.red, cantidad, moneda: uno(o.moneda), simular: o.simular, cerrar: o.cerrar });
       break;
     }
     case "saldo": await ag.saldo(); break;
+    case "garantia": {
+      const { datos } = rutas();
+      const g = new Garantia({ ag, datos, decir });
+      // what the next rescue may take, from the last pass over each loan: it always waits in dollars
+      const pasadas = existsSync(join(datos, "defensa-estado.json")) ? JSON.parse(readFileSync(join(datos, "defensa-estado.json"), "utf8")) : {};
+      const proximo = Object.values(pasadas).reduce((n, e) => n + (proximoRescate(e.plan) ?? 0), 0);
+      const moneda = uno(o.moneda) ?? Object.values(pasadas).map((e) => String(e.plan?.moneda ?? "").toLowerCase()).find((x) => MONEDAS[x]) ?? "usdc";
+      const cantidad = o.cantidad ?? (o.todo ? "all" : undefined);
+      if (!arg) await g.contar({ proximo });
+      else if (arg === "on") await g.encender({ presupuesto: o.presupuesto ?? null });
+      else if (arg === "off") await g.apagar();
+      else if (arg === "buy") await g.comprar({ cantidad, moneda, proximo });
+      else if (arg === "sell") await g.venderA({ cantidad, moneda });
+      else throw new Aviso("it is zec, zec on, zec off, zec buy, zec sell");
+      break;
+    }
     case "plan":
       if (!o.mercado || !o.prestatario) throw new Aviso("plan needs --market and --borrower");
       await ag.plan({ mercado: o.mercado, prestatario: o.prestatario, caida: o.caida ?? 0 });

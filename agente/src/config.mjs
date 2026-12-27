@@ -11,8 +11,10 @@ export const CADENA = "bsc";
 /** BNB Smart Chain USDC on NEAR Intents (18 decimals, as on BSC). */
 export const USDC_BSC = "nep141:bnb-0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d.omdep.near";
 
-/** Native ZEC on NEAR Intents (blockchain "zec", 8 decimals): a way to top up the reserve. */
+/** Native ZEC on NEAR Intents (blockchain "zec", 8 decimals): a way to top up the reserve, and what the
+ * invisible collateral is kept in (garantia.mjs). It is not one of the currencies the agent pays with. */
 export const ZEC_ASSET = "nep141:zec.omft.near";
+export const ZEC = { clave: "zec", simbolo: "ZEC", asset: ZEC_ASSET, decimales: 8 };
 
 /** Currencies the agent can pay: their BSC token and their NEAR Intents asset. Lista's bStock markets
  *  lend USDT, USD1, U and USDC; NEAR Intents has BSC USDT and USDC. */

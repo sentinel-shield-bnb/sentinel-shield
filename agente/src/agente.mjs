@@ -1,8 +1,9 @@
 // Shield's agent on the NEAR Intents Agent API.
 //
 // What the server can do: read, ask for deposit addresses and, with its grant, withdraw USDT or USDC
-// to the addresses the owner signed into the policy. What only the owner can do, with the passkey:
-// create the agent, change its rules, freeze it and unfreeze it.
+// to the addresses the owner signed into the policy; and, if the owner signed that too, change ZEC and
+// dollars into each other inside the confidential balance (garantia.mjs). What only the owner can do,
+// with the passkey: create the agent, change its rules, freeze it and unfreeze it.
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,12 +22,12 @@ import {
   verifyOperationProof,
   verifyPasskeyChallenge,
 } from "@near-intents-agent-api/sdk";
-import { API_URL, CADENA, LOG_ORIGEN, MONEDAS, TESTIGO_CLAVE, moneda, monedaDeAsset, monedaDeToken, rutas } from "./config.mjs";
+import { API_URL, CADENA, LOG_ORIGEN, MONEDAS, TESTIGO_CLAVE, ZEC, moneda, monedaDeAsset, monedaDeToken, rutas } from "./config.mjs";
 import { NOTA } from "./decision.mjs";
 import { anotarDeposito, enlaceRecarga } from "./depositos.mjs";
 import { enlaceFirma, enlaceRegistro, leerFirma, leerRegistro } from "./dueno.mjs";
 import { reunirPrueba } from "./recibo.mjs";
-import { aAtomico, activosDe, construirPolitica, deAtomico, destinosDe, direccion, leerMensaje, resumir, revisarCambio, revisarGrant } from "./politica.mjs";
+import { aAtomico, activosDe, cambiaZec, conGarantia, construirPolitica, deAtomico, destinosDe, direccion, leerMensaje, resumir, revisarCambio, revisarGrant } from "./politica.mjs";
 
 const EN_CURSO = new Set(["PROCESSING", "QUEUED"]);
 
@@ -108,7 +109,7 @@ export function jsonDe(salida) {
 
 /** The most that may leave the balance for a payment: 5 % over it, or ten cents if that is more, because
  * part of the fee is fixed. The real request then goes out with what the preview says. */
-const conHolgura = (importe, decimales) => {
+export const conHolgura = (importe, decimales) => {
   const [parte, fija] = [(importe * 105n) / 100n, importe + 10n ** BigInt(decimales) / 10n];
   return parte > fija ? parte : fija;
 };
@@ -150,6 +151,12 @@ export class Agente {
     return leerJson(this.ruta("agente.json"));
   }
 
+  /** The invisible collateral as the owner signed it (garantia.mjs), or null if it is not on. */
+  garantia() {
+    const g = existsSync(this.ruta("garantia.json")) ? leerJson(this.ruta("garantia.json")) : null;
+    return g?.activa ? g : null;
+  }
+
   /**
    * The client the agent acts with. With a key-bound grant (`key-grant`), every request is signed by
    * the agent's own key (X-Grant-Proof) and no bearer secret is used; otherwise, the grant token.
@@ -177,7 +184,7 @@ export class Agente {
     const { agent_id } = this.agente();
     const politica = (await this.api.getPolicy(agent_id)).policy;
     const destino = destinosDe(politica)[0];
-    const m = moneda(monedaDeAsset(activosDe(politica)[0])?.clave ?? "usdt");
+    const m = activosDe(politica).map(monedaDeAsset).find(Boolean) ?? moneda("usdt");
     if (!destino) throw new Aviso("the policy has no destination to try a preview with");
     const importe = aAtomico("1", m.decimales);
     await this.asistente().withdraw(agent_id, { asset: m.asset, amount_out: importe.toString(), chain: CADENA, recipient: destino, max_amount_in: ((importe * 105n) / 100n).toString(), dry: true }, { idempotencyKey: createIdempotencyKey() });
@@ -294,15 +301,15 @@ export class Agente {
     return otras.map((x) => x.grant_id);
   }
 
-  /** Follows an operation until it ends. An answer that does not come is asked for again: the operation
-   * goes on at NEAR whether or not the question got there. */
-  async esperar(id) {
-    const fin = Date.now() + this.esperaMaxMs;
+  /** Follows an operation until it ends, or for `maxMs`. An answer that does not come is asked for again:
+   * the operation goes on at NEAR whether or not the question got there. */
+  async esperar(id, maxMs = this.esperaMaxMs) {
+    const fin = Date.now() + maxMs;
     let s = null;
     let fallo = null;
     do {
       try {
-        s = await this.api.getStatus(id, s ? { waitMs: 30_000 } : {});
+        s = await this.api.getStatus(id, s ? { waitMs: Math.max(1000, Math.min(30_000, fin - Date.now())) } : {});
         fallo = null;
       } catch (e) {
         if (e instanceof AgentApiError && e.status < 500 && e.status !== 429) throw e;
@@ -501,14 +508,20 @@ export class Agente {
    * arbitrum, solana...), from another network: NEAR Intents converts it on the way and it lands as
    * BSC USDT or USDC (`destino`), so on BNB Chain nothing ties the reserve to the borrower's wallet.
    * From Zcash (`origen` zec) not even the network it comes from shows who sent it, if it leaves a
-   * shielded balance; that top-up has its own page (depositos.mjs, web/zec.html).
+   * shielded balance; that top-up has its own page (depositos.mjs, web/zec.html). With `guardar` it stays
+   * in ZEC there: the invisible collateral (garantia.mjs).
    */
-  async deposito({ cantidad, origen, red = String(origen).toLowerCase() === "zec" ? "zec" : "bsc", destino } = {}) {
+  async deposito({ cantidad, origen, red = String(origen).toLowerCase() === "zec" ? "zec" : "bsc", destino, guardar = false } = {}) {
     const { agent_id } = this.agente();
     const cadena = REDES[String(red).toLowerCase()] ?? String(red).toLowerCase();
     origen ??= cadena === "zec" ? "zec" : "usdt";
+    if (guardar) {
+      if (cadena !== "zec" || String(origen).toLowerCase() !== "zec" || destino) throw new Aviso("only ZEC from Zcash is kept as it comes: «deposit --from zec --keep»");
+      // ZEC that the signed rules don't name could neither be sold nor taken out
+      if (!this.garantia()) throw new Aviso("the invisible collateral is not on yet, and until it is the agent could do nothing with that ZEC: «zec on» first");
+    }
     // what lands in the confidential balance: BSC USDT or USDC (USDC unless said otherwise)
-    const m = moneda(destino ?? (["usdt", "usdc"].includes(String(origen).toLowerCase()) ? origen : "usdc"));
+    const m = guardar ? ZEC : moneda(destino ?? (["usdt", "usdc"].includes(String(origen).toLowerCase()) ? origen : "usdc"));
     let desde;
     if (cadena === "bsc") {
       if (moneda(origen).clave !== m.clave) throw new Aviso("from BNB Chain the deposit stays in its own currency: leave out --to");
@@ -523,7 +536,7 @@ export class Agente {
       desde = { asset: t.asset_id, decimales: t.decimals, simbolo: t.symbol, nombre: cadena === "zec" ? "ZEC" : `${t.symbol} on ${cadena}`, precio: t.price ?? null };
     }
     const pet = { origin_asset: desde.asset };
-    if (cadena !== "bsc") pet.destination_asset = m.asset;
+    if (cadena !== "bsc" && !guardar) pet.destination_asset = m.asset;
     if (cantidad) pet.amount = aAtomico(cantidad, desde.decimales).toString();
     const r = await this.api.deposit(agent_id, pet, { idempotencyKey: createIdempotencyKey() });
     const d = r.details ?? {};
@@ -537,26 +550,46 @@ export class Agente {
       `  Minimum: ${d.min_amount ? importeDe(d.min_amount, origenM) : "-"}${d.memo ? ` · memo: ${d.memo}` : ""} · before ${d.expires_at ?? "-"}`,
       cadena === "bsc"
         ? `It reaches the agent's confidential balance as ${m.simbolo}. Track it with: status ${r.correlation_id}`
+        : guardar ? `It stays in ZEC in the agent's confidential balance, as your loan's invisible collateral: it is sold only if the loan needs it. Track it with: status ${r.correlation_id}`
         : `NEAR Intents converts it on the way: it reaches the agent's confidential balance as ${m.simbolo} on BNB Chain, and nothing on BNB Chain ties it to the borrower. Track it with: status ${r.correlation_id}`,
       "If you send less than the minimum, or after that time, the money goes back to the agent's balance, not to your wallet.",
     );
     return { ...r, nota };
   }
 
-  /** Available confidential balance. With `callado` it only returns it: { usdt: "0.49", usdc: "4" }. */
-  async saldo({ callado = false } = {}) {
+  /**
+   * The whole confidential balance. `dolares`: what a rescue is paid with, { usdt: "0.49", usdc: "4" }. `zec`:
+   * what there is of it, in atomic units, and NEAR's price. `otros`: anything else, which nobody should have
+   * put there. `filas`, as NEAR gives them.
+   */
+  async balance() {
     const { agent_id } = this.agente();
     const b = await this.api.getBalances(agent_id);
     const filas = b.balances ?? b.data ?? [];
+    const de = (asset) => filas.find((x) => (x.asset_id ?? x.asset) === asset);
+    const hay = (u) => BigInt(u?.available_raw ?? u?.balance_raw ?? "0");
+    const z = de(ZEC.asset);
+    const mios = new Set([ZEC.asset, ...Object.values(MONEDAS).map((m) => m.asset)]);
+    return {
+      dolares: Object.fromEntries(Object.values(MONEDAS).map((m) => [m.clave, deAtomico(hay(de(m.asset)), m.decimales)])),
+      zec: { raw: hay(z), precio: Number(z?.price) > 0 ? Number(z.price) : null },
+      otros: filas.filter((x) => !mios.has(x.asset_id ?? x.asset) && BigInt(x.balance_raw ?? "0") > 0n).map((x) => ({ asset: x.asset_id ?? x.asset, simbolo: x.symbol ?? null })),
+      filas,
+    };
+  }
+
+  /** What there is to pay a rescue with. With `callado` it only returns it: { usdt: "0.49", usdc: "4" }. */
+  async saldo({ callado = false } = {}) {
+    const { dolares, zec, filas } = await this.balance();
+    if (callado) return dolares;
     const out = {};
-    const disponible = {};
     for (const m of Object.values(MONEDAS)) {
-      const u = filas.find((x) => x.asset_id === m.asset || x.asset === m.asset);
+      const u = filas.find((x) => (x.asset_id ?? x.asset) === m.asset);
       out[m.clave] = u ?? null;
-      disponible[m.clave] = deAtomico(u?.available_raw ?? u?.balance_raw ?? "0", m.decimales);
-      if (!callado) this.decir(`Confidential balance in ${m.simbolo}: ${importeDe(u?.balance_raw ?? "0", m)} · available ${importeDe(u?.available_raw ?? u?.balance_raw ?? "0", m)}`);
+      this.decir(`Confidential balance in ${m.simbolo}: ${importeDe(u?.balance_raw ?? "0", m)} · available ${importeDe(u?.available_raw ?? u?.balance_raw ?? "0", m)}`);
     }
-    return callado ? disponible : out;
+    if (zec.raw > 0n) this.decir(`And in ZEC, your invisible collateral: ${importeDe(zec.raw, ZEC)}${zec.precio ? `, about ${((Number(zec.raw) / 1e8) * zec.precio).toFixed(2)} USD` : ""} («zec» says what it covers)`);
+    return out;
   }
 
   /**
@@ -897,10 +930,17 @@ export class Agente {
   }
 
   async cambiar({ destinos, presupuesto, maximo, porHora, monedas }) {
-    const politica = construirPolitica({ destinos, presupuestoDiarioUsd: presupuesto, maximoPorPago: maximo, accionesPorHora: porHora, monedas });
+    const politica = this.conservar(construirPolitica({ destinos, presupuestoDiarioUsd: presupuesto, maximoPorPago: maximo, accionesPorHora: porHora, monedas }), (await this.politicaActual()).policy);
     const s = await this.firmarPolitica(politica);
     this.decir("Policy changed.");
     return s;
+  }
+
+  /** New rules keep the invisible collateral if it is on: without them its ZEC could not be sold. */
+  conservar(nueva, actual) {
+    const g = this.garantia();
+    if (!g || !cambiaZec(actual)) return nueva;
+    return conGarantia(nueva, { tope: actual.limits?.per_transaction?.[ZEC.asset] ?? g.tope, diario: nueva.budget.daily_usd });
   }
 
   /** Adds a destination, and its currency if missing, to the signed policy without touching the rest
@@ -927,16 +967,16 @@ export class Agente {
     const claves = activosDe(actual).map((x) => monedaDeAsset(x)?.clave).filter(Boolean);
     const deHora = actual.max_actions_per_hour ?? undefined;
     if (!fuera && ds.every((d) => destinos.includes(d)) && claves.includes(m.clave) && (porHora ?? deHora) === deHora) return { status: "SUCCESS", sinCambios: true };
-    const maximos = Object.values(actual.limits?.per_transaction ?? {}).map((x) => BigInt(x));
+    const maximos = Object.entries(actual.limits?.per_transaction ?? {}).filter(([x]) => monedaDeAsset(x)).map(([, x]) => BigInt(x));
     if (!maximos.length) throw new Aviso("the current policy has no per-payment limit: use «change»");
     const maximo = maximos.reduce((x, y) => (y > x ? y : x));
-    const politica = construirPolitica({
+    const politica = this.conservar(construirPolitica({
       destinos: [...destinos, ...ds],
       presupuestoDiarioUsd: actual.budget?.daily_usd,
       maximoPorPago: deAtomico(maximo, m.decimales),
       accionesPorHora: porHora ?? deHora,
       monedas: [...new Set([...claves, m.clave])],
-    });
+    }), actual);
     if (porHora && porHora !== deHora) lineas = [...lineas, `At most ${porHora} payments an hour from now on${deHora ? ` (they were ${deHora})` : ""}, inside the same daily budget.`];
     if (fuera) lineas = [...lineas, `The policy stops allowing ${fuera} destination${fuera === 1 ? "" : "s"} sealed outside this enclave.`];
     return this.firmarPolitica(politica, lineas, vaults);

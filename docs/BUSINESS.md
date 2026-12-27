@@ -23,6 +23,7 @@ An example, worked out with the agent's own plan: $10,000 of NVDAB, $6,500 borro
 
 Whoever has the reserve could. A smaller loan is safer from the first day, and with the same money. This is what they would give up:
 
+- **They would have to sell today.** What is behind the loan can be ZEC, and [stays ZEC](ZEC.md#collateral-nobody-can-see) until a rescue needs dollars. Someone who borrows against shares does it so as not to sell them. Paying early with something else they wanted to keep would only move the problem.
 - **It costs next to nothing to wait.** On 26 December 2026 our loan cost 0.41 % a year: its debt went from [29.419958](https://bscscan.com/tx/0xeff9520de9a09cfb57782d15cf7fd4ff3c2a5f6e1750ab07eb054a5bee71903d) to [29.420010 USDC](https://bscscan.com/tx/0xe4944bf333e9e14826b8177d890b0a795504ca77f07f85cf85bf245da6c50882) in 3 hours and 47 minutes, between two rescues. Paying a fifth of it early would have saved less than 0.1 % of it a year.
 - **The money is still theirs.** It leaves only if the price falls, and only what is needed. Any other day the owner can take it out, [to a shielded address too](ZEC.md#the-way-back).
 - **One reserve stands behind several loans.** They seldom all fall at once, and each one paid down early takes its own share for good.
@@ -42,7 +43,7 @@ No token. Three simple sources of revenue, all cheaper for the user than the liq
 ## Adoption plan
 
 1. **Open source and self-hosted (now).** One command installs it on a Linux server, isolated and hardened (`deploy/instalar.sh`). Running on mainnet, with the first rescue done on 19 December 2026.
-2. **Hosted service for Lista borrowers.** Each owner creates their own agent with a passkey from a web page. Shield runs the watcher, the keeper and the copilot; the owner keeps sole control of the policy.
+2. **Hosted service for Lista borrowers.** [The app](https://shield.h10xindex.xyz/app) is its first half: from their own wallet, anyone buys a share, borrows against it on Lista, pays it back and leaves. The second half puts Shield behind that loan: each owner creates their own agent with a passkey from the same page. Shield runs the watcher, the keeper and the copilot; the owner keeps sole control of the policy.
 3. **Partnerships.** Lista and its curators, to add a "protect this loan" button. Binance's bStocks ecosystem and BNB Chain's builder programs, for distribution.
 4. **Other agents as customers.** A program that borrows could ask Shield to examine a loan, or to guard it, and pay for each request. x402 is the standard for that, and since 16 December 2026 it has [a NEAR Intents scheme](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_nearintents.md): pay from any network, to a one-time address. Shield's agent already has such addresses, whose deposits land in its confidential balance: its ZEC top-ups use them. Not built.
 5. **More markets.** More stablecoins as NEAR Intents carries them (Lista's bStocks markets also lend USD1 and U). Other lenders as they open borrowing against bStocks. Other tokenized-stock families on BNB Chain.
@@ -58,6 +59,8 @@ What is done, version by version, is in the [changelog](../CHANGELOG.md): the wa
 | Alerts, the way back to shielded ZEC and an ID on BNB Chain | Dec 2026 | The owner's own devices are told when Shield pays or needs them; the reserve can leave without touching BNB Chain; anyone finds the agent in the public registry and checks its machine | In use since 25 and 26 Dec 2026, v0.18 |
 | One app: a real loan that anybody can save, rob or check | Dec 2026 | The website's button is open to everyone, anybody can ask NEAR for the reserve and be refused, and every liquidation on Lista has been played again | [v0.19](https://shield.h10xindex.xyz) |
 | An AI that anybody can fool, with a key that can't pay a thief | Dec 2026 | Visitors talk it into robbing the reserve. It gives the order, and NEAR Intents refuses it | [v0.20](https://shield.h10xindex.xyz/near.html) |
+| Collateral nobody can see, in ZEC, and an app for anyone's own loan | Dec 2026 | What is behind the loan stays in ZEC until a rescue sells it. Anybody buys, borrows and pays back from the website, with their wallet or a practice one | [v0.21](https://shield.h10xindex.xyz/app) |
+| Shield behind other people's loans, a few at first | Jan 2027 | Each with their own passkey, their own rules and their own reserve, capped while the contracts have no outside review | In progress |
 | v1.0: hackathon submission | Jan 2027 | Demo and pitch videos, final evidence | Planned |
 | Owner dashboard and hosted mode | Q1 2027 | Loan health, forecasts and proofs per owner; multi-owner service; second keeper on a separate host; external contract review | Planned |
 | Lending-partner pilot | Q2 2027 | "Protect this loan" inside a lender's interface | Planned |

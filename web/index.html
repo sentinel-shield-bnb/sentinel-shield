@@ -29,6 +29,7 @@
 <script src="abi.js" defer></script>
 <script src="prestamos.js" defer></script>
 <script src="acciones.js" defer></script>
+<script src="ciudad.js" defer></script>
 <script src="vivo.js" defer></script>
 </head>
 <body>
@@ -99,23 +100,19 @@
   </section>
 
   <section class="tramo" id="yours">
-    <h2>Got one of your own?</h2>
+    <h2>Now with your own shares</h2>
     <p id="mercado">Lista lends dollars against tokenized stocks, on BNB Chain. Anyone can see every loan, and the price where it breaks.</p>
     <p class="tira" id="tira" aria-hidden="true"></p>
-    <form class="buscar" id="mio" novalidate>
-      <label class="sr" for="direccion">Borrower address</label>
-      <input class="direccion" id="direccion" placeholder="0x… the address that borrowed" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <button class="boton" type="submit">See how far it is</button>
-    </form>
-    <p class="error" id="mio-error" role="alert" hidden>That isn't an address of BNB Chain. It is 0x and 40 more letters and numbers.</p>
+    <p>Connect a wallet, buy a share, borrow against it and see your own loan as we see ours. Or try it all first with a practice wallet.</p>
+    <p class="botones-y"><a class="boton" href="app.html">Open the app</a><a class="boton secundario" href="app.html#practice">Practise first</a></p>
   </section>
 
   <section class="tramo" id="how">
     <h2>What keeps it quiet</h2>
     <ul class="piezas">
-      <li><b>NEAR Intents</b><span>The reserve is a confidential balance, and the owner's Face ID signs the only addresses it may pay. <a href="near.html">Try another</a></span></li>
+      <li><b>NEAR Intents</b><span>What backs a loan is public. This part waits in a confidential balance, and the owner's Face ID signs the only addresses it may pay. <a href="near.html">Try another</a></span></li>
       <li><b>BNB Chain</b><span>The money reaches an address that nobody has seen, and one transaction, sent straight to block builders, repays the loan with it. <a href="verificar.html">See one</a></span></li>
-      <li><b>Zcash</b><span>The reserve can be filled from a shielded balance, and then there is no sender to follow. <a href="zec.html">How</a></span></li>
+      <li><b>Zcash</b><span>The money behind the loan can wait in ZEC, and Shield sells it only if the loan needs it. Sent from a shielded balance, it has no sender to follow. <a href="zec.html">How</a></span></li>
       <li><b>Nym</b><span>The agent asks through a mixnet, so the node that answers can't tell who is watching. <a href="nym.html">Ask like it does</a></span></li>
       <li><b>Intel TDX</b><span>It runs in an enclave that proves its own code. Not even we can read the rules. <a href="enclave.html">Check it</a></span></li>
     </ul>
@@ -123,7 +120,7 @@
 </main>
 <footer class="pie">
   <p id="hora-ny"></p>
-  <p><a href="radar.html">Your own loan</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's side</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
+  <p><a href="app.html">Your own loan</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's side</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
   <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
 </footer>
 </body>

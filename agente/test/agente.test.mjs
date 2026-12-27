@@ -1060,8 +1060,8 @@ test("the owner's panel: written encrypted next to the public data on every pass
   // a key-bound credential on disk: its private key must never reach the panel
   writeFileSync(join(datos, "clave-grant.json"), JSON.stringify({ grantId: "g".repeat(64), privateJwk: { d: "SECRETO-PRIVADO" }, publicJwk: { x: "pub" }, huella: "PeL3viS1dBXS0_aSS35V", emitida: "2026-12-19T13:18:13Z" }));
   let lecturas = 0;
-  const saldo = ag.saldo.bind(ag);
-  ag.saldo = async (o) => { lecturas += 1; return saldo(o); };
+  const balance = ag.balance.bind(ag);
+  ag.balance = async () => { lecturas += 1; return balance(); };
   await d.ciclo();
   const ruta = join(webDir, "panel.enc");
   assert.equal(statSync(ruta).mode & 0o777, 0o640);

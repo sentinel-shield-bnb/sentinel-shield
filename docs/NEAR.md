@@ -14,6 +14,18 @@ Everyone can see a loan on BNB Chain, and [the exact price that breaks it](PROBL
 | An agent that can pay at four in the morning and can't steal | It enforces rules that the owner signs with Face ID: which addresses, how much per payment, per hour and per day. Our server doesn't enforce them, NEAR Intents does | Whoever takes the agent's key takes the money |
 | A payment that gives nothing away before, and proves everything after | It pays an address with no code and no history, with the hash of the decision inside, and writes the payment in a public log | Either the vault is known beforehand, or the reasons can be written afterwards |
 
+## Collateral nobody can see
+
+On a lending protocol, collateral is public by construction: it is what makes the loan possible, and also what tells everyone where it breaks. Confidential Intents lets a loan have a second one that isn't. It doesn't stand at the lender, it doesn't show on BNB Chain, and it doesn't have to be dollars: it can wait [in ZEC](ZEC.md#collateral-nobody-can-see), still its owner's, and be sold only for the rescue that needs it.
+
+What the design adds to a confidential balance:
+
+- **It works for a public position.** Most uses of a private balance hide a payment or a trade. This one changes what a public loan is: everyone knows the price at which it breaks, and it doesn't break there.
+- **The sale is confidential too.** The ZEC becomes dollars inside the balance, as an intent like any other. On BNB Chain the payment that follows looks like the ones that never needed a sale.
+- **It is proved afterwards, and only what was used.** The payment carries the hash of its decision, the decision names the sale, and NEAR's log has both. How much is left, nobody learns.
+
+So the usual question, why not pay the loan down now with that money, has an answer: it would mean selling it today. [The numbers](BUSINESS.md#why-not-pay-the-loan-down-now).
+
 ## The flow
 
 ```mermaid
@@ -43,9 +55,9 @@ This is the policy, as the agent builds it ([`politica.mjs`](../agente/src/polit
 ```json
 {
   "frozen": false,
-  "actions": ["withdraw"],
+  "actions": ["withdraw", "swap"],
   "confidential": true,
-  "assets": ["USDT on BNB Chain", "USDC on BNB Chain"],
+  "assets": ["USDT on BNB Chain", "USDC on BNB Chain", "ZEC"],
   "limits": { "per_transaction": { "USDC on BNB Chain": "secret" } },
   "max_actions_per_hour": "secret",
   "destinations": {
@@ -59,7 +71,8 @@ This is the policy, as the agent builds it ([`politica.mjs`](../agente/src/polit
 }
 ```
 
-- **One action.** The agent can withdraw. It can't trade, and it can't change its own rules.
+- **One action, or two.** The agent can withdraw. `swap` and ZEC are there only while the owner keeps ZEC behind the loan (`zec on`): it changes one into the other inside the confidential balance, and nothing leaves. It can't change its own rules.
+- **What the rules don't say.** They limit what the agent spends and where money can go, not what a swap buys or at what price. Shield asks for a floor in each one, but whoever stole the key could trade badly, up to the day's budget, and take none of it out.
 - **`mode: "only"`.** An address that isn't on the list gets nothing, whoever asks and whatever key they hold.
 - **In ours, every address on the list is a vault of our own loan,** and a vault can only repay that loan or give the money back to its owner ([`ShieldVault.sol`](../contracts/src/ShieldVault.sol)). So a thief with the agent's key could do one thing: pay our debt.
 - **The phone checks before it signs.** It computes the challenge, the rules and each vault's address again, and only then turns the button on ([`reto.js`](../web/reto.js)).
@@ -120,6 +133,7 @@ Shield uses NEAR's official [Agent API](https://docs.near-intents.org/integratio
 | A key of the agent's own, made inside the enclave | `generateIntent` for the grant, `forGrantProof`, `revokeGrant` for any older key | Made once. It signs every order since |
 | Filling the reserve, from BNB Chain, Base or Zcash | `deposit` | Each top-up |
 | Reading the balance and the rules | `getBalances`, `getPolicy` | On its rounds, and before each payment |
+| Selling ZEC for a rescue, or for the next one | `swap`, first as a trial run, then for an exact amount of ZEC and with `min_amount_out` | When the dollars don't reach, or after a rescue |
 | Paying a vault from the confidential balance | `withdraw`, with an idempotency key and the decision's hash | Each rescue |
 | Trying to pay a stranger | The same `withdraw`, with the same key | Each time a visitor talks the AI into it, or presses the button |
 | The receipt and its place in the log | `getReceipt`, `getOperationProof` | After each payment |
@@ -139,7 +153,7 @@ The way out uses it too: the reserve [leaves as shielded ZEC](ZEC.md#the-way-bac
 - **Confidential Intents is access control, not cryptography.** NEAR Intents' operators can read the reserve. It is hidden from everyone else, liquidators included.
 - **Time and amount can be matched.** A deposit and a payment that are close and alike can be tied together. Fill the reserve early, and [with shielded ZEC](ZEC.md) if you can.
 - **The AI is gullible because we told it to be.** We don't claim that it was hard to fool. The refusal is what is real.
-- **It guards one loan today, ours.** The contracts haven't had an outside review, so we don't take anybody else's yet.
+- **It guards one loan today, ours.** The contracts haven't had an outside review, so we don't take anybody else's yet. Anyone can already buy shares, borrow against them and pay back from [the app](https://shield.h10xindex.xyz/app), with their own wallet.
 - **If NEAR Intents is down, no money leaves the reserve.** Shield keeps trying every minute. Money can also wait in the sealed vault itself, sent there hours before at a random moment ([`prefund`](ARCHITECTURE.md#invisible-vaults)): then a rescue needs no payment at all.
 
 More: [the whole architecture](ARCHITECTURE.md), [what each attacker gains](THREAT_MODEL.md), [every claim with its evidence](EVIDENCE.md).

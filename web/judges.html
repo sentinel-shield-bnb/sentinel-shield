@@ -71,12 +71,18 @@
     <p class="nota" id="cuantas" role="status"></p>
   </section>
 
+  <section id="use">
+    <h2>Then use it yourself</h2>
+    <p class="intro">Connect a wallet, buy a tokenized share, borrow against it on Lista and pay it back, all from here and on mainnet. With no wallet, or no shares, a practice one does the same on a copy of BNB Chain, and there you can hide the money and make the price fall.</p>
+    <p class="botones-y"><a class="boton" href="app.html#practice">Try the practice wallet</a><a class="boton secundario" href="app.html">Connect yours</a></p>
+  </section>
+
   <section id="tracks">
     <h2>By track</h2>
     <div class="pistas-d">
       <details id="near" open>
         <summary><h3>NEAR Intents, Confidential DeFi</h3></summary>
-        <p>The reserve waits in a confidential balance. The owner's passkey signs the only addresses it may pay: sealed vaults of their own loan. Each payment carries the hash of its decision, and NEAR's public log proves both after the rescue.</p>
+        <p>Collateral that nobody can see. What backs a loan on Lista is public; here, part of it waits in a confidential balance, in dollars or in ZEC, and pays the debt before anyone can take the shares. The owner's passkey signs the only addresses it may pay: sealed vaults of their own loan. Each payment carries the hash of its decision, and NEAR's public log proves both after the rescue.</p>
         <dl class="criterios">
           <div><dt>Originality</dt><dd><a href="verificar.html#vault=0xCE71baAa73DAB0a5Bb49775cF340372Bd29c17f9">A payment</a> to an address that has no code and no history until it saves a loan. And <a href="near.html">an AI anybody can fool</a>, with a key that still can't pay a thief.</dd></div>
           <div><dt>Real-world applicability</dt><dd>A loan whose breaking price is public can be pushed to it. On 25 August, on another market, one wallet moved a price 3% and <a href="https://www.coindesk.com/tech/2026/08/25/a-3-token-move-just-triggered-usd36-million-in-ethereum-defi-liquidations">$36.4 million of loans were liquidated</a>. On Lista, <a href="./#study">182 loans since June</a>, played again: with 20% of the debt hidden in reserve, almost nine in ten would still be open.</dd></div>
@@ -86,10 +92,10 @@
       </details>
       <details id="zec">
         <summary><h3>ZEC</h3></summary>
-        <p>A reserve is only as private as the deposit that filled it. Shielded ZEC has no sender to walk back to. One command gives a one-time address, and a page follows the money. Done twice on mainnet. On 24 December, ZEC from NoirWallet's shielded balance was in the reserve in under three minutes, and three hours later that reserve rescued our loan.</p>
+        <p>ZEC as the collateral that nobody can see. It arrives from a shielded balance, with no sender to walk back to, and it can stay in ZEC: the agent sells some only when the loan needs dollars, and only what that rescue takes. One command gives a one-time address, and a page follows the money. Done twice on mainnet. On 24 December, ZEC from NoirWallet's shielded balance was in the reserve in under three minutes, and three hours later that reserve rescued our loan.</p>
         <dl class="criterios">
-          <div><dt>Functionality</dt><dd><a href="zec.html#ejemplo">Two top-ups on mainnet</a>, and <a href="zec.html#back">the way back</a> to a shielded address.</dd></div>
-          <div><dt>ZEC adoption</dt><dd>Money with no sender that shows up when it repays a loan: a job only shielded ZEC can do here.</dd></div>
+          <div><dt>Functionality</dt><dd><a href="zec.html#ejemplo">Two top-ups on mainnet</a>, ZEC that waits and is sold for a rescue, and <a href="zec.html#back">the way back</a> to a shielded address.</dd></div>
+          <div><dt>ZEC adoption</dt><dd>A reason to hold ZEC rather than pass through it: it keeps being yours while it guards a loan.</dd></div>
           <div><dt>BNB Chain value</dt><dd>It ends as a repaid loan on Lista, not as a swap.</dd></div>
           <div><dt>User experience</dt><dd>One order, a QR code and <a href="zec.html">a page that follows the money</a>.</dd></div>
           <div><dt>Adoption potential</dt><dd>Open source, and <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/ZEC.md#try-it">it runs with your own agent</a>.</dd></div>
@@ -115,7 +121,7 @@
     <ul class="lineas grandes">
       <li><strong><a href="enclave.html">Look inside the enclave</a></strong><span>Or try to. Intel signs what the machine runs, your browser checks the signature, and the page says what that doesn't prove.</span></li>
       <li><strong><a href="nym.html">Ask through the mixnet</a></strong><span>Your browser reads our loan from a BNB Chain node that can't tell who is asking, and blocks any other road.</span></li>
-      <li><strong><a href="radar.html#a=0xFcC4343f766Af57a157BCe775631eaC1736a3b38">Put a loan to the test</a></strong><span>Any borrower on Lista, or ours: the fall that would liquidate it, and what Shield would do.</span></li>
+      <li><strong><a href="app.html#a=0xFcC4343f766Af57a157BCe775631eaC1736a3b38">Look at any loan</a></strong><span>Any borrower on Lista, or ours: the fall that would liquidate it, and what Shield would do.</span></li>
       <li><strong><a href="panel.html">See the owner's phone</a></strong><span>The panel, here with sample data. Our server only holds the real one encrypted.</span></li>
     </ul>
   </section>
@@ -124,9 +130,9 @@
     <h2>What is real, and what isn't yet</h2>
     <ul class="lineas grandes">
       <li><strong>On mainnet, with real money</strong><span>The loan, its reserve, every rescue on the list, the button, the AI and the orders it gives, the top-ups in ZEC and the way back. The contracts are verified on BscScan.</span></li>
-      <li><strong>Played in your browser</strong><span>The night of «Crash». The contracts are the real ones; the price and NEAR's payment aren't.</span></li>
+      <li><strong>Played in your browser</strong><span>The night of «Crash», and the practice wallet. The contracts are the real ones; the price, the exchange and NEAR's payment aren't.</span></li>
       <li><strong>Sample data</strong><span>The owner's panel you can open from here.</span></li>
-      <li><strong>Not done</strong><span>An external review of the contracts, and loans that aren't ours.</span></li>
+      <li><strong>Not done</strong><span>An external review of the contracts. And the defence of loans that aren't ours: anyone can already buy, borrow and pay back from <a href="app.html">the app</a>, and Shield stands behind our loan only.</span></li>
     </ul>
   </section>
 
@@ -144,7 +150,7 @@
 
 <footer class="pie">
   <p id="hora-ny"></p>
-  <p><a href="radar.html">Your own loan</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's side</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
+  <p><a href="app.html">Your own loan</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's side</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
   <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
 </footer>
 </body>

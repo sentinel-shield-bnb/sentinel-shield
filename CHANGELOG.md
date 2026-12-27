@@ -2,6 +2,13 @@
 
 What changed in each version of Shield.
 
+## 0.21.0 (27 Dec 2026)
+
+- Collateral nobody can see. What is behind the loan can wait in ZEC, in the confidential balance, and stay its owner's: the agent sells it only when a rescue needs dollars, what it takes and no more, with a floor under NEAR's quote. `zec on` asks the owner for the one permission it needs; `deposit --from zec --keep` brings ZEC that stays. The decision behind a payment names the sale, and the visitor's browser checks NEAR's receipt of both. Shield counts half of ZEC's price. [How, and its limits](docs/ZEC.md#collateral-nobody-can-see).
+- An app: [shield.h10xindex.xyz/app](https://shield.h10xindex.xyz/app). Connect a wallet, buy a tokenized share on Uniswap or PancakeSwap, whichever gives more, borrow against it on Lista, pay it back, take it out and sell it. Your own loan is drawn as ours is, with the price where it breaks. Without a wallet, it makes one with Face ID: a real account whose key comes out of the passkey, is kept nowhere and can be taken elsewhere. With no money to put in, a practice wallet does it all on the copy of BNB Chain, and there it can also hide the money and make the price fall. It can be installed on a phone's home screen.
+- «Check a loan» is now part of the app, and the radar of all the loans is on «Prices».
+- `cash-out --asset zec` takes the ZEC out as ZEC. The panel, the alerts and the console know about it.
+
 ## 0.20.1 (27 Dec 2026)
 
 - The site says first what Shield is for: everyone can see your loan and the price that breaks it, and nobody can see its Shield. [The problem](docs/PROBLEM.md) is written again from there, with a case of August 2026 in which one wallet pushed a price and $36.4 million of loans were liquidated. When Lista's liquidations came is in it too: nine in ten, on an ordinary day or night.

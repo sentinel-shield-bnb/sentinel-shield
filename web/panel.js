@@ -126,6 +126,7 @@
 
   function recarga(x) {
     const dia = String(x.cuando).slice(0, 10);
+    if (x.estado === 'SUCCESS' && x.llega === x.moneda) return `${dia}: ${x.recibido ? importe(x.recibido) + ' ' : ''}${x.moneda} in, kept as it came.`;
     if (x.estado === 'SUCCESS') return `${dia}: ${x.recibido ? importe(x.recibido) + ' ' : ''}${x.moneda} in, ${x.abonado ? cifra(x.abonado) + ' ' : ''}${x.llega} in the reserve.`;
     if (x.estado === 'PENDING_DEPOSIT' && !x.visto) return `${dia}: waiting for ${x.minimo ? 'at least ' + importe(x.minimo) + ' ' : ''}${x.moneda}${x.caduca ? `, open until ${fecha(x.caduca)}` : ''}.`;
     if (x.estado === 'REFUNDED' || x.estado === 'FAILED') return `${dia}: ${x.moneda}, ended without money in the reserve.`;
@@ -137,7 +138,9 @@
     const s = d.saldos;
     const disp = s && s.disponible ? Object.entries(s.disponible) : [];
     out.push(el('article', { class: 'tarjeta' }, el('h3', {}, 'Confidential reserve'),
-      disp.length ? el('ul', { class: 'cifras-p' }, disp.map(([k, v]) => el('li', {}, el('span', {}, k.toUpperCase() + ' on BNB Chain'), el('b', {}, cifra(v))))) : el('p', { class: 'det' }, 'Not read yet.'),
+      disp.length ? el('ul', { class: 'cifras-p' }, disp.map(([k, v]) => el('li', {}, el('span', {}, k.toUpperCase() + ' on BNB Chain'), el('b', {}, cifra(v)))),
+        s.zec ? el('li', {}, el('span', {}, 'ZEC, invisible collateral'), el('b', {}, importe(s.zec.cantidad))) : null) : el('p', { class: 'det' }, 'Not read yet.'),
+      s && s.zec && Number(s.zec.valor) > 0 ? el('p', { class: 'det' }, `That ZEC is some ${cifra(s.zec.valor)} USD, and Shield counts on half of it: ZEC can fall when your shares do. It is sold only if a loan needs it.`) : null,
       el('p', { class: 'det' }, s && s.consultado ? `NEAR Intents confidential balance, available · read ${hace(s.consultado)}${s.error ? ' · last read failed: ' + s.error : ''}` : '')));
     const g = d.gas;
     out.push(el('article', { class: 'tarjeta' }, el('h3', {}, 'Keeper'),
@@ -207,10 +210,10 @@
         ultima: { cuando: new Date(ahora - 6 * 86400_000).toISOString(), repagado: '2.10', moneda: 'USDT', tx: null, vault: null, adelantado: true },
         error: null,
       }],
-      saldos: { consultado: new Date(ahora - 3 * 60_000).toISOString(), disponible: { usdt: '25.00', usdc: '10.00' }, error: null },
+      saldos: { consultado: new Date(ahora - 3 * 60_000).toISOString(), disponible: { usdt: '25.00', usdc: '10.00' }, zec: { cantidad: '0.05', valor: 40.5, cuenta: 20.25 }, error: null },
       gas: { revisado: new Date(ahora - 40 * 60_000).toISOString(), keeper: null, saldo_bnb: '0.00417', rescates: 69, siguiente: null },
       credencial: { tipo: 'key', huella: 'demo-key-fingerprint', caduca: '2027-03-19T00:00:00Z' },
-      recargas: [{ cuando: new Date(ahora - 4 * 86400_000).toISOString(), moneda: 'ZEC', red: 'zec', estado: 'SUCCESS', recibido: '0.05', abonado: '30.4', llega: 'USDC' }],
+      recargas: [{ cuando: new Date(ahora - 4 * 86400_000).toISOString(), moneda: 'ZEC', red: 'zec', estado: 'SUCCESS', recibido: '0.05', abonado: '0.05', llega: 'ZEC' }],
       avisos: [{ nivel: 'info', texto: 'Demo: warnings appear here, such as low keeper gas, a reserve with no sealed vault left, or a key about to expire.' }],
     }, true);
     window.shieldAvisos.muestra({ caja: $('alertas'), el });

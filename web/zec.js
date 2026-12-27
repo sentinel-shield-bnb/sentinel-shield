@@ -23,6 +23,9 @@
   }
   const enlace = (href, t) => el('a', { href, target: '_blank', rel: 'noopener' }, t);
   const zec = (x) => C.resumida(x, 8) + ' ZEC';
+  // ZEC that stays in ZEC is the loan's invisible collateral: nothing is changed on the way in
+  const seQueda = (d) => d.lands === 'ZEC';
+  const llegado = (d) => (seQueda(d) ? zec(d.credited) : `${C.resumida(d.credited, 2)} ${d.lands}`);
   const usd = (x) => '$' + Number(x).toLocaleString('en-US', { maximumFractionDigits: x < 100 ? 2 : 0, minimumFractionDigits: x < 100 ? 2 : 0 });
   const enZat = (t) => {
     if (!/^\d{1,8}(\.\d{1,8})?$/.test(t)) return null;
@@ -102,7 +105,7 @@
     const refrescar = () => {
       const bien = vale();
       lienzo.replaceChildren(codigoQr(uri(d.address, bien ? cantidad : minimo)));
-      aviso.textContent = bien ? (d.amount ? `Exactly this amount.${enDolares()}` : `At least ${zec(minimo)}, or NEAR Intents won't turn it into ${d.lands}.${enDolares()}`) : `Write at least ${minimo}, with up to 8 decimals.`;
+      aviso.textContent = bien ? (d.amount ? `Exactly this amount.${enDolares()}` : `At least ${zec(minimo)}, or NEAR Intents won't ${seQueda(d) ? 'take it' : `turn it into ${d.lands}`}.${enDolares()}`) : `Write at least ${minimo}, with up to 8 decimals.`;
       copiaCantidad.disabled = !bien;
       if (boton) boton.disabled = !bien;
     };
@@ -150,8 +153,8 @@
     const n = { waiting: 0, seen: 1, credited: 3 }[d.step] ?? -1;
     const pasos = [
       ['The ZEC reaches the one-time address', n > 0 ? (d.received ? `${zec(d.received)} arrived.` : 'It arrived.') : 'Not yet. Zcash has to confirm it first, which takes a minute or two.'],
-      [`NEAR Intents turns it into ${d.lands}`, n > 1 ? 'Done.' : n === 1 ? 'On it.' : ''],
-      ['It is in the confidential reserve', n > 2 ? (d.credited ? `${C.resumida(d.credited, 2)} ${d.lands} more. Nothing on BNB Chain shows it.` : 'Nothing on BNB Chain shows it.') : ''],
+      [seQueda(d) ? 'NEAR Intents takes it in, as ZEC' : `NEAR Intents turns it into ${d.lands}`, n > 1 ? 'Done.' : n === 1 ? 'On it.' : ''],
+      [seQueda(d) ? 'It waits in the confidential reserve' : 'It is in the confidential reserve', n > 2 ? `${d.credited ? `${llegado(d)} more. ` : ''}Nothing on BNB Chain shows it.${seQueda(d) ? ' It is sold only if the loan needs it.' : ''}` : ''],
     ];
     $('pasos').replaceChildren(...(n < 0 ? [] : pasos.map(([t, q], i) => el('li', { class: i < n ? 'si' : i === n ? 'ahora' : null }, el('strong', {}, t), q ? el('span', {}, q) : null))));
   }
@@ -160,8 +163,8 @@
     const caja = $('papeleta');
     if (d.step === 'credited') {
       caja.replaceChildren(el('p', { class: 'titulo' }, 'The reserve has it ', el('span', {}, d.received ? `${zec(d.received)} sent` : '')),
-        el('p', { class: 'grande' }, d.credited ? `${C.resumida(d.credited, 2)} ${d.lands}` : `In ${d.lands}`),
-        el('p', { class: 'letra' }, 'It waits in the confidential balance until a rescue needs it. This address is used up: for another top-up, ask for a new one.'));
+        el('p', { class: 'grande' }, d.credited ? llegado(d) : `In ${d.lands}`),
+        el('p', { class: 'letra' }, (seQueda(d) ? 'It stays in ZEC, as collateral that nobody can see. Only what a rescue takes will be sold.' : 'It waits in the confidential balance until a rescue needs it.') + '  This address is used up: for another top-up, ask for a new one.'));
       return;
     }
     const que = { expired: ['This address has closed', 'Nothing arrived in time, so nothing was lost.'], returned: ['It went back', "NEAR Intents could not turn it into " + d.lands + ". The ZEC is in the agent's own balance, not in your wallet: «shield-agente status» says why."], failed: ['It did not arrive', '«shield-agente status» says why.'] }[d.step] || ['Ended', ''];
@@ -171,6 +174,7 @@
   function seguir(id) {
     $('publica').hidden = true;
     $('recarga').hidden = false;
+    const entrada = $('entrada');
     const inicio = Date.now();
     $('papeleta').replaceChildren(el('p', { class: 'titulo' }, 'Getting the address ready'), el('p', {}, "Shield's server writes it here within a minute."));
     let ultima = null;
@@ -185,6 +189,7 @@
         return;
       }
       ultima = d;
+      if (seQueda(d)) entrada.textContent = 'Send ZEC from a shielded balance. It stays in ZEC, in a reserve that nobody can see, and is sold only if the loan needs it.';
       const pagando = d.step === 'waiting';
       // the slip is drawn again only when it changes, so what the visitor is typing stays
       const clave = [d.step, d.address, Boolean(noir()), Boolean(plazo(d.expiresAt)), !pagando && d.received, !pagando && d.credited].join();
@@ -214,7 +219,7 @@
       el('div', { class: 'papel' },
         el('p', { class: 'titulo' }, 'Top-up confirmation ', el('span', {}, cuando)),
         el('dl', {},
-          [['Sent', d.received ? `${zec(d.received)} to a one-time address` : 'ZEC to a one-time address'], ['Sender', 'Not shown anywhere: it left a shielded balance'], ['In the reserve', d.credited ? `${C.resumida(d.credited, 2)} ${d.lands}, in a confidential balance` : d.lands]].map(([a, b]) => el('div', {}, el('dt', {}, a), el('dd', {}, b)))),
+          [['Sent', d.received ? `${zec(d.received)} to a one-time address` : 'ZEC to a one-time address'], ['Sender', 'Not shown anywhere: it left a shielded balance'], ['In the reserve', d.credited ? `${llegado(d)}, in a confidential balance` : d.lands]].map(([a, b]) => el('div', {}, el('dt', {}, a), el('dd', {}, b)))),
         el('p', { class: 'enlaces' }, d.zcashTx ? enlace(EXPLORADOR + d.zcashTx, 'See it on Zcash') : null, el('a', { href: 'verificar.html' }, 'See the rescues'))),
       lista);
     $('ejemplo').hidden = false;
@@ -227,8 +232,8 @@
       const t = v.terminos;
       const m = C.MONEDAS[d.lands];
       const igual = (raw, texto, dec) => raw === undefined || texto === null || C.unidades(BigInt(raw), dec) === texto;
-      const bien = t.type === 'deposit' && t.origin_asset === ZEC && (!t.destination_asset || (m && t.destination_asset === m.asset)) && v.id === d.nearOperation && igual(t.deposited_amount, d.received, 8) && igual(t.amount_out, d.credited, 18);
-      fila(bien, "NEAR's log holds the top-up", bien ? `ZEC in, ${d.lands} out, settled on ${cuando}. It is leaf ${v.hoja.toLocaleString('en-US')} of NEAR's public log, under a head signed by the log's witness. NEAR's own code checks the receipt here, without asking anyone.` : 'The receipt is genuine, but it is of another operation.');
+      const bien = t.type === 'deposit' && t.origin_asset === ZEC && (!t.destination_asset || (m && t.destination_asset === m.asset)) && v.id === d.nearOperation && igual(t.deposited_amount, d.received, 8) && igual(t.amount_out, d.credited, seQueda(d) ? 8 : 18);
+      fila(bien, "NEAR's log holds the top-up", bien ? `${seQueda(d) ? 'ZEC in, and it stayed in ZEC' : `ZEC in, ${d.lands} out`}, settled on ${cuando}. It is leaf ${v.hoja.toLocaleString('en-US')} of NEAR's public log, under a head signed by the log's witness. NEAR's own code checks the receipt here, without asking anyone.` : 'The receipt is genuine, but it is of another operation.');
       fila(t.confidential === true, 'It went into a confidential balance', t.confidential === true ? 'The receipt says so. It names neither the account nor who sent the ZEC.' : 'The receipt says it went into a public balance.');
     } catch (e) {
       fila(false, "NEAR's log holds the top-up", `The published receipt does not prove it: ${e.message}.`);

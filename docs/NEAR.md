@@ -153,7 +153,7 @@ The way out uses it too: the reserve [leaves as shielded ZEC](ZEC.md#the-way-bac
 - **Confidential Intents is access control, not cryptography.** NEAR Intents' operators can read the reserve. It is hidden from everyone else, liquidators included.
 - **Time and amount can be matched.** A deposit and a payment that are close and alike can be tied together. Fill the reserve early, and [with shielded ZEC](ZEC.md) if you can.
 - **The AI is gullible because we told it to be.** We don't claim that it was hard to fool. The refusal is what is real.
-- **It guards one loan today, ours.** The contracts haven't had an outside review, so we don't take anybody else's yet. Anyone can already buy shares, borrow against them and pay back from [the app](https://shield.h10xindex.xyz/app), with their own wallet.
+- **It guards our money today, and nobody else's.** That is our own loan, and the ones that [visitors make with real money of ours](https://shield.h10xindex.xyz/app) and take to the edge on purpose. The contracts haven't had an outside review, so we don't take on other people's yet. They can already buy shares, borrow against them and pay back from the app, with their own wallet.
 - **If NEAR Intents is down, no money leaves the reserve.** Shield keeps trying every minute. Money can also wait in the sealed vault itself, sent there hours before at a random moment ([`prefund`](ARCHITECTURE.md#invisible-vaults)): then a rescue needs no payment at all.
 
 More: [the whole architecture](ARCHITECTURE.md), [what each attacker gains](THREAT_MODEL.md), [every claim with its evidence](EVIDENCE.md).

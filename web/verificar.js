@@ -48,7 +48,7 @@
   function enPalabras(texto) {
     try {
       const x = JSON.parse(texto);
-      return ` The rules: assume a ${x.caida}% drop off-hours, act ${x.disparo} points under the limit and repay down to ${x.objetivo} under it.`;
+      return ` The rules: assume ${x.caida ? `a ${x.caida}% drop off-hours` : 'no drop'}, act ${x.disparo} points under the limit and repay down to ${x.objetivo} under it.`;
     } catch (e) {
       return '';
     }
@@ -172,31 +172,43 @@
   /** One line per rescue: what it paid, when, and who set it off. */
   function deLista(x, puesta) {
     const r = x.lastRescue;
-    const quien = !r ? '' : r.orderedBy === 'guest' ? 'launched by a guest' : r.orderedBy || x.vault.toLowerCase() === PRIMERO ? 'by hand' : 'on its own';
+    const quien = !r ? '' : x.trial !== undefined ? 'for a visitor' : r.orderedBy === 'guest' ? 'launched by a guest' : r.orderedBy || x.vault.toLowerCase() === PRIMERO ? 'by hand' : 'on its own';
     return el('li', {}, el('a', { href: '#vault=' + x.vault, 'aria-current': puesta ? 'true' : null },
       el('strong', {}, r ? `${usd(r.repaid)} ${r.asset || ''} paid` : corta(x.vault)),
       el('span', {}, r ? `${deDia(r.at)}, ${quien}${r.collateral ? `, with ${C.resumida(r.collateral.sold, 4)} ZEC nobody had seen` : ''}. Debt from ${usd(r.debtBefore)} to ${usd(r.debtAfter)}` : `Seal opened on ${deDia(x.revealedAt)}`),
       el('b', {}, puesta ? 'Checked below' : 'Check it')));
   }
 
-  let primera = true;
+  let primera = true, esperando = 0;
   async function main() {
-    const [d, v] = await Promise.all([
-      fetch('datos/defensa.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      fetch('shieldvault.json').then((r) => r.json()),
-    ]);
+    clearTimeout(esperando);
+    const datos = (n) => fetch(`datos/${n}?t=${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    // our own loan's rescues, and those of the loans that visitors make with our money (prestado.js)
+    const [d, t, v] = await Promise.all([datos('defensa.json'), datos('trials.json'), fetch('shieldvault.json').then((r) => r.json())]);
     const loans = ((d && d.loans) || []).slice().reverse(); // the latest rescue first
+    const visitas = ((t && t.loans) || []).slice().reverse();
     if (d) {
       $('modo-defensa').hidden = false;
       $('modo-defensa').replaceChildren(d.mode === 'live' ? 'The defense is live: it pays on its own when a loan needs it. How many loans it protects, and which, is never published.' : 'The defense is in simulation right now: it works out every rescue and pays none.');
     }
-    if (!loans.length) {
+    if (!loans.length && !visitas.length) {
       $('rescates').replaceChildren(el('li', { class: 'nota' }, 'No rescues yet. When Shield rescues a loan, its seal is published and appears here.'));
       return;
     }
     const pedido = (location.hash.match(/vault=(0x[0-9a-fA-F]{40})/) || [])[1];
-    const L = loans.find((x) => pedido && x.vault.toLowerCase() === pedido.toLowerCase()) || loans[0];
-    $('rescates').replaceChildren(...loans.map((x) => deLista(x, x === L)));
+    const suya = pedido && [...loans, ...visitas].find((x) => x.vault.toLowerCase() === pedido.toLowerCase());
+    const L = suya || loans[0] || visitas[0];
+    const dev = L.trial === undefined;
+    $('rescates').replaceChildren(...(dev ? [] : [deLista(L, true)]), ...loans.map((x) => deLista(x, x === L)));
+    const otras = visitas.filter((x) => x !== L);
+    $('de-visitas').hidden = !otras.length;
+    if (otras.length) $('de-visitas').replaceChildren(el('summary', {}, `And ${otras.length} of visitors' loans, made with our money`), el('ul', { class: 'rescates-l' }, otras.map((x) => deLista(x, false))));
+    // whoever comes from a rescue that has just been may be here before its proof
+    if (pedido && !suya) {
+      $('resultado').replaceChildren(el('p', { class: 'nota' }, 'The proof of that rescue is on its way. The site copies it from the enclave every minute, and this page looks again by itself.'));
+      esperando = setTimeout(main, 6000);
+      return;
+    }
     // whoever asks for one wants its checks, not the list
     if (pedido || !primera) $('checks').scrollIntoView({ behavior: primera ? 'auto' : 'smooth' });
     primera = false;

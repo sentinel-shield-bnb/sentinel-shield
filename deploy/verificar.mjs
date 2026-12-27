@@ -4,7 +4,7 @@
 // key without showing it and passes it in ETHERSCAN_API_KEY (it is not stored anywhere).
 //
 //   node verificar.mjs              the factory the agent deployed (data/agente/contratos.json)
-//   node verificar.mjs 0xADDRESS    the factory or a Shield vault
+//   node verificar.mjs 0xADDRESS    the factory, a Shield vault, or the visitors' desk with the code of its accounts
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,7 +19,10 @@ const ESPERA = Number(process.env.SHIELD_VERIFICAR_ESPERA_MS ?? 4000);
 const CLAVE = (process.env.ETHERSCAN_API_KEY ?? "").trim();
 delete process.env.ETHERSCAN_API_KEY;
 
-const SEL = { MOOLAH: "0x195be17a", MARKET_ID: "0x454dab23", BORROWER: "0x065d570f", OWNER: "0x117803e3" };
+const SEL = {
+  MOOLAH: "0x195be17a", MARKET_ID: "0x454dab23", BORROWER: "0x065d570f", OWNER: "0x117803e3",
+  ACCOUNT: "0xe90524f2", LOAN_TOKEN: "0x6ebcd5e2", host: "0xf437bc59", shares: "0x03314efa", share: "0xc3d9c4b4",
+};
 const corta = (x) => `${x.slice(0, 6)}…${x.slice(-4)}`;
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 const bien = (t) => console.log(`  [ok] ${t}`);
@@ -85,6 +88,20 @@ async function objetivo() {
     bien(`deploy transaction ${corta(guardado.fabrica_tx)} carries exactly this version's bytecode`);
     bien(`the factory points to Moolah ${corta(moolah)}`);
     return { nombre: "ShieldVaultFactory", dir, args, tx: guardado.fabrica_tx };
+  }
+
+  // The visitors' desk: what it was made with is in it, unless its keeper, its shares or their routes have changed since.
+  const cuenta = await rpc("eth_call", [{ to: dir, data: SEL.ACCOUNT }, "latest"]).catch(() => "0x");
+  if (cuenta.length === 66) {
+    const una = (sel) => rpc("eth_call", [{ to: dir, data: sel }, "latest"]).then((x) => x.slice(2));
+    const [moolah, moneda, dueno, anfitrion, n] = await Promise.all([una(SEL.MOOLAH), una(SEL.LOAN_TOKEN), una(SEL.OWNER), una(SEL.host), una(SEL.shares)]);
+    // each share as the constructor took it: `share(i)` gives it after a word that says where it starts and its market
+    const acciones = await Promise.all(Array.from({ length: Number(BigInt(`0x${n}`)) }, (_, i) => una(SEL.share + palabra(i.toString(16))).then((x) => x.slice(6 * 64))));
+    let donde = 32 * acciones.length;
+    const sitios = acciones.map((x) => { const d = palabra(donde.toString(16)); donde += x.length / 2; return d; });
+    const args = moolah + moneda + dueno + anfitrion + palabra((5 * 32).toString(16)) + n + sitios.join("") + acciones.join("");
+    bien(`the visitors' desk: ${acciones.length} shares to choose from, and its money can only go back to ${corta(`0x${dueno.slice(-40)}`)}`);
+    return [{ nombre: "TrialDesk", dir, args }, { nombre: "TrialAccount", dir: `0x${cuenta.slice(-40)}`, args: moolah + moneda }];
   }
 
   // A vault: its constructor arguments come from its own immutable values.
@@ -213,12 +230,15 @@ try {
   const cadena = BigInt(await rpc("eth_chainId", []));
   if (cadena !== CADENA) throw new Error(`the RPC is for chain ${cadena}, not ${CADENA}`);
   console.log(`Verifying Shield's code on BNB Smart Chain (chain ${cadena})`);
-  const o = await objetivo();
-  console.log(`  ${o.nombre} ${o.dir} · solc ${resumen.compilador} · ${resumen.ficheros.length} source files`);
-  const s = await sourcify(o);
-  const b = await bscscan(o);
-  console.log(`\n${s || b ? "Done" : "Not verified yet"}: Sourcify ${s ? "yes" : "no"} · BscScan ${b ? "yes" : "no"}`);
-  process.exitCode = s || b ? 0 : 1;
+  let mal = 0;
+  for (const o of [await objetivo()].flat()) {
+    console.log(`  ${o.nombre} ${o.dir} · solc ${resumen.compilador} · ${resumen.ficheros.length} source files`);
+    const s = await sourcify(o);
+    const b = await bscscan(o);
+    console.log(`\n${s || b ? "Done" : "Not verified yet"}: Sourcify ${s ? "yes" : "no"} · BscScan ${b ? "yes" : "no"}`);
+    if (!s && !b) mal++;
+  }
+  process.exitCode = mal ? 1 : 0;
 } catch (e) {
   console.error(`ERROR: ${e.message}`);
   process.exitCode = 1;

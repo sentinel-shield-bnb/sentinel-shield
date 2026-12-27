@@ -1,6 +1,6 @@
 {
   "name": "shield-contracts",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "private": true,
   "description": "ShieldVault: per-loan contract that can only repay one Lista Lending (Moolah) loan or refund its owner",
   "license": "MIT",
@@ -10,7 +10,7 @@
     "test": "node scripts/compilar.mjs && HARDHAT_DISABLE_TELEMETRY_PROMPT=true hardhat test --no-compile && node scripts/exportar.mjs --comprobar && node scripts/mundo.mjs --comprobar && node scripts/verificacion.mjs --comprobar",
     "exportar": "node scripts/compilar.mjs && node scripts/exportar.mjs",
     "mundo": "node scripts/compilar.mjs && node scripts/mundo.mjs",
-    "integracion": "node scripts/integracion-keeper.mjs",
+    "integracion": "node scripts/integracion-keeper.mjs && node scripts/integracion-mesa.mjs",
     "verificacion": "node scripts/compilar.mjs && node scripts/verificacion.mjs"
   },
   "devDependencies": {

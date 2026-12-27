@@ -7,12 +7,17 @@
   "node_modules/@openzeppelin/contracts/interfaces/IERC1363.sol",
   "node_modules/@openzeppelin/contracts/interfaces/IERC165.sol",
   "node_modules/@openzeppelin/contracts/interfaces/IERC20.sol",
+  "node_modules/@openzeppelin/contracts/proxy/Clones.sol",
   "node_modules/@openzeppelin/contracts/token/ERC20/IERC20.sol",
   "node_modules/@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol",
+  "node_modules/@openzeppelin/contracts/utils/Create2.sol",
+  "node_modules/@openzeppelin/contracts/utils/Errors.sol",
   "node_modules/@openzeppelin/contracts/utils/ReentrancyGuard.sol",
   "node_modules/@openzeppelin/contracts/utils/introspection/IERC165.sol",
+  "src/ShieldTrial.sol",
   "src/ShieldVault.sol",
   "src/ShieldVaultFactory.sol",
+  "src/interfaces/IMoolahLoan.sol",
   "src/interfaces/IMoolahMin.sol"
  ],
  "contratos": {
@@ -23,6 +28,14 @@
   "ShieldVault": {
    "identificador": "src/ShieldVault.sol:ShieldVault",
    "bytes_despliegue": 5178
+  },
+  "TrialDesk": {
+   "identificador": "src/ShieldTrial.sol:TrialDesk",
+   "bytes_despliegue": 17749
+  },
+  "TrialAccount": {
+   "identificador": "src/ShieldTrial.sol:TrialAccount",
+   "bytes_despliegue": 9118
   }
  }
 }

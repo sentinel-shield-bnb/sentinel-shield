@@ -288,6 +288,23 @@ The enclave runs two containers of one image. **The agent** holds every key and 
 | The door: the way out through the Nym mixnet, and the way in | [`puerta/`](../puerta/), [`puerta.mjs`](../agente/src/puerta.mjs), [`informe.mjs`](../agente/src/informe.mjs) |
 | The image, the compose and the deployment | [`deploy/enclave/`](../deploy/enclave/), [`image.yml`](../.github/workflows/image.yml), [`despliegue.mjs`](../agente/src/despliegue.mjs) |
 
+## The visitors' desk
+
+Whoever wants to try Shield with real money and has none to put in borrows ours. [`TrialDesk`](../contracts/src/ShieldTrial.sol) is a contract that holds the owner's USDC and a list of shares. For each one it has its market on Lista, how much whoever chooses it is lent, and the way to buy it, on Uniswap v3 or PancakeSwap v3.
+
+1. **An account.** The page asks the enclave for one (`POST /trial`), with the visitor's address and the share. The defense takes the order between two passes, as it does with a guest's ([`mesa.mjs`](../agente/src/mesa.mjs)). The keeper calls `open`: the desk makes the next account of that share, a small copy of [`TrialAccount`](../contracts/src/ShieldTrial.sol) at an address known beforehand, puts the money in it, and passes the visitor some cents of BNB to sign with.
+2. **What the visitor does with it.** Buy the share, borrow against it, pay back, take the shares out, sell them and finish. The account is the borrower on Lista, so the loan is one more there, for everybody to see. It has no other function: nothing goes out of it but to Lista, to the exchange or back to the desk, and a swap that would lose more than 5 % against Lista's own price is refused.
+3. **Shield behind it.** Since the addresses of the next accounts are known, the owner signs their sealed vaults ahead of time: five for each of the eight shares, with one Face ID. When a visitor presses «Defend», the defense starts reading that loan every seven seconds, and what comes next is a rescue like any other: the watcher's plan, the payment from the confidential balance, the vault that appears and repays, and the published proof (`datos/trials.json`). Only the rules change. It is the visitor who takes the loan to the edge, so no fall of the price is assumed: Shield pays 2.5 points under Lista's limit, and brings the loan back to 5.
+4. **The end.** One transaction of the visitor's pays the loan, sells the shares and sends everything to the desk. When the half hour is over anybody can send it, and the keeper does.
+
+**The amounts.** Lista never lends less than 15 dollars, so each share takes what lets a loan of that size start under its limit and stay over the minimum after the rescue: 25 dollars where Lista lends 70 % or more of the price, 30 for Circle (60 %) and 35 for SpaceX (50 %). They are the eight shares that Lista had USDC to lend against in December 2026.
+
+**Who gets in.** The owner sets how many an hour, a day and in all. Besides, there has to be money at the desk, a sealed vault for that share, a price and money to lend on Lista, and enough in the reserve and in the day's budget: the owner's own loan always goes first. The page is told which shares are to be had, and not why another isn't.
+
+**What it costs.** A rescue takes about 5 % of what was lent out of the reserve and leaves it at the desk, which has the same owner. What is really spent is the gas and what the exchanges keep: some cents for each visitor.
+
+`trial deploy` makes the desk, `trial open` seals the vaults and opens it, `trial close` takes nobody else, and `trial empty` sends its money to the wallet that was written in it when it was made, the only place where it can go.
+
 ## Alerts
 
 The owner's iPhone, Android or computer can be told when Shield pays, and when something needs the owner: a rescue that fails, a loan that can't be read, a reserve, a keeper or sealed vaults that run low, a key about to expire. They are the browser's own alerts (Web Push), so there is no app and no account. On an iPhone, Safari only gives them to a site on the Home Screen.

@@ -10,7 +10,7 @@ import solc from 'solc';
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SALIDA = path.join(RAIZ, 'artifacts');
 const MOOLAH = 'vendor/moolah/src/moolah/Moolah.sol';
-const QUIERO = ['ShieldVault', 'ShieldVaultFactory', 'MockERC20', 'MockStockOracle', 'MockIrm', 'MockBroker', 'ERC1967Proxy', 'Moolah', 'PriceLib'];
+const QUIERO = ['ShieldVault', 'ShieldVaultFactory', 'TrialDesk', 'TrialAccount', 'MockRouter', 'MockGasPit', 'MockMulticall3', 'MockERC20', 'MockStockOracle', 'MockIrm', 'MockBroker', 'ERC1967Proxy', 'Moolah', 'PriceLib'];
 const LIMITE_EIP170 = 24_576;
 
 function solidity(dir) {

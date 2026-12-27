@@ -11,6 +11,8 @@ The website is one app around one real loan, ours. Four things can be done to it
 - [Rob the reserve](https://shield.h10xindex.xyz/near.html): an AI holds the key to the reserve and is far too trusting, on purpose. Visitors talk it into paying them; it orders NEAR Intents to pay, for real, and NEAR refuses, because the owner's passkey never signed that address.
 - [Check our word](https://shield.h10xindex.xyz/verificar.html): every rescue so far, checked by the browser against NEAR's public log and BNB Chain.
 
+And anybody can be the borrower, [with our money](https://shield.h10xindex.xyz/app): a contract lends some 25 real dollars for half an hour, to buy one of eight tokenized shares, borrow against it on Lista, put Shield behind the loan, take it too far on purpose and see it saved. The page makes the wallet with a passkey. The same page works with one's own wallet and money.
+
 ## For judges
 
 - [The guide, with each track's criteria](https://shield.h10xindex.xyz/judges.html)

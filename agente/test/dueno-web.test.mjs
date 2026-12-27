@@ -103,6 +103,7 @@ test("protecting a loan: the page recomputes the new vault from its seal and the
   const r = await R.comprobar(d, contrato);
   assert.equal(r.ok, true, r.fallos.join(" "));
   assert.ok(r.hechos.some((l) => l.includes("new vault's address was recomputed here")));
+  assert.ok(r.hechos.includes(`What is paid to it can only repay its loan, or go back to ${PRESTATARIO}.`), r.hechos.join(" | "));
   const nuevo = r.destinos.find((x) => x.nuevo);
   assert.equal(nuevo.address.toLowerCase(), vault);
   assert.match(nuevo.etiqueta, /5 points below the LLTV, back to 10 points below, assuming a 10 % drop/);
@@ -180,6 +181,13 @@ test("the button for everyone: twenty-four vaults and more payments an hour in o
   const r = await R.comprobar(d, contrato);
   assert.equal(r.ok, true, r.fallos.join(" "));
   assert.equal(r.destinos.filter((x) => x.nuevo).length, 24);
+  assert.ok(r.hechos.includes(`What is paid to each of them can only repay its loan, or go back to ${PRESTATARIO}.`));
+  // a vault that would give its money back to somebody else says so, because its address comes from that too
+  const ajeno = "0x" + "66".repeat(20), s6 = nuevoSello({ caida: 10, disparo: 5, objetivo: 10 });
+  const v6 = C.direccionVault({ fabrica: FABRICA, moolah: contrato.moolah, mercado: MERCADO, prestatario: PRESTATARIO, dueno: ajeno, sello: s6.sello, bytecode: contrato.bytecode });
+  await ag.agregarDestinos({ destinos: [v6], moneda: "usdc", vaults: [{ v: v6, mercado: MERCADO, prestatario: PRESTATARIO, dueno: ajeno, nonce: s6.nonce, reglas: s6.texto, fabrica: FABRICA }], lineas: ["one more"] });
+  const r6 = await R.comprobar(await ultimoEnlace(salida), contrato);
+  assert.ok(r6.hechos.some((l) => l.includes(`or go back to ${ajeno}.`)), r6.hechos.join(" | "));
   assert.ok(r.politica.some((l) => /20/.test(l) && /hour/.test(l)), r.politica.join(" | "));
   assert.ok(salida.some((l) => l.includes("At most 20 payments an hour from now on (they were 6)")) || JSON.stringify(d.r).includes("At most 20 payments an hour from now on (they were 6)"));
   // one of them changed by a hacked server, and signing is off

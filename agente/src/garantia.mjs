@@ -18,7 +18,7 @@ import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AgentApiError, createIdempotencyKey } from "@near-intents-agent-api/sdk";
-import { Aviso, describirError } from "./agente.mjs";
+import { Aviso, deOtro, describirError } from "./agente.mjs";
 import { MONEDAS, ZEC, moneda, monedaDeAsset } from "./config.mjs";
 import { aAtomico, cambiaZec, conGarantia, deAtomico, sinGarantia } from "./politica.mjs";
 import { salidaPendiente } from "./retirada.mjs";
@@ -401,7 +401,7 @@ export class Garantia {
       `Invisible collateral: on since ${g.desde.slice(0, 10)}. ${b.zec.raw > 0n ? `${deAtomico(b.zec.raw, 8)} ZEC, some ${usd(vale)} USD at ${usd(precio)} each. Shield counts on half of that, ${usd(vale * CUENTA)}: ZEC can fall when your shares do.` : "There is no ZEC in it yet: «deposit --from zec --keep»."}`,
       `In dollars: ${Object.values(MONEDAS).map((m) => `${b.dolares[m.clave]} ${m.simbolo}`).join(" and ")}.${proximo ? ` The next rescue would take some ${usd(proximo)}, and it always waits in dollars.` : ""}`,
       ...(b.zec.raw > BigInt(g.tope) ? [`At most ${deAtomico(g.tope, 8)} ZEC can be sold at once, by the rules you signed.`] : []),
-      ...b.otros.map((x) => `WARNING: there is something else in the balance that nobody should have put there: ${x.simbolo ?? x.asset}. If it wasn't you, «freeze» the agent.`),
+      ...b.otros.map(deOtro),
     );
     for (const v of leerVentas(this.datos).slice(-5).reverse()) {
       this.decir(`  ${v.pedida.slice(0, 16).replace("T", " ")} UTC · ${v.estado === "done" ? `${v.cambio} for ${v.por}` : ["asking", "stuck"].includes(v.estado) ? `not finished: ${v.fallo ?? "waiting for NEAR"}` : `not done: ${v.fallo ?? "never asked for"}`} · ${{ rescue: "for a rescue", refill: "to have the next rescue ready", owner: "your order" }[v.para]}${v.op ? ` · ${v.op}` : ""}`);

@@ -159,7 +159,7 @@ export class ApiFalsa {
       if (m === "GET" && sub === "/balances") {
         // the price comes with each asset, unless a test takes it away
         const fila = (asset_id, symbol, decimals, v, price) => ({ asset_id, symbol, decimals, price: this.sinPrecios ? null : price, balance_raw: v.toString(), balance: null, available_raw: v.toString(), available: null });
-        return { cuerpo: { balances: [fila(USDT_BSC, "USDT", 18, this.saldo, 1), fila(USDC_BSC, "USDC", 18, this.saldoUsdc ?? 0n, 1), ...(this.saldoZec ? [fila(ZEC_ASSET, "ZEC", 8, this.saldoZec, this.precioZec)] : []), ...(this.otros ?? []).map(([id, simbolo, v]) => fila(id, simbolo, 18, v, 1))] } };
+        return { cuerpo: { balances: [fila(USDT_BSC, "USDT", 18, this.saldo, 1), fila(USDC_BSC, "USDC", 18, this.saldoUsdc ?? 0n, 1), ...(this.saldoZec ? [fila(ZEC_ASSET, "ZEC", 8, this.saldoZec, this.precioZec)] : []), ...(this.otros ?? []).map(([id, simbolo, v, dec = 18, precio = 1]) => fila(id, simbolo, dec, v, precio))] } };
       }
       if (m === "POST" && sub === "/deposit") {
         if (!h["idempotency-key"]) return err(400, "validation_failed", "request", "idempotency");

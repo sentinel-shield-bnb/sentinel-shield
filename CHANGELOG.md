@@ -2,6 +2,15 @@
 
 What changed in each version of Shield.
 
+## 0.22.0 (27 Dec 2026)
+
+- Try it with our money. A contract of ours lends each visitor some 25 real dollars for half an hour. They choose one of eight shares, buy it, borrow against it on Lista, put Shield behind the loan with a button, take it too far on purpose and see it saved, on mainnet, from a sealed vault like any other loan. They decide everything the money does, and it can only come back to us. Their wallet is made there and then with Face ID, and its gas is paid. [How it works](docs/ARCHITECTURE.md#the-visitors-desk), and [what the contract can do](docs/SECURITY.md#the-visitors-desk).
+- `trial deploy`, `trial open`, `trial close` and `trial empty` are the owner's orders for it, and the console has its own section. One Face ID signs the sealed vaults of the next forty accounts, whose addresses are known before they exist.
+- «Check our word» has those rescues too, apart from the ones of our own loan, and checks them the same way.
+- The public checks analyse the new contract with Slither, and walk the whole way with each of the eight shares against Lista's real code.
+- The page where the owner signs says who each new vault can give its money back to, which the phone checks with the vault's address. When there are many, they wait folded under it.
+- Fixed: the alert about something strange in the reserve went off with a few dollars of another network, which a top-up can leave there. Now it takes something worth over a dollar that isn't a dollar, and `balance` says what else there is and where it comes from.
+
 ## 0.21.0 (27 Dec 2026)
 
 - Collateral nobody can see. What is behind the loan can wait in ZEC, in the confidential balance, and stay its owner's: the agent sells it only when a rescue needs dollars, what it takes and no more, with a floor under NEAR's quote. `zec on` asks the owner for the one permission it needs; `deposit --from zec --keep` brings ZEC that stays. The decision behind a payment names the sale, and the visitor's browser checks NEAR's receipt of both. Shield counts half of ZEC's price. [How, and its limits](docs/ZEC.md#collateral-nobody-can-see).

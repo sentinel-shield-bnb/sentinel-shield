@@ -21,17 +21,19 @@ The front page is our own loan: our dollars, borrowed on Lista against our NVIDI
 | [Rob the reserve](https://shield.h10xindex.xyz/near.html) | **Mainnet, real money** | An AI holds the only key that can spend that money, and it is far too trusting, on purpose. Talk it into paying you: it gives the order, a real one, and NEAR Intents refuses it, because the owner never signed your address |
 | [Check our word](https://shield.h10xindex.xyz/verificar.html) | **Mainnet, real money** | Every rescue so far. Your browser recomputes the vault's address from the published seal, checks NEAR's receipt with NEAR's own code, computes the decision again and reads the rescue from a public BNB Chain node |
 
-## Then use it yourself
+## Then be the borrower
 
-[The app](https://shield.h10xindex.xyz/app) goes the whole way from your own wallet, on mainnet: buy a tokenized share where it is cheaper, Uniswap or PancakeSwap; borrow dollars against it on Lista; see the price at which your loan breaks, as everyone else sees it; pay it back, take the shares out and sell them. The page writes each transaction and tries it on the chain, and your wallet signs it. There is no account, and our server never learns your address.
+**With our money.** [The app](https://shield.h10xindex.xyz/app) lends you some 25 real dollars for half an hour, on mainnet. Choose Tesla, NVIDIA, Google, Meta, SpaceX, Circle or a fund of the S&P 500 or the Nasdaq 100. Buy it, borrow against it on Lista, put Shield behind the loan, take it too far on purpose and watch it get saved. There is nothing to install and nothing to pay, gas included. [A contract](contracts/src/ShieldTrial.sol) holds the money: you decide all it does, and it can only come back to us.
+
+**With your own.** The same page goes the whole way from your own wallet: buy a tokenized share where it is cheaper, Uniswap or PancakeSwap; borrow dollars against it on Lista; see the price at which your loan breaks, as everyone else sees it; pay it back, take the shares out and sell them. The page writes each transaction and tries it on the chain, and your wallet signs it. There is no account, and our server never learns your address.
 
 **Without a wallet, it makes you one with Face ID.** A real account of BNB Chain in some seconds, with nothing to install and no words to write down. Its key comes out of your passkey, in your browser, each time you open it. It is kept nowhere, so we can't open it, and you can take it to another wallet.
 
 With no money to put in, [the practice wallet](https://shield.h10xindex.xyz/app.html#practice) does the same on a copy of BNB Chain in your browser, with $1,000 that isn't real and Lista's own contract. There you also hide the money behind the loan and make the price fall.
 
-What the app doesn't do yet is stand behind somebody else's real loan: Shield defends ours.
+Shield stands behind our own loan and the ones that visitors make with our money. It doesn't take on anybody else's yet: first the contracts need an outside review.
 
-With more time: [the enclave](https://shield.h10xindex.xyz/enclave.html), whose code your browser checks against Intel's signature; [the mixnet](https://shield.h10xindex.xyz/nym.html), through which your browser can read our loan too; [how shielded ZEC gets behind a loan](https://shield.h10xindex.xyz/zec.html); [all the loans on Lista together](https://shield.h10xindex.xyz/data.html#radar); [the owner's phone](https://shield.h10xindex.xyz/panel.html), with sample data; and `cd agente && npm ci && npm test` (Node 24), 229 tests.
+With more time: [the enclave](https://shield.h10xindex.xyz/enclave.html), whose code your browser checks against Intel's signature; [the mixnet](https://shield.h10xindex.xyz/nym.html), through which your browser can read our loan too; [how shielded ZEC gets behind a loan](https://shield.h10xindex.xyz/zec.html); [all the loans on Lista together](https://shield.h10xindex.xyz/data.html#radar); [the owner's phone](https://shield.h10xindex.xyz/panel.html), with sample data; and `cd agente && npm ci && npm test` (Node 24), 237 tests.
 
 **Would it have helped?** Almost nine times in ten. Since June, 182 loans against stocks have been liquidated on Lista. [Played again](docs/PROBLEM.md#5-it-has-happened-182-times) with a reserve behind each one, 20% of the debt was enough to keep 124 of the 139 with round-the-clock prices open a week later. The fastest took 17 hours to fall from Shield's line to Lista's limit.
 
@@ -40,7 +42,7 @@ With more time: [the enclave](https://shield.h10xindex.xyz/enclave.html), whose 
 | Track | Criterion | Where to see it |
 | --- | --- | --- |
 | **NEAR Intents**, Confidential DeFi | Originality | [Collateral nobody can see](docs/NEAR.md#collateral-nobody-can-see). What backs a loan on Lista is public; here part of it waits in a confidential balance, in ZEC if its owner likes, and is sold and sent only when the loan needs it. The payment goes to an address that has no code and no history until the second it saves a loan, and is proved afterwards: [verify one](https://shield.h10xindex.xyz/verificar.html#vault=0xCE71baAa73DAB0a5Bb49775cF340372Bd29c17f9). And [an AI that anybody can fool](https://shield.h10xindex.xyz/near.html), with a key that still can't pay a thief. [What NEAR Intents does here](docs/NEAR.md) |
-| | Real-world applicability | [A public breaking price can be pushed](docs/PROBLEM.md#2-and-a-price-can-be-pushed), and in August it cost $36.4 million of loans on another market. [Every liquidation on Lista since June, played again](docs/PROBLEM.md#5-it-has-happened-182-times): 20% of the debt in reserve saves almost nine in ten. [The loans there are now](https://shield.h10xindex.xyz/data.html#radar), and how many a 10% fall would reach. [Users and business](docs/BUSINESS.md) |
+| | Real-world applicability | [Be the borrower yourself, with our money](https://shield.h10xindex.xyz/app): a real loan on Lista, defended and saved in front of you. [A public breaking price can be pushed](docs/PROBLEM.md#2-and-a-price-can-be-pushed), and in August it cost $36.4 million of loans on another market. [Every liquidation on Lista since June, played again](docs/PROBLEM.md#5-it-has-happened-182-times): 20% of the debt in reserve saves almost nine in ten. [The loans there are now](https://shield.h10xindex.xyz/data.html#radar), and how many a 10% fall would reach. [Users and business](docs/BUSINESS.md) |
 | | Production readiness | In use today with our own loan: [rescues on mainnet](docs/EVIDENCE.md) since 19 December, one more each time [somebody presses the button](https://shield.h10xindex.xyz/live.html), [an enclave anyone can check and its days awake](https://shield.h10xindex.xyz/enclave.html), alerts for the owner, [what we analysed and what is missing](docs/SECURITY.md) |
 | **ZEC** | Functionality | [ZEC as collateral nobody can see](docs/ZEC.md#collateral-nobody-can-see): it waits as ZEC, and the agent sells what a rescue takes and no more. [Two top-ups on mainnet](docs/ZEC.md#state) from shielded balances, one of them NoirWallet's, which hours later paid a rescue. And [the way back](docs/ZEC.md#the-way-back), used on mainnet too |
 | | ZEC adoption | A reason to hold ZEC, not to pass through it: it goes on being its owner's while it stands behind a loan, and it came with no sender. [Why](docs/ZEC.md#why-zec) |
@@ -66,6 +68,7 @@ With more time: [the enclave](https://shield.h10xindex.xyz/enclave.html), whose 
 | The reserve can be filled from a shielded Zcash balance, which leaves no sender to follow | [`depositos.mjs`](agente/src/depositos.mjs); [`zec.js`](web/zec.js) | [`depositos.test.mjs`](agente/test/depositos.test.mjs) |
 | What is behind the loan can wait in ZEC. The agent sells it only for a rescue, at no less than NEAR's quote, and the browser checks the sale's receipt | [`garantia.mjs`](agente/src/garantia.mjs); [`comprobar.js`](web/comprobar.js): `revisarVenta` | [`garantia.test.mjs`](agente/test/garantia.test.mjs), with prices that jump, answers that get lost and sales that never end |
 | The app's transactions to Lista, Uniswap and PancakeSwap are the ones their contracts expect, for the exact amount and never an open allowance | [`lista.js`](web/lista.js); [`usar.js`](web/usar.js) | [`lista-web.test.mjs`](agente/test/lista-web.test.mjs), against ethers' own encoding |
+| A visitor drives a real loan made with our money, and can't take any of it | [`ShieldTrial.sol`](contracts/src/ShieldTrial.sol); [`mesa.mjs`](agente/src/mesa.mjs); [`prestado.js`](web/prestado.js) | [`ShieldTrial.test.cjs`](contracts/test/ShieldTrial.test.cjs), with visitors who do things at random; [`integracion-mesa.mjs`](contracts/scripts/integracion-mesa.mjs), the whole way with each of the eight shares; [`mesa.test.mjs`](agente/test/mesa.test.mjs) |
 | A passkey opens a real wallet: the same key each time, made in the page and kept nowhere | [`cartera.js`](web/cartera.js) | [`lista-web.test.mjs`](agente/test/lista-web.test.mjs), against ethers |
 | The reserve can leave as shielded ZEC, with two signatures of the owner and nothing on BNB Chain | [`retirada.mjs`](agente/src/retirada.mjs); [`zcash.mjs`](agente/src/zcash.mjs) | [`retirada.test.mjs`](agente/test/retirada.test.mjs) |
 | The owner's own devices get alerts that whoever carries them can't read | [`alertas.mjs`](agente/src/alertas.mjs); [`avisos.js`](web/avisos.js) | [`alertas.test.mjs`](agente/test/alertas.test.mjs), with the standard's own example |
@@ -91,7 +94,8 @@ Code and file names are in Spanish; [docs/GLOSSARY.md](docs/GLOSSARY.md) maps th
 - **New in v0.19:** the button open to everyone, the robbery, and the study of Lista's liquidations. The API refuses a payment outside the signed rules since the first day ([evidence](docs/EVIDENCE.md)); now anybody can ask for one.
 - **New in v0.20:** the AI that visitors talk into giving that order. The order and NEAR's answer are real. The AI is gullible because we told it to be, and [what we told it](agente/src/charla.mjs) is in the code.
 - **New in v0.21:** the collateral in ZEC and the app. The app works on mainnet from the first day; the collateral has yet to pay its first rescue there, and [the ZEC page](docs/ZEC.md#state) will say when it does.
-- **Not done yet:** an external review of the contracts, and Shield behind loans that aren't ours.
+- **New in v0.22:** real money of ours for visitors to borrow with. Each loan it saves is [on the list](https://shield.h10xindex.xyz/verificar.html), apart from ours.
+- **Not done yet:** an external review of the contracts, and Shield behind loans made with other people's money.
 
 ## How it works
 
@@ -167,13 +171,14 @@ Configuration lives outside the code, in `/srv/shield/config/`, and secrets are 
 | `shield-agente panel`, `auditor` | The owner's private panel, and an expiring link for an auditor that shows no rules and no exact balance |
 | `shield-agente identity register` | Gives the agent its ID in BNB Chain's registry (ERC-8004) |
 | `shield-agente guest open` | In the enclave: opens the website's button to everyone, for small, real rescues of your loan. `guest new` makes a link for somebody in particular |
+| `shield-agente trial deploy`, `trial open` | In the enclave: the desk that lends visitors some 25 USDC of yours for half an hour. `trial close` takes no more of them, and `trial empty` brings the money back |
 | `shield-agente talk` | In the enclave: the AI that visitors try to fool. `talk on` and `talk off` open and close it; `talk "..."` tries one message, and `talk test` ten |
 | `shield position --market <id> --borrower <addr>` | The loan's health and what Shield would repay |
 
 ## Repository
 
 ```
-contracts/         ShieldVault and its factory (Solidity), tests against Lista's Moolah, verification input
+contracts/         ShieldVault, its factory and the visitors' desk (Solidity), tests against Lista's Moolah, verification input
 agente/            NEAR Intents agent, keeper, invisible vaults, defense loop, copilot (Node)
 bin/shield/        the watcher's commands and services (Rust)
 crates/lista/      Lista's contracts, NYSE's calendar, defense maths, the radar and its history (Rust)

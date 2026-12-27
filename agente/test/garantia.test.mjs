@@ -498,6 +498,17 @@ test("the panel, the auditor and the alerts count half of the ZEC, and see what 
   assert.equal(s.zec.valor.toFixed(2), "12.25");
   assert.equal(s.zec.cuenta.toFixed(2), "6.12");
   assert.deepEqual(s.otros, ["JUNK"]);
+  // what a top-up from another network or a change can leave isn't strange, and «balance» says what it is
+  const deBase = "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near";
+  m.falsa.otros = [[deBase, "USDC", 17_250n, 6, 1], ["nep245:v2_1.omni.hot.tg:56_junk", "USDC", 2n * E18, 18, 1], ["nep141:wrap.near", "wNEAR", E18 / 10n, 18, 3.2]];
+  assert.deepEqual((await m.d.leerSaldos({ yaMismo: true })).otros, []);
+  await m.ag.saldo();
+  const dicho = m.salida.slice(-3);
+  assert.equal(dicho[0], `And 0.01725 USDC of Base's (${deBase}), left over from a top-up or a change. It is yours, and Shield doesn't pay with it.`);
+  assert.match(dicho[1], /^And 2 USDC of BNB Chain's /);
+  assert.match(dicho[2], /^And 0\.1 wNEAR, about 0\.32 USD /);
+  m.falsa.otros = [["nep141:junk.near", "JUNK", 5n * E18, 18, 0.5]];
+  assert.deepEqual((await m.d.leerSaldos({ yaMismo: true })).otros, ["JUNK"], "over a dollar, it is");
   const saldos = { ...s, consultado: new Date(m.t).toISOString() };
   const base = { version: "0", modo: "real", ahora: m.t, prestamos: m.d.prestamos(), estado: {}, saldos };
   const p = datosPanel(base);

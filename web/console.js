@@ -343,6 +343,7 @@ function pintar(e) {
   for (const i of document.querySelectorAll("#tareas input, #tareas textarea")) if (escrito[i.id]) i.value = escrito[i.id];
   pintarZec(e);
   pintarBoton(e, armados[0]);
+  pintarMesa(e, armados[0]);
   pintarCharla(e);
   const de = armados[0], elPrestamo = de ? ["--market", de.mercado, "--borrower", de.prestatario] : [];
   const grupos = [
@@ -388,6 +389,30 @@ function pintarBoton(e, prestamo) {
   $("boton-abre").textContent = b ? "Close it" : "Open it to everyone";
   $("boton-abre").className = b ? "boton secundario" : "boton";
   $("boton-abre").onclick = () => (b ? correr("Close the button", ["guest", "close"]) : correr("Open the button to everyone", ["guest", "open"]));
+}
+
+/** The desk that lends visitors real money (prestado.js): its contract, whether it takes people, and how they do. */
+function pintarMesa(e, prestamo) {
+  $("mesa").hidden = !prestamo || e.mesa === undefined;
+  if ($("mesa").hidden) return;
+  const m = e.mesa, n = (x, t) => `${x} ${t}${x === 1 ? "" : "s"}`;
+  $("mesa-como").textContent = !m
+    ? "A contract can lend each visitor some 25 USDC of yours for half an hour. With them they buy the share they choose, borrow against it on Lista, go too far on purpose and see Shield save the loan. That money can only come back to your wallet. First, its contract: the keeper pays for it."
+    : m.abierta
+      ? `Open until ${m.hasta.slice(0, 10)}. ${n(m.han, "visitor")} of ${m.total} so far, ${m.dentro} in now, and ${n(m.defendidas, "loan")} saved. ${m.motivo === "full" ? "All its money is lent." : m.motivo === "closed" ? "Right now it takes nobody: it needs money at the desk, sealed vaults and enough in the reserve." : m.motivo ? "It takes a little rest now: too many in an hour." : "There is room."}`
+      : `Closed. Send it USDC on BNB Smart Chain (BEP-20), 25 for each visitor that you want at once, and open it. You sign once, for the sealed vaults of the next ones and what may be paid in a day.`;
+  // each share has accounts of its own, with their vaults: which are left, and which aren't to be had now
+  $("mesa-acciones").hidden = !m?.abierta;
+  if (m?.abierta) $("mesa-acciones").textContent = `Sealed vaults that wait: ${m.acciones.map((a) => `${a.nombre} ${a.vaults}${a.motivo === "closed" && m.motivo !== "closed" && a.vaults ? " (not now)" : ""}`).join(", ")}.`;
+  $("mesa-dir").hidden = !m;
+  $("mesa-dir").textContent = m?.mesa ?? "";
+  $("mesa-abre").textContent = !m ? "Make the desk" : m.abierta ? "Close it" : "Open it to visitors";
+  $("mesa-abre").className = m?.abierta ? "boton secundario" : "boton";
+  $("mesa-abre").onclick = () => (!m ? correr("Make the visitors' desk", ["trial", "deploy"]) : m.abierta ? correr("Close the desk", ["trial", "close"]) : correr("Open the desk", ["trial", "open"]));
+  $("mesa-que").hidden = !m;
+  if (!m) return;
+  const b = (t, a) => el("button", { type: "button", onclick: () => correr(t, a) }, t);
+  $("mesa-que").replaceChildren(b("How it is going", ["trial"]), b("Bring its money back", ["trial", "empty"]), ...(m.abierta && m.acciones.some((a) => a.vaults < 3) ? [b("Seal more vaults", ["trial", "open"])] : []));
 }
 
 /** The AI on «Rob»: its key, whether visitors can talk to it, and what has come of it. */

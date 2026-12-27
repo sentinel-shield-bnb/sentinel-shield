@@ -99,6 +99,16 @@ const mismaPolitica = (a, b) => {
 const unaLinea = (t, max) => String(t).replace(/\s+/g, " ").trim().slice(0, max);
 /** A readable amount in a currency (USDT by default). */
 const importeDe = (raw, m = MONEDAS.usdt) => `${deAtomico(raw, m.decimales)} ${m.simbolo}`;
+/** The network an asset of NEAR Intents comes from, by its number there, for the owner to read. */
+const RED_DE = { base: "Base", eth: "Ethereum", arb: "Arbitrum", sol: "Solana", bnb: "BNB Chain", pol: "Polygon", avax: "Avalanche", 56: "BNB Chain", 137: "Polygon", 43114: "Avalanche", 10: "Optimism" };
+const redDe = (asset) => RED_DE[(/^nep141:([a-z]+)-0x/.exec(asset) ?? /^nep245:v2_1\.omni\.hot\.tg:(\d+)_/.exec(asset))?.[1]] ?? null;
+/** What there is in the balance that Shield doesn't pay with. */
+export const deOtro = (x) => {
+  const que = `${x.cantidad ?? "some"} ${x.simbolo ?? x.asset}${x.red ? ` of ${x.red}'s` : ""}${x.valor !== null && x.simbolo !== "USDC" && x.simbolo !== "USDT" ? `, about ${x.valor.toFixed(2)} USD` : ""}`;
+  return x.raro
+    ? `WARNING: there is something else in the balance that nobody should have put there: ${que}. If it wasn't you, «freeze» the agent.`
+    : `And ${que} (${x.asset}), left over from a top-up or a change. It is yours, and Shield doesn't pay with it.`;
+};
 
 /** The JSON a watcher's command answers. Watchers before 0.16 could print a warning before it (a 24/7
  * price source that does not answer, say), and that must never stop a defense. */
@@ -559,8 +569,9 @@ export class Agente {
 
   /**
    * The whole confidential balance. `dolares`: what a rescue is paid with, { usdt: "0.49", usdc: "4" }. `zec`:
-   * what there is of it, in atomic units, and NEAR's price. `otros`: anything else, which nobody should have
-   * put there. `filas`, as NEAR gives them.
+   * what there is of it, in atomic units, and NEAR's price. `otros`: anything else, and whether it is `raro`, which
+   * is what nobody should have put there. Dollars of another network aren't, because a top-up can leave some, nor
+   * are the cents that a change leaves over. `filas`, as NEAR gives them.
    */
   async balance() {
     const { agent_id } = this.agente();
@@ -573,14 +584,18 @@ export class Agente {
     return {
       dolares: Object.fromEntries(Object.values(MONEDAS).map((m) => [m.clave, deAtomico(hay(de(m.asset)), m.decimales)])),
       zec: { raw: hay(z), precio: Number(z?.price) > 0 ? Number(z.price) : null },
-      otros: filas.filter((x) => !mios.has(x.asset_id ?? x.asset) && BigInt(x.balance_raw ?? "0") > 0n).map((x) => ({ asset: x.asset_id ?? x.asset, simbolo: x.symbol ?? null })),
+      otros: filas.filter((x) => !mios.has(x.asset_id ?? x.asset) && BigInt(x.balance_raw ?? "0") > 0n).map((x) => {
+        const asset = x.asset_id ?? x.asset, simbolo = x.symbol ?? null, cantidad = Number.isInteger(x.decimals) ? deAtomico(BigInt(x.balance_raw), x.decimals) : null;
+        const valor = cantidad !== null && Number(x.price) > 0 ? Number(cantidad) * Number(x.price) : null;
+        return { asset, simbolo, cantidad, valor, red: redDe(asset), raro: !["USDC", "USDT"].includes(simbolo) && !(valor !== null && valor < 1) };
+      }),
       filas,
     };
   }
 
   /** What there is to pay a rescue with. With `callado` it only returns it: { usdt: "0.49", usdc: "4" }. */
   async saldo({ callado = false } = {}) {
-    const { dolares, zec, filas } = await this.balance();
+    const { dolares, zec, otros, filas } = await this.balance();
     if (callado) return dolares;
     const out = {};
     for (const m of Object.values(MONEDAS)) {
@@ -589,6 +604,7 @@ export class Agente {
       this.decir(`Confidential balance in ${m.simbolo}: ${importeDe(u?.balance_raw ?? "0", m)} · available ${importeDe(u?.available_raw ?? u?.balance_raw ?? "0", m)}`);
     }
     if (zec.raw > 0n) this.decir(`And in ZEC, your invisible collateral: ${importeDe(zec.raw, ZEC)}${zec.precio ? `, about ${((Number(zec.raw) / 1e8) * zec.precio).toFixed(2)} USD` : ""} («zec» says what it covers)`);
+    this.decir(...otros.map(deOtro));
     return out;
   }
 
@@ -615,14 +631,14 @@ export class Agente {
    * Hyperliquid perp dex, `xyz`), off-hours the forecast starts from that 24/7 market's price when it
    * is lower than Lista's.
    */
-  async plan({ mercado, prestatario, caida = 0, soloCerrada = false, disparo, objetivo, senal = null, callado = false, lecturas = this.lecturas }) {
+  async plan({ mercado, prestatario, caida = 0, soloCerrada = false, disparo, objetivo, senal = null, callado = false, lecturas = this.lecturas, cubierta = this.cubierta }) {
     const args = ["posicion", "--mercado", mercado, "--prestatario", prestatario, "--caida", String(caida), "--json"];
     if (soloCerrada) args.push("--off-hours-only");
     if (senal && senal !== "off") args.push("--signal", senal);
     if (disparo != null) args.push("--disparo-puntos", String(disparo));
     if (objetivo != null) args.push("--objetivo-puntos", String(objetivo));
-    const p = jsonDe(await this.leerPlan(args, lecturas));
-    this.avisarCubierta(p, mercado, prestatario);
+    const p = jsonDe(await this.leerPlan(args, lecturas, cubierta));
+    if (cubierta) this.avisarCubierta(p, mercado, prestatario);
     if (callado) return p;
     this.decir(
       `Loan ${p.colateral.simbolo}/${p.prestado.simbolo} · stock ${p.accion_abierta === false ? "CLOSED" : p.accion_abierta ? "open" : "?"} on Lista · New York ${p.fuera_de_horario ? "closed (off-hours)" : "open"} · debt ${p.deuda} ${p.prestado.simbolo}`,
@@ -638,10 +654,10 @@ export class Agente {
    * bStock market and borrower the radar knows, so the BSC RPC cannot tell which loan is watched.
    * A watcher older than 0.14 does not know the option: it is asked without it, with a warning.
    */
-  async leerPlan(args, lecturas = this.lecturas) {
+  async leerPlan(args, lecturas = this.lecturas, cubierta = this.cubierta) {
     for (let n = 1; ; n++) {
       try {
-        return await this.leerUna(args);
+        return await this.leerUna(args, cubierta);
       } catch (e) {
         if (!(e instanceof SinRespuesta) || n >= lecturas) throw e;
         this.decir(`${e.message[0].toUpperCase()}${e.message.slice(1)}: asking again (${n + 1} of ${lecturas})…`);
@@ -649,7 +665,7 @@ export class Agente {
     }
   }
 
-  async leerUna(args) {
+  async leerUna(args, cubierta = this.cubierta) {
     const opciones = { timeout: LECTURA_MS, maxBuffer: 1 << 20 };
     const correr = async (a) => {
       try {
@@ -663,9 +679,9 @@ export class Agente {
         throw new (DE_RED.test(dijo) ? SinRespuesta : Error)(`the read of the loan failed: ${dijo.trim().replace(/\.$/, "").slice(0, 200)}`);
       }
     };
-    if (!this.cubierta) return correr(args);
+    if (!cubierta) return correr(args);
     try {
-      return await correr([...args, "--cover", this.cubierta]);
+      return await correr([...args, "--cover", cubierta]);
     } catch (e) {
       if (!/unexpected argument '--cover'/.test(String(e?.stderr ?? e?.message ?? e))) throw e;
       if (!this._avisosCubierta.has("binario")) {
@@ -955,10 +971,14 @@ export class Agente {
    * vaults that were sealed outside it, whose seals someone else may know. `porHora`: the payments an
    * hour that the rules will allow, if they change too.
    */
-  async agregarDestinos({ destinos: nuevos, moneda: clave, lineas = [], vaults = [], propios = null, porHora = null }) {
+  async agregarDestinos({ destinos: nuevos, moneda: clave, lineas = [], vaults = [], propios = null, porHora = null, alMenos = null }) {
     const a = this.agente();
     const actual = (await this.api.getPolicy(a.agent_id)).policy;
     if (!actual) throw new Aviso("the current policy is not ready yet (policy_not_ready)");
+    // `alMenos`: {porHora, porDia} that these destinations need; more than that stays as it is
+    const diario = actual.budget?.daily_usd;
+    const porDia = alMenos?.porDia && !(Number(diario) >= Number(alMenos.porDia)) ? alMenos.porDia : null;
+    if (alMenos?.porHora && !(actual.max_actions_per_hour >= alMenos.porHora)) porHora = alMenos.porHora;
     const ds = nuevos.map(direccion);
     const m = moneda(clave);
     const antes = destinosDe(actual);
@@ -966,18 +986,19 @@ export class Agente {
     const fuera = antes.length - destinos.length;
     const claves = activosDe(actual).map((x) => monedaDeAsset(x)?.clave).filter(Boolean);
     const deHora = actual.max_actions_per_hour ?? undefined;
-    if (!fuera && ds.every((d) => destinos.includes(d)) && claves.includes(m.clave) && (porHora ?? deHora) === deHora) return { status: "SUCCESS", sinCambios: true };
+    if (!fuera && ds.every((d) => destinos.includes(d)) && claves.includes(m.clave) && (porHora ?? deHora) === deHora && porDia === null) return { status: "SUCCESS", sinCambios: true };
     const maximos = Object.entries(actual.limits?.per_transaction ?? {}).filter(([x]) => monedaDeAsset(x)).map(([, x]) => BigInt(x));
     if (!maximos.length) throw new Aviso("the current policy has no per-payment limit: use «change»");
     const maximo = maximos.reduce((x, y) => (y > x ? y : x));
     const politica = this.conservar(construirPolitica({
       destinos: [...destinos, ...ds],
-      presupuestoDiarioUsd: actual.budget?.daily_usd,
+      presupuestoDiarioUsd: porDia ?? diario,
       maximoPorPago: deAtomico(maximo, m.decimales),
       accionesPorHora: porHora ?? deHora,
       monedas: [...new Set([...claves, m.clave])],
     }), actual);
-    if (porHora && porHora !== deHora) lineas = [...lineas, `At most ${porHora} payments an hour from now on${deHora ? ` (they were ${deHora})` : ""}, inside the same daily budget.`];
+    if (porDia) lineas = [...lineas, `At most ${porDia} USD a day from now on (they were ${diario}).`];
+    if (porHora && porHora !== deHora) lineas = [...lineas, `At most ${porHora} payments an hour from now on${deHora ? ` (they were ${deHora})` : ""}${porDia ? "" : ", inside the same daily budget"}.`];
     if (fuera) lineas = [...lineas, `The policy stops allowing ${fuera} destination${fuera === 1 ? "" : "s"} sealed outside this enclave.`];
     return this.firmarPolitica(politica, lineas, vaults);
   }

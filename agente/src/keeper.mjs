@@ -12,9 +12,12 @@ import { deAtomico } from "./politica.mjs";
 const leer = (n) => JSON.parse(readFileSync(new URL(`../contratos/${n}.json`, import.meta.url), "utf8"));
 export const VAULT = leer("ShieldVault");
 export const FABRICA = leer("ShieldVaultFactory");
+/** The desk that lends visitors real money to try it with (contracts/src/ShieldTrial.sol, mesa.mjs). */
+export const MESA = leer("TrialDesk");
 const ERC20 = new Interface(["function balanceOf(address) view returns (uint256)"]);
 const iVault = new Interface(VAULT.abi);
 const iFabrica = new Interface(FABRICA.abi);
+const iMesa = new Interface(MESA.abi);
 const abi = AbiCoder.defaultAbiCoder();
 /** Factory version this code ships: version 2 seals each vault's address. */
 export const FABRICA_VERSION = 2;
@@ -36,7 +39,7 @@ function guardar(ruta, valor, modo = 0o600) {
 export function motivo(e) {
   const datos = e?.data ?? e?.info?.error?.data ?? e?.error?.data;
   if (typeof datos === "string" && datos.length >= 10) {
-    for (const i of [iVault, iFabrica]) {
+    for (const i of [iVault, iFabrica, iMesa]) {
       try {
         const x = i.parseError(datos);
         if (x) return `${x.name}(${x.args.map(String).join(", ")})`;
@@ -156,6 +159,38 @@ export class Keeper {
     this.cartera().reset();
     if (r.status !== 1) throw new Error(`transaction ${hash} reverted`);
     return { hash, r, ruta };
+  }
+
+  /**
+   * Sends a call that hides nothing, such as those of the visitors' desk: tried first on the node, and then to the
+   * public network at once. `tope`: the most gas it may take, for calls that end in somebody else's address.
+   */
+  async enviarYa(contrato, metodo, args, { value = 0n, tope = 1_500_000n } = {}) {
+    await this.comprobarRed();
+    const w = this.cartera();
+    try {
+      const gas = await contrato[metodo].estimateGas(...args, { value });
+      if (gas > tope) throw new Error(`it would take ${gas} of gas, and it should take less than ${tope}`);
+      const tx = await contrato[metodo](...args, { value, gasLimit: (gas * 13n) / 10n });
+      const r = await this.recibo(tx.hash, 120_000);
+      if (!r) throw new Error(`transaction ${tx.hash} was not included`);
+      if (r.status !== 1) throw new Error(`transaction ${tx.hash} reverted`);
+      return { hash: tx.hash, r };
+    } finally {
+      w.reset(); // the next one counts from what the chain says
+    }
+  }
+
+  /** Deploys a desk that lends `moneda` to visitors, with the shares they can choose: {marketId, amount, router, buyPath,
+   * sellPath} each. Its money can only go back to `dueno`. */
+  async desplegarMesa({ dueno, moneda, acciones }) {
+    await this.comprobarRed();
+    const f = new ContractFactory(MESA.abi, MESA.bytecode, this.cartera());
+    const c = await f.deploy(this.moolah, getAddress(moneda), getAddress(dueno), this.direccion(), acciones);
+    const tx = c.deploymentTransaction();
+    const r = await tx.wait(this.confirmaciones);
+    this.cartera().reset();
+    return { mesa: getAddress(await c.getAddress()), tx: tx.hash, bloque: r.blockNumber, gas: r.gasUsed };
   }
 
   /**

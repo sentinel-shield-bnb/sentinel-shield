@@ -143,6 +143,8 @@ async function revisar(datos) {
   lista("llamadas", r.llamadas);
   if (r.politica) {
     lista("politica", r.politica);
+    // many new vaults at once, each of them checked above, wait folded: what has to be recognised stays in sight
+    const nuevos = r.destinos.filter((d) => d.nuevo && !d.salida), pliega = nuevos.length > 6;
     for (const d of r.destinos) {
       const li = document.createElement("li");
       if (d.nuevo) li.className = "nuevo";
@@ -150,8 +152,10 @@ async function revisar(datos) {
       dir.className = "dir";
       dir.textContent = d.address;
       li.append(dir, document.createTextNode(d.etiqueta));
-      $("destinos").append(li);
+      $(pliega && nuevos.includes(d) ? "destinos-nuevos" : "destinos").append(li);
     }
+    $("nuevos").hidden = !pliega;
+    $("nuevos-t").textContent = `And the ${nuevos.length} new vaults, one by one`;
   } else if (r.ok) {
     lista("politica", ["No change of rules: see what the signed message does below."]);
   }

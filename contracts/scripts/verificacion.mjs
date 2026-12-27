@@ -1,8 +1,9 @@
 // Builds the solc standard JSON input that BscScan and Sourcify recompile to publish the verified
-// source of ShieldVault and its factory. It holds only the sources those two contracts use and the
+// source of ShieldVault, its factory and the visitors' desk. It holds only the sources those contracts use and the
 // same settings as scripts/compilar.mjs (settings go into the metadata, whose hash ends the bytecode).
 // It recompiles that input without reading anything else from disk, and fails unless the bytecode is
-// identical, byte for byte, to agente/contratos, which is what gets deployed.
+// identical, byte for byte, to agente/contratos, which is what gets deployed. (The desk deploys the code of its
+// accounts itself: that one is compared with artifacts/.)
 // With --comprobar (check) it writes nothing: it only checks the saved input is up to date (`npm test`).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +18,8 @@ const comprobar = process.argv.includes('--comprobar');
 const CONTRATOS = {
   ShieldVaultFactory: 'src/ShieldVaultFactory.sol',
   ShieldVault: 'src/ShieldVault.sol',
+  TrialDesk: 'src/ShieldTrial.sol',
+  TrialAccount: 'src/ShieldTrial.sol',
 };
 // The same as in scripts/compilar.mjs, including those these contracts do not use: the metadata
 // stores the whole list.
@@ -51,7 +54,7 @@ function compilar(entrada, importar) {
 
 // 1. Which files are needed: compile with a reader that records every import solc asks for.
 const pedidos = new Set();
-const base = Object.fromEntries(Object.values(CONTRATOS).map((f) => [f, { content: leer(f) }]));
+const base = Object.fromEntries([...new Set(Object.values(CONTRATOS))].map((f) => [f, { content: leer(f) }]));
 compilar({ language: 'Solidity', sources: base, settings: AJUSTES }, (ruta) => {
   const abs = path.join(RAIZ, ruta);
   if (!abs.startsWith(RAIZ + path.sep) || !fs.existsSync(abs)) return { error: 'no encontrado: ' + ruta };
@@ -73,9 +76,10 @@ let mal = 0;
 const contratos = {};
 for (const [nombre, fichero] of Object.entries(CONTRATOS)) {
   const c = salida.contracts[fichero]?.[nombre];
-  const desplegado = JSON.parse(fs.readFileSync(path.join(AGENTE, `${nombre}.json`), 'utf8')).bytecode;
+  const donde = nombre === 'TrialAccount' ? 'artifacts' : 'agente/contratos';
+  const desplegado = JSON.parse(fs.readFileSync(path.join(nombre === 'TrialAccount' ? path.join(RAIZ, 'artifacts') : AGENTE, `${nombre}.json`), 'utf8')).bytecode;
   const igual = c && '0x' + c.evm.bytecode.object === desplegado;
-  console.log(`  ${nombre}: ${igual ? 'same bytecode as agente/contratos' : 'BYTECODE DIFFERS from agente/contratos'}`);
+  console.log(`  ${nombre}: ${igual ? `same bytecode as ${donde}` : `BYTECODE DIFFERS from ${donde}`}`);
   if (!igual) mal++;
   contratos[nombre] = { identificador: `${fichero}:${nombre}`, bytes_despliegue: (desplegado.length - 2) / 2 };
 }

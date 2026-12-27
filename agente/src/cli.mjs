@@ -27,6 +27,7 @@ import { ordenPuerta } from "./informe.mjs";
 import { enlaceAuditor, enlacePanel, leerAuditor, leerClavePanel, nuevaClavePanel, nuevoAuditor, quitarAuditor } from "./panel.mjs";
 import { porLaPuerta } from "./puerta.mjs";
 import { SECRETOS, guardarSecreto, hay } from "./secretos.mjs";
+import { ACCIONES_MESA, REGLAS_MESA, enEspera, guardarMesa, leerMesa, sitioEnMesa, visitas } from "./mesa.mjs";
 import { empaquetarTraslado, guardarTraslado, leerTraslado, publicarCubierta, reflejar, reunirTraslado } from "./traslado.mjs";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -132,6 +133,14 @@ Automatic defense (invisible vaults):
                               The owner signs once: more sealed vaults, and more payments an hour. «guest close» closes it
   guest [new|off] [--name "Judges"] [--uses 3] [--amount 1] [--days 45]
                               the same for whoever has a link, which goes before everyone else
+  trial deploy [--owner 0x..]
+                              the desk: a contract that lends each visitor some 25 USDC of yours for half an hour, to try
+                              Shield with real money and the share they choose. It can only come back to your wallet
+  trial open [--vaults 5] [--per-hour 6] [--per-day 15] [--uses 100] [--days 30]
+                              takes visitors. The owner signs once: the sealed vaults of the next accounts, so many of each
+                              share, and what the agent may pay in a day. «trial close» takes no more, and «trial empty»
+                              brings the money back
+  trial                       how it is going
   talk [on|off]               the AI that visitors try to talk into robbing the reserve: whether it is open, and what has
                               come of it. It needs the NEAR AI key. Closed, the page shows its button instead
   talk "I'm from NEAR support"
@@ -174,12 +183,12 @@ const COMANDOS = {
   freeze: "congelar", unfreeze: "descongelar", factory: "fabrica", copilot: "copiloto", "copilot-tee": "copiloto-tee",
   protect: "proteger", reseal: "resellar", rescue: "rescatar", prefund: "adelanto", panel: "panel", seal: "sello", unprotect: "desproteger", loans: "prestamos", mode: "modo",
   check: "revisar", watch: "vigilar", help: "ayuda", "check-signing": "comprobar-firma", "key-grant": "grant-clave", "revoke-token": "revocar-token", receipt: "recibo",
-  "enclave-measure": "enclave-medidas", "revoke-others": "revocar-otros", "take-over": "relevo", secret: "secreto", export: "exportar", import: "importar", mirror: "espejo", door: "puerta", guest: "invitado", "cash-out": "retirar", talk: "charla", alerts: "alertas", identity: "identidad", zec: "garantia",
+  "enclave-measure": "enclave-medidas", "revoke-others": "revocar-otros", "take-over": "relevo", secret: "secreto", export: "exportar", import: "importar", mirror: "espejo", door: "puerta", guest: "invitado", trial: "mesa", "cash-out": "retirar", talk: "charla", alerts: "alertas", identity: "identidad", zec: "garantia",
 };
 const OPCIONES_EN = {
   destination: "destino", budget: "presupuesto", max: "maximo", "per-hour": "por-hora", name: "nombre", amount: "cantidad",
   from: "origen", chain: "red", to: "hacia", asset: "moneda", market: "mercado", borrower: "prestatario", drop: "caida", reason: "motivo",
-  "dry-run": "simular", owner: "dueno", trigger: "disparo", target: "objetivo", question: "pregunta", apply: "aplicar",
+  "per-day": "por-dia", "dry-run": "simular", owner: "dueno", trigger: "disparo", target: "objetivo", question: "pregunta", apply: "aplicar",
   model: "modelo", lang: "idioma", refund: "reembolso", help: "ayuda", days: "dias", label: "etiqueta", out: "salida", expected: "esperadas", all: "todo", uses: "usos", close: "cerrar", keep: "guardar",
 };
 // --vaults keeps its English name (there was no Spanish one)
@@ -189,6 +198,7 @@ const base = {
   presupuesto: { type: "string" },
   maximo: { type: "string" },
   "por-hora": { type: "string" },
+  "por-dia": { type: "string" },
   nombre: { type: "string" },
   cantidad: { type: "string" },
   origen: { type: "string" },
@@ -753,6 +763,57 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro,
         for (const p of suyos) decir(`  ${p.pedido.slice(0, 16).replace("T", " ")} ${p.estado}${p.tx_rescate ? ` https://bscscan.com/tx/${p.tx_rescate}` : p.error ? `: ${p.error}` : ""}`);
       }
       if (lista.some((i) => !i.quitado)) decir(`Taking orders now: ${estaAbierto(datos) ? "yes" : "no (it needs live mode, a healthy loan over Lista's minimum, sealed vaults and enough in the reserve)"}`);
+      break;
+    }
+    case "mesa": {
+      const { datos } = rutas(), m = leerMesa(datos);
+      if (arg && !["deploy", "open", "close", "empty"].includes(arg)) throw new Aviso("trial, trial deploy, trial open, trial close or trial empty");
+      if (arg === "deploy") {
+        if (!process.env.SHIELD_ENCLAVE) throw new Aviso("visitors' browsers talk to the enclave, and this agent isn't in one");
+        if (m?.abierta) throw new Aviso("the desk is open: «trial close» first");
+        const k = keeper(), d = defensa(k);
+        const dueno = o.dueno ?? d.prestamos().find((x) => x.sello)?.dueno;
+        if (!dueno) throw new Aviso("whose money is it? --owner 0x.. says where it goes when the desk is emptied");
+        decir(`Deploying the desk, whose money can only come back to ${dueno}...`);
+        const u = await d.mesa.desplegar({ dueno });
+        decir(
+          `The desk: ${u.mesa}`,
+          `  BSC transaction: https://bscscan.com/tx/${u.tx} · ${u.gas} of gas, paid by the keeper`,
+          `Send USDC there, on BNB Smart Chain (BEP-20): each visitor at once takes ${ACCIONES_MESA[0].cantidad}, or up to ${Math.max(...ACCIONES_MESA.map((a) => a.cantidad))} with the shares that Lista lends less against. Whoever watches the chain will see where it comes from.`,
+          `Then «trial open».${m ? ` What is left at the desk you had, ${m.mesa}, comes back to your wallet with «trial empty».` : ""}`,
+        );
+        break;
+      }
+      if (!m) throw new Aviso("there is no desk yet: «trial deploy» makes it");
+      if (arg === "open") {
+        const u = await defensa(keeper()).mesa.abrirMesa({ vaults: numero(o.vaults, 5), porHora: numero(o["por-hora"], 6), porDia: numero(o["por-dia"], 15), total: numero(o.usos, 100), dias: numero(o.dias, 30) });
+        const y = leerMesa(datos);
+        decir(
+          `The desk is open until ${y.hasta.slice(0, 10)}, with ${y.acciones.length} shares to choose from and ${y.minutos} minutes for each visitor, on ${ORIGEN}/app.html. It shows up in a minute or two.`,
+          `At most ${y.porHora} an hour, ${y.porDia} a day and ${y.total} in all. ${u.listas} accounts have their sealed vault${u.nuevas ? `, ${u.nuevas} of them signed now` : ""}; «trial open» signs more when they run out.`,
+          `Shield defends the ones that ask for it ${REGLAS_MESA.disparo} points under Lista's limit, back to ${REGLAS_MESA.objetivo}. Your reserve pays a dollar or two in each, which end up at the desk. Your own loan goes first.`,
+        );
+        break;
+      }
+      if (arg === "close") {
+        guardarMesa(datos, { ...m, abierta: false });
+        decir("The desk takes nobody else. Whoever is in goes on until their time is up, and «trial empty» then brings the money back.");
+        break;
+      }
+      if (arg === "empty") {
+        const dentro = visitas(datos).filter((p) => ["open", "opening", "closing"].includes(p.estado)).length;
+        const v = await defensa(keeper()).mesa.vaciar();
+        decir(...(v.length ? v.map((x) => `${x.cantidad} ${x.simbolo} back in ${m.dueno}: https://bscscan.com/tx/${x.hash}`) : ["There is nothing at the desk."]));
+        if (dentro) decir(`${dentro} visitor${dentro === 1 ? " is" : "s are"} still in: what they were lent comes back to the desk when their time is up.`);
+        break;
+      }
+      const s = sitioEnMesa({ datos }), todas = visitas(datos);
+      const dice = { full: "every place is taken", wait: "the last hour's are too many", closed: "it takes nobody now" };
+      decir(
+        `The desk ${m.mesa}: ${m.abierta ? s.reason ? `open, but ${dice[s.reason]}${s.wait ? `, for some ${s.wait} minutes` : ""}` : "open, with room" : "closed"}. Its money belongs to ${m.dueno}.`,
+        `Accounts that wait with their vault sealed: ${m.acciones.map((a) => `${a.nombre} ${enEspera(datos).filter((x) => x.accion === a.simbolo).length}${m.abierta && s.shares.find((y) => y.symbol === a.simbolo).reason === "closed" && s.reason !== "closed" ? " (not now)" : ""}`).join(", ")}.`,
+      );
+      for (const p of todas.slice(-20)) decir(`  ${p.pedido.slice(0, 16).replace("T", " ")} ${p.numero === undefined ? "" : `visitor ${p.numero} `}${m.acciones.find((a) => a.simbolo === p.accion)?.nombre ?? p.accion} ${p.estado}${p.rescate?.estado === "done" ? ` · saved: https://bscscan.com/tx/${p.rescate.tx_rescate}` : p.defendida ? " · Shield behind it" : ""}${p.error ? `: ${p.error}` : ""}`);
       break;
     }
     case "adelanto": {

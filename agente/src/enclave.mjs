@@ -25,6 +25,7 @@ import { carpetaPuerta, libroPuerta, porLaPuerta } from "./puerta.mjs";
 import { Robo, cuentaDeRobos } from "./robo.mjs";
 import { hay } from "./secretos.mjs";
 import { Dstack, atestar, colateralDe } from "./tee.mjs";
+import { enEspera, leerMesa, pedirAlgo, pedirCuenta, sitioEnMesa, visita, visitaPublica, visitas } from "./mesa.mjs";
 import { ARCHIVO_WEB, indiceWeb, traerCubierta } from "./traslado.mjs";
 
 const CLI = fileURLToPath(new URL("./cli.mjs", import.meta.url));
@@ -202,6 +203,16 @@ export function estadoEnclave({ datos, servicio }) {
     // who can launch a rescue from the website, besides the owner
     invitados: leerInvitados(datos).filter((i) => !i.quitado && Date.now() <= Date.parse(i.hasta)).map((i) => ({ nombre: i.nombre, publico: Boolean(i.publico), usos: i.usos, cantidad: i.cantidad, hasta: i.hasta, hechos: pedidos(datos).filter((p) => p.invitado === i.id && p.estado === "done").length })),
     boton: { ahora: estaAbierto(datos), porHora: porHora(datos) },
+    // the desk that lends visitors real money to try it with
+    mesa: (() => {
+      const m = leerMesa(datos);
+      if (!m) return null;
+      const s = sitioEnMesa({ datos }), c = visitas(datos), listas = enEspera(datos);
+      return {
+        mesa: m.mesa, abierta: s.open, motivo: s.reason, hasta: m.hasta ?? null, dentro: c.filter((p) => p.estado === "open").length, han: c.filter((p) => p.numero).length, total: m.total ?? null, defendidas: c.filter((p) => p.rescate?.estado === "done").length,
+        acciones: m.acciones.map((a) => ({ simbolo: a.simbolo, nombre: a.nombre, cantidad: a.cantidad, vaults: listas.filter((x) => x.accion === a.simbolo).length, motivo: s.shares.find((y) => y.symbol === a.simbolo).reason })),
+      };
+    })(),
     // the ZEC that waits in the reserve, as the last pass saw it, and the last that was sold
     garantia: (() => {
       const g = de("garantia.json"), z = de("saldos.json")?.zec, v = (de("ventas.json") ?? []).findLast((x) => x.estado === "done");
@@ -226,16 +237,31 @@ export function deInvitado({ datos, m, ahora = Date.now() }) {
 }
 
 /**
+ * What a visitor of the desk asks for (mesa.mjs): nothing, and it says whether there is a place now, and with which
+ * shares; `to` and `share`, an account for that address of theirs and that share; or the number of their trial, to see
+ * how it goes, and with `ask`, for Shield behind its loan («defend») or a look at it right now («look»).
+ */
+export function deVisitante({ datos, m, ahora = Date.now() }) {
+  if (m?.id !== undefined) {
+    if (m.ask !== undefined && !pedirAlgo({ datos, id: m.id, que: m.ask })) return { trial: visita(datos, m.id) && visitaPublica(visita(datos, m.id)), asked: false };
+    const p = visita(datos, m.id);
+    return { trial: p && visitaPublica(p), ...(m.ask === undefined ? {} : { asked: true }) };
+  }
+  return m?.to !== undefined ? pedirCuenta({ datos, to: m.to, share: m.share, ahora }) : sitioEnMesa({ datos, ahora });
+}
+
+/**
  * The enclave's HTTP server (Phala's gateway terminates TLS; what matters is encrypted inside).
  * Public: /attestation, /datos/ and the website's files, /health. The owner's: /sesion and /canal, and
  * /alerts for the devices that want alerts, encrypted with the panel's key (alertas.mjs). A guest's: /live,
  * with the code of a link the owner gave out, or with none if the button is open to everyone
- * (invitados.mjs). And a thief's: /rob (robo.mjs), and /talk with the AI that can be talked into it (charla.mjs).
+ * (invitados.mjs). A visitor's who tries it with the desk's money: /trial (mesa.mjs). And a thief's: /rob
+ * (robo.mjs), and /talk with the AI that can be talked into it (charla.mjs).
  */
 export function servidorEnclave({ dstack, datos, web, canal, atender, origen = ORIGEN, colateral = colateralDe, alertas = new Alertas({ datos }), robo = new Robo({ datos, web }), charla = new Charla({ datos, web }) }) {
   let ultimas = [];
   let peticiones = [];
-  let visitas = [];
+  const vueltas = { "/live": [], "/trial": [] };
   let compose = null;
   let guardado = null;
   // Intel's collateral is the same for every quote of this machine: asked for twice an hour, and an
@@ -290,13 +316,12 @@ export function servidorEnclave({ dstack, datos, web, canal, atender, origen = O
       if (req.method === "OPTIONS") return enviar(204, null);
       if (req.method === "POST" && u.pathname === "/sesion") return enviar(200, canal.abrir(await cuerpo()));
       if (req.method === "POST" && u.pathname === "/canal") return enviar(200, await canal.recibir(await cuerpo(), atender));
-      if (req.method === "POST" && u.pathname === "/live") {
+      if (req.method === "POST" && (u.pathname === "/live" || u.pathname === "/trial")) {
         // a code can't be guessed (128 bits), and launches have limits of their own: this only keeps the disk quiet
-        const ahora = Date.now();
-        visitas = visitas.filter((t) => ahora - t < 60_000);
-        if (visitas.length >= 240) return enviar(429, { error: "too many questions, try again in a minute" });
-        visitas.push(ahora);
-        return enviar(200, deInvitado({ datos, m: await cuerpo() }));
+        const ahora = Date.now(), l = (vueltas[u.pathname] = vueltas[u.pathname].filter((t) => ahora - t < 60_000));
+        if (l.length >= 240) return enviar(429, { error: "too many questions, try again in a minute" });
+        l.push(ahora);
+        return enviar(200, (u.pathname === "/live" ? deInvitado : deVisitante)({ datos, m: await cuerpo() }));
       }
       if (req.method === "POST" && u.pathname === "/rob") return enviar(200, await robar({ to: (await cuerpo())?.to }));
       if (u.pathname === "/talk" && req.method === "GET") return enviar(200, charla.estado());

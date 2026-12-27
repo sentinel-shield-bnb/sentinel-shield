@@ -192,7 +192,7 @@ export async function traerCubierta({ datos, destino = rutas().cubierta, fetch: 
 // --- the mirror ---------------------------------------------------------------------------------------
 
 /** The files the agent writes for the website. Everything in them is public or encrypted. */
-export const ARCHIVO_WEB = /^(?:defensa\.json|salida\.json|agente\.json|zec\.json|live\.json|robos\.json|panel\.enc|auditor\.enc|recibo-[A-Za-z0-9_-]{4,100}\.json|recarga-[0-9a-f]{32}\.json)$/;
+export const ARCHIVO_WEB = /^(?:defensa\.json|trials\.json|salida\.json|agente\.json|zec\.json|live\.json|robos\.json|panel\.enc|auditor\.enc|recibo-[A-Za-z0-9_-]{4,100}\.json|recarga-[0-9a-f]{32}\.json)$/;
 /** Those the enclave can take back: when it stops offering them, the website stops serving them. */
 const SE_RETIRAN = /^(?:zec\.json|panel\.enc|auditor\.enc|recarga-[0-9a-f]{32}\.json)$/;
 const MAX_ARCHIVO = 2 << 20;
@@ -220,13 +220,17 @@ export async function reflejar({ origen, web, fetch: pedir = fetch }) {
     return t;
   };
   const { files = [] } = JSON.parse(await traer(`${base}/datos/`));
-  const nombres = files.map((f) => f.name).filter((n) => typeof n === "string" && ARCHIVO_WEB.test(n)).slice(0, 200);
+  // the receipts go last, the newest first: they pile up, and are the only ones that don't change
+  const recibo = (n) => /^recibo-/.test(n);
+  const suyos = files.filter((f) => typeof f?.name === "string" && ARCHIVO_WEB.test(f.name)).sort((a, b) => recibo(a.name) - recibo(b.name) || (recibo(a.name) ? b.at - a.at : 0)).slice(0, 500);
+  const nombres = suyos.map((f) => f.name);
   let nuevos = 0;
   const estrenos = [];
-  for (const n of nombres) {
+  for (const { name: n, size } of suyos) {
+    const ruta = join(web, n);
+    if (recibo(n) && existsSync(ruta) && statSync(ruta).size === size) continue;
     const t = await traer(`${base}/datos/${n}`);
     JSON.parse(t); // every one of them is JSON, the encrypted ones too
-    const ruta = join(web, n);
     if (!existsSync(ruta)) estrenos.push(n);
     else if (readFileSync(ruta, "utf8") === t) continue;
     guardar(ruta, t, 0o640);

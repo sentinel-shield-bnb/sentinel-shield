@@ -13,7 +13,7 @@ import { ethers } from 'ethers';
 
 const aqui = dirname(fileURLToPath(import.meta.url));
 const raiz = join(aqui, '..');
-const PUERTO = 8547;
+const PUERTO = Number(process.env.PUERTO ?? 8547);
 const RPC = `http://127.0.0.1:${PUERTO}`;
 const art = (n) => JSON.parse(readFileSync(join(raiz, 'artifacts', `${n}.json`), 'utf8'));
 const E18 = 10n ** 18n;

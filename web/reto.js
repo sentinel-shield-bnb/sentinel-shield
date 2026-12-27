@@ -340,6 +340,9 @@
           }
         }
         hechos.push(`${vs.length === 1 ? 'The new vault\'s address was' : `The ${vs.length} new vault addresses were`} recomputed here from the seal and the rules.`);
+        // who can take back what a vault doesn't use is part of what its address comes from
+        const vuelve = [...new Set(vs.map((x) => String(x.dueno).toLowerCase()))].map((a) => vs.find((x) => String(x.dueno).toLowerCase() === a).dueno);
+        hechos.push(`What is paid to ${vs.length === 1 ? 'it can only repay its loan' : 'each of them can only repay its loan'}, or go back to ${vuelve.join(' or ')}.`);
       }
       // 4b. a way out of the reserve (cash-out): the address must be in the rules, and be the one typed here
       const sal = datos.sal;
@@ -358,7 +361,7 @@
       for (const d of lista) {
         const a = String(d.address).toLowerCase();
         if (sal && d.chain === sal.chain && String(d.address) === String(sal.address)) {
-          r.destinos.push({ address: d.address, nuevo: true, etiqueta: `The way out: money can leave your reserve to this ${REDES[d.chain] ?? d.chain} address, until you sign again to close it. ${escritas ? 'It is the one you typed.' : 'Compare it with the one in your wallet.'}` });
+          r.destinos.push({ address: d.address, nuevo: true, salida: true, etiqueta: `The way out: money can leave your reserve to this ${REDES[d.chain] ?? d.chain} address, until you sign again to close it. ${escritas ? 'It is the one you typed.' : 'Compare it with the one in your wallet.'}` });
           continue;
         }
         const v = vs.find((x) => String(x.v).toLowerCase() === a);

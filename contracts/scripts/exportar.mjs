@@ -1,4 +1,4 @@
-// Copies ShieldVault's and its factory's ABI and bytecode to the agent, so the server can deploy and
+// Copies the ABI and bytecode of ShieldVault, its factory and the visitors' desk to the agent, so it can deploy and
 // use them without compiling there. With --comprobar (check), it fails if the agent's copy is not
 // what compiling now produces (`npm test` runs it).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -10,7 +10,7 @@ const destino = join(aqui, '..', '..', 'agente', 'contratos');
 const comprobar = process.argv.includes('--comprobar');
 let mal = 0;
 mkdirSync(destino, { recursive: true });
-for (const nombre of ['ShieldVault', 'ShieldVaultFactory']) {
+for (const nombre of ['ShieldVault', 'ShieldVaultFactory', 'TrialDesk']) {
   const a = JSON.parse(readFileSync(join(aqui, '..', 'artifacts', `${nombre}.json`), 'utf8'));
   const salida = { nombre, fichero: a.fichero, compilador: 'solc 0.8.34', ajustes: { viaIR: true, optimizer: { enabled: true, runs: 20 }, evmVersion: 'cancun' }, abi: a.abi, bytecode: a.bytecode };
   const ruta = join(destino, `${nombre}.json`);

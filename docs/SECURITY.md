@@ -13,6 +13,21 @@ A vault holds money only for the seconds between the agent's payment and the res
 
 Everything else is fixed when the vault is created: the loan, the market and the owner. It has no admin, no upgrade and no pause, and it never takes an address from whoever calls it. It holds no permission over the loan, so it can't borrow or touch the collateral.
 
+## The visitors' desk
+
+[`ShieldTrial.sol`](../contracts/src/ShieldTrial.sol) lends the owner's money to whoever wants to try Shield. It holds nobody else's.
+
+| Function | Who can call it | Where the money can go |
+| --- | --- | --- |
+| `open(visitor, share)`, on the desk | Shield's keeper | A new account, whose code is fixed. And up to 0.0006 BNB of the keeper's, to the visitor |
+| `buy`, `borrow`, `payBack`, `takeOut`, `sell`, on an account | Its visitor, for half an hour | Lista or the exchange, and back into that same account |
+| `finish()`, on an account | Its visitor, the keeper or the owner. When the half hour is over, anyone | The desk |
+| `empty(token)`, on the desk | The keeper or the owner | The owner |
+| `setHost`, on the desk | The keeper or the owner | Nowhere: it says which keeper opens the accounts |
+| `add`, `setRoute`, on the desk | The owner | Nowhere: they change which shares there are and where they are bought |
+
+What a dishonest visitor could try is to trade against the account, moving the exchange's price before it buys or sells. Each swap must give at least 95 % of what Lista's oracle says, and an account makes five at most. So what there is to take is 5 % of some 25 dollars each time, and moving one of those pools that much costs more in its own fees. On 27 December 2026 the thinnest of the eight, Google's, took some 2,000 dollars to move 5 %: 2 dollars in fees, in and out, to get 1.25.
+
 ## What we have run
 
 | Check | What it covers | Run it |
@@ -20,6 +35,7 @@ Everything else is fixed when the vault is created: the loan, the market and the
 | Tests against Lista's real code | The vault and its factory work with Lista's own Moolah contract, not with a copy of its behaviour: partial and full repayments, 200 random amounts, a closed market, a paused contract, a market with a broker | `cd contracts && npm test` |
 | Random sequences | Borrowers, lenders, liquidators, strangers and owners act in any order while prices, rates, time and market hours change. **100,000 steps with ten seeds on 25 December 2026, with no failure:** 5,569 rescues, and 5,438 attempts by others to take the money out. And 1,500 steps on every change | `AZAR_SEMILLA=7 AZAR_PASOS=10000 npx hardhat test --no-compile test/azar.test.cjs` |
 | Static analysis | [Slither](https://github.com/crytic/slither) 0.11.6, with the compiler and the settings of the deployed contracts. A finding that is not in the table below fails the public checks | `cd contracts && bash scripts/analisis.sh` |
+| The visitors' desk | Ten tests against Lista's real code, one of them with visitors who do anything in any order while prices move: after each step, no token has reached them or anybody else, and at the end every account is empty. And the whole way, from the signature to the money back, with each of the eight shares | `cd contracts && npm test && npm run integracion` |
 | The deployed code | What runs on BNB Chain is this source: verified on BscScan and Sourcify, and compiled again and compared byte by byte on every change | `cd contracts && npm test` |
 
 After every random step, these must hold:
@@ -37,7 +53,7 @@ At the end, the chain's own record of transfers is read again: money left the va
 
 ## What Slither found
 
-Nothing of high severity. These are its 19 findings, and why each one stays:
+Nothing of high severity. These are its 19 findings in the vault and its factory, and why each one stays:
 
 | Finding | Times | Severity | Why it stays |
 | --- | --- | --- | --- |
@@ -45,6 +61,18 @@ Nothing of high severity. These are its 19 findings, and why each one stays:
 | `incorrect-equality` | 2 | Medium | `available == 0` and `amount == 0` stop a rescue that has nothing to pay with. A stranger can only change that by sending money to the vault, and then it repays the loan |
 | `naming-convention` | 10 | Informational | The vault's fixed values are written in capitals |
 | `too-many-digits` | 1 | Informational | The factory includes the vault's creation code |
+
+And the 15 in the visitors' desk, leaving out the informational ones:
+
+| Finding | Times | Severity | Why it stays |
+| --- | --- | --- | --- |
+| `unused-return` | 8 | Medium | The same as above, and what Lista's `borrow` and `repay` say they did: the account reads its own debt instead |
+| `incorrect-equality` | 1 | Medium | Selling nothing is refused |
+| `calls-loop` | 1 | Low | The desk asks Lista about each of its shares once, when it is made |
+| `reentrancy-events` | 1 | Low | The call before the event is to an account that the desk has just made, with code of its own |
+| `return-bomb` | 1 | Low | What it warns about is limited by the 20,000 of gas that the visitor's address gets |
+| `events-access`, `missing-zero-check` | 2 | Low | `start` is called by the desk only, which checks the visitor's address and says it in `Opened` |
+| `timestamp` | 1 | Low | Half an hour doesn't mind the seconds that a block's builder could move |
 
 The deployed bytecode ends with a hash of its source, so a comment added there to silence a tool would stop it from matching. The findings are listed in [`slither-conocidos.json`](../contracts/scripts/slither-conocidos.json) instead.
 

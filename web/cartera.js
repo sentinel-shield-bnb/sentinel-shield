@@ -51,9 +51,11 @@
     return { id: b64(c.rawId), secreto: s };
   }
 
-  const abierta = async ({ id, secreto }, direccionDe) => {
-    const clave = await claveDe(secreto), direccion = direccionDe(clave);
-    guardar({ id, direccion });
+  const abierta = async ({ id, secreto, publica }, direccionDe) => {
+    const clave = await claveDe(secreto), direccion = direccionDe(clave), g = guardada();
+    // a passkey says its public half only when it is made: whoever wants an agent of their own will need it
+    const p = publica || (g && g.id === id && g.publica);
+    guardar({ id, direccion, ...(p ? { publica: p } : {}) });
     return { id, clave, direccion };
   };
 
@@ -68,8 +70,8 @@
     const id = b64(c.rawId), p = c.getClientExtensionResults().prf;
     if (!p || p.enabled === false) throw new Error(NO_PRF);
     // some give the answer with the new passkey, and others want to be asked for it
-    const secreto = secretoDe(c);
-    return abierta(secreto ? { id, secreto } : await preguntar(id), direccionDe);
+    const secreto = secretoDe(c), k = c.response.getPublicKey && c.response.getPublicKey();
+    return abierta({ ...(secreto ? { id, secreto } : await preguntar(id)), publica: k ? b64(k) : null }, direccionDe);
   }
   /** Opens the wallet again: the one of this device, or the one of whichever passkey its owner chooses. */
   async function abrir(direccionDe, cualquiera = false) {

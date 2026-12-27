@@ -7,6 +7,26 @@
 .prueba .carteras .boton img { width: 24px; height: 24px; border-radius: 6px; }
 .usar .pista { min-height: 0; }
 #entrar > .pista:empty { display: none; }
+#prestado { margin-bottom: 14px; }
+#prestado .boton + .pista { margin-top: 12px; }
+.acciones { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0 0 14px; padding: 0; border: 0; }
+.acciones legend { padding: 0 0 10px; color: var(--tinta-2); font-size: 15px; }
+.acciones label { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 11px 2px 9px; border-radius: var(--radius); background: var(--carta-2); box-shadow: var(--filo); color: var(--tinta-2); font-size: 13px; font-weight: 600; line-height: 1.2; text-align: center; cursor: pointer; }
+.acciones label:hover { color: var(--tinta); }
+.acciones label:has(:checked) { background: var(--menta-s); box-shadow: inset 0 0 0 1px var(--menta-l); color: var(--tinta); }
+.acciones label:has(:focus-visible) { outline: 2px solid var(--marco); outline-offset: 2px; }
+.acciones label:has(:disabled) { opacity: 0.36; cursor: default; }
+.acciones input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
+#prestado .pasos:not(:empty) { margin-top: 14px; }
+#suya > summary { display: none; }
+#suya.mirar { margin-bottom: 16px; }
+#suya.mirar > summary { display: list-item; }
+#suya.mirar[open] > summary { margin-bottom: 14px; }
+#fin { margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--linea); }
+.plazo { margin: -4px 0 12px; color: var(--luz); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.plazo:empty { display: none; }
+#p-defender .reloj { margin: 2px 0 0; }
+#p-defender .pasos { margin-top: 14px; }
 .mirar { border-top: 1px solid var(--linea); padding-top: 12px; }
 .mirar summary { cursor: pointer; color: var(--tinta-2); font-size: 15px; }
 .usar input.direccion { width: 100%; min-height: 48px; margin: 12px 0 10px; padding: 0 14px; border: 0; border-radius: var(--radius); background: var(--carta-2); box-shadow: var(--filo); font-family: var(--mono); font-size: 16px; }

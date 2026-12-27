@@ -1,11 +1,12 @@
 // Fake Sourcify and Etherscan to test deploy/verificar.mjs locally. They do not trust what they
 // receive: they recompile the standard JSON input with solc, as the real ones do, and compare it with
 // the local chain (creation code for the factory; deployed code without immutables, plus constructor
-// arguments, for vaults).
+// arguments, for vaults). `creadas`: {address: transaction} of contracts whose arguments are compared with the
+// transaction that made them.
 import http from 'node:http';
 import solc from 'solc';
 
-export async function arrancarExploradores({ rpc }) {
+export async function arrancarExploradores({ rpc, creadas = {} }) {
   const registro = [];
   const llamar = async (method, params) => (await (await fetch(rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
   const compilados = new Map();
@@ -39,6 +40,17 @@ export async function arrancarExploradores({ rpc }) {
       }
     }
     if (enCadena !== propio) return 'the deployed code does not match';
+    const creacion = '0x' + c.evm.bytecode.object + (args ?? '');
+    if (args !== undefined && creadas[direccion.toLowerCase()]) {
+      const t = (await llamar('eth_getTransactionByHash', [creadas[direccion.toLowerCase()]])).input;
+      return t.toLowerCase() === creacion.toLowerCase() ? null : 'the constructor arguments do not match';
+    }
+    if (nombre === 'TrialAccount') {
+      // made by the desk: running its creation again as the desk gives the very same code
+      const mesa = '0x' + (await llamar('eth_call', [{ to: direccion, data: '0xea38d8d0' }, 'latest'])).slice(-40);
+      const otra = await llamar('eth_call', [{ from: mesa, data: creacion }, 'latest']);
+      return args === undefined || otra === (await llamar('eth_getCode', [direccion, 'latest'])) ? null : 'the constructor arguments do not match';
+    }
     if (args !== undefined) {
       const sel = { MOOLAH: '0x195be17a', MARKET_ID: '0x454dab23', BORROWER: '0x065d570f', OWNER: '0x117803e3' };
       let esperado = '';

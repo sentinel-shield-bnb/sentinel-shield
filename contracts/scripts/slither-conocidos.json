@@ -46,5 +46,95 @@
   "check": "unused-return",
   "impact": "Medium",
   "description": "ShieldVault.debt() (src/ShieldVault.sol#84-88) ignores return value by (None,shares,None) = MOOLAH.position(MARKET_ID,BORROWER) (src/ShieldVault.sol#85)\n"
+ },
+ {
+  "id": "fef53529aca362339465a9958dab6c33b8d2860a34a98706abe4aff4d381dcf1",
+  "check": "incorrect-equality",
+  "impact": "Medium",
+  "description": "TrialAccount.sell(uint256) (src/ShieldTrial.sol#289-295) uses a dangerous strict equality:\n\t- quantity == 0 || quantity > here (src/ShieldTrial.sol#293)\n"
+ },
+ {
+  "id": "25af2400c3b694418696066f3d2e9bc23243e5a33e218bb9160807b16544b576",
+  "check": "unused-return",
+  "impact": "Medium",
+  "description": "TrialAccount.sell(uint256) (src/ShieldTrial.sol#289-295) ignores return value by (None,p) = DESK.market(share) (src/ShieldTrial.sol#290)\n"
+ },
+ {
+  "id": "31402e5c2dfec437d311bce3cf095269f30e00ed05a30e522747a69151302c13",
+  "check": "unused-return",
+  "impact": "Medium",
+  "description": "TrialAccount._payBack(bytes32,MarketParams,uint256) (src/ShieldTrial.sol#336-345) ignores return value by MOOLAH.repay(p,0,debtShares,address(this),) (src/ShieldTrial.sol#344)\n"
+ },
+ {
+  "id": "6bf2aa0a8df57f86d5d256b02473350b63670b3d4e30777ca40199eb882ef9ae",
+  "check": "unused-return",
+  "impact": "Medium",
+  "description": "TrialAccount.sellAll() (src/ShieldTrial.sol#321-326) ignores return value by (None,p) = DESK.market(share) (src/ShieldTrial.sol#323)\n"
+ },
+ {
+  "id": "6cd68f931a467afc7fcbd2c6391140b2c25fcdba8863ebb8eee9737dad5e1c64",
+  "check": "unused-return",
+  "impact": "Medium",
+  "description": "TrialAccount.borrow(uint256,uint256) (src/ShieldTrial.sol#266-273) ignores return value by MOOLAH.borrow(p,amount,0,address(this),address(this)) (src/ShieldTrial.sol#272)\n"
+ },
+ {
+  "id": "6ed6642488477f855618c4c65e90e47ab8ed47c01e21c8f0720afbfd3aa9df86",
+  "check": "unused-return",
+  "impact": "Medium",
+  "description": "TrialAccount.borrow(uint256,uint256) (src/ShieldTrial.sol#266-273) ignores return value by (None,p) = DESK.market(share) (src/ShieldTrial.sol#267)\n"
+ },
+ {
+  "id": "935fb9d0f2c862be177e7350c1b29b9647aba531bce5068d840d0dce4a9eee30",
+  "check": "unused-return",
+  "impact": "Medium",
+  "description": "TrialAccount._payBack(bytes32,MarketParams,uint256) (src/ShieldTrial.sol#336-345) ignores return value by MOOLAH.repay(p,amount,0,address(this),) (src/ShieldTrial.sol#344)\n"
+ },
+ {
+  "id": "936ad2dc470d837736063fc82de3eba142a03a2ed38485cd0f7d4e6715c91e69",
+  "check": "unused-return",
+  "impact": "Medium",
+  "description": "TrialAccount._payBack(bytes32,MarketParams,uint256) (src/ShieldTrial.sol#336-345) ignores return value by (None,None,totalAssets,totalShares,None,None) = MOOLAH.market(id) (src/ShieldTrial.sol#339)\n"
+ },
+ {
+  "id": "f319630b79561481ea880b9830cc0b9435d388144ad698c0ecd66d6b421e9d3c",
+  "check": "unused-return",
+  "impact": "Medium",
+  "description": "TrialAccount._position(bytes32) (src/ShieldTrial.sol#330-333) ignores return value by (None,b,c) = MOOLAH.position(id,address(this)) (src/ShieldTrial.sol#331)\n"
+ },
+ {
+  "id": "7ca88a63920e676bc2088fd2d02134cf192140caf4e314abdda01bdd2a2c0fae",
+  "check": "events-access",
+  "impact": "Low",
+  "description": "TrialAccount.start(address,uint64,uint16) (src/ShieldTrial.sol#245-249) should emit an event for: \n\t- (visitor,deadline,share) = (visitor_,deadline_,share_) (src/ShieldTrial.sol#248) \n"
+ },
+ {
+  "id": "126837c522a908c2bf8fcf7a237652de2bfd6deecdaa8f7a8978a55dafbaf972",
+  "check": "missing-zero-check",
+  "impact": "Low",
+  "description": "TrialAccount.start(address,uint64,uint16).visitor_ (src/ShieldTrial.sol#245) lacks a zero-check on :\n\t\t- (visitor,deadline,share) = (visitor_,deadline_,share_) (src/ShieldTrial.sol#248)\n"
+ },
+ {
+  "id": "e6e9e1b43a4d40ed7fb4461be7b885b80c788235a9423d9efe38bc2aa2f34eb7",
+  "check": "calls-loop",
+  "impact": "Low",
+  "description": "TrialDesk._add(TrialDesk.Share,IERC20,IMoolahLoan) (src/ShieldTrial.sol#173-181) has external calls inside a loop: (loan,collateral,oracle,irm,lltv) = moolah.idToMarketParams(s.marketId) (src/ShieldTrial.sol#174)\n\tCalls stack containing the loop:\n\t\tTrialDesk.constructor(IMoolahLoan,IERC20,address,address,TrialDesk.Share[])\n"
+ },
+ {
+  "id": "c60a98e1e55f1c9c6698ac99e83440daa4ce083eb35bb8374df52c27d1637b57",
+  "check": "reentrancy-events",
+  "impact": "Low",
+  "description": "Reentrancy in TrialDesk.open(address,uint256) (src/ShieldTrial.sol#120-135):\n\tExternal calls:\n\t- TrialAccount(account).start(visitor,uint64(deadline),uint16(i)) (src/ShieldTrial.sol#127)\n\tEvent emitted after the call(s):\n\t- Opened(i,number,visitor,account,deadline) (src/ShieldTrial.sol#129)\n"
+ },
+ {
+  "id": "fcd3111bd302fc6f6eb33d8c95021b0fa5b5f01febda8dad57b7bbeca1344903",
+  "check": "return-bomb",
+  "impact": "Low",
+  "description": "TrialDesk.open(address,uint256) (src/ShieldTrial.sol#120-135) tries to limit the gas of an external call that controls implicit decoding\n\t(ok,None) = visitor.call{gas: GIFT_GAS,value: msg.value}() (src/ShieldTrial.sol#132)\n"
+ },
+ {
+  "id": "097b82a42c708ccc2582990ac51ecf1335baf3e4d43e60b46aa9f95a511a164c",
+  "check": "timestamp",
+  "impact": "Low",
+  "description": "TrialAccount.finish() (src/ShieldTrial.sol#301-318) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- block.timestamp <= deadline && msg.sender != visitor && msg.sender != DESK.host() && msg.sender != DESK.OWNER() (src/ShieldTrial.sol#303)\n"
  }
 ]

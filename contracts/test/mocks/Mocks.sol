@@ -98,3 +98,68 @@ contract ProxyImport {
         return type(ERC1967Proxy).creationCode;
     }
 }
+
+/// @notice An exchange with Uniswap's `exactInput`, at the oracle's price less a fee, and as far from it as told.
+contract MockRouter {
+    struct ExactInputParams {
+        bytes path;
+        address recipient;
+        uint256 amountIn;
+        uint256 amountOutMinimum;
+    }
+
+    MockStockOracle internal immutable ORACLE;
+    uint256 public feeBps = 5;
+    int256 public skewBps;
+    bytes public lastPath;
+
+    constructor(MockStockOracle oracle) {
+        ORACLE = oracle;
+    }
+
+    /// @param bps How much worse (positive) or better than the oracle's price it trades.
+    function setSkew(int256 bps) external {
+        skewBps = bps;
+    }
+
+    function exactInput(ExactInputParams calldata p) external payable returns (uint256 out) {
+        address from = address(bytes20(p.path[:20]));
+        address to = address(bytes20(p.path[p.path.length - 20:]));
+        lastPath = p.path;
+        out = p.amountIn * ORACLE.price(from) / ORACLE.price(to);
+        out = out * (10_000 - feeBps) / 10_000;
+        out = uint256(int256(out) * (10_000 - skewBps) / 10_000);
+        require(out >= p.amountOutMinimum, "Too little received");
+        ERC20(from).transferFrom(msg.sender, address(this), p.amountIn);
+        MockERC20(to).mint(p.recipient, out);
+    }
+}
+
+/// @dev Burns whatever gas it is given when somebody sends it money.
+contract MockGasPit {
+    receive() external payable {
+        while (true) {}
+    }
+}
+
+/// @dev What Shield uses of Multicall3.
+contract MockMulticall3 {
+    struct Call3 {
+        address target;
+        bool allowFailure;
+        bytes callData;
+    }
+
+    struct Result {
+        bool success;
+        bytes returnData;
+    }
+
+    function aggregate3(Call3[] calldata calls) external payable returns (Result[] memory r) {
+        r = new Result[](calls.length);
+        for (uint256 i; i < calls.length; i++) {
+            (r[i].success, r[i].returnData) = calls[i].target.call(calls[i].callData);
+            require(r[i].success || calls[i].allowFailure, "Multicall3: call failed");
+        }
+    }
+}

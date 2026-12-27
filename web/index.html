@@ -40,22 +40,37 @@
     <span>Shield</span>
   </a>
   <nav class="partes" aria-label="Main">
-    <a href="./" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="M10 20v-6h4v6"/></svg><span>Loan</span></a>
-    <a href="crash.html" data-paso="crash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6 6 4-4 8 9"/><path d="M21 11v6h-6"/></svg><span>Crash</span></a>
-    <a href="live.html" data-paso="save"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.6"/><path d="m5.7 5.7 3.7 3.7m5.2 5.2 3.7 3.7m0-12.6-3.7 3.7m-5.2 5.2-3.7 3.7"/></svg><span>Save</span></a>
-    <a href="near.html" data-paso="rob"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9.6c3-1.6 6-1.6 9.5.2 3.5-1.8 6.5-1.8 9.5-.2-.3 4.6-2.6 7.2-5.2 7.2-2 0-3-1.7-4.3-1.7s-2.3 1.7-4.3 1.7c-2.6 0-4.9-2.6-5.2-7.2z"/><path d="M6.8 12.2h2.6m5.2 0h2.6"/></svg><span>Rob</span></a>
-    <a href="verificar.html" data-paso="check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.4 8.2-8 9.5C7.4 20.2 4 17 4 12V6z"/><path d="m8.4 12 2.6 2.6 4.6-5"/></svg><span>Check</span></a>
+    <a href="./" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="M10 20v-6h4v6"/></svg><span>Home</span></a>
+    <a href="app.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5V18a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1V9.5a1 1 0 0 0-1-1H5.5A1.5 1.5 0 0 1 4 7a2 2 0 0 1 2-2h11"/><path d="M16.5 14.2h.01"/></svg><span>My loan</span></a>
+    <a href="try.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></svg><span>Try ours</span></a>
+    <a href="verificar.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.4 8.2-8 9.5C7.4 20.2 4 17 4 12V6z"/><path d="m8.4 12 2.6 2.6 4.6-5"/></svg><span>Proof</span></a>
   </nav>
-  <a class="para-jurado" href="judges.html">For judges</a>
+  <div class="derecha">
+    <a class="para-jurado" href="judges.html">Judges</a>
+    <a class="mi-wallet" href="app.html" data-wallet>Create wallet</a>
+  </div>
 </header>
 
-<main class="portada viva">
-  <section class="frente">
-    <div class="titulo">
-      <p class="en-vivo">Live on BNB Chain mainnet, with real money</p>
-      <h1>Everyone can see this loan. <span class="ancha">Nobody can see its Shield.</span></h1>
-      <p class="lead" id="entrada">We borrowed dollars against our own NVIDIA shares. If they fall <b id="cuanto">a third</b>, a liquidator can take them, and that price is public. Long before it, money nobody can see pays part of the debt.</p>
+<main class="inicio">
+  <section class="frente2">
+    <div class="titulo2">
+      <p class="en-vivo">Live on BNB Chain, with real money</p>
+      <h1>Everyone can see your loan. <span class="ancha">Nobody can see its Shield.</span></h1>
+      <p class="lead">Borrow dollars against tokenized stocks on Lista. What defends the loan waits in a confidential NEAR Intents balance, and pays before anyone can take your shares.</p>
+      <p class="puertas"><a class="boton" href="app.html" data-wallet="largo">Create your wallet</a><a class="boton secundario" href="try.html">Break ours</a></p>
     </div>
+
+    <section class="registro" aria-labelledby="nuestro">
+      <h2 class="chico" id="nuestro"><span>Our own loan, as anyone can see it</span><img class="accion" src="acciones/NVDA.png" alt="" width="32" height="32"></h2>
+      <dl>
+        <div><dt>Where</dt><dd>BNB Chain, <a href="https://bscscan.com/address/0xFcC4343f766Af57a157BCe775631eaC1736a3b38#tokentxns" target="_blank" rel="noopener">0xFcC4…3b38</a></dd></div>
+        <div><dt>The loan</dt><dd id="v-loan">Some 30 USDC on 0.43 NVDAB</dd></div>
+        <div><dt>Liquidated</dt><dd id="v-limite">When it's worth too little</dd></div>
+        <div><dt>Behind it</dt><dd><span class="tachado" role="img" aria-label="Hidden">a reserve in NEAR Intents</span></dd></div>
+        <div><dt>Pays when</dt><dd><span class="tachado" role="img" aria-label="Hidden">fifteen points under it</span></dd></div>
+      </dl>
+      <p class="moraleja">So the price everyone sees isn't where it breaks.</p>
+    </section>
 
     <div class="escena">
       <div class="tablero" aria-hidden="true"><span id="t-hora"></span><span id="t-precio">NVDAB</span><span id="t-abierta" class="aparte"></span></div>
@@ -64,32 +79,34 @@
         <span class="raya suya" id="r-limite" hidden></span>
       </div>
     </div>
+  </section>
 
-    <section class="registro">
-      <h2 class="chico"><span>What anyone can see</span><img class="accion" src="acciones/NVDA.png" alt="" width="32" height="32"></h2>
-      <dl>
-        <div><dt>Where</dt><dd>BNB Chain, <a href="https://bscscan.com/address/0xFcC4343f766Af57a157BCe775631eaC1736a3b38#tokentxns" target="_blank" rel="noopener">0xFcC4…3b38</a></dd></div>
-        <div><dt>The loan</dt><dd id="v-loan">Some 29 USDC on 0.43 NVDAB</dd></div>
-        <div><dt>Liquidated</dt><dd id="v-limite">When it's worth too little</dd></div>
-        <div><dt>Behind it</dt><dd><span class="tachado" role="img" aria-label="Hidden">a reserve in NEAR Intents</span></dd></div>
-        <div><dt>Pays when</dt><dd><span class="tachado" role="img" aria-label="Hidden">fifteen points under it</span></dd></div>
-      </dl>
-      <p class="moraleja">So the price everyone sees isn't where it breaks.</p>
-    </section>
-
-    <h2 class="peor ancha" id="worst">Do your worst.</h2>
-    <ol class="retos" aria-labelledby="worst">
-      <li><a href="crash.html" data-paso="crash"><b>Crash the market</b><span>One bad night, with Lista's own contract.</span><i class="ensayo">On a copy, in your browser</i></a></li>
-      <li><a href="live.html" data-paso="save"><b>Save it yourself</b><span>Press the button and a rescue goes off, in about two minutes.</span><i>Mainnet, real money</i></a></li>
-      <li><a href="near.html" data-paso="rob"><b>Rob the reserve</b><span>An AI holds the key, and it believes any story. Talk it into paying you.</span><i>Mainnet, real money</i></a></li>
-      <li><a href="verificar.html" data-paso="check"><b>Check our word</b><span><span id="cuantos">Every rescue so far.</span> Your browser goes through the proof.</span><i>Mainnet, real money</i></a></li>
+  <section id="how">
+    <h2>Three rooms, one loan</h2>
+    <ol class="camino">
+      <li><b>Money</b><span>Put it in from an exchange, or as shielded ZEC. It waits in a confidential balance on NEAR Intents, and nobody can see that it's yours.</span></li>
+      <li><b>Loan</b><span>Buy a tokenized stock and borrow dollars against it on Lista. Everybody can see that part, and the price where it breaks.</span></li>
+      <li><b>Shield</b><span>Your own agent watches the loan every minute. It pays part of it with the hidden money, before the price gets there.</span></li>
     </ol>
+    <p class="botones-y"><a class="boton" href="app.html" data-wallet="largo">Create your wallet</a><a class="boton secundario" href="app.html#practice">Practise with $1,000 that isn't real</a></p>
+    <p class="nota" data-mesa="si" hidden>Or with ours: for half an hour we lend you 25 real dollars to try all of it. <a href="app.html">They are waiting in the app</a>.</p>
+  </section>
+
+  <section id="worst">
+    <h2>Or do your worst to ours</h2>
+    <p class="intro">Ours is real, and so is what defends it. Four things to do to it, with no wallet.</p>
+    <ul class="retos2">
+      <li><a href="crash.html" data-paso="crash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6 6 4-4 8 9"/><path d="M21 11v6h-6"/></svg><b>Crash the market</b><span>One bad night, with Lista's own contract.</span><i class="ensayo">On a copy</i></a></li>
+      <li><a href="live.html" data-paso="save"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.6"/><path d="m5.7 5.7 3.7 3.7m5.2 5.2 3.7 3.7m0-12.6-3.7 3.7m-5.2 5.2-3.7 3.7"/></svg><b>Save it yourself</b><span>Press the button, and a rescue goes off in two minutes.</span><i>Real money</i></a></li>
+      <li><a href="near.html" data-paso="rob"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9.6c3-1.6 6-1.6 9.5.2 3.5-1.8 6.5-1.8 9.5-.2-.3 4.6-2.6 7.2-5.2 7.2-2 0-3-1.7-4.3-1.7s-2.3 1.7-4.3 1.7c-2.6 0-4.9-2.6-5.2-7.2z"/><path d="M6.8 12.2h2.6m5.2 0h2.6"/></svg><b>Rob the reserve</b><span>An AI holds the key, and it believes any story.</span><i>Real money</i></a></li>
+      <li><a href="verificar.html" data-paso="check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.4 8.2-8 9.5C7.4 20.2 4 17 4 12V6z"/><path d="m8.4 12 2.6 2.6 4.6-5"/></svg><b>Check our word</b><span><span id="cuantos">Every rescue so far.</span> Your browser goes through each proof.</span><i>Real money</i></a></li>
+    </ul>
     <p class="nota" id="cuantas" role="status"></p>
   </section>
 
-  <section class="tramo" id="study">
-    <h2>Almost nine in ten would still be open</h2>
-    <p>182 loans like this one have been liquidated on Lista since June. We played each of them again with a hidden reserve behind it. With 20% of the debt put aside, 124 of the 139 we found prices for would still be open a week later.</p>
+  <section id="study">
+    <h2>It would have saved almost nine in ten</h2>
+    <p class="intro">182 loans like this one have been liquidated on Lista since June. We played each of them again with a hidden reserve behind it. With 20% of the debt put aside, 124 of the 139 we found prices for would still be open a week later.</p>
     <ul class="barras medida" aria-label="Loans still open a week later, by the size of the reserve, as a share of the debt">
       <li><span class="et">5%</span><svg class="pista" aria-hidden="true"><rect width="37%" height="100%" rx="4"/></svg><span class="val">52 of 139</span></li>
       <li><span class="et">10%</span><svg class="pista" aria-hidden="true"><rect width="58%" height="100%" rx="4"/></svg><span class="val">81 of 139</span></li>
@@ -98,24 +115,16 @@
       <li><span class="et">25%</span><svg class="pista" aria-hidden="true"><rect width="95%" height="100%" rx="4"/></svg><span class="val">132 of 139</span></li>
     </ul>
     <p class="nota">The fastest took 17 hours to fall from Shield's line to Lista's limit. Shield takes two minutes. <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/tree/main/estudio" target="_blank" rel="noopener">Run the study yourself</a></p>
-  </section>
-
-  <section class="tramo" id="yours">
-    <h2><span data-mesa="si">Now be the borrower</span><span data-mesa="no" hidden>Now with your own shares</span></h2>
-    <p id="mercado">Lista lends dollars against tokenized stocks, on BNB Chain. Anyone can see every loan, and the price where it breaks.</p>
+    <p class="nota" id="mercado">Lista lends dollars against tokenized stocks, on BNB Chain. Anyone can see every loan, and the price where it breaks.</p>
     <p class="tira" id="tira" aria-hidden="true"></p>
-    <p data-mesa="si">We lend you 25 real dollars for half an hour. Buy a share, borrow against it, put Shield behind the loan and take it too far on purpose. Or connect a wallet and use your own.</p>
-    <p data-gente="si" hidden>And a wallet made here with Face ID can have an agent of its own. Then nobody can see whose the loan is, either.</p>
-    <p data-mesa="no" hidden>Connect a wallet, buy a share, borrow against it and see your own loan as we see ours. Or try it all first with a practice wallet.</p>
-    <p class="botones-y"><a class="boton" href="app.html"><span data-mesa="si">Try it with our money</span><span data-mesa="no" hidden>Open the app</span></a><a class="boton secundario" href="app.html#practice">Practise first</a></p>
   </section>
 
-  <section class="tramo" id="how">
+  <section id="quiet">
     <h2>What keeps it quiet</h2>
     <ul class="piezas">
-      <li><b>NEAR Intents</b><span>What backs a loan is public. This part waits in a confidential balance, and the owner's Face ID signs the only addresses it may pay. <a href="near.html">Try another</a></span></li>
+      <li><b>NEAR Intents</b><span>The hidden money waits in a confidential balance, and its owner's Face ID signs the only addresses it may pay. <a href="near.html">Try another</a></span></li>
       <li><b>BNB Chain</b><span>The money reaches an address that nobody has seen, and one transaction, sent straight to block builders, repays the loan with it. <a href="verificar.html">See one</a></span></li>
-      <li><b>Zcash</b><span>The money behind the loan can wait in ZEC, and Shield sells it only if the loan needs it. Sent from a shielded balance, it has no sender to follow. <a href="zec.html">How</a></span></li>
+      <li><b>Zcash</b><span>What waits behind the loan can be ZEC, and Shield sells it only if the loan needs it. Sent from a shielded balance, it has no sender to follow. <a href="zec.html">How</a></span></li>
       <li><b>Nym</b><span>The agent asks through a mixnet, so the node that answers can't tell who is watching. <a href="nym.html">Ask like it does</a></span></li>
       <li><b>Intel TDX</b><span>It runs in an enclave that proves its own code. Not even we can read the rules. <a href="enclave.html">Check it</a></span></li>
     </ul>
@@ -123,7 +132,7 @@
 </main>
 <footer class="pie">
   <p id="hora-ny"></p>
-  <p><a href="app.html">Your own loan</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's side</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
+  <p><a href="app.html">Your loan</a> · <a href="try.html">Try ours</a> · <a href="judges.html">For judges</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's phone</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
   <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
 </footer>
 </body>

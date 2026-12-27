@@ -1,6 +1,6 @@
 # Shield threat model
 
-This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.23.0. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). Since 24 December 2026 it does, and [the enclave's page](https://shield.h10xindex.xyz/enclave.html) lets anyone check it.
+This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.24.1. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). Since 24 December 2026 it does, and [the enclave's page](https://shield.h10xindex.xyz/enclave.html) lets anyone check it.
 
 Short version: **Shield hides who is defended, with how much and by which rules, until the moment it defends. It never puts the owner's money in a place where anyone but the owner's own loan can use it.** What it does not hide, and what still has to be trusted, is listed in [Residual risks](#7-residual-risks) without softening.
 
@@ -17,7 +17,7 @@ Short version: **Shield hides who is defended, with how much and by which rules,
 | P3 | **The rules** (forecast drop, trigger, target) | They say exactly when Shield will act and how much it will repay, so an attacker can time a move just before or beyond them. |
 | P4 | **The link between the owner and the agent** | It turns a private reserve back into a labeled wallet. |
 | P5 | **The loan facts sent to the risk copilot** | Debt, collateral and reserve are the same information as P1 to P3. |
-| P6 | **Whose a loan is**, for whoever has an agent of their own | A wallet with a name is a list of what somebody has, what they owe and when they can be squeezed. |
+| P6 | **Whose a loan is**, for whoever fills a wallet made here through an agent of their own | A wallet with a name is a list of what somebody has, what they owe and when they can be squeezed. |
 
 ### Security assets
 
@@ -309,7 +309,7 @@ Then it words the policy from the policy itself. If anything does not match, the
 - *What is not ours:* the shares are bStocks, whose issuer can freeze them and doesn't offer them in some countries; the page says it before anyone buys. Prices come from Uniswap and PancakeSwap, with a floor of half a percent under the last quote. The loan is Lista's.
 - `deploy/compras.sh off` closes buying and selling at once, and leaves open paying back and taking the shares out.
 
-**R25. Strangers take loans with our money.** Since v0.22 the desk lends whoever asks some 25 dollars for half an hour, and Shield stands behind the loan if they want it to.
+**R25. Strangers take loans with our money.** Once it opens, the desk of v0.22 lends whoever asks some 25 dollars for half an hour, and Shield stands behind the loan if they want it to.
 - *What they could get out of it:* no more than a bad trade. Whoever moved the exchange's price could have the account buy or sell up to 5 % worse than Lista's price, five times at most, with 25 to 35 dollars each time. The pools' own fees cost more than that.
 - *What it costs the owner:* the gas, what the exchanges keep, and a dollar or two of the reserve for each rescue, which end up at the desk. A share could also fall so fast that Lista sold it before Shield paid, and then what is lost is the liquidator's discount.
 - *What it says of the reserve:* that it had those dollars. Each rescue shows its payment and its vault, as any other. The desk closes by itself with the reserve near what the owner's loan needs, and says «not right now» without saying why.
@@ -323,12 +323,15 @@ Then it words the policy from the policy itself. If anything does not match, the
 - *The enclave* knows the wallet, and nobody can read inside it. *Phala's gateway* and the network see that somebody's address talks to the enclave, encrypted.
 - *The public nodes* that answer the page see the network address that asks about that wallet. «Hide my network address too» sends all of it through the enclave and the mixnet ([NYM.md](NYM.md#1-outbound-flows)). It is off until somebody ticks it, because each step takes some seconds more.
 - *Their own hand.* Money sent straight to the wallet, or taken from it to a known address, ties the two. The page keeps that road folded, and says what it is.
+- *A purchase in one go.* When «Buy» spends from the private balance, the payment and the swap are a minute apart, and the wallet is new. That says nothing of who it is, and leaves the hour of the payment in sight. Sending the money before, at a random moment, is the quieter way, and the page offers it there.
+- *A wallet with a past.* An agent can stand behind the loan of MetaMask's wallet, or of any address. What defends that loan is hidden, and when it pays. Whose it is was on BNB Chain before.
 - After a rescue, everybody knows that this loan had a Shield. Not whose it is.
 
 **R27. A few people trust an enclave of ours with small amounts.** Up to 25, each with their own agent.
 - *What we can't do:* pay ourselves, or read what they have. Their rules name their wallet and their vaults, and our console only counts them.
 - *What we can do:* turn it off. Then nothing defends their loans, and the balance waits: taking it out needs the agent, and their passkey alone doesn't move it. So the page asks for no more than 100 dollars, and before switching it off for good we have to give everyone time to leave.
 - *What fails if ours fails:* they share the keeper, its gas and the pass. In a crash that reached many loans at once, rescues go one after another: the closest to its limit first, with a look at ours every minute. With 25 people and up to a minute for each payment, the last one could wait a good while.
+- *An address that isn't theirs:* an agent can be made for any, and its rules let money go to that address and pay its loans. Somebody sent here with another person's address in the link would be defending that person. When the address was typed and not connected, the page says whose agent it would be, beside the button.
 - *Their wallet* lives in a page, as R24 says. Its key can be taken elsewhere, and the vaults give back to it whatever they don't use, without us.
 - *An end:* the key that each agent acts with lasts 90 days, and the page can't renew it yet. It says the day from a month before: by then the money has to be out.
 - *The door they share:* what a wallet asks BNB Chain through the enclave goes by the same mixnet as the defense. So it has a limit for each person and another for all of them, eight questions at a time at most, and long answers are cut. Whoever comes with no signature has a line apart, and can't fill the one of those who have an agent.

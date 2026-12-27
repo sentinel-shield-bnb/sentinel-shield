@@ -2,6 +2,22 @@
 
 What changed in each version of Shield.
 
+## 0.24.1 (27 Dec 2026)
+
+- A loan on Lista can have Shield behind it whatever wallet took it, in USDC and against any of eight shares. «Put Shield behind it» makes an agent for the address that borrowed, with a passkey, and that wallet signs nothing: paying somebody's debt needs no leave from them. It works with MetaMask connected, and with nothing but the address for whoever has their wallet in another app.
+- «Buy» can spend straight from the private balance. The agent brings the money to the wallet, with BNB for the gas, and the page swaps it as it lands. Until now the money had to be sent to the wallet by hand first, and «Buy» said that there was nothing.
+- «I have one already» opens a wallet that this browser doesn't know. Some browsers forget what a page keeps after a week without a visit, and there was no way back to a wallet whose passkey was still there.
+- While something is being bought its steps are in sight, the screen stays on and the share can't be changed. Money that is to go out later isn't offered twice.
+
+## 0.24.0 (27 Dec 2026)
+
+- The website, built again around the loan. The button to make or open a wallet is at the top of every page, and there are four places to go: «Home», «My loan», «Try ours» and «Proof».
+- «My loan» has three rooms. In «Money» it comes in and goes out; in «Loan» one buys, borrows and pays back; in «Shield» one hides what defends it. The loan stays in sight above them, with one line that shows the price where everyone sees it break and the one where it really does.
+- A wallet with nothing in it offers to practise first, with money that isn't real, and one with dollars has the way to its first share one button away. What it suggests to spend is what there is: before, it said $25 to whoever had 10.
+- The owner's side has the same rooms, with the reserve first, and one more for the visitors. Topping up, taking out, changing dollars into ZEC and the gas ask for what they need in a sheet, and the answer comes in the same one. It can be closed while an order goes on. Before, that page was a list of orders.
+- The enclave tells its owner's phone what there is in the reserve, how the loan stands and what has moved, so none of it takes an order any more. A way out that stopped halfway says so, with a button to go on. After an order that moves money, the defense looks at the reserve again in its next pass. With an enclave of before this version, the page says that those numbers come with its update.
+- The pages and the documents say that we lend our money only when the visitors' desk is open. It isn't open yet, and until now some of them spoke as if it were.
+
 ## 0.23.0 (27 Dec 2026)
 
 - A loan that doesn't say whose it is. Whoever makes a wallet in [the app](https://shield.h10xindex.xyz/app) can make an agent of their own, with the same Face ID. Money goes in from an exchange, or as shielded ZEC, and waits in a NEAR Intents confidential balance. The agent sends some to the wallet, with its gas, in a round amount, now or at a random moment. BNB Chain shows a wallet with no past. What stays in the balance defends the loan, and everything can leave the way it came, to a shielded Zcash address too. [How, and what can still be guessed](docs/NEAR.md#an-agent-for-each-person).

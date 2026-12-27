@@ -37,6 +37,10 @@ Hiding what defends a loan leaves something else in the open: whose loan it is. 
 
 Everyone can see that loan. Nobody can see whose it is, nor its Shield.
 
+«Buy» can do the second step and the purchase at once: the agent pays the wallet, and the page swaps the money as it lands. That gives the hour away, so the page says so beside the button, and offers to send the money first.
+
+**And for a loan that is there already.** Lista lets anybody pay anybody's debt, so the wallet that borrowed has nothing to sign. With MetaMask, or with nothing but the address, «Put Shield behind it» makes the same agent for that address, and a new passkey owns it. Its rules let it pay that address and the sealed vaults of its loans. What defends the loan is as hidden as with the others. Whose loan it is, isn't: that wallet had its past before.
+
 **One passkey does it all.** Face ID opens the wallet, and owns the agent: NEAR Intents takes a passkey as an owner. One signature makes the agent, its rules and its credential, which is a key made inside our enclave ([`personas.mjs`](../agente/src/personas.mjs)). These are the rules, the same for everybody:
 
 ```json

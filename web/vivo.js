@@ -1,4 +1,4 @@
-// The front page: our own loan on Lista, read from BNB Chain by this browser, over the week NVIDIA's
+// The front page and the page of the challenges: our own loan on Lista, read from BNB Chain by this browser, over the week NVIDIA's
 // tokenized share has had (ciudad.js).
 (function () {
   'use strict';
@@ -33,10 +33,8 @@
     const deuda = Number(x.deuda) / 1e18, acciones = Number(x.colateral) / 1e18, usd = x.estado.usdPrestado || 1;
     ahora = x.estado.usdColateral;
     const limite = (deuda * usd) / (acciones * 0.75); // the price at which the loan can be liquidated
-    const caida = Math.max(0, 1 - limite / ahora) * 100;
     $('v-loan').textContent = `${dos(deuda)} USDC on ${acciones.toFixed(2)} NVDAB`;
     $('v-limite').textContent = `Below $${dos(limite)}, now $${dos(ahora)}`;
-    if ($('cuanto')) $('cuanto').textContent = `${Math.round(caida)}%`;
     $('t-precio').textContent = `NVDAB ${ahora.toFixed(2)}`;
     $('t-abierta').textContent = `BREAKS AT ${limite.toFixed(2)}`;
     ciudad({ ahora, limite });
@@ -62,7 +60,7 @@
     const [r, d] = await Promise.all([de('radar'), de('defensa')]);
     const n = d && d.loans ? d.loans.length : 0;
     if (n) $('cuantos').textContent = `${n < 10 ? ['', 'One rescue', 'Two rescues', 'Three rescues', 'Four rescues', 'Five rescues', 'Six rescues', 'Seven rescues', 'Eight rescues', 'Nine rescues'][n] : `${n} rescues`} so far.`;
-    if (r && r.loans && r.loans.count) {
+    if ($('mercado') && r && r.loans && r.loans.count) {
       const mill = (x) => (x >= 1e6 ? `$${(x / 1e6).toFixed(1)} million` : `$${Math.round(x).toLocaleString('en-US')}`);
       const acciones = (r.stocks || []).filter((s) => s.loans);
       $('mercado').textContent = `${r.loans.count} loans on Lista today owe ${mill(r.loans.debtUsd)}${acciones.length ? ` against ${acciones.length} stocks and funds` : ''}. Anyone can see every one of them, and the price where it breaks.`;

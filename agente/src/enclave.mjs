@@ -10,7 +10,7 @@
 // go through the door's two sockets.
 import { fork, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -25,6 +25,7 @@ import { leerGente, personas, quedanSitios } from "./gente.mjs";
 import { estaAbierto, leerInvitados, pedidoPublico, pedidos, pedir, porHora, turno } from "./invitados.mjs";
 import { Personas } from "./personas.mjs";
 import { carpetaPuerta, libroPuerta, porLaPuerta } from "./puerta.mjs";
+import { aMedias, movimientos, prestamo as resumenPrestamo, rescates, reserva } from "./resumen.mjs";
 import { Robo, cuentaDeRobos } from "./robo.mjs";
 import { hay } from "./secretos.mjs";
 import { Dstack, atestar, colateralDe } from "./tee.mjs";
@@ -37,6 +38,8 @@ export const VERSION = JSON.parse(readFileSync(new URL("../package.json", import
 const NO_POR_CANAL = new Set(["watch", "vigilar", "enclave", "enclave-measure", "enclave-medidas", "mirror", "espejo", "export", "exportar"]);
 /** After these, the defense starts again with what they changed. */
 const REINICIAN = new Set(["secret", "secreto", "import", "importar"]);
+/** After these the reserve is another: the defense looks at it again in its next pass (`saldos.viejo`). */
+const MUEVEN = new Set(["balance", "saldo", "cash-out", "retirar", "zec", "garantia", "deposit", "deposito"]);
 /** Orders after which the owner's loans are others, and so are those they are read among. */
 const TRAEN = new Set(["import", "importar", "protect", "proteger"]);
 /** How often the money of the people with an agent of their own is looked at, to move what is due. */
@@ -187,9 +190,10 @@ export function estadoEnclave({ datos, servicio }) {
   const de = (n) => leerJson(join(datos, n));
   const prestamos = de("prestamos.json") ?? [];
   const pasadas = de("defensa-estado.json") ?? {};
+  const claveDe = (x) => `${x.mercado}:${String(x.prestatario).toLowerCase()}`;
   // «Defending» is only true of a loan that is being read
   const lectura = (x) => {
-    const e = pasadas[`${x.mercado}:${String(x.prestatario).toLowerCase()}`] ?? {};
+    const e = pasadas[claveDe(x)] ?? {};
     return { leido: e.leido ?? null, error: e.plan && !e.error ? null : e.error ?? null };
   };
   return {
@@ -204,7 +208,16 @@ export function estadoEnclave({ datos, servicio }) {
     gas: de("keeper-gas.json"),
     panel: existsSync(join(datos, "panel.key")),
     modo: existsSync(join(datos, "modo")) && readFileSync(join(datos, "modo"), "utf8").trim() === "real" ? "live" : "simulation",
-    prestamos: prestamos.map((x) => ({ simbolo: x.simbolo, mercado: x.mercado, prestatario: x.prestatario, estado: x.estado, reserva: (x.reserva ?? []).filter((v) => v.estado === "armado").length, ...lectura(x) })),
+    prestamos: prestamos.map((x) => {
+      const e = pasadas[claveDe(x)];
+      return { simbolo: x.simbolo, mercado: x.mercado, prestatario: x.prestatario, estado: x.estado, reserva: (x.reserva ?? []).filter((v) => v.estado === "armado").length, ...lectura(x), cuentas: resumenPrestamo(e), rescates: rescates(x, e).length };
+    }),
+    // what there is, and what has come in and gone out
+    fondo: reserva(datos),
+    alertas: new Alertas({ datos }).aparatos().length,
+    identidad: de("identidad.json")?.agentId ?? null,
+    movimientos: movimientos({ datos, prestamos, pasadas }),
+    salida: aMedias(datos),
     // who can launch a rescue from the website, besides the owner
     invitados: leerInvitados(datos).filter((i) => !i.quitado && Date.now() <= Date.parse(i.hasta)).map((i) => ({ nombre: i.nombre, publico: Boolean(i.publico), usos: i.usos, cantidad: i.cantidad, hasta: i.hasta, hechos: pedidos(datos).filter((p) => p.invitado === i.id && p.estado === "done").length })),
     boton: { ahora: estaAbierto(datos), porHora: porHora(datos) },
@@ -439,6 +452,7 @@ export async function arrancarEnclave({ puerto = Number(process.env.SHIELD_ENCLA
   const ordenes = new Ordenes({
     alTerminar: (args, codigo) => {
       vigente.olvidar?.();
+      if (MUEVEN.has(args[0])) writeFileSync(join(datos, "saldos.viejo"), "", { mode: 0o600 });
       if (codigo !== 0) return;
       if (TRAEN.has(args[0])) traer();
       if (REINICIAN.has(args[0])) servicio.reiniciar();

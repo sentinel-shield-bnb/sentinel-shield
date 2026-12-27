@@ -44,13 +44,13 @@ The code is in [`web/tee.js`](../web/tee.js) (the browser), [`agente/src/tee.mjs
 
 ## How the owner gives it orders
 
-An enclave has no terminal. The owner opens the console ([`console.html`](../web/console.html)) on the phone:
+An enclave has no terminal. The owner opens their side of the website ([`console.html`](../web/console.html)), the console, on the phone:
 
 1. The phone checks the attestation, as above. If anything fails, the unlock button stays off.
 2. Face ID signs a challenge made of the attestation's number, the enclave's channel key and one made on the phone. The enclave recovers the public key from the signature and compares its hash with the one written in its own compose: **one passkey opens it, and changing which one means changing the compose**.
 3. From there everything travels encrypted with a key only the phone and the enclave share (P-256, HKDF, AES-256-GCM, numbered messages). Phala's gateway carries it and can't read it. A session ends after 15 minutes without use, or two hours.
 
-The orders are the same as in the server's terminal. The API keys are typed there, so they never touch our server. Code: [`web/canal.js`](../web/canal.js), [`agente/src/canal.mjs`](../agente/src/canal.mjs), [`agente/src/enclave.mjs`](../agente/src/enclave.mjs).
+It has the same rooms as anybody's loan, and one more for the visitors. The orders behind its buttons are those of the server's terminal, and any of them can be written by hand too. The API keys are typed there, so they never touch our server. Code: [`web/canal.js`](../web/canal.js), [`agente/src/canal.mjs`](../agente/src/canal.mjs), [`agente/src/enclave.mjs`](../agente/src/enclave.mjs).
 
 ## The move, and the way back
 

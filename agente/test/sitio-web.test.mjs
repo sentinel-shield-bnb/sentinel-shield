@@ -106,7 +106,7 @@ test("the four steps: what is done stays on the tab, and the next one is what is
   hecho("check");
   assert.equal(enlaces[0].href, "crash.html", "what was skipped comes round again");
   for (const p of ["crash", "save", "save"]) hecho(p);
-  assert.deepEqual([enlaces[0].href, enlaces[0].textContent, texto.textContent], ["./", "Back to the loan", "You have tried everything, and the loan is still standing."]);
+  assert.deepEqual([enlaces[0].href, enlaces[0].textContent, texto.textContent], ["app.html", "Now with a loan of your own", "You have tried everything, and the loan is still standing."]);
   assert.ok(pasos.every((p) => p.classList.puestas.has("hecho")));
 });
 
@@ -137,15 +137,26 @@ test("every page loads only this site's files, and links to pages and sections t
       if (ancla && !/^(?:(?:vault|a)=|practice$)/.test(ancla)) assert.ok(ids[destino].has(ancla), `${p}: ${href}`);
     }
   }
-  for (const [, f] of (leer("estilo.css") + leer("finde.css") + leer("usar.css").replace(/url\("data:[^"]*"\)/g, "")).matchAll(/url\(([^)]+)\)/g)) assert.ok(existsSync(new URL(f, WEB)), f);
+  for (const [, f] of (leer("estilo.css") + leer("finde.css") + leer("usar.css")).replace(/url\("data:[^"]*"\)/g, "").matchAll(/url\(([^)]+)\)/g)) assert.ok(existsSync(new URL(f, WEB)), f);
 });
 
 test("each script finds the elements it asks its page for", () => {
-  for (const [pagina, js] of [["index.html", "vivo.js"], ["crash.html", "finde.js"], ["live.html", "live.js"], ["near.html", "robo.js"], ["app.html", "usar.js"], ["data.html", "datos.js"], ["data.html", "radar.js"], ["verificar.html", "verificar.js"], ["zec.html", "zec.js"], ["panel.html", "panel.js"], ["enclave.html", "enclave.js"], ["nym.html", "nym.js"], ["console.html", "console.js"], ["dueno.html", "dueno.js"]]) {
+  // what only one of the pages of a script has, and the script looks for before using it
+  const aveces = { "try.html": ["mercado", "tira"] };
+  for (const [pagina, js] of [["index.html", "vivo.js"], ["try.html", "vivo.js"], ["crash.html", "finde.js"], ["live.html", "live.js"], ["near.html", "robo.js"], ["app.html", "usar.js"], ["data.html", "datos.js"], ["data.html", "radar.js"], ["verificar.html", "verificar.js"], ["zec.html", "zec.js"], ["panel.html", "panel.js"], ["enclave.html", "enclave.js"], ["nym.html", "nym.js"], ["console.html", "console.js"], ["dueno.html", "dueno.js"]]) {
     const html = leer(pagina), codigo = leer(js);
     assert.ok(html.includes(`src="${js}"`), `${pagina} loads ${js}`);
-    for (const [, id] of codigo.matchAll(/\$\(['"]([\w-]+)['"]\)/g)) assert.ok(html.includes(`id="${id}"`), `${js} asks for #${id}`);
+    for (const [, id] of codigo.matchAll(/\$\(['"]([\w-]+)['"]\)/g)) assert.ok(html.includes(`id="${id}"`) || aveces[pagina]?.includes(id), `${js} asks ${pagina} for #${id}`);
   }
+});
+
+test("the app offers an agent beside the loans that the enclave can defend, and no others", () => {
+  // read as text: the desk's module brings packages that nothing else here needs
+  const mesa = readFileSync(new URL("../src/mesa.mjs", import.meta.url), "utf8"), lista = /ACCIONES_MESA = \[([\s\S]*?)\n\];/.exec(mesa)[1];
+  const enclave = [...lista.matchAll(/nombre: "([^"]+)"[^}]*mercado: "(0x[0-9a-f]{64})"/g)].map((m) => [m[2], m[1]]);
+  const pagina = [...leer("privado.js").matchAll(/"(0x[0-9a-f]{64})": "([^"]+)"/g)].map((m) => [m[1], m[2]]);
+  assert.equal(enclave.length, 8);
+  assert.deepEqual(pagina, enclave);
 });
 
 test("the installer publishes every file of the website", () => {

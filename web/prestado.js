@@ -1,4 +1,4 @@
-// «Yours», with real money of ours. A contract on BNB Chain (contracts/src/ShieldTrial.sol) lends the visitor some 25
+// «My loan», with real money of ours. A contract on BNB Chain (contracts/src/ShieldTrial.sol) lends the visitor some 25
 // dollars for half an hour, in an account that only they drive and that nothing can leave but back to the contract.
 // With it they buy the share they choose, borrow against it on Lista, put Shield behind the loan, take it too far on
 // purpose and see Shield save it. The visitor signs with their own wallet, which can be made there and then with Face

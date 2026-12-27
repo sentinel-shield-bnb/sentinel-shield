@@ -19,7 +19,7 @@
 // («mode live»). In both modes the owner's signed policy rules: the Agent API, not this code, enforces
 // the destinations, the per-payment limit and the daily budget.
 import { randomInt } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { formatEther, getAddress } from "ethers";
 import { MONEDAS, monedaDeToken } from "./config.mjs";
@@ -93,7 +93,7 @@ export function cantidadAdelanto(p, { cantidad = null } = {}, azar = 0.5, decima
   if (x > tope) x = tope;
   return (x / centimo) * centimo;
 }
-const VERSION = "0.23.0";
+const VERSION = "0.24.1";
 
 /**
  * What the next rescue of a loan may take, in the loan's currency: what brings it back from its trigger to its
@@ -661,7 +661,7 @@ export class Defensa {
       let p = null;
       try {
         p = await this.agente.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, senal: this.senal, callado: true });
-        e.plan = { abierta: p.accion_abierta, fuera_de_horario: p.fuera_de_horario ?? null, ltv: p.ltv_pct, ltv_previsto: p.ltv_previsto_pct, caida: p.caida_pct, disparo: p.disparo_pct, objetivo: p.objetivo_pct, decision: p.decision, repago: p.repago, bloque: p.bloque, lltv: p.lltv_pct ?? null, deuda: p.deuda ?? null, margen: Defensa.margen(p), moneda: p.prestado?.simbolo ?? null, senal: p.senal ? { mercado: p.senal.mercado, precio: p.senal.precio_usd, diferencia: p.senal.diferencia_pct, usada: Boolean(p.senal.usada) } : null };
+        e.plan = { abierta: p.accion_abierta, fuera_de_horario: p.fuera_de_horario ?? null, ltv: p.ltv_pct, ltv_previsto: p.ltv_previsto_pct, caida: p.caida_pct, disparo: p.disparo_pct, objetivo: p.objetivo_pct, decision: p.decision, repago: p.repago, bloque: p.bloque, lltv: p.lltv_pct ?? null, deuda: p.deuda ?? null, colateral: p.colateral?.cantidad ?? null, precio: p.precio ?? null, minimo: p.prestamo_minimo_raw ? deAtomico(BigInt(p.prestamo_minimo_raw), 18) : null, margen: Defensa.margen(p), moneda: p.prestado?.simbolo ?? null, senal: p.senal ? { mercado: p.senal.mercado, precio: p.senal.precio_usd, diferencia: p.senal.diferencia_pct, usada: Boolean(p.senal.usada) } : null };
         e.error = null;
         e.leido = new Date(this.ahora()).toISOString();
         this._sinLeer = 0;
@@ -725,7 +725,10 @@ export class Defensa {
    * the next rescue's dollars go by. `disponible`, the dollars; `zec`, the invisible collateral, if it is on.
    */
   async leerSaldos({ yaMismo = false } = {}) {
-    if (!yaMismo && this._saldos && this.ahora() - this._saldos.t < SALDOS_CADA_MS) return this._saldos;
+    // an order of the owner's may have moved it since
+    const viejo = this.ruta("saldos.viejo");
+    if (!yaMismo && this._saldos && this.ahora() - this._saldos.t < SALDOS_CADA_MS && !existsSync(viejo)) return this._saldos;
+    rmSync(viejo, { force: true });
     let s;
     try {
       const b = this.agente.balance ? await this.agente.balance() : { dolares: await this.agente.saldo({ callado: true }), otros: [] };
@@ -740,8 +743,8 @@ export class Defensa {
     }
     // what runs next to the passes may forget it in between (a top-up that lands): whoever asked keeps its copy
     this._saldos = s;
-    // for the console, which asks the enclave and not NEAR
-    if (this.agente.garantia?.()) guardar(this.ruta("saldos.json"), s);
+    // for the console, which asks the enclave and not NEAR (resumen.mjs)
+    guardar(this.ruta("saldos.json"), s);
     return s;
   }
 

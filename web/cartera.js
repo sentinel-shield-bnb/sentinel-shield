@@ -76,11 +76,27 @@
     const secreto = secretoDe(c), k = c.response.getPublicKey && c.response.getPublicKey();
     return abierta({ ...(secreto ? { id, secreto } : await preguntar(id)), publica: k ? b64(k) : null }, direccionDe);
   }
-  /** Opens the wallet again: the one of this device, or the one of whichever passkey its owner chooses. */
+  /** Opens the wallet again: the one of this device, or the one of whichever passkey its owner chooses. Some browsers
+   * forget what a page kept after a week without visiting it, and on another device nothing was kept: the passkey is there. */
   async function abrir(direccionDe, { cualquiera = false, reto = null } = {}) {
     const g = cualquiera ? null : guardada();
     return abierta(await preguntar(g && g.id, reto), direccionDe);
   }
 
-  global.shieldCartera = { crear, abrir, guardada, puede, claveDe, anotarAgente };
+  // ----- a passkey that opens no wallet: it only owns the agent behind the loan of one that isn't from here (privado.js)
+  async function llave(nombre) {
+    const c = await navigator.credentials.create({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { id: location.hostname, name: 'Shield' },
+      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: nombre, displayName: nombre },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }], timeout: 120_000, attestation: 'none',
+      authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' },
+    } });
+    const k = c.response.getPublicKey && c.response.getPublicKey();
+    if (!k) throw new Error("This browser doesn't say what an agent needs of its owner. Update it, or try another one.");
+    return { id: b64(c.rawId), publica: b64(k) };
+  }
+  /** Its signature over `reto`. Without `id`, its owner chooses which. */
+  const firmarCon = (id, reto) => navigator.credentials.get({ publicKey: { challenge: reto, rpId: location.hostname, userVerification: 'required', timeout: 120_000, allowCredentials: id ? [{ type: 'public-key', id: de64(id) }] : [] } });
+
+  global.shieldCartera = { crear, abrir, guardada, puede, claveDe, anotarAgente, llave, firmarCon };
 })(typeof window !== 'undefined' ? window : globalThis);

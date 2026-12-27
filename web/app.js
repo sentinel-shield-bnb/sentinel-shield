@@ -12,7 +12,7 @@
   function siguiente(paso) {
     const h = hechos(), i = ORDEN.indexOf(paso);
     const q = [...ORDEN.slice(i + 1), ...ORDEN.slice(0, i)].find((p) => !h.includes(p));
-    return q ? { href: PASOS[q][0], texto: `Next: ${PASOS[q][1]}` } : { href: './', texto: 'Back to the loan' };
+    return q ? { href: PASOS[q][0], texto: `Next: ${PASOS[q][1]}` } : { href: 'app.html', texto: 'Now with a loan of your own' };
   }
   function marcar() {
     const h = hechos();
@@ -25,10 +25,11 @@
     }
     const n = document.getElementById('cuantas'), todo = h.length === ORDEN.length;
     if (n) n.textContent = todo ? 'You have tried everything, and the loan is still standing.' : h.length ? `${h.length} of 4 done.` : '';
-    // and whoever has done the four finds the front page changed
-    if (todo && document.getElementById('peor')) {
-      document.getElementById('peor').textContent = 'You did your worst.';
-      document.getElementById('entrada').textContent = 'You crashed its market, saved it, tried to rob it and checked our word. It is still standing.';
+    if (n) n.hidden = !h.length;
+    // and whoever has done the four finds the page of the challenges changed
+    if (todo && document.getElementById('reto-t')) {
+      document.getElementById('reto-t').textContent = 'You did your worst.';
+      document.getElementById('reto-l').textContent = 'You crashed its market, saved it, tried to rob it and checked our word. It is still standing.';
     }
   }
   /** One of the four is done. */
@@ -51,6 +52,14 @@
   };
   window.addEventListener('hashchange', abrir);
   abrir();
+
+  // the row of places inside a part is wider than a phone: the one where we are comes into sight
+  const aqui = document.querySelector('.apartados [aria-current]');
+  if (aqui) { const n = aqui.parentElement; n.scrollLeft = aqui.offsetLeft - n.offsetLeft - (n.clientWidth - aqui.offsetWidth) / 2; }
+
+  // the way into one's own wallet knows whether this device has made one (cartera.js)
+  const tiene = () => { try { return !!JSON.parse(localStorage.getItem('shield.pasaporte')).direccion; } catch (e) { return false; } };
+  for (const a of document.querySelectorAll('[data-wallet]')) if (tiene()) a.textContent = a.dataset.wallet === 'largo' ? 'Open your wallet' : 'Open wallet';
 
   window.shieldApp = { hecho, hechos, siguiente, marcar, codigo: () => leer('shield.codigo') };
   marcar();

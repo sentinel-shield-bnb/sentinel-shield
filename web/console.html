@@ -2,15 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>The owner's side · Shield</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#060807">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%23eef3ef' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%2366df9c' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="finde.css">
 <script src="cielo.js"></script>
 <script src="tee.js" defer></script>
 <script src="dcap.js" defer></script>
+<script src="acciones.js" defer></script>
+<script src="regla.js" defer></script>
 <script type="module" src="console.js"></script>
 </head>
 <body>
@@ -19,33 +22,113 @@
     <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 54 14v16c0 14-9.4 24.4-22 28-12.6-3.6-22-14-22-28V14z" fill="#66df9c"/><path d="m21.5 31.5 7.5 7.5L43 25" fill="none" stroke="#060807" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span>Shield</span>
   </a>
-  <span class="de">Owner</span>
+  <nav class="partes" aria-label="Main">
+    <a href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="M10 20v-6h4v6"/></svg><span>Home</span></a>
+    <a href="app.html" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5V18a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1V9.5a1 1 0 0 0-1-1H5.5A1.5 1.5 0 0 1 4 7a2 2 0 0 1 2-2h11"/><path d="M16.5 14.2h.01"/></svg><span>My loan</span></a>
+    <a href="try.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></svg><span>Try ours</span></a>
+    <a href="verificar.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.4 8.2-8 9.5C7.4 20.2 4 17 4 12V6z"/><path d="m8.4 12 2.6 2.6 4.6-5"/></svg><span>Proof</span></a>
+  </nav>
+  <div class="derecha">
+    <a class="mi-wallet abierta" href="console.html">Owner</a>
+  </div>
 </header>
 
-<main class="dueno consola">
-  <section class="paso" id="puerta">
-    <h1>The owner's side</h1>
-    <p class="lead">Everything of yours is behind this button: your loan, your money, your guests and your rules. This phone checks the enclave first, and then what you say to it travels encrypted.</p>
-    <p class="veredicto" id="veredicto" role="status">Checking the enclave…</p>
-    <details class="caja" id="detalle" hidden>
-      <summary>What this phone has checked</summary>
-      <ul class="hechos" id="hechos"></ul>
-      <ul class="fallos" id="fallos"></ul>
-    </details>
-    <button class="boton" id="abrir" type="button" disabled>Unlock with Face ID</button>
-    <button class="boton secundario" id="otra" type="button" hidden>Check again</button>
-  </section>
+<main class="dueno consola app2" id="casa">
+  <div class="columna">
+    <nav class="quien" aria-label="Whose loan"><a href="app.html">My wallet</a><a href="console.html" aria-current="page">Owner</a></nav>
 
-  <div id="dentro" hidden>
-    <section class="paso" id="estado">
-      <h1 id="titular"></h1>
-      <p class="lead" id="resumen"></p>
-      <p class="nota" id="trafico" hidden></p>
+    <section class="carta" id="puerta">
+      <h1>The owner's side</h1>
+      <p class="lead">Your loan, your reserve and your rules. This phone checks the enclave first, and what you say to it travels encrypted.</p>
+      <button class="boton" id="abrir" type="button" disabled>Unlock with Face ID</button>
+      <p class="veredicto" id="veredicto" role="status">Checking the enclave…</p>
+      <details class="caja" id="detalle" hidden>
+        <summary>What this phone has checked</summary>
+        <ul class="hechos" id="hechos"></ul>
+        <ul class="fallos" id="fallos"></ul>
+      </details>
+      <button class="boton secundario" id="otra" type="button" hidden>Check again</button>
     </section>
 
-    <section class="paso" id="orden" hidden>
-      <h2 id="que"></h2>
+    <div id="dentro" hidden>
+      <section class="carta" id="resumen" aria-label="Your loan">
+        <p class="donde" id="titular" role="status" hidden></p>
+        <p class="pista" id="titular-t" hidden></p>
+        <div class="elige" id="de-cual"><span id="icono"></span><label class="sr" for="cual">Loan</label><select id="cual"></select><b class="n" id="precio"></b></div>
+        <dl class="saldos" id="saldos">
+          <div><dt>Shares</dt><dd id="s-acciones"></dd></div>
+          <div><dt>You owe</dt><dd id="s-deuda"></dd></div>
+          <div class="oculta"><dt>Reserve</dt><dd id="s-reserva"></dd></div>
+        </dl>
+        <div class="regla" id="regla" hidden></div>
+      </section>
+
+      <section class="carta" id="puesta">
+        <h2>Set it up</h2>
+        <p class="pista" id="llevan"></p>
+        <ol class="tareas" id="tareas"></ol>
+      </section>
+
+      <div class="seg" role="tablist" aria-label="The owner's side" id="cuartos">
+        <button type="button" role="tab" id="c-dinero" aria-controls="cuarto-dinero">Money</button>
+        <button type="button" role="tab" id="c-prestamo" aria-controls="cuarto-prestamo">Loan</button>
+        <button type="button" role="tab" id="c-escudo" aria-controls="cuarto-escudo">Shield</button>
+        <button type="button" role="tab" id="c-visitas" aria-controls="cuarto-visitas">Visitors</button>
+      </div>
+
+      <section class="cuarto" id="cuarto-dinero" role="tabpanel" aria-labelledby="c-dinero" hidden>
+        <div class="carta">
+          <p class="total"><span>Your reserve</span><b id="fondo"></b></p>
+          <dl class="de-que" id="fondo-que"></dl>
+          <p class="pista" id="fondo-t" hidden></p>
+          <div class="gestos">
+            <button class="fuerte" type="button" id="g-entra"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10.5 5 5 5-5"/><path d="M5 20h14"/></svg>Top up</button>
+            <button type="button" id="g-sale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5"/><path d="m7 9.5 5-5 5 5"/><path d="M5 20h14"/></svg>Take out</button>
+            <button type="button" id="g-cambia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h14.5"/><path d="m15 5 3.5 3.5L15 12"/><path d="M20 15.5H5.5"/><path d="M9 12l-3.5 3.5L9 19"/></svg>Change</button>
+          </div>
+        </div>
+        <ul class="lineas-a" id="l-dinero"></ul>
+        <h2 class="titulillo" id="movido-t">What has moved</h2>
+        <ul class="lineas-a" id="l-movido"></ul>
+      </section>
+
+      <section class="cuarto" id="cuarto-prestamo" role="tabpanel" aria-labelledby="c-prestamo" hidden>
+        <ul class="lineas-a" id="l-prestamo"></ul>
+        <h2 class="titulillo" id="rescates-t"></h2>
+        <ul class="lineas-a" id="l-rescates"></ul>
+      </section>
+
+      <section class="cuarto" id="cuarto-escudo" role="tabpanel" aria-labelledby="c-escudo" hidden>
+        <ul class="lineas-a" id="l-escudo"></ul>
+      </section>
+
+      <section class="cuarto" id="cuarto-visitas" role="tabpanel" aria-labelledby="c-visitas" hidden>
+        <ul class="lineas-a" id="l-visitas"></ul>
+      </section>
+
+      <details class="carta" id="mas">
+        <summary>Everything else</summary>
+        <h2>Any other order</h2>
+        <form class="buscar" id="libre">
+          <label class="sr" for="linea">An order, as in the terminal</label>
+          <input class="direccion" id="linea" placeholder="help" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+          <button class="boton" type="submit">Run</button>
+        </form>
+        <p class="nota">Every order of <span class="mono">shield-agente</span> works here: <span class="mono">help</span> lists them.</p>
+      </details>
+    </div>
+
+    <p class="error" id="error" role="alert" hidden></p>
+  </div>
+
+  <button class="en-curso" id="en-curso" type="button" hidden></button>
+  <section class="hoja" id="hoja" role="dialog" aria-labelledby="que" tabindex="-1" hidden>
+    <header><h2 id="que"></h2><button id="cerrar-hoja" type="button">Close</button></header>
+    <p class="pista" id="ficha-t" hidden></p>
+    <form id="ficha" novalidate hidden></form>
+    <div id="orden" hidden>
       <pre class="orden salida" id="salida" tabindex="0" aria-live="polite"></pre>
+      <a class="boton" id="a-la-pagina" target="_blank" rel="noopener" hidden></a>
       <div id="firma" hidden>
         <button class="boton" id="firmar" type="button">Review and sign</button>
         <p class="nota">It opens in another tab and comes back here by itself. If it doesn't, copy the block it gives you and paste it below.</p>
@@ -56,71 +139,10 @@
         <input id="secreto" type="password" autocomplete="off" hidden>
         <button class="boton" type="submit">Send</button>
       </form>
-      <p><button class="boton secundario" id="parar" type="button" hidden>Stop this order</button><button class="boton secundario" id="copiar" type="button" hidden>Copy the answer</button></p>
-    </section>
-
-    <section class="paso" id="puesta">
-      <h2>Set it up</h2>
-      <p class="intro" id="llevan"></p>
-      <ol class="tareas" id="tareas"></ol>
-    </section>
-
-    <section class="paso" id="zec" hidden>
-      <h2>Invisible collateral</h2>
-      <p class="intro" id="zec-como"></p>
-      <button class="boton" id="zec-abre" type="button" hidden>Turn it on</button>
-      <div class="atajos" id="zec-que" hidden></div>
-      <form class="tareas" id="zec-compra" hidden>
-        <label>Dollars of the reserve to turn into ZEC<input id="zec-cuanto" inputmode="decimal" autocomplete="off" placeholder="10"></label>
-        <button class="boton secundario" type="submit">Turn them into ZEC</button>
-      </form>
-    </section>
-
-    <section class="paso" id="publico" hidden>
-      <h2>The button for everyone</h2>
-      <p class="intro" id="boton-como"></p>
-      <button class="boton" id="boton-abre" type="button"></button>
-    </section>
-
-    <section class="paso" id="mesa" hidden>
-      <h2>The visitors' desk</h2>
-      <p class="intro" id="mesa-como"></p>
-      <p class="direccion-z" id="mesa-dir" hidden></p>
-      <p class="intro" id="mesa-acciones" hidden></p>
-      <button class="boton" id="mesa-abre" type="button"></button>
-      <div class="atajos" id="mesa-que" hidden></div>
-    </section>
-
-    <section class="paso" id="gente" hidden>
-      <h2>Agents of their own</h2>
-      <p class="intro" id="gente-como"></p>
-      <button class="boton" id="gente-abre" type="button"></button>
-    </section>
-
-    <section class="paso" id="charla" hidden>
-      <h2>The AI that anybody can fool</h2>
-      <p class="intro" id="charla-como"></p>
-      <form class="tareas" id="charla-clave" hidden>
-        <label>The NEAR AI key<input id="ia-clave" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
-        <button class="boton" type="submit">Save it in the enclave</button>
-      </form>
-      <button class="boton" id="charla-prueba" type="button">Try it</button><button class="boton secundario" id="charla-abre" type="button"></button>
-    </section>
-
-    <section class="paso" id="ordenes">
-      <h2>What you can do</h2>
-      <div class="grupos" id="atajos"></div>
-      <h3>Any other order</h3>
-      <form class="buscar" id="libre">
-        <label class="sr" for="linea">An order, as in the terminal</label>
-        <input class="direccion" id="linea" placeholder="help" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-        <button class="boton" type="submit">Run</button>
-      </form>
-      <p class="nota">Every order of <span class="mono">shield-agente</span> works here: <span class="mono">help</span> lists them.</p>
-    </section>
-  </div>
-
-  <p class="error" id="error" role="alert" hidden></p>
+      <p class="pies"><button class="boton secundario" id="parar" type="button" hidden>Stop this order</button><button class="boton secundario" id="copiar" type="button" hidden>Copy the answer</button></p>
+    </div>
+    <p class="error" id="error-hoja" role="alert" hidden></p>
+  </section>
 </main>
 
 <footer class="pie">

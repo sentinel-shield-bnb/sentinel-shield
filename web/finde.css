@@ -52,7 +52,7 @@ input[type="range"]::-moz-range-thumb { width: 22px; height: 34px; background: v
 .raya.mia { left: auto; right: 0; padding: 5px var(--borde) 5px 8px; color: var(--tuyo); }
 
 /* the public record: always paper, with what Shield keeps from it crossed out */
-.portada .registro { background: var(--papel); color: var(--ink); padding: 16px 16px 18px; border-radius: var(--radius); }
+.portada .registro, .inicio .registro, .app2 .registro { background: var(--papel); color: var(--ink); padding: 16px 16px 18px; border-radius: 16px; }
 .registro dl { margin: 0; display: grid; gap: 10px; }
 .registro dl > div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; align-items: baseline; }
 .registro dt { font-size: 15px; color: var(--ink-2); }
@@ -96,9 +96,10 @@ input[type="range"]::-moz-range-thumb { width: 22px; height: 34px; background: v
   .portada .prueba { grid-template-columns: minmax(350px, 5fr) 8fr; grid-template-areas: "titulo titulo" "cartera escena" "cartera registro"; grid-template-rows: auto auto 1fr; column-gap: clamp(24px, 3vw, 48px); row-gap: 24px; padding-top: 14px; align-items: start; }
   .portada h1 { font-size: clamp(42px, 4.95vw, 68px); white-space: nowrap; }
   .prueba .lead { font-size: 20px; max-width: none; }
-  .titulo { grid-area: titulo; }
-  .cartera { grid-area: cartera; padding: 20px 22px 22px; }
-  .escena { grid-area: escena; margin: 0; }
+  .prueba .titulo { grid-area: titulo; }
+  .prueba .cartera { grid-area: cartera; padding: 20px 22px 22px; }
+  .prueba .escena { grid-area: escena; }
+  .escena { margin: 0; }
   .portada .registro { grid-area: registro; padding: 20px 22px 22px; }
   .grafico { height: clamp(320px, 42vh, 440px); }
   .pagos { max-width: 330px; }

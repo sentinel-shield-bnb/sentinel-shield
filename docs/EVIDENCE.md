@@ -2,6 +2,10 @@
 
 Each claim Shield makes, its status, and where to check it. **Live** means it ran on BNB Smart Chain or NEAR Intents mainnet with real funds. **Built** means it is in this repository with automated tests, but has not run on mainnet yet. **Planned** means it is not built.
 
+To check most of it from your own computer, with nothing to install: `node verify.mjs`, from the root of this repository (Node 20 or later). It goes through every rescue, the contracts, the enclave and its ID against BNB Chain, NEAR's log, Sourcify and Intel, and says what doesn't hold.
+
+Every rescue below was set off on purpose: we borrowed more, somebody pressed the button, or a visitor took a loan of our money too far. No share has fallen as far as that yet since 19 December 2026.
+
 ## On mainnet
 
 | Claim | Status | Evidence |

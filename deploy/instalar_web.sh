@@ -5,7 +5,7 @@
 # `shield` pointing to the same IP as sentinel.h10xindex.xyz.
 #
 # Usage, as root, from the package copy:
-#   bash /root/shield-v0.25.2/deploy/instalar_web.sh
+#   bash /root/shield-v0.25.3/deploy/instalar_web.sh
 #
 # What it does:
 #   1. Checks the DNS (if it does not resolve yet, it goes on: Caddy gets the certificate once it does).
@@ -52,7 +52,7 @@ PAGINA=(index.html try.html crash.html live.html near.html verificar.html judges
 for f in "${PAGINA[@]/#/web/}" deploy/shield-web.service deploy/shield-web.timer deploy/shield-radar.service deploy/shield-radar.timer deploy/shield.caddy; do
   [ -f "$AQUI/$f" ] || fallo "$AQUI/$f is missing"
 done
-case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.25.2)" ;; esac
+case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.25.3)" ;; esac
 id "$USR" >/dev/null 2>&1 || fallo "user $USR does not exist: install Shield first with deploy/instalar.sh"
 [ -x "$BIN" ] || fallo "$BIN is missing: install Shield first with deploy/instalar.sh"
 "$BIN" web --help >/dev/null 2>&1 || fallo "$BIN has no web command: install this version first with deploy/instalar.sh"
@@ -226,7 +226,7 @@ else
   else
     echo "  WARNING: no Content-Security-Policy header"
   fi
-  if curl -sI --max-time 10 "https://$SITIO/nym.html" | awk 'tolower($0) ~ /^content-security-policy:/ {f = /wss:\/\/\*:9001/ && !/wss:[ ;]/ && !/bnbchain|publicnode/} END {exit !f}'; then
+  if curl -sI --max-time 10 "https://$SITIO/nym.html" | awk 'tolower($0) ~ /^content-security-policy:/ {f = /wss:\/\/\*:9001/ && !/wss:[ ;]/ && !/bnbchain|publicnode|defibit/} END {exit !f}'; then
     echo "  mixnet page: its policy lets it reach Nym and no BNB Chain node"
   else
     echo "  WARNING: the mixnet page does not have its own Content-Security-Policy"

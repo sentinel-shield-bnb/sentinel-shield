@@ -1,0 +1,64 @@
+{
+ "loans": [
+  {
+   "borrower": "0x1610b10642C7938c27dBBBFe3Be0aCED55234a0d",
+   "factory": "0x93C4565eBB6996BC030525E4a87787A46AdDefED",
+   "lastRescue": {
+    "asset": "USDC",
+    "at": "2026-12-28T08:28:58.137Z",
+    "collateral": null,
+    "debtAfter": "17.392625712974287856",
+    "debtBefore": "18.430000387533564361",
+    "nearOperation": "op_4diDETmcNhW1aWqnlKWl9kGAWgrkrENqb1E6kFnz1no",
+    "orderedBy": null,
+    "paid": "1.037374674559276505",
+    "paymentTx": "0x8c9814453c31c0a2eda565ffc4b237f9c5164e5aec075085df0c4a8b7023d831",
+    "prefunded": null,
+    "proof": "recibo-op_4diDETmcNhW1aWqnlKWl9kGAWgrkrENqb1E6kFnz1no.json",
+    "repaid": "1.037374674559276505",
+    "rescueTx": "0x94cc2b4d36ae9b3864e7dad9d846fa9d9b57abdfe0475fe3a76aa84c6a080adf",
+    "submission": "private"
+   },
+   "market": "0x0f0b5f3b7b57e54b0cc23cff602a83ae1eb6080a0c6d7fb58e9523888b0fc17a",
+   "nonce": "0xd419fabe0629e27b222c83ac6ac31350c38d0f387b767023e5ed581c436c6c5f",
+   "owner": "0xFcC4343f766Af57a157BCe775631eaC1736a3b38",
+   "pair": "NVDAB/USDC",
+   "revealTx": "0x94cc2b4d36ae9b3864e7dad9d846fa9d9b57abdfe0475fe3a76aa84c6a080adf",
+   "revealedAt": "2026-12-28T08:28:58.136Z",
+   "seal": "0x396ebdd77b25ea4818f87adb49932db3c74bd0dec0ca002cd861313f80f50db3",
+   "strategy": "{\"v\":1,\"caida\":0,\"disparo\":2.5,\"objetivo\":5}",
+   "trial": 1,
+   "vault": "0x1Dc8dab5d7CA5d6A5A56B409E23Ca52E9199EB5f"
+  },
+  {
+   "borrower": "0x5F8353D9dC91533924735c9f1637dcfED98E8D1e",
+   "factory": "0x93C4565eBB6996BC030525E4a87787A46AdDefED",
+   "lastRescue": {
+    "asset": "USDC",
+    "at": "2026-12-28T10:13:37.175Z",
+    "collateral": null,
+    "debtAfter": "17.428753559010476582",
+    "debtBefore": "18.470000303093816775",
+    "nearOperation": "op_zgq3Dl9WHx619sizo11HVlZ-dAs6u0IrmmUqhbyw-YM",
+    "orderedBy": null,
+    "paid": "1.041246744083340193",
+    "paymentTx": "0x4276594636803b7be2d834617a5213aed6a28c9574d60043f2b729f01b786c2c",
+    "prefunded": null,
+    "proof": "recibo-op_zgq3Dl9WHx619sizo11HVlZ-dAs6u0IrmmUqhbyw-YM.json",
+    "repaid": "1.041246744083340193",
+    "rescueTx": "0xbb92385f625cbfe2a7150c2c951877efaa7c04dc385a5c9d1053fa6e810d2431",
+    "submission": "private"
+   },
+   "market": "0x2c5ae93255b92d59b25cafc9d735eb4c7f45bf5701b4eb71513aa6f1bb4d1a45",
+   "nonce": "0x4c8631a9f407560ce13739c24dd4b0224dc0ddf3ed8997e8d6b0ea289b7f7d1d",
+   "owner": "0xFcC4343f766Af57a157BCe775631eaC1736a3b38",
+   "pair": "TSLAB/USDC",
+   "revealTx": "0xbb92385f625cbfe2a7150c2c951877efaa7c04dc385a5c9d1053fa6e810d2431",
+   "revealedAt": "2026-12-28T10:13:37.171Z",
+   "seal": "0xa81444098476f5513bfa601b335c9da9acec9964e7753db5a83f0d162f3c26a4",
+   "strategy": "{\"v\":1,\"caida\":0,\"disparo\":2.5,\"objetivo\":5}",
+   "trial": 2,
+   "vault": "0xdBfC7089F2b584d762A743F95D55FB6E7Ddc732e"
+  }
+ ]
+}

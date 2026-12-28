@@ -4,7 +4,8 @@
 (function () {
   'use strict';
   const C = window.shieldComprobar;
-  const RPCS = ['https://bsc-dataseed.bnbchain.org', 'https://bsc-rpc.publicnode.com'];
+  // the first two keep the receipts of months ago. The third only has the latest, for whoever has just been saved
+  const RPCS = ['https://bsc-dataseed.bnbchain.org', 'https://bsc-dataseed1.defibit.io', 'https://bsc-rpc.publicnode.com'];
   const $ = (id) => document.getElementById(id);
   function el(tag, attrs, ...hijos) {
     const e = document.createElement(tag);

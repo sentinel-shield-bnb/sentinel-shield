@@ -16,7 +16,7 @@ On [Lista Lending](https://lista.org), as on every lending market of a public ch
 
 Not everyone agrees. Hyperliquid's founder answers that a trader is safer when everybody knows that price than when only the exchange does [6]. We would add a third way: let everyone know the price, and make it useless.
 
-What we don't claim: that anyone has done this on Lista. We looked for it and found no proof. The loans are small, and that may be why.
+What we don't claim: that anyone has done this on Lista. We looked for it and found no proof. The loans are small, and that may be one reason. Another is where its prices come from. In August the price was an average of the last 15 minutes [3]. Lista takes NVIDIA's from two feeds, one of them Chainlink's, and refuses them if they are more than 2 % apart ([read from its contracts](QUESTIONS.md#4-can-somebody-really-push-nvidias-price) on 28 December 2026). So pushing it takes much more than one wallet, and most of what happens there is simpler: [the price falls at night](#4-with-stocks-at-any-hour).
 
 ## 3. A visible defense helps the attacker
 
@@ -51,7 +51,7 @@ What a fall does to a loan in the NVDAB/USDC market (read on-chain with `shield 
 | --- | --- | --- |
 | LTV 65 %, 10 points of margin | LTV 75 %: liquidatable | LTV 78.3 %: liquidated, and the borrower pays an 8.11 % incentive on the liquidated amount |
 
-It isn't a problem of weekends. This is when Lista's liquidations came, by New York's calendar, as [the radar](https://shield.h10xindex.xyz/data.html#radar) counts them:
+It isn't a problem of weekends, but it is one of nights. **Six in ten of Lista's liquidations came while New York was closed.** By its calendar, as [the radar](https://shield.h10xindex.xyz/data.html#radar) counts them:
 
 | When | Liquidations |
 | --- | --- |

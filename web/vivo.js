@@ -57,8 +57,8 @@
   /** How the market is doing, in one line, and how many rescues there have been. */
   async function cifras() {
     const de = (f) => fetch(`datos/${f}.json`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    const [r, d] = await Promise.all([de('radar'), de('defensa')]);
-    const n = d && d.loans ? d.loans.length : 0;
+    const [r, d, t] = await Promise.all([de('radar'), de('defensa'), de('trials')]);
+    const n = [d, t].reduce((x, y) => x + (y && y.loans ? y.loans.length : 0), 0); // our own loan's, and those of the visitors'
     if (n) $('cuantos').textContent = `${n < 10 ? ['', 'One rescue', 'Two rescues', 'Three rescues', 'Four rescues', 'Five rescues', 'Six rescues', 'Seven rescues', 'Eight rescues', 'Nine rescues'][n] : `${n} rescues`} so far.`;
     if ($('mercado') && r && r.loans && r.loans.count) {
       const mill = (x) => (x >= 1e6 ? `$${(x / 1e6).toFixed(1)} million` : `$${Math.round(x).toLocaleString('en-US')}`);

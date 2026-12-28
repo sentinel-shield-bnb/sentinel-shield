@@ -19,6 +19,10 @@ An example, worked out with the agent's own plan: $10,000 of NVDAB, $6,500 borro
 | LTV after the fall | 78.3 %: liquidated | 60.7 % |
 | Cost to the borrower | Up to **$527** of incentive if the whole debt is liquidated, plus the forced sale at the low | **$1,463** of their own money moved from the reserve into their own debt, in three rescues, which is not a cost. Plus Shield's fee |
 
+## What there is already
+
+[DeFi Saver](https://defisaver.com/features/automation) has repaid loans by itself for years, on Ethereum and five more networks, and people use it: 382 repayments in two weeks of early 2026, behind $446 million of collateral, by its own figures. It isn't on BNB Chain, it sells part of what is behind the loan, and the trigger of each loan is on the chain for anybody to read. Shield pays with money from outside, and shows nothing until it does. [Side by side, with sources](QUESTIONS.md#1-doesnt-this-exist-already).
+
 ## Why not pay the loan down now?
 
 Whoever has the reserve could. A smaller loan is safer from the first day, and with the same money. This is what they would give up:
@@ -43,7 +47,7 @@ No token. Three simple sources of revenue, all cheaper for the user than the liq
 ## Adoption plan
 
 1. **Open source and self-hosted (now).** One command installs it on a Linux server, isolated and hardened (`deploy/instalar.sh`). Running on mainnet, with the first rescue done on 19 December 2026.
-2. **Hosted service for Lista borrowers.** [The app](https://shield.h10xindex.xyz/app) is its first half: from their own wallet, anyone buys a share, borrows against it on Lista, pays it back and leaves. The second half puts Shield behind that loan: each owner creates their own agent with a passkey from the same page. Shield runs the watcher, the keeper and the copilot; the owner keeps sole control of the policy.
+2. **Hosted service for Lista borrowers (begun).** In [the app](https://shield.h10xindex.xyz/app) anyone buys a share, borrows against it on Lista, pays it back and leaves, from their own wallet. Since v0.23 each of them can put Shield behind that loan too, with an agent of their own that a passkey makes on the same page: 25 people at most and 100 dollars at once, until the contracts have had an outside review. Shield runs the watcher and the keeper; the owner keeps sole control of the rules.
 3. **Partnerships.** Lista and its curators, to add a "protect this loan" button. Binance's bStocks ecosystem and BNB Chain's builder programs, for distribution.
 4. **Other agents as customers.** A program that borrows could ask Shield to examine a loan, or to guard it, and pay for each request. x402 is the standard for that, and since 16 December 2026 it has [a NEAR Intents scheme](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_nearintents.md): pay from any network, to a one-time address. Shield's agent already has such addresses, whose deposits land in its confidential balance: its ZEC top-ups use them. Not built.
 5. **More markets.** More stablecoins as NEAR Intents carries them (Lista's bStocks markets also lend USD1 and U). Other lenders as they open borrowing against bStocks. Other tokenized-stock families on BNB Chain.
@@ -61,8 +65,8 @@ What is done, version by version, is in the [changelog](../CHANGELOG.md): the wa
 | An AI that anybody can fool, with a key that can't pay a thief | Dec 2026 | Visitors talk it into robbing the reserve. It gives the order, and NEAR Intents refuses it | [v0.20](https://shield.h10xindex.xyz/near.html) |
 | Anybody borrows with our money and sees their own loan saved | Dec 2026, one visitor at a time | Eight shares to choose from, some 25 real dollars for half an hour, and a wallet made with Face ID | [v0.22](https://shield.h10xindex.xyz/app) |
 | Collateral nobody can see, in ZEC, and an app for anyone's own loan | Dec 2026 | What is behind the loan stays in ZEC until a rescue sells it. Anybody buys, borrows and pays back from the website, with their wallet or a practice one | [v0.21](https://shield.h10xindex.xyz/app) |
-| Shield behind other people's loans, a few at first | Dec 2026 | Each with [an agent of their own](NEAR.md#an-agent-for-each-person): their passkey, their money and their sealed vaults, in our enclave. Behind a loan taken with any wallet too, since v0.24.1. Up to 25 people and 100 dollars at once, while the contracts have no outside review | Built, v0.23 |
-| v1.0: hackathon submission | Jan 2027 | Demo and pitch videos, final evidence | Planned |
+| Shield behind other people's loans, a few at first | Dec 2026 | Each with [an agent of their own](NEAR.md#an-agent-for-each-person): their passkey, their money and their sealed vaults, in our enclave. Behind a loan taken with any wallet too, since v0.24.1. Up to 25 people and 100 dollars at once, while the contracts have no outside review | The first one was made on 28 Dec 2026, on a real iPhone. The first loan of theirs that it saves on mainnet is still to come |
+| v1.0: hackathon submission | Jan 2027 | Demo and pitch videos, final evidence | The videos are made |
 | Owner dashboard and hosted mode | Q1 2027 | Loan health, forecasts and proofs per owner; multi-owner service; second keeper on a separate host; external contract review | Planned |
 | Lending-partner pilot | Q2 2027 | "Protect this loan" inside a lender's interface | Planned |
 | More markets and chains | Q3 2027 | Other bStocks lenders and tokenized-stock families; other chains through NEAR Intents | Planned |

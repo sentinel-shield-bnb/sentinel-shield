@@ -18,7 +18,7 @@ shield.h10xindex.xyz {
 		-Server
 	}
 	@pagina not path /nym.html
-	header @pagina Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://bsc-dataseed.bnbchain.org https://bsc-rpc.publicnode.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	header @pagina Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://bsc-dataseed.bnbchain.org https://bsc-dataseed1.defibit.io https://bsc-rpc.publicnode.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 	# the mixnet page can reach this site, Nym's directory and its gateways, and no BNB Chain node: the
 	# browser itself keeps its question from going round the mixnet. The gateways' names come from the
 	# network, so what can be written here is their port: all that take browsers use 9001 (569 of 569 on

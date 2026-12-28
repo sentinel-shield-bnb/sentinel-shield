@@ -15,9 +15,16 @@ And anybody can be the borrower, on [the app](https://shield.h10xindex.xyz/app),
 
 A wallet made there can have an agent of its own on NEAR Intents, owned by the same passkey and run in Shield's enclave. Money goes in from an exchange or as shielded ZEC, waits in a confidential balance and reaches the wallet later, so nothing on BNB Chain says whose the loan is. What stays in the balance defends it. A loan taken with any other wallet can have an agent too, made with a passkey for the address that borrowed, and that wallet signs nothing. Up to 25 people, with small amounts.
 
+## Checking it
+
+With nothing to install, no key and no wallet: `git clone https://github.com/sentinel-shield-bnb/sentinel-shield && cd sentinel-shield && node verify.mjs` (Node 20 or later). It holds every rescue, the contracts, the enclave and its ERC-8004 ID against BNB Chain, NEAR's transparency log, Sourcify and Intel, and ends with 1 if something is wrong. `--all` tells every check in full, and `--rob` asks for 1 USDC of the reserve, for real, to see NEAR Intents refuse it.
+
+Every rescue so far was set off on purpose, by us or by whoever pressed the button. No share has fallen far enough yet since 19 December 2026.
+
 ## For judges
 
 - [The guide, with each track's criteria](https://shield.h10xindex.xyz/judges.html)
+- [Eight questions, answered: what exists already, why not pay the loan down now, who gains if the reserve is seen, what if NEAR Intents stops, what we could do with your money](https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/QUESTIONS.md)
 - [What NEAR Intents does here](https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/NEAR.md)
 - [Evidence, claim by claim](https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/EVIDENCE.md)
 - [Threat model: what stays private, from whom, and what doesn't](https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/THREAT_MODEL.md)

@@ -1,6 +1,6 @@
 # Shield threat model
 
-This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.25.2. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). Since 24 December 2026 it does, and [the enclave's page](https://shield.h10xindex.xyz/enclave.html) lets anyone check it.
+This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.25.3. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). Since 24 December 2026 it does, and [the enclave's page](https://shield.h10xindex.xyz/enclave.html) lets anyone check it.
 
 Short version: **Shield hides who is defended, with how much and by which rules, until the moment it defends. It never puts the owner's money in a place where anyone but the owner's own loan can use it.** What it does not hide, and what still has to be trusted, is listed in [Residual risks](#7-residual-risks) without softening.
 
@@ -328,8 +328,9 @@ Then it words the policy from the policy itself. If anything does not match, the
 - After a rescue, everybody knows that this loan had a Shield. Not whose it is.
 
 **R27. A few people trust an enclave of ours with small amounts.** Up to 25, each with their own agent.
-- *What we can't do:* pay ourselves, or read what they have. Their rules name their wallet and their vaults, and our console only counts them.
-- *What we can do:* turn it off. Then nothing defends their loans, and the balance waits: taking it out needs the agent, and their passkey alone doesn't move it. So the page asks for no more than 100 dollars, and before switching it off for good we have to give everyone time to leave.
+- *What we can't do:* pay ourselves. Their rules name their wallet and their vaults, and it is NEAR Intents that holds the agent to them. With the code that is published we can't read what they have either: our console only counts them.
+- *What we can do:* allow other code in the enclave. It takes our server's key and a transaction on Base that everyone can see ([ENCLAVE.md](ENCLAVE.md#what-it-doesnt-prove)), and a page that finds other code than the published one doesn't open their agent. That code couldn't pay anybody else, but it could read their balance and their rules.
+- *And* turn it off. Then nothing defends their loans, and the balance waits: taking it out needs the agent, and their passkey alone doesn't move it. So the page asks for no more than 100 dollars, and before switching it off for good we have to give everyone time to leave.
 - *What fails if ours fails:* they share the keeper, its gas and the pass. In a crash that reached many loans at once, rescues go one after another: the closest to its limit first, with a look at ours every minute. With 25 people and up to a minute for each payment, the last one could wait a good while.
 - *An address that isn't theirs:* an agent can be made for any, and its rules let money go to that address and pay its loans. Somebody sent here with another person's address in the link would be defending that person. When the address was typed and not connected, the page says whose agent it would be, beside the button.
 - *Their wallet* lives in a page, as R24 says. Its key can be taken elsewhere, and the vaults give back to it whatever they don't use, without us.

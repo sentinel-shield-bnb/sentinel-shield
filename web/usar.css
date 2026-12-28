@@ -33,6 +33,7 @@
 #prestado .boton[hidden] + .pista { margin-top: 0; }
 #prestado .pista b { color: var(--tinta); }
 .acciones { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0 0 14px; padding: 0; border: 0; }
+#acciones-no { margin: -2px 0 16px; }
 .acciones legend { padding: 0 0 10px; color: var(--tinta-2); font-size: 15px; }
 .acciones label { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 11px 2px 9px; border-radius: var(--radius); background: var(--carta-2); box-shadow: var(--filo); color: var(--tinta-2); font-size: 13px; font-weight: 600; line-height: 1.2; text-align: center; cursor: pointer; }
 .acciones label:hover { color: var(--tinta); }

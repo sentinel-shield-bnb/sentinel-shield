@@ -2,7 +2,7 @@
 # Pushes Shield's code to its GitHub repository from the server, with that repository's deploy key
 # (/root/.ssh/sentinel_shield). Nobody else signs or pushes anything.
 #
-#   bash /root/shield-v0.25.2/deploy/publicar_github.sh
+#   bash /root/shield-v0.25.3/deploy/publicar_github.sh
 #
 # What it does:
 #   1. Checks the key, and github.com's host key against the fingerprint GitHub publishes.
@@ -124,6 +124,39 @@ assert d["liquidations"] and all(set(x) <= ok for x in d["liquidations"])' "$LIS
   fi
 fi
 
+# the proofs of every rescue so far, as the website has them: verify.mjs reads them here if it doesn't answer
+DATOS=${DATOS:-/srv/shield-web/datos}
+if [ -r "$DATOS/defensa.json" ]; then
+  python3 -I - "$DATOS" "$AQUI/docs/evidence" <<'PY' || echo "  WARNING: the proofs of the rescues could not be copied"
+import json, os, re, sys
+de, a = sys.argv[1:3]
+os.makedirs(a, exist_ok=True)
+for f in os.listdir(a):
+    if f.endswith(".json"):
+        os.unlink(os.path.join(a, f))
+recibos, n = set(), 0
+for f in ("defensa.json", "trials.json"):
+    try:
+        with open(os.path.join(de, f)) as d:
+            loans = json.load(d).get("loans") or []
+    except FileNotFoundError:
+        continue
+    n += len(loans)
+    for x in loans:
+        u = x.get("lastRescue") or {}
+        recibos |= {y.get("proof") for y in (u, u.get("prefunded") or {}, u.get("collateral") or {})}
+    with open(os.path.join(a, f), "w") as d:  # without the hour, so that it only changes when there is a rescue
+        json.dump({"loans": loans}, d, indent=1, sort_keys=True)
+        d.write("\n")
+recibos = sorted(r for r in recibos if r and re.fullmatch(r"recibo-[A-Za-z0-9_-]+\.json", r))
+for r in recibos:
+    with open(os.path.join(de, r)) as d, open(os.path.join(a, r), "w") as e:
+        json.dump(json.load(d), e)
+        e.write("\n")
+print(f"  the proofs go along: {n} rescues, {len(recibos)} receipts of NEAR's")
+PY
+fi
+
 # Replaces the tree with this version's (what was deleted here is deleted in the repository too)
 find "$COPIA" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 tar -C "$AQUI" --exclude=./target --exclude=./puerta/target --exclude=./puerta/banco/nym --exclude=./puerta/banco/target --exclude='*.db' --exclude='*.db-*' --exclude='*.env' --exclude='.env*' \
@@ -181,9 +214,14 @@ if git -C "$COPIA" diff --cached --quiet && git -C "$COPIA" rev-parse -q --verif
   echo "  no changes from what is already on GitHub"
 else
   git -C "$COPIA" diff --cached --stat | tail -1 | sed 's/^/  /'
-  # the version is already published, and what changed is the enclave that runs it
-  if git -C "$COPIA" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && [ -z "$(git -C "$COPIA" diff --cached --name-only | grep -v '^deploy/enclave/' || true)" ]; then
-    git -C "$COPIA" commit -q -m "The enclave that runs Shield $VERSION" -m "Its compose, and what the owner's phone and the website compare its attestation with."
+  # the version is already published, and what changed is the enclave that runs it, or that there have been more rescues
+  CAMBIA=$(git -C "$COPIA" diff --cached --name-only)
+  if git -C "$COPIA" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && [ -z "$(grep -vE '^(deploy/enclave|docs/evidence)/' <<<"$CAMBIA" || true)" ]; then
+    if grep -q '^deploy/enclave/' <<<"$CAMBIA"; then
+      git -C "$COPIA" commit -q -m "The enclave that runs Shield $VERSION" -m "Its compose, and what the owner's phone and the website compare its attestation with."
+    else
+      git -C "$COPIA" commit -q -m "The proofs of the rescues so far" -m "What verify.mjs checks when the website doesn't answer."
+    fi
   else
     git -C "$COPIA" commit -q -m "Shield $VERSION" -m "$NOTAS"
   fi

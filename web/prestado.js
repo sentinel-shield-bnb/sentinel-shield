@@ -240,7 +240,7 @@
     return {
       mercado: m, propone: propone(m), hasta: demasiado(m), queda: 5n * 10n ** 16n, w,
       defendida: () => !!trial.defended,
-      aviso: () => [`${m.symbol} is a bStock, a token backed by real ${U.respaldo(m)}. The contract buys it on ${a.exchange} with our money and keeps it: you only decide what it does. It can't leave the contract.`],
+      aviso: () => [`${m.symbol} is a bStock, a token backed by real ${U.respaldo(m)}. The contract buys it on ${a.exchange} with our money and keeps it: you only decide what it does, and you never hold it. Its issuer doesn't offer it in some countries, among them the United States and the European Union.`],
       async cotizar(n) {
         // the contract itself says what it would get, and doesn't take a price 5 % worse than Lista's
         const r = await E.cadena.probar(con('buy(uint256)', n));
@@ -420,6 +420,11 @@
       x.checked = a.symbol === E.elegida;
       x.parentNode.title = a.reason ? 'Not right now' : '';
     }
+    const cuales = (x) => x.map((a) => U.nombre(a)).join(', ').replace(/, ([^,]*)$/, ' and $1');
+    const lejos2 = l.filter((a) => a.reason === 'price'), secas = l.filter((a) => a.reason && a.reason !== 'price');
+    const porque = [lejos2.length && `${cuales(lejos2)}, too far from Lista's price`, secas.length && `${cuales(secas)}, with nothing left to lend on ${secas.length > 1 ? 'them' : 'it'}`].filter(Boolean);
+    $('acciones-no').textContent = porque.length ? `Not right now: ${porque.join('; ')}.` : '';
+    $('acciones-no').hidden = !$('acciones-no').textContent;
     if (!E.cadena) U.semana(E.elegida);
   }
   $('acciones').addEventListener('change', (e) => { E.elegida = e.target.value; U.fallo(''); pintarEntrada(); });
@@ -441,6 +446,7 @@
     }
     if (!hay || acabo) return;
     $('acciones').hidden = sigue || ya || !!s.reason;
+    if ($('acciones').hidden) $('acciones-no').hidden = true;
     if (ya) { $('prestado-t').replaceChildren(el('b', {}, YA[0]), YA[1]); return; }
     // whoever has been waiting for their turn is told, even from another tab
     const llego = esperaba && !s.reason && !sigue;

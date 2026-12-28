@@ -2,6 +2,16 @@
 
 What changed in each version of Shield.
 
+## 0.25.3 (28 Dec 2026)
+
+- Anybody can check it all from a terminal, with nothing to install: `node verify.mjs`. It goes through every rescue, the contracts, the enclave and its ID, against BNB Chain, the signature of NEAR's log, Sourcify and Intel, and says what doesn't hold. With `--rob` it also asks for a dollar of the reserve, to see NEAR Intents refuse it. GitHub runs it with each change and every day, and the proofs of the rescues are kept in the repository too ([docs/evidence](docs/evidence/README.md)), for when the website doesn't answer.
+- [Eight questions](docs/QUESTIONS.md), the ones we would ask, answered in the judges' page and in the documents. Whether this exists already, and what DeFi Saver does. Why not pay the loan down now. Who gains if the reserve is seen. What happens when NEAR Intents stops, as it did on 1 October. What we could do with somebody's money.
+- What was not quite so is put right. The enclave's page said that whoever changes the code loses the keys: our server's key can allow another version, with a public transaction, and now the page says it. The $36.4 million of loans that somebody brought down in August were on a market whose price was easier to push than Lista's, and the texts say that too. And that every rescue so far was set off on purpose: no share has fallen that far yet.
+- The proofs page has a second node to ask for old receipts, now that some public ones only keep the latest.
+- The front page offers our money to try it with, when there is a place, and counts the rescues of the visitors' loans with ours. In the app, the shares that can't be had right now say why.
+- The visitors' desk says of each share what the app said already to whoever buys with their own money: that its issuer doesn't offer it in some countries.
+- The enclave goes on with 0.25.2: nothing in this version runs there.
+
 ## 0.25.2 (28 Dec 2026)
 
 - A signature that the phone cuts short can be given again. A wallet's agent asked for one, to let the money out to an address, the iPhone closed its sheet before the end, and the page left it there. Asked for once more, it said that something else was waiting, for ten minutes. Now the box stays, says what happened and signs again. And what nobody signed gives way to whatever is asked for next, to another address too.

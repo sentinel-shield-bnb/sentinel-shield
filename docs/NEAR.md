@@ -58,7 +58,8 @@ Everyone can see that loan. Nobody can see whose it is, nor its Shield.
 }
 ```
 
-- **We can't touch it, or see it.** The agent can pay its owner's wallet and the vaults of its owner's loans. We run it and we aren't on that list. It works inside [the enclave](ENCLAVE.md), the page talks to it through a channel that only that passkey opens, and all that our own console says is how many people there are.
+- **We can't touch it.** The agent can pay its owner's wallet and the vaults of its owner's loans. We run it and we aren't on that list.
+- **We can't see it either, with the code that is published.** The agent works inside [the enclave](ENCLAVE.md), the page talks to it through a channel that only that passkey opens, and all that our own console says is how many people there are. Other code could look. We can allow it, with [a transaction that everyone can see](ENCLAVE.md#what-it-doesnt-prove), and the page checks which one is running before it opens the agent.
 - **The phone checks before it signs.** The page works out the rules, their hash and the address of each vault again, and stops if the agent could pay anybody else ([`privado.js`](../web/privado.js), [`reto.js`](../web/reto.js)). To leave, it takes only the address that was typed, letter by letter.
 - **What NEAR Intents sees.** Which balance pays which wallet. It hides it from everyone else. The hour and the amount can still give a payment away to whoever looks at all of them, which is why amounts are round and «later» is there.
 - **It is new and small.** Up to 25 people, 100 dollars at once. [What still has to be trusted](THREAT_MODEL.md#7-residual-risks) is in R26 and R27.
@@ -192,7 +193,8 @@ The way out uses it too: the reserve [leaves as shielded ZEC](ZEC.md#the-way-bac
 - **Confidential Intents is access control, not cryptography.** NEAR Intents' operators can read the reserve. It is hidden from everyone else, liquidators included.
 - **Time and amount can be matched.** A deposit and a payment that are close and alike can be tied together. Fill the reserve early, and [with shielded ZEC](ZEC.md) if you can.
 - **The AI is gullible because we told it to be.** We don't claim that it was hard to fool. The refusal is what is real.
+- **No fall has tried it yet.** Every rescue so far was set off on purpose: we borrowed more, somebody pressed the button, or a visitor took a loan of our money too far. The payments, the vaults and the debts are real.
 - **Few people, and small amounts.** Shield guards our own loan, the ones that [visitors make with real money of ours](https://shield.h10xindex.xyz/app), and since v0.23 those of up to 25 people with [an agent of their own](#an-agent-for-each-person), 100 dollars at once. The contracts haven't had an outside review, and that comes before anything bigger.
-- **If NEAR Intents is down, no money leaves the reserve.** Shield keeps trying every minute. Money can also wait in the sealed vault itself, sent there hours before at a random moment ([`prefund`](ARCHITECTURE.md#invisible-vaults)): then a rescue needs no payment at all.
+- **If NEAR Intents is down, no money leaves the reserve.** It happened on 1 October 2026: its team said that BNB Chain and ten more networks would be some twelve hours without deposits or withdrawals ([what we would do](QUESTIONS.md#6-what-if-near-intents-stops)). Shield keeps trying every minute, and the fastest fall on Lista that we could time took 17 hours from our loan's line to the limit. Money can also wait in the sealed vault itself, sent there hours before at a random moment ([`prefund`](ARCHITECTURE.md#invisible-vaults)): then a rescue needs no payment at all.
 
 More: [the whole architecture](ARCHITECTURE.md), [what each attacker gains](THREAT_MODEL.md), [every claim with its evidence](EVIDENCE.md).

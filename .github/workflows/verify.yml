@@ -1,0 +1,30 @@
+# What Shield says of itself, checked by a machine of GitHub's: with each change, and every day. It does what anybody
+# can do at home, with nothing installed: node verify.mjs. It fails if something doesn't hold. If somebody it asks
+# doesn't answer (a public node, Sourcify, the enclave while it restarts), it says so and doesn't fail.
+name: Verify
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Every rescue, the contracts and the enclave
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node verify.mjs --all || [ $? -eq 2 ]

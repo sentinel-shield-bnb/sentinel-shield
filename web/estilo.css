@@ -306,6 +306,8 @@ body.panel #pie { display: flex; flex-direction: column; align-items: flex-start
 .pistas-d details { padding: 0 18px; border-radius: var(--radius); background: var(--carta); box-shadow: var(--filo); }
 .pistas-d details[open] { padding-bottom: 20px; }
 .pistas-d summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 62px; cursor: pointer; list-style: none; }
+.pistas-d summary { padding: 10px 0; }
+.pistas-d.dudas h3 { font-size: 19px; }
 .pistas-d summary::-webkit-details-marker { display: none; }
 .pistas-d summary::after { content: ""; flex: none; width: 10px; height: 10px; margin-right: 4px; border: solid var(--luz); border-width: 0 2.5px 2.5px 0; transform: translateY(-3px) rotate(45deg); transition: transform 0.15s; }
 .pistas-d details[open] summary::after { transform: translateY(2px) rotate(225deg); }

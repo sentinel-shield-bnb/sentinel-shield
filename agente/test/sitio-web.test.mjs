@@ -140,6 +140,26 @@ test("every page loads only this site's files, and links to pages and sections t
   for (const [, f] of (leer("estilo.css") + leer("finde.css") + leer("usar.css")).replace(/url\("data:[^"]*"\)/g, "").matchAll(/url\(([^)]+)\)/g)) assert.ok(existsSync(new URL(f, WEB)), f);
 });
 
+test("the documents link to files and sections that exist, and so do the pages that lead to them", () => {
+  const RAIZ = new URL("../../", import.meta.url), de = (f) => readFileSync(new URL(f, RAIZ), "utf8"), sinCodigo = (t) => t.replace(/^```[\s\S]*?^```/gm, "");
+  const docs = ["README.md", "CHANGELOG.md", "docs/evidence/README.md", ...readdirSync(new URL("docs/", RAIZ)).filter((f) => f.endsWith(".md")).map((f) => `docs/${f}`)];
+  // a heading's anchor, as GitHub makes it
+  const ancla = (t) => t.toLowerCase().replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[`*]/g, "").replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
+  const anclas = Object.fromEntries(docs.map((f) => [f, new Set([...sinCodigo(de(f)).matchAll(/^#{1,6} (.+)$/gm)].map((m) => ancla(m[1])))]));
+  const mirar = (quien, f, a) => {
+    // what the publishing script adds isn't here yet (deploy/publicar_github.sh)
+    if (!/^(?:deploy\/enclave\/(?:tee-app|app-compose)\.json|deploy\/enclave\/docker-compose\.yml|estudio\/liquidaciones\.json)$/.test(f)) assert.ok(existsSync(new URL(f, RAIZ)), `${quien}: ${f}`);
+    if (a && anclas[f]) assert.ok(anclas[f].has(a), `${quien}: ${f}#${a}`);
+  };
+  for (const d of docs) for (const [, h] of sinCodigo(de(d)).matchAll(/\]\(([^)\s]+)\)/g)) {
+    if (/^(?:https?:|mailto:)/.test(h)) continue;
+    const [f, a] = h.split("#");
+    mirar(d, f ? new URL(f, new URL(d, "file:///x/")).pathname.slice(3) : d, a);
+  }
+  const NUESTRO = /https:\/\/github\.com\/sentinel-shield-bnb\/sentinel-shield(?:\/(?:blob|tree)\/main\/([^"#)\s]*))?(?:#([\w-]+))?/g;
+  for (const p of PAGINAS) for (const [, f, a] of leer(p).matchAll(NUESTRO)) if (f || a) mirar(p, f || "README.md", a === "readme" ? null : a);
+});
+
 test("each script finds the elements it asks its page for", () => {
   // what only one of the pages of a script has, and the script looks for before using it
   const aveces = { "try.html": ["mercado", "tira"] };
@@ -167,17 +187,19 @@ test("the installer publishes every file of the website", () => {
     const ruta = `${f.parentPath ?? f.path}/${f.name}`.split("/web/").at(-1).replace(/^\/+/, "");
     assert.ok(sh.includes(ruta), `deploy/instalar_web.sh does not copy web/${ruta}`);
   }
-  // no third party at all, besides the two public BNB Chain nodes the visitor's browser reads
+  // no third party at all, besides the public BNB Chain nodes the visitor's browser reads
+  const nodos = ["https://bsc-dataseed.bnbchain.org", "https://bsc-dataseed1.defibit.io", "https://bsc-rpc.publicnode.com"];
   const politicas = Object.fromEntries([...caddy.matchAll(/header (\S+) Content-Security-Policy "([^"]+)"/g)].map((m) => [m[1], m[2]]));
   const hosts = (p) => [...p.matchAll(/(?:https|wss):(?:\/\/[^\s;]+)?/g)].map((m) => m[0]);
   assert.deepEqual(Object.keys(politicas), ["@pagina", "/nym.html"]);
   assert.match(caddy, /@pagina not path \/nym\.html\n/, "each page has one policy: with two, the order would decide");
-  assert.deepEqual(hosts(politicas["@pagina"]), ["https://bsc-dataseed.bnbchain.org", "https://bsc-rpc.publicnode.com"]);
+  assert.deepEqual(hosts(politicas["@pagina"]), nodos);
+  for (const f of readdirSync(WEB).filter((x) => x.endsWith(".js"))) for (const [n] of leer(f).matchAll(/https:\/\/bsc-[a-z0-9.-]+/g)) assert.ok(nodos.includes(n), `${f} asks ${n}, and the policy doesn't let it`);
   // the mixnet page has no BNB Chain node to go to: that is what keeps its question in the mixnet
   // (with the gateways' port: Safari takes leave for a bare wss: as leave for https: too)
   assert.deepEqual(hosts(politicas["/nym.html"]), ["wss://*:9001", "https://validator.nymtech.net"]);
   const nym = leer("nym.js");
-  for (const n of hosts(politicas["@pagina"])) assert.ok(nym.includes(n), `nym.js tries ${n} directly, to show that it cannot`);
+  assert.ok(nodos.some((n) => nym.includes(`NODOS = ['${n}'`)), "nym.js tries one of them directly, to show that it cannot");
   // the client the page asks for is the one the installer brings, checked
   assert.equal(/\.\/nym\/mix-tunnel-([\d.]+)\.js/.exec(nym)[1], /^NYM_V=(\S+)$/m.exec(sh)[1]);
   assert.match(sh, /^NYM_SHA512=[0-9a-f]{128}$/m);

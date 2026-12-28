@@ -29,7 +29,7 @@ import { aMedias, movimientos, prestamo as resumenPrestamo, rescates, reserva } 
 import { Robo, cuentaDeRobos } from "./robo.mjs";
 import { hay } from "./secretos.mjs";
 import { Dstack, atestar, colateralDe } from "./tee.mjs";
-import { enEspera, leerMesa, pedirAlgo, pedirCuenta, sitioEnMesa, visita, visitaPublica, visitas } from "./mesa.mjs";
+import { BASTA_MESA, anotarVisto, dineroEnMesa, enEspera, leerMesa, pedirAlgo, pedirCuenta, sitioEnMesa, visita, visitaPublica, visitas } from "./mesa.mjs";
 import { ARCHIVO_WEB, indiceWeb, traerCubierta } from "./traslado.mjs";
 
 const CLI = fileURLToPath(new URL("./cli.mjs", import.meta.url));
@@ -227,7 +227,7 @@ export function estadoEnclave({ datos, servicio }) {
       if (!m) return null;
       const s = sitioEnMesa({ datos }), c = visitas(datos), listas = enEspera(datos);
       return {
-        mesa: m.mesa, abierta: s.open, motivo: s.reason, hasta: m.hasta ?? null, dentro: c.filter((p) => p.estado === "open").length, han: c.filter((p) => p.numero).length, total: m.total ?? null, defendidas: c.filter((p) => p.rescate?.estado === "done").length,
+        mesa: m.mesa, dinero: dineroEnMesa(datos), basta: BASTA_MESA, abierta: s.open, motivo: s.reason, espera: s.wait, aLaVez: m.aLaVez ?? 1, hasta: m.hasta ?? null, dentro: c.filter((p) => p.estado === "open").length, han: c.filter((p) => p.numero).length, total: m.total ?? null, defendidas: c.filter((p) => p.rescate?.estado === "done").length,
         acciones: m.acciones.map((a) => ({ simbolo: a.simbolo, nombre: a.nombre, cantidad: a.cantidad, vaults: listas.filter((x) => x.accion === a.simbolo).length, motivo: s.shares.find((y) => y.symbol === a.simbolo).reason })),
       };
     })(),
@@ -264,6 +264,7 @@ export function deInvitado({ datos, m, ahora = Date.now() }) {
 export function deVisitante({ datos, m, ahora = Date.now() }) {
   if (m?.id !== undefined) {
     if (m.ask !== undefined && !pedirAlgo({ datos, id: m.id, que: m.ask })) return { trial: visita(datos, m.id) && visitaPublica(visita(datos, m.id)), asked: false };
+    anotarVisto({ datos, id: m.id, ahora });
     const p = visita(datos, m.id);
     return { trial: p && visitaPublica(p), ...(m.ask === undefined ? {} : { asked: true }) };
   }

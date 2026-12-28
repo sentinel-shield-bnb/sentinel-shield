@@ -97,11 +97,11 @@ async function montar({ dinero = 80, reserva = 20n, presupuesto = "20" } = {}) {
   const pedir = (m) => deVisitante({ datos, m, ahora: c.t });
   return { falsa, ag, d, mesa: d.mesa, datos, web, salida, c, cuentaDe, pedir, pasa: (ms) => { c.t += ms; }, politica: () => [...falsa.agentes.values()][0].politica };
 }
-/** The desk, made and open. */
+/** The desk, made and open, for several at once unless the test says otherwise. */
 async function abierta(o = {}) {
   const m = await montar(o);
   guardarMesa(m.datos, deMesa());
-  await m.mesa.abrirMesa({ vaults: 5, ...o });
+  await m.mesa.abrirMesa({ vaults: 5, aLaVez: 9, ...o });
   await m.mesa.revisarSitio();
   return m;
 }
@@ -140,18 +140,42 @@ test("opening the desk: one signature for the vaults of the accounts to come, of
   assert.equal(visitas(m.datos).length, 0);
 });
 
+test("the owner sees what is at the desk, from before it opens, and nobody else does", async () => {
+  const m = await montar({ dinero: 0 }), suyo = () => { const x = estadoEnclave({ datos: m.datos, servicio: { hijo: null, falta: () => [], lineas: [] } }).mesa; return x && [x.abierta, x.dinero, x.basta]; };
+  assert.equal(suyo(), null);
+  guardarMesa(m.datos, deMesa());
+  assert.deepEqual(suyo(), [false, null, 26], "made, and not looked at yet");
+  await m.mesa.revisarSitio();
+  assert.deepEqual(suyo(), [false, 0, 26]);
+  m.c.dinero = 26;
+  await m.mesa.revisarSitio();
+  assert.deepEqual(suyo(), [false, 26, 26]);
+  // a node that doesn't answer leaves what was known
+  const leer = m.mesa.leerVarias;
+  m.mesa.leerVarias = async () => { throw new Error("no answer"); };
+  await m.mesa.revisarSitio();
+  assert.deepEqual(suyo(), [false, 26, 26]);
+  m.mesa.leerVarias = leer;
+  assert.deepEqual([m.pedir({}).open, m.pedir({}).reason, JSON.stringify(m.pedir({})).includes("dinero")], [false, "closed", false]);
+  await m.mesa.abrirMesa({ vaults: 1 });
+  await m.mesa.revisarSitio();
+  assert.deepEqual(suyo(), [true, 26, 26]);
+  await dentro(m, 1);
+  assert.deepEqual([suyo(), m.pedir({}).reason], [[true, 1, 26], "full"]);
+});
+
 test("whoever is new here gets nothing out of the door: reasons, limits, and no word about the reserve", async () => {
   const m = await montar();
   assert.deepEqual(m.pedir({}), { open: false, reason: "closed", wait: 0 });
   guardarMesa(m.datos, deMesa());
   assert.equal(m.pedir({ to: quien(1), share: "TSLAB" }).open, false);
   assert.deepEqual(porAccion(m.pedir({})), todasCon("closed"));
-  await m.mesa.abrirMesa({ vaults: 5, porHora: 2 });
+  await m.mesa.abrirMesa({ vaults: 5, porHora: 2, aLaVez: 9 });
   // the defense hasn't looked yet
   assert.equal(m.pedir({}).reason, "closed");
   await m.mesa.revisarSitio();
   const { shares, ...s } = m.pedir({});
-  assert.deepEqual(s, { open: true, reason: null, wait: 0, tried: 0, minutes: 30, desk: DESK });
+  assert.deepEqual(s, { open: true, reason: null, wait: 0, tried: 0, minutes: 30, each: 1, desk: DESK });
   assert.deepEqual(shares[0], { symbol: "TSLAB", name: "Tesla", amount: "25", exchange: "Uniswap", id: ACCIONES_MESA[0].mercado, token: ACCIONES_MESA[0].token, oracle: quien(1), irm: quien(2), lltv: "750000000000000000", reason: null });
   assert.deepEqual(shares.map((a) => [a.symbol, a.amount]), [["TSLAB", "25"], ["NVDAB", "25"], ["GOOGLB", "25"], ["METAB", "25"], ["SPYB", "25"], ["QQQB", "25"], ["CRCLB", "30"], ["SPCXB", "35"]]);
   for (const to of ["0x12", 5, null, "0x" + "0".repeat(40), { a: 1 }]) assert.equal(m.pedir({ to, share: "TSLAB" }).reason, "address", String(to));
@@ -179,7 +203,7 @@ test("whoever is new here gets nothing out of the door: reasons, limits, and no 
   const pobre = await abierta({ reserva: 6n });
   assert.equal(pobre.pedir({}).reason, "closed");
   const dicho = pobre.pedir({ to: quien(1), share: "TSLAB" });
-  assert.deepEqual(Object.keys(dicho), ["open", "reason", "wait", "tried", "minutes", "desk", "shares"]);
+  assert.deepEqual(Object.keys(dicho), ["open", "reason", "wait", "tried", "minutes", "each", "desk", "shares"]);
   assert.deepEqual(porAccion(dicho), todasCon("closed"));
 });
 
@@ -271,11 +295,15 @@ test("places: as many as the desk's money, each share's vaults, Lista and the re
   await m.mesa.atender();
   assert.equal(m.pedir({ id: trial.id }).trial.state, "open");
   assert.equal(m.pedir({ to: quien(1), share: "TSLAB" }).trial.state, "open", "who is in is in");
-  // the shares that take more need more: with 30 at the desk, all but SpaceX
+  // the shares that take more need more: with 30 at the desk, all but SpaceX, however long one waits
   const m30 = await abierta({ dinero: 30 });
-  assert.deepEqual([m30.pedir({}).reason, porAccion(m30.pedir({}))], [null, { ...todasCon(null), SPCXB: "full" }]);
-  assert.equal(m30.pedir({ to: quien(1), share: "SPCXB" }).reason, "full");
-  assert.equal(m30.pedir({ to: quien(1), share: "CRCLB" }).trial.share, "CRCLB");
+  assert.deepEqual([m30.pedir({}).reason, porAccion(m30.pedir({}))], [null, { ...todasCon(null), SPCXB: "closed" }]);
+  assert.equal(m30.pedir({ to: quien(1), share: "SPCXB" }).reason, "closed");
+  await dentro(m30, 1, "CRCLB");
+  assert.deepEqual([m30.pedir({}).reason, porAccion(m30.pedir({}))], ["full", { ...todasCon("full"), SPCXB: "closed" }]);
+  // and with less than the smallest takes, there is nothing to wait for
+  const vacias = await abierta({ dinero: 24 });
+  assert.deepEqual([vacias.pedir({}).reason, vacias.pedir({}).wait], ["closed", 0]);
   // one whose vaults have run out, one that Lista has nothing left to lend against, and one it has switched off
   const otra = await abierta({ dinero: 200, vaults: 1, porHora: 9 });
   await dentro(otra, 1, "GOOGLB");
@@ -310,6 +338,99 @@ test("places: as many as the desk's money, each share's vaults, Lista and the re
   assert.equal(vacia.pedir({}).reason, null);
 });
 
+test("one at a time: the next one waits until the money is back, and whoever goes away gives the place up", async () => {
+  // with money for eight of them, and nothing said of how many
+  const m = await abierta({ dinero: 200, aLaVez: undefined });
+  assert.deepEqual([leerMesa(m.datos).aLaVez, leerMesa(m.datos).cadaUno], [1, 1]);
+  const { trial } = m.pedir({ to: quien(1), share: "TSLAB" });
+  assert.deepEqual([m.pedir({}).reason, m.pedir({}).wait], ["full", 31], "from the moment they ask");
+  await m.mesa.atender();
+  const s = m.pedir({ to: quien(2), share: "NVDAB" });
+  assert.deepEqual([s.reason, s.wait, s.trial, porAccion(s)], ["full", 31, undefined, todasCon("full")]);
+  // their page asks how it goes while it is in sight: they stay, whatever they take
+  for (let i = 0; i < 12; i++) {
+    m.pasa(60_000);
+    m.pedir({ id: trial.id });
+    await m.mesa.atender();
+    await m.mesa.revisarSitio();
+  }
+  assert.deepEqual([m.pedir({ id: trial.id }).trial.state, m.pedir({}).wait], ["open", 19]);
+  // and then it doesn't. Some minutes later the money is back, and the next one comes in
+  m.pasa(5.5 * 60_000);
+  assert.equal(await m.mesa.atender(), false);
+  m.pasa(60_000);
+  assert.equal(await m.mesa.atender(), true);
+  const c = m.pedir({ id: trial.id }).trial;
+  assert.deepEqual([c.state, c.closedBy, c.left, m.c.dinero], ["closed", "shield", true, 200]);
+  const q = await dentro(m, 2, "NVDAB");
+  assert.equal(q.estado, "open");
+  // nobody is sent away in the middle of a rescue, and the end of their time comes for them too
+  const va = join(m.datos, "pruebas", `${q.id}.va.json`), { visitante: _1, accion: _2, pedido: _3, id: _4, ...estado } = q;
+  writeFileSync(va, JSON.stringify({ ...estado, rescate: { estado: "paying" } }));
+  m.pasa(10 * 60_000);
+  await m.mesa.atender();
+  assert.equal(visita(m.datos, q.id).estado, "open");
+  m.pasa(21 * 60_000);
+  assert.equal(await m.mesa.atender(), true);
+  assert.deepEqual([m.pedir({ id: q.id }).trial.state, m.pedir({ id: q.id }).trial.left], ["closed", false]);
+  // if the node doesn't answer when somebody has gone, it is tried again, and not every second
+  const r = await dentro(m, 3);
+  m.pasa(7 * 60_000);
+  m.c.falla = "no answer";
+  assert.equal(await m.mesa.atender(), true);
+  assert.equal(await m.mesa.atender(), false);
+  m.c.falla = null;
+  m.pasa(2 * 60_000 + 1000);
+  assert.equal(await m.mesa.atender(), true);
+  assert.equal(visita(m.datos, r.id).estado, "closed");
+  assert.equal(estadoEnclave({ datos: m.datos, servicio: { hijo: null, falta: () => [], lineas: [] } }).mesa.aLaVez, 1);
+  // when it is the visitor who gives the money back, the next one doesn't have to wait for the defense's next pass
+  const justa = await abierta({ dinero: 26, aLaVez: undefined }), v = await dentro(justa, 1);
+  justa.c.acaba(v.cuenta);
+  assert.equal(justa.pedir({}).reason, "full");
+  justa.pedir({ id: v.id, ask: "look" });
+  await justa.mesa.atender();
+  assert.deepEqual([justa.pedir({}).reason, justa.pedir({ to: quien(2), share: "NVDAB" }).trial.state], [null, "asked"]);
+});
+
+test("once each: whoever has seen their loan saved has had their turn, and whoever hasn't can come back", async () => {
+  const m = await abierta({ dinero: 200, porHora: 20 });
+  /** A visit that ends when its visitor closes it, with a rescue or without one. */
+  const visitar = async (n, { rescate }) => {
+    const p = await dentro(m, n);
+    if (rescate) {
+      m.pedir({ id: p.id, ask: "defend" });
+      m.c.cuentas.get(p.cuenta.toLowerCase()).ltv = 74.2;
+      await m.mesa.atender();
+    }
+    m.c.acaba(p.cuenta);
+    m.pasa(40_000);
+    await m.mesa.atender();
+    return m.pedir({ id: p.id }).trial;
+  };
+  const uno = await visitar(1, { rescate: true });
+  assert.deepEqual([uno.state, uno.rescue.state], ["closed", "done"]);
+  const s = m.pedir({ to: quien(1), share: "NVDAB" });
+  assert.deepEqual([s.open, s.reason, s.trial], [true, "had", undefined]);
+  m.pasa(48 * 3_600_000);
+  await m.mesa.revisarSitio();
+  assert.equal(m.pedir({ to: quien(1).toLowerCase(), share: "TSLAB" }).reason, "had", "nor two days later");
+  // one who had to leave halfway
+  assert.equal((await visitar(2, { rescate: false })).rescue, null);
+  assert.equal((await visitar(2, { rescate: true })).rescue.state, "done");
+  assert.equal(m.pedir({ to: quien(2), share: "TSLAB" }).reason, "had");
+  // and one that we couldn't save, with the reserve gone
+  const antes = m.falsa.saldoUsdc;
+  m.falsa.saldoUsdc = 55n * E18 / 10n;
+  assert.equal((await visitar(3, { rescate: true })).rescue.state, "failed");
+  m.falsa.saldoUsdc = antes;
+  await m.mesa.abrirMesa({ vaults: 5, porHora: 20, cadaUno: 2 });
+  await m.mesa.revisarSitio();
+  assert.equal((await visitar(3, { rescate: true })).rescue.state, "done");
+  // twice each, if the owner says so
+  assert.equal(m.pedir({ to: quien(1), share: "TSLAB" }).trial.state, "asked");
+});
+
 test("the owner's loan goes first: with the reserve gone, a visitor's rescue isn't paid, and it is said", async () => {
   const m = await abierta();
   const p = await dentro(m, 1);
@@ -326,6 +447,7 @@ test("time is up: the keeper closes it, tries again if it can't, and never leave
   const m = await abierta();
   const p = await dentro(m, 1);
   m.pasa(29 * 60_000);
+  m.pedir({ id: p.id });
   await m.mesa.atender();
   assert.equal(visita(m.datos, p.id).estado, "open");
   m.pasa(2 * 60_000);
@@ -337,7 +459,7 @@ test("time is up: the keeper closes it, tries again if it can't, and never leave
   m.pasa(2 * 60_000 + 1000);
   assert.equal(await m.mesa.atender(), true);
   const c = m.pedir({ id: p.id }).trial;
-  assert.deepEqual([c.state, c.closedBy, c.closeTx], ["closed", "shield", "0x" + "02".repeat(32)]);
+  assert.deepEqual([c.state, c.closedBy, c.closeTx, c.left], ["closed", "shield", "0x" + "02".repeat(32), false]);
   // the process stops while an account is being opened: it did open, and nobody follows it
   const q = m.pedir({ to: quien(2), share: "NVDAB" }).trial, suya = m.cuentaDe(1, 0);
   writeFileSync(join(m.datos, "pruebas", `${q.id}.va.json`), JSON.stringify({ estado: "opening", cuenta: suya, movido: new Date(m.c.t).toISOString() }));

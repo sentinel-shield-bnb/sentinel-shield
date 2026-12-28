@@ -39,6 +39,8 @@ export const ACCIONES_MESA = [
   { simbolo: "CRCLB", nombre: "Circle", token: "0x80f3D493EBCe97e343c53D29a137942416B4ffC0", mercado: "0xadaf17b1970910e49b5c0ec75fcea3ecd52e97de4ca90531b41e4c4cbaf60ba1", casa: "PancakeSwap", tramo: 2500, cantidad: "30" },
   { simbolo: "SPCXB", nombre: "SpaceX", token: "0xbe9D156892E55e7154BcD3cB0FEA677F9D3103E1", mercado: "0xe52b068bb5b6225de1800b434bdd465246faea79352000acad88bdff312eab95", casa: "Uniswap", tramo: 500, cantidad: "35" },
 ];
+/** What the desk needs for one visitor at a time, with most of the shares: what each trial costs leaves it a little under. */
+export const BASTA_MESA = Number(ACCIONES_MESA[0].cantidad) + 1;
 /** The rules every trial is defended with. Nothing is assumed about the price: it is the visitor who takes the loan
  * to the edge. Shield steps in at 2.5 points from the limit and pays until it is 5 away. */
 export const REGLAS_MESA = { caida: 0, disparo: 2.5, objetivo: 5 };
@@ -55,6 +57,10 @@ const MIRAR_MS = 7000;
 const REPASAR_MS = 30_000;
 /** An account whose time is up is closed from here, unless its visitor did it. */
 const CORTESIA_MS = 20_000;
+/** And one whose visitor has gone away, for this long: somebody else may be waiting. Their page asks how it goes every
+ * few seconds while it is in sight, and what the server writes down of that is good to within `ANOTAR_MS`. */
+const AUSENTE_MS = 6 * 60_000;
+const ANOTAR_MS = 20_000;
 /** What a visitor's own transactions take, all of them, and between what limits it is given to them. */
 const GAS_VISITANTE = 2_400_000n;
 const REGALO = { min: 80_000_000_000_000n, max: 600_000_000_000_000n };
@@ -109,14 +115,25 @@ const cuenta = (p, ahora) => p.estado !== "failed" && (viva(p, ahora) || p.estad
 /** How many have come in since the first desk. */
 const cuantas = (l) => Math.max(0, ...l.map((p) => p.numero ?? 0));
 
+/** The page of a visitor has just asked how it goes: they are there. The server's file, as the orders are. */
+const rutaAqui = (datos, id) => join(carpeta(datos), `${id}.aqui`);
+const visto = (datos, id) => Number(existsSync(rutaAqui(datos, id)) && readFileSync(rutaAqui(datos, id), "utf8")) || 0;
+export function anotarVisto({ datos, id, ahora = Date.now() }) {
+  if (visita(datos, id)?.estado === "open" && ahora - visto(datos, id) >= ANOTAR_MS) writeFileSync(rutaAqui(datos, id), String(ahora), { mode: 0o600 });
+}
+/** Whether they left without giving the money back. Never in the middle of a rescue. */
+const seFue = (datos, p, ahora) => (!p.rescate || ["done", "failed"].includes(p.rescate.estado)) && ahora - Math.max(visto(datos, p.id), Date.parse(p.entro ?? p.pedido)) > AUSENTE_MS;
+
 /** What there is for the next ones. The defense writes it down on each pass, and the server reads it. */
 const rutaSitio = (datos) => join(datos, "mesa-sitio.json");
 export const anotarSitio = (datos, x, ahora) => guardar(rutaSitio(datos), { ...x, visto: ahora });
+/** What is at the desk now, for its owner: null while it hasn't been read. */
+export const dineroEnMesa = (datos) => leer(rutaSitio(datos), null)?.dinero ?? null;
 
 /**
  * Whether somebody can come in now, and with which shares. `reason`, the desk's and each share's: null if they can,
- * «full» (the money is lent, and some comes back in `wait` minutes), «wait» (too many in the last hour) or «closed»,
- * which is all that is said of the rest: it would tell something about the reserve.
+ * «full» (somebody is in, or the money is lent, and there is a place in `wait` minutes at the most), «wait» (too many
+ * in the last hour) or «closed», which is all that is said of the rest: it would tell something about the reserve.
  */
 export function sitioEnMesa({ datos, ahora = Date.now() }) {
   const m = leerMesa(datos);
@@ -124,7 +141,7 @@ export function sitioEnMesa({ datos, ahora = Date.now() }) {
   const visitantes = visitas(datos), todas = visitantes.filter((p) => cuenta(p, ahora)), en = (ms) => todas.filter((p) => ahora - Date.parse(p.pedido) < ms);
   /** `por`: the reason of each share, when they aren't all in the same case. */
   const responde = (open, reason, wait = 0, por = null) => ({
-    open, reason, wait, tried: cuantas(visitantes), minutes: m.minutos, desk: m.mesa,
+    open, reason, wait, tried: cuantas(visitantes), minutes: m.minutos, each: m.cadaUno ?? 1, desk: m.mesa,
     shares: m.acciones.map((a) => ({ symbol: a.simbolo, name: a.nombre, amount: a.cantidad, exchange: a.casa, id: a.mercado, token: a.token, oracle: a.oraculo, irm: a.irm, lltv: a.lltv, reason: por ? por[a.simbolo] : reason })),
   });
   if (!m.abierta || ahora > Date.parse(m.hasta)) return responde(false, "closed");
@@ -135,12 +152,16 @@ export function sitioEnMesa({ datos, ahora = Date.now() }) {
   // those who have asked and wait for their account have theirs set apart
   const pendientes = todas.filter((p) => ["asked", "opening"].includes(p.estado)), de = Object.fromEntries(m.acciones.map((a) => [a.simbolo, Number(a.cantidad)]));
   const suma = (f) => pendientes.reduce((t, p) => t + f(de[p.accion] ?? 0), 0), dinero = s.dinero - suma((x) => x), reserva = s.reserva - suma(porPrueba);
+  // so many at a time, one unless the owner says otherwise: the next one comes in once the money is back
+  const lleno = todas.filter((p) => p.estado !== "closed").length >= (m.aLaVez ?? 1);
+  // and what there will be then: a share that takes more than that isn't worth waiting for
+  const habra = s.dinero + todas.filter((p) => ["open", "closing"].includes(p.estado)).reduce((t, p) => t + (de[p.accion] ?? 0), 0);
   const por = Object.fromEntries(m.acciones.map((a) => {
     const cuentas = (s.vaults[a.simbolo] ?? 0) - pendientes.filter((p) => p.accion === a.simbolo).length;
-    return [a.simbolo, cuentas < 1 || !s.presta[a.simbolo] || reserva < porPrueba(a.cantidad) ? "closed" : dinero < Number(a.cantidad) ? "full" : null];
+    return [a.simbolo, cuentas < 1 || !s.presta[a.simbolo] || reserva < porPrueba(a.cantidad) || habra < Number(a.cantidad) ? "closed" : lleno || dinero < Number(a.cantidad) ? "full" : null];
   }));
   const l = Object.values(por), plazos = todas.filter((p) => p.estado === "open").map((p) => Date.parse(p.plazo));
-  const wait = l.includes("full") ? (plazos.length ? minutos(Math.min(...plazos) + 2 * CORTESIA_MS) : 1) : 0;
+  const wait = l.includes("full") ? (plazos.length ? minutos(Math.min(...plazos) + 2 * CORTESIA_MS) : lleno ? m.minutos + 1 : 1) : 0;
   return responde(true, l.includes(null) ? null : l.includes("full") ? "full" : "closed", wait, por);
 }
 
@@ -153,7 +174,11 @@ export function pedirCuenta({ datos, to, share, ahora = Date.now() }) {
   // whoever loads the page again finds the account they already have
   const suya = suyas.find((p) => viva(p, ahora) && p.estado !== "closing");
   if (suya) return { ...s, open: true, reason: null, wait: 0, trial: visitaPublica(suya) };
-  if (!s.open || s.reason) return s;
+  if (!s.open) return s;
+  // so many times each, one unless the owner says otherwise. What counts is having seen Shield save the loan: whoever
+  // had to leave halfway, or was left without a rescue by us, can come back
+  if (suyas.filter((p) => p.rescate?.estado === "done").length >= (leerMesa(datos).cadaUno ?? 1)) return { ...s, reason: "had" };
+  if (s.reason) return s;
   const elegida = s.shares.find((a) => a.symbol === share);
   if (!elegida || elegida.reason) return { ...s, reason: elegida ? elegida.reason : "share" };
   if (suyas.filter((p) => ahora - Date.parse(p.pedido) < DIA).length >= 3) return { ...s, reason: "yours" };
@@ -177,7 +202,7 @@ export function visitaPublica(p) {
     id: p.id, state: p.estado, visitor: p.visitante, share: p.accion, number: p.numero ?? null, account: p.cuenta ?? null, deadline: p.plazo ?? null, openTx: p.tx ?? null,
     defended: p.defendida ?? null,
     rescue: r ? { state: r.estado, steps: r.pasos, ...(r.estado === "done" ? { vault: r.vault, paymentTx: r.tx_pago, rescueTx: r.tx_rescate, nearOperation: r.op, asset: r.moneda, repaid: r.repagado, debtBefore: r.deuda_antes, debtAfter: r.deuda_despues } : {}) } : null,
-    closeTx: p.tx_cierre ?? null, closedBy: p.cerrada_por ?? null,
+    closeTx: p.tx_cierre ?? null, closedBy: p.cerrada_por ?? null, left: Boolean(p.se_fue),
   };
 }
 
@@ -270,7 +295,7 @@ export class Mesa {
    * Opens the desk. It seals the vaults of the accounts to come until each share has `vaults` ready, which the owner
    * signs at once, with what the agent may spend in a day and how many payments an hour.
    */
-  async abrirMesa({ vaults = 5, porHora = 6, porDia = 15, total = 100, dias = 30, presupuesto = 40, pagos = 20 }) {
+  async abrirMesa({ vaults = 5, porHora = 6, porDia = 15, total = 100, dias = 30, aLaVez = 1, cadaUno = 1, presupuesto = 40, pagos = 20 }) {
     const m = leerMesa(this.datos);
     if (!m) throw new Aviso("there is no desk yet: «trial deploy»");
     const { abiertas } = await this.abiertasDe(m), listas = esperan(leerCuentas(this.datos), abiertas);
@@ -300,7 +325,7 @@ export class Mesa {
       guardarCuentasDe(this.datos, l);
     }
     const t = this.ahora();
-    guardarMesa(this.datos, { ...m, abierta: true, porHora, porDia, total, antes: visitas(this.datos).filter((p) => cuenta(p, t)).length, desde: new Date(t).toISOString(), hasta: new Date(t + dias * DIA).toISOString() });
+    guardarMesa(this.datos, { ...m, abierta: true, porHora, porDia, total, aLaVez, cadaUno, antes: visitas(this.datos).filter((p) => cuenta(p, t)).length, desde: new Date(t).toISOString(), hasta: new Date(t + dias * DIA).toISOString() });
     return { nuevas: nuevas.length, listas: listas.length + nuevas.length };
   }
 
@@ -325,7 +350,7 @@ export class Mesa {
     if (!m || !this.keeper) return;
     const t = this.ahora();
     if (t - this._barrido > HORA) await this.barrer();
-    if (!m.abierta) return;
+    if (!m.abierta) return this.mirarDinero(m, t);
     let sitio = { cerrada: true };
     try {
       const { abiertas, mas: [anfitrion, dinero, ...lista] } = await this.abiertasDe(m, [
@@ -351,6 +376,14 @@ export class Mesa {
       this.decir(`The desk could not be looked at: ${describirError(e)}`);
     }
     anotarSitio(this.datos, sitio, t);
+  }
+
+  /** While it is closed, only what is in it: its owner sees that what they sent has come. */
+  async mirarDinero(m, t) {
+    try {
+      const [hay] = await this.leerVarias([[MONEDAS[m.moneda].token, iToken, "balanceOf", [m.mesa]]]);
+      if (hay) anotarSitio(this.datos, { cerrada: true, dinero: Number(deAtomico(hay[0], 18)) }, t);
+    } catch { /* the next pass asks again */ }
   }
 
   /** The keeper has changed since the desk was made: the old one, whose key is still here, hands it over. */
@@ -384,8 +417,8 @@ export class Mesa {
           if (que === "defend" && !p.defendida) this.anotar(p, "open", { defendida: new Date(t).toISOString() });
         }
       }
-      const vencida = abiertas.find((p) => t > Math.max(Date.parse(p.plazo) + CORTESIA_MS, p.cierreTras ?? 0));
-      if (vencida) return await this.cerrar(vencida);
+      const vencida = abiertas.find((p) => t > (p.cierreTras ?? 0) && (t > Date.parse(p.plazo) + CORTESIA_MS || seFue(this.datos, p, t)));
+      if (vencida) return await this.cerrar(vencida, { seFue: t <= Date.parse(vencida.plazo) });
       const cada = abiertas.some((p) => p.defendida && p.rescate?.estado !== "done") ? MIRAR_MS : REPASAR_MS;
       if (ya || t - this._mirado >= cada) return await this.mirar(abiertas);
     } catch (e) {
@@ -411,7 +444,7 @@ export class Mesa {
       const { hash, r } = await this.keeper.enviarYa(c, "open", [p.visitante, i], { value: tiene >= value ? 0n : value });
       const ev = r.logs.filter((l) => getAddress(l.address) === getAddress(m.mesa)).map((l) => c.interface.parseLog(l)).find((e) => e?.name === "Opened");
       if (Number(ev?.args.share) !== i || Number(ev.args.number) !== n || getAddress(ev.args.account) !== getAddress(x.prestatario)) throw new Error("the desk opened another account than the one expected");
-      this.anotar(p, "open", { numero, plazo: new Date(Number(ev.args.deadline) * 1000).toISOString(), tx: hash });
+      this.anotar(p, "open", { numero, entro: new Date(this.ahora()).toISOString(), plazo: new Date(Number(ev.args.deadline) * 1000).toISOString(), tx: hash });
       guardarCuenta(this.datos, { ...x, visita: numero });
       this.decir(`Visitor ${numero}: ${a.cantidad} USDC of the desk lent for ${m.minutos} minutes, to buy ${a.nombre}, in ${x.prestatario}`);
     } catch (e) {
@@ -433,14 +466,16 @@ export class Mesa {
       ...suyas.flatMap(({ p, a }) => [[p.cuenta, iCuenta, "finished"], [moolah, iMoolah, "position", [(a ?? usadas[0] ?? acciones[0]).mercado, p.cuenta]]]),
     ]);
     this._mirado = this.ahora();
+    let vuelve = false;
     for (const [k, { p, a, x }] of suyas.entries()) {
       const [fin, pos] = r.slice(2 * (usadas.length + k)), [mk, precio] = a ? r.slice(2 * usadas.indexOf(a)) : [];
-      if (fin?.[0]) { this.cerrada(p, { cerrada_por: "visitor" }); continue; }
+      if (fin?.[0]) { this.cerrada(p, { cerrada_por: "visitor" }); vuelve = true; continue; }
       if (!x || !pos || !mk || !precio || !p.defendida || p.rescate?.estado === "done" || p.rescate?.estado === "failed" || this.ahora() < (p.reintento ?? 0)) continue;
       const total = mk.totalBorrowShares + 10n ** 6n;
       const deuda = (pos.borrowShares * (mk.totalBorrowAssets + 1n) + total - 1n) / total, vale = (pos.collateral * precio[0]) / 10n ** 36n;
       if (vale > 0n && Number((deuda * 1_000_000n) / vale) / 1e4 >= Number(a.lltv) / 1e16 - REGLAS_MESA.disparo) return this.salvar(p, x);
     }
+    if (vuelve) await this.revisarSitio(); // somebody may be waiting for that money
     return false;
   }
 
@@ -480,15 +515,15 @@ export class Mesa {
     if (x) guardarCuenta(this.datos, { ...x, cerrada: true });
   }
 
-  /** Its time is up: everything back to the desk. */
-  async cerrar(p) {
+  /** Its time is up, or its visitor went away (`seFue`): everything back to the desk. */
+  async cerrar(p, { seFue = false } = {}) {
     this.anotar(p, "closing");
     try {
       if ((await this.leerVarias([[p.cuenta, iCuenta, "finished"]]))[0]?.[0]) this.cerrada(p, { cerrada_por: "visitor" });
       else {
         const { hash } = await this.keeper.enviarYa(new Contract(p.cuenta, iCuenta, this.keeper.cartera()), "finish", []);
-        this.cerrada(p, { tx_cierre: hash, cerrada_por: "shield" });
-        this.decir(`Visitor ${p.numero}'s time is up: their money is back at the desk.`);
+        this.cerrada(p, { tx_cierre: hash, cerrada_por: "shield", ...(seFue ? { se_fue: true } : {}) });
+        this.decir(`Visitor ${p.numero} ${seFue ? "went away" : "had their time"}: the money is back at the desk.`);
       }
     } catch (e) {
       // the node may not answer, or Lista have the share switched off: it is tried again

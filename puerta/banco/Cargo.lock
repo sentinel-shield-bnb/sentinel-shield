@@ -472,7 +472,7 @@ dependencies = [
 
 [[package]]
 name = "banco"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "anyhow",
  "bytes",

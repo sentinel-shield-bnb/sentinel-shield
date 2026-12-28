@@ -56,6 +56,11 @@
     <details class="menu" id="menu" hidden>
       <summary class="mi-wallet abierta" id="dir"></summary>
       <div>
+        <form id="f-renombrar" novalidate hidden>
+          <label class="sr" for="menu-nombre">The wallet's name</label>
+          <input id="menu-nombre" maxlength="32" autocomplete="off" autocorrect="off" spellcheck="false">
+          <button type="submit" id="b-nombre" hidden>Save</button>
+        </form>
         <p class="direccion-z" id="menu-dir"></p>
         <button type="button" id="b-copiar-menu">Copy the address</button>
         <a id="menu-ver" target="_blank" rel="noopener">See it on BscScan</a>
@@ -70,7 +75,7 @@
     <nav class="quien" id="quien" aria-label="Whose loan" hidden><a href="app.html" aria-current="page">My wallet</a><a href="console.html">Owner</a></nav>
     <div id="entrar">
       <h1>Your loan, with a Shield</h1>
-      <section class="carta puerta" aria-label="Your wallet">
+      <section class="carta puerta" id="puerta" aria-label="Your wallet">
         <div id="fin" hidden></div>
         <div id="prestado" hidden>
           <fieldset class="acciones" id="acciones"><legend>Choose a share</legend></fieldset>
@@ -82,9 +87,14 @@
         <details id="suya" open>
           <summary>Or with your own money</summary>
           <div id="nueva" hidden>
+            <div class="campo-l" id="f-nombre" hidden>
+              <label for="nombre">Its name, if you like</label>
+              <input id="nombre" maxlength="32" placeholder="Shield wallet" autocomplete="off" autocorrect="off" spellcheck="false">
+            </div>
             <button class="boton" type="button" id="b-nueva">Create a wallet with Face ID</button>
             <p class="pista" id="nueva-t">A real one, in five seconds. Nothing to install and no words to write down: only your device can open it.</p>
-            <p class="pista" id="ya-tengo"><button class="enlace" type="button" id="b-ya-tengo">I have one already</button></p>
+            <ul class="otras" id="otras" aria-label="Your other wallets" hidden></ul>
+            <p class="pista dos-enlaces"><button class="enlace" type="button" id="b-ya-tengo">I have one already</button><button class="enlace" type="button" id="b-otra-mas" hidden>Make a new one</button></p>
           </div>
           <div class="par"><div class="carteras" id="carteras"></div><button class="boton secundario" type="button" id="b-ensayo">Practise first</button></div>
           <p class="pista" id="entrar-t"></p>
@@ -146,7 +156,6 @@
               <p class="suceso">Put it in without showing whose it is</p>
               <p class="pista">Money sent straight to this wallet leaves a trail: everybody can see where it came from. An agent of your own takes it in, keeps it where nobody can see it, and sends it here later. What stays with it defends your loan.</p>
               <button class="boton" type="button" id="b-agente">Make my agent</button>
-              <p class="pista" id="pv-otra" hidden><button class="enlace" type="button" id="b-otra">Make another wallet</button>, in five seconds. Take out first what this one has.</p>
             </div>
             <p class="pista" id="pv-sin" hidden><span id="pv-sin-t"></span> <button class="enlace" type="button" id="b-reabrir">Open it again</button></p>
             <ol class="pasos firmas" id="pv-pasos" aria-live="polite"></ol>

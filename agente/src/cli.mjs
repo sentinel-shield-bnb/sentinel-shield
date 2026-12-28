@@ -29,7 +29,7 @@ import { porLaPuerta } from "./puerta.mjs";
 import { SECRETOS, guardarSecreto, hay } from "./secretos.mjs";
 import { guardarGente, leerGente, personas } from "./gente.mjs";
 import { ensayarAgente } from "./personas.mjs";
-import { ACCIONES_MESA, REGLAS_MESA, enEspera, guardarMesa, leerMesa, sitioEnMesa, visitas } from "./mesa.mjs";
+import { ACCIONES_MESA, BASTA_MESA, REGLAS_MESA, enEspera, guardarMesa, leerMesa, sitioEnMesa, visitas } from "./mesa.mjs";
 import { empaquetarTraslado, guardarTraslado, leerTraslado, publicarCubierta, reflejar, reunirTraslado } from "./traslado.mjs";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -138,10 +138,10 @@ Automatic defense (invisible vaults):
   trial deploy [--owner 0x..]
                               the desk: a contract that lends each visitor some 25 USDC of yours for half an hour, to try
                               Shield with real money and the share they choose. It can only come back to your wallet
-  trial open [--vaults 5] [--per-hour 6] [--per-day 15] [--uses 100] [--days 30]
-                              takes visitors. The owner signs once: the sealed vaults of the next accounts, so many of each
-                              share, and what the agent may pay in a day. «trial close» takes no more, and «trial empty»
-                              brings the money back
+  trial open [--at-once 1] [--each 1] [--vaults 5] [--per-hour 6] [--per-day 15] [--uses 100] [--days 30]
+                              takes visitors, one at a time and once each. The owner signs once: the sealed vaults of the
+                              next accounts, so many of each share, and what the agent may pay in a day. «trial close»
+                              takes no more, and «trial empty» brings the money back
   trial                       how it is going
   people [open|close|check] [--max 25]
                               in the enclave: lets others have an agent of their own in here. Each signs its rules with
@@ -195,7 +195,7 @@ const COMANDOS = {
 const OPCIONES_EN = {
   destination: "destino", budget: "presupuesto", max: "maximo", "per-hour": "por-hora", name: "nombre", amount: "cantidad",
   from: "origen", chain: "red", to: "hacia", asset: "moneda", market: "mercado", borrower: "prestatario", drop: "caida", reason: "motivo",
-  "per-day": "por-dia", "dry-run": "simular", owner: "dueno", trigger: "disparo", target: "objetivo", question: "pregunta", apply: "aplicar",
+  "per-day": "por-dia", "at-once": "a-la-vez", each: "cada-uno", "dry-run": "simular", owner: "dueno", trigger: "disparo", target: "objetivo", question: "pregunta", apply: "aplicar",
   model: "modelo", lang: "idioma", refund: "reembolso", help: "ayuda", days: "dias", label: "etiqueta", out: "salida", expected: "esperadas", all: "todo", uses: "usos", close: "cerrar", keep: "guardar",
 };
 // --vaults keeps its English name (there was no Spanish one)
@@ -206,6 +206,8 @@ const base = {
   maximo: { type: "string" },
   "por-hora": { type: "string" },
   "por-dia": { type: "string" },
+  "a-la-vez": { type: "string" },
+  "cada-uno": { type: "string" },
   nombre: { type: "string" },
   cantidad: { type: "string" },
   origen: { type: "string" },
@@ -784,19 +786,21 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro,
         decir(`Deploying the desk, whose money can only come back to ${dueno}...`);
         const u = await d.mesa.desplegar({ dueno });
         decir(
-          `The desk: ${u.mesa}`,
-          `  BSC transaction: https://bscscan.com/tx/${u.tx} · ${u.gas} of gas, paid by the keeper`,
-          `Send USDC there, on BNB Smart Chain (BEP-20): each visitor at once takes ${ACCIONES_MESA[0].cantidad}, or up to ${Math.max(...ACCIONES_MESA.map((a) => a.cantidad))} with the shares that Lista lends less against. Whoever watches the chain will see where it comes from.`,
-          `Then «trial open».${m ? ` What is left at the desk you had, ${m.mesa}, comes back to your wallet with «trial empty».` : ""}`,
+          `The desk is made: https://bscscan.com/tx/${u.tx} (${u.gas} of gas, paid by the keeper)`,
+          `Send ${BASTA_MESA} USDC to this address, on BNB Smart Chain (BEP-20):`,
+          `  ${u.mesa}`,
+          `That is enough for one visitor at a time and ${ACCIONES_MESA.filter((a) => Number(a.cantidad) < BASTA_MESA).length} of the shares. Lista lends less against the others, and they take up to ${Math.max(...ACCIONES_MESA.map((a) => a.cantidad))}. Whoever watches the chain will see where it comes from.`,
+          `Then open it: «trial open».${m ? ` What is left at the desk you had, ${m.mesa}, comes back to your wallet with «trial empty».` : ""}`,
         );
         break;
       }
       if (!m) throw new Aviso("there is no desk yet: «trial deploy» makes it");
       if (arg === "open") {
-        const u = await defensa(keeper()).mesa.abrirMesa({ vaults: numero(o.vaults, 5), porHora: numero(o["por-hora"], 6), porDia: numero(o["por-dia"], 15), total: numero(o.usos, 100), dias: numero(o.dias, 30) });
+        const u = await defensa(keeper()).mesa.abrirMesa({ vaults: numero(o.vaults, 5), porHora: numero(o["por-hora"], 6), porDia: numero(o["por-dia"], 15), total: numero(o.usos, 100), dias: numero(o.dias, 30), aLaVez: numero(o["a-la-vez"], 1), cadaUno: numero(o["cada-uno"], 1) });
         const y = leerMesa(datos);
         decir(
           `The desk is open until ${y.hasta.slice(0, 10)}, with ${y.acciones.length} shares to choose from and ${y.minutos} minutes for each visitor, on ${ORIGEN}/app.html. It shows up in a minute or two.`,
+          `${y.aLaVez === 1 ? "One visitor" : `${y.aLaVez} visitors`} at a time, and ${y.cadaUno === 1 ? "once" : `${y.cadaUno} times`} each. Whoever goes away for some minutes leaves their place to the next.`,
           `At most ${y.porHora} an hour, ${y.porDia} a day and ${y.total} in all. ${u.listas} accounts have their sealed vault${u.nuevas ? `, ${u.nuevas} of them signed now` : ""}; «trial open» signs more when they run out.`,
           `Shield defends the ones that ask for it ${REGLAS_MESA.disparo} points under Lista's limit, back to ${REGLAS_MESA.objetivo}. Your reserve pays a dollar or two in each, which end up at the desk. Your own loan goes first.`,
         );

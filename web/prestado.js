@@ -17,9 +17,11 @@
   /** What the contract says no with, by the first bytes of each error. */
   const ERRORES = Object.fromEntries([['Over()', 'The half hour is over: the money is on its way back.'], ['OnlyVisitor()', 'Another wallet opened this account, and only that one can move it.'], ['NotThatMuch()', 'There is less than that in the account.'],
     ['PayBackFirst()', 'Shares are bought before borrowing: what is borrowed stays there, to be paid back.'], ['NoMoreSwaps()', 'This account has swapped enough. Give the money back and open another one.'], ['TooSoon()', 'Only you can close it before its time.']].map(([f, t]) => [A.selector(f), t]));
+  const YA = ['You have had your turn.', ' It is one each, so that there is one for everybody. With your own money you can do it all again, as often as you like.'];
   const NO = {
     address: 'That wallet has no address that we can lend to.', yours: 'That is three times today with the same wallet. Come back tomorrow, or put your own money in it.', failed: 'The account could not be opened. Try again in a minute.',
-    share: 'Choose a share first.', full: (m) => `All our money is lent. Some comes back in ${m} minute${m === 1 ? '' : 's'}.`, wait: (m) => `There has been a lot of people in the last hour. There is room again in ${m} minute${m === 1 ? '' : 's'}.`, closed: 'It takes nobody right now. The practice wallet does the same, with money that is not real.',
+    had: YA.join(''),
+    share: 'Choose a share first.', full: (m) => `Somebody is trying it now, and it is one at a time. Your turn comes in ${m} minute${m === 1 ? '' : 's'} at the most. Leave this page open: it will say.`, wait: (m) => `There has been a lot of people in the last hour. There is room again in ${m} minute${m === 1 ? '' : 's'}.`, closed: 'It takes nobody right now. The practice wallet does the same, with money that is not real.',
   };
   const no = (s) => {
     if (s.reason !== 'share' && (s.shares || []).some((a) => !a.reason)) return 'That one is not to be had right now. Choose another.';
@@ -46,6 +48,13 @@
   const LUGAR = 'shield.prestado';
   const guardado = () => { try { const x = JSON.parse(localStorage.getItem(LUGAR)); return x && x.id && x.quien ? x : null; } catch (e) { return null; } };
   const guardar = (x) => { try { x ? localStorage.setItem(LUGAR, JSON.stringify(x)) : localStorage.removeItem(LUGAR); } catch (e) { /* private browsing: a reload starts again */ } };
+
+  /** How many times this browser has seen a loan of ours saved. The enclave counts them by wallet, and here it is easy to
+   * make another. */
+  const TURNOS = 'shield.turnos';
+  const turnos = () => { try { return Number(localStorage.getItem(TURNOS)) || 0; } catch (e) { return 0; } };
+  const otroTurno = () => { try { localStorage.setItem(TURNOS, String(turnos() + 1)); } catch (e) { /* private browsing: the enclave still counts */ } };
+  const tuvo = () => !!sitio && turnos() >= (sitio.each || 1);
 
   // ----- the visitor's own wallet, that signs
   const deClave = (clave) => ({ ...U.enBnb(U.direccionDe(clave), { clave }), de: { clave } });
@@ -164,8 +173,8 @@
       const n = await pedir({ id: trial.id }).then((x) => x.trial).catch(() => null);
       if (!n || !trial || n.id !== trial.id) continue;
       const antes = JSON.stringify([trial.state, trial.defended, trial.rescue]);
-      trial = n;
-      if (JSON.stringify([n.state, n.defended, n.rescue]) === antes) continue;
+      trial = { ...n, defended: n.defended || trial.defended }; // the enclave takes a second to write down that Shield was asked for
+      if (JSON.stringify([n.state, trial.defended, n.rescue]) === antes) continue;
       if (n.rescue && n.rescue.state === 'done') desde = null;
       if (n.state === 'closed') return acabado(null);
       if (!E.ocupado) await U.leer().catch(() => {});
@@ -271,17 +280,19 @@
   });
   /** It is over: by the visitor's hand (`hash`), or by the contract's when the time was up. */
   function acabado(hash, w = E.cadena && E.cadena.modo && E.cadena.modo.w) {
-    const r = trial && trial.rescue && trial.rescue.state === 'done' ? trial.rescue : null, cierre = hash || (trial && trial.closeTx);
+    const r = trial && trial.rescue && trial.rescue.state === 'done' ? trial.rescue : null, cierre = hash || (trial && trial.closeTx), lejos = !hash && trial && trial.left;
     guardar(null);
+    if (r) otroTurno();
     U.salir();
-    const mia = w && w.propia;
+    const mia = conCara = !!(w && w.propia);
     $('fin').hidden = false;
-    $('prestado').hidden = true;
     $('fin').replaceChildren(
-      el('p', { class: 'suceso' }, hash ? 'It is all back. Thank you.' : 'Your half hour is over, and the money went back by itself.'),
+      el('p', { class: 'suceso' }, hash ? 'It is all back. Thank you.' : lejos ? 'You were away for a while, and the money went back for the next one.' : 'Your half hour is over, and the money went back by itself.'),
       parrafo(cierre ? [tx(cierre, 'The transaction'), '. '] : null, r ? 'A loan at its limit, saved by somebody that nobody could see, with real money and on mainnet. ' : 'You can start again whenever you want. ', mia ? 'The wallet you made is yours to keep.' : ''),
       el('div', { class: 'dos-botones' }, r ? el('a', { class: 'boton', href: `verificar.html#vault=${r.vault}` }, 'Check the rescue') : boton('Start again', () => { $('fin').hidden = true; preguntar(); }),
-        mia ? boton('Use my own money', () => { $('fin').hidden = true; U.entrar({ ...U.enBnb(w.quien, w.de), propia: true }, 'Your wallet'); }, 'boton secundario') : null));
+        mia ? boton('Use my own money', () => { $('fin').hidden = true; pintarEntrada(); U.entrar({ ...U.enBnb(w.quien, w.de), propia: true }, 'Your wallet'); }, 'boton secundario') : null));
+    pintarEntrada();
+    window.scrollTo(0, 0);
   }
 
   // ----- the door
@@ -303,27 +314,39 @@
     if (!E.cadena) U.semana(E.elegida);
   }
   $('acciones').addEventListener('change', (e) => { E.elegida = e.target.value; U.fallo(''); pintarEntrada(); });
+  /** Whether the one who has just finished came in with their own wallet, and what the door was showing. */
+  let conCara = false, puerta = 'false,false,false';
   function pintarEntrada() {
     const g = guardado(), s = sitio, b = $('b-prestado');
-    const hay = !!s && (s.open || !!(g && g.vivo));
-    if ($('prestado').hidden === hay) {
+    const hay = !!s && (s.open || !!(g && g.vivo)), sigue = !!(g && g.vivo), ya = hay && !sigue && tuvo(), acabo = !$('fin').hidden, estado = [hay, ya, acabo].join();
+    if (puerta !== estado) {
+      puerta = estado;
+      const ofrece = acabo || (hay && !ya);
+      $('prestado').hidden = !hay || acabo; // one thing at a time
+      b.hidden = ya;
       // with money of ours to try, the visitor's own comes after, folded
-      $('prestado').hidden = !hay;
-      $('suya').classList.toggle('mirar', hay);
-      $('suya').open = !hay;
-      $('b-ensayo').textContent = hay ? 'Or practise first' : 'Try it with a practice wallet';
+      $('suya').hidden = acabo && conCara;
+      $('suya').classList.toggle('mirar', ofrece);
+      $('suya').open = !ofrece;
+      $('b-ensayo').textContent = ofrece ? 'Or practise first' : 'Try it with a practice wallet';
     }
-    if (!hay) return;
-    if (!$('fin').hidden) { $('prestado').hidden = true; return; } // one thing at a time
-    const sigue = !!(g && g.vivo);
-    $('acciones').hidden = sigue || !!s.reason;
+    if (!hay || acabo) return;
+    $('acciones').hidden = sigue || ya || !!s.reason;
+    if (ya) { $('prestado-t').replaceChildren(el('b', {}, YA[0]), YA[1]); return; }
+    // whoever has been waiting for their turn is told, even from another tab
+    const llego = esperaba && !s.reason && !sigue;
+    if (s.reason === 'full') esperaba = true;
+    document.title = llego ? 'Your turn · Shield' : TITULO;
     if (!sigue) pintarAcciones();
     const a = elegida(), mas = a && Number(a.amount) > Math.min(...s.shares.map((x) => Number(x.amount)));
     b.textContent = sigue ? 'Go on with our money' : `Try it with $${a.amount} of ours`;
     b.disabled = !sigue && !!s.reason;
     $('prestado-t').textContent = sigue ? `It is yours for ${mmss(Math.max(0, (Date.parse(g.vivo) - Date.now()) / 1000))} more.` : s.reason ? no(s)
-      : `Real money, on BNB Chain, lent for ${s.minutes} minutes.${mas ? ` It is more than with the others because Lista lends less against ${U.enFrase(a)}.` : ''} Buy ${U.enFrase(a)} with it, borrow against it, go too far on purpose and watch Shield save the loan.`;
+      : `${llego ? 'It is your turn: the money is back. ' : ''}Real money, on BNB Chain, lent for ${s.minutes} minutes.${mas ? ` It is more than with the others because Lista lends less against ${U.enFrase(a)}.` : ''} Buy ${U.enFrase(a)} with it, borrow against it, go too far on purpose and watch Shield save the loan. One go each, and if you go away for some minutes it passes to the next one.`;
   }
+  /** Somebody who found the place taken, and the page's own title for when they stop waiting. */
+  let esperaba = false;
+  const TITULO = document.title;
   /** Whether there is a place now, and whether this browser left one half done. */
   async function preguntar() {
     try {
@@ -332,7 +355,10 @@
       if (g) {
         const t = (await pedir({ id: g.id })).trial;
         if (t && t.state === 'open') guardar({ ...g, vivo: t.deadline });
-        else if (!t || t.state !== 'asked') guardar(null);
+        else if (!t || t.state !== 'asked') {
+          if (t && t.rescue && t.rescue.state === 'done') otroTurno(); // it was closed while this page was away
+          guardar(null);
+        }
       }
     } catch (e) { sitio = null; }
     if (!E.cadena) pintarEntrada();
@@ -340,5 +366,9 @@
   $('b-prestado').addEventListener('click', () => { $('fin').hidden = true; empezar(); });
   $('b-sin').addEventListener('click', () => empezar({ sinCara: true }));
   preguntar();
-  setInterval(() => { if (!E.cadena && !document.hidden && !$('prestado').querySelector(':focus-visible') && !$('abriendo').hasChildNodes()) preguntar(); }, 30_000);
+  let tic = 0;
+  setInterval(() => {
+    const espera = sitio && sitio.reason === 'full' && !tuvo(); // the one who waits is told sooner, and in another tab too
+    if (!E.cadena && (espera || (!document.hidden && ++tic % 2 === 0)) && !$('prestado').querySelector(':focus-visible') && !$('abriendo').hasChildNodes()) preguntar();
+  }, 15_000);
 })();

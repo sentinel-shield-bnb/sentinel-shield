@@ -2,6 +2,23 @@
 
 What changed in each version of Shield.
 
+## 0.25.0 (28 Dec 2026)
+
+- The visitors' desk takes one person at a time, and each of them once, so some 26 dollars are enough to have it open. The next one comes in when the money is back at the desk. Whoever goes away for six minutes gives their place up, unless a rescue is on its way. Whoever waits is told how long at the most, and the page says when it is their turn. `trial open --at-once --each` change both numbers.
+- Its owner sees how much there is at the desk, from before it opens, and its address has a button to copy it.
+- A wallet can have a name, given when it is made or later, in the menu under its address. The device's own list of passkeys gets that name and the address, where the browser has a way to say them. Until now they were all called «Shield wallet», and whoever had several couldn't tell which was which.
+- The app has a list of the wallets that this browser has opened, and opens the one that is chosen. It no longer takes the passkey of Shield's owner for a wallet's, and the owner's side gives that one its name back.
+- On a computer, the menu under the wallet's address can be seen again. Since 0.24.0 it opened behind the page, and there was no way to copy the address from it or to close the wallet.
+- What goes wrong at the door of the app is said next to it. On a phone it was under everything else, out of sight.
+- After «Defend it», with our money, the page doesn't go back to asking for it for some seconds.
+
+## 0.24.2 (28 Dec 2026)
+
+- A wallet made on an iPhone can have an agent. An agent's owner is the public key of a passkey, and the page asked the browser for it. On an iPhone neither Safari nor Chrome gave it, so the page took every wallet for one of before there were agents, and said to make another, for ever. Now it reads the key from what the passkey gives when it is made. The first try on a real phone found it.
+- So can a wallet that was made on another device, or that its browser has forgotten. Nobody says its key any more, but it comes out of two signatures, so it takes one look more at the phone. Before, the page asked for a new wallet.
+- On a phone whose browser can't make a wallet, as the ones inside other apps, the page says which one can.
+- A notice about one wallet doesn't stay in sight when another is opened.
+
 ## 0.24.1 (27 Dec 2026)
 
 - A loan on Lista can have Shield behind it whatever wallet took it, in USDC and against any of eight shares. «Put Shield behind it» makes an agent for the address that borrowed, with a passkey, and that wallet signs nothing: paying somebody's debt needs no leave from them. It works with MetaMask connected, and with nothing but the address for whoever has their wallet in another app.

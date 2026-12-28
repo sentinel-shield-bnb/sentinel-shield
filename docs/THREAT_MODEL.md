@@ -1,6 +1,6 @@
 # Shield threat model
 
-This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.24.1. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). Since 24 December 2026 it does, and [the enclave's page](https://shield.h10xindex.xyz/enclave.html) lets anyone check it.
+This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.25.0. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). Since 24 December 2026 it does, and [the enclave's page](https://shield.h10xindex.xyz/enclave.html) lets anyone check it.
 
 Short version: **Shield hides who is defended, with how much and by which rules, until the moment it defends. It never puts the owner's money in a place where anyone but the owner's own loan can use it.** What it does not hide, and what still has to be trusted, is listed in [Residual risks](#7-residual-risks) without softening.
 
@@ -309,11 +309,11 @@ Then it words the policy from the policy itself. If anything does not match, the
 - *What is not ours:* the shares are bStocks, whose issuer can freeze them and doesn't offer them in some countries; the page says it before anyone buys. Prices come from Uniswap and PancakeSwap, with a floor of half a percent under the last quote. The loan is Lista's.
 - `deploy/compras.sh off` closes buying and selling at once, and leaves open paying back and taking the shares out.
 
-**R25. Strangers take loans with our money.** Once it opens, the desk of v0.22 lends whoever asks some 25 dollars for half an hour, and Shield stands behind the loan if they want it to.
+**R25. Strangers take loans with our money.** While it is open, the desk lends whoever asks some 25 dollars for half an hour, and Shield stands behind the loan if they want it to.
 - *What they could get out of it:* no more than a bad trade. Whoever moved the exchange's price could have the account buy or sell up to 5 % worse than Lista's price, five times at most, with 25 to 35 dollars each time. The pools' own fees cost more than that.
 - *What it costs the owner:* the gas, what the exchanges keep, and a dollar or two of the reserve for each rescue, which end up at the desk. A share could also fall so fast that Lista sold it before Shield paid, and then what is lost is the liquidator's discount.
 - *What it says of the reserve:* that it had those dollars. Each rescue shows its payment and its vault, as any other. The desk closes by itself with the reserve near what the owner's loan needs, and says «not right now» without saying why.
-- *How many:* the owner sets how many an hour, a day and in all. A wallet gets three a day. Whoever made many wallets could keep the places taken, not take anything.
+- *How many:* one at a time and once each, unless the owner says otherwise, and so many an hour, a day and in all. «Each» is a wallet, and a browser: whoever made new ones could come back and keep the place taken, not take anything. An account that nobody is looking at gives its place up in six minutes.
 - *What it says of the visitor:* their address, and that they are trying Shield. The wallet that the page makes is new. The enclave knows the address it lends to, and keeps it with the trial.
 - The accounts and their loans are public and easy to find, since the desk makes them. Only what is behind each one isn't, until it pays.
 

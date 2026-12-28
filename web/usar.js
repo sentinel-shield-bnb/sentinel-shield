@@ -234,7 +234,14 @@
   /** What comes next with a loan, for whoever goes into its room without saying what for. */
   const queToca = () => { const d = E.de; return !d ? 'comprar' : d.deuda || (d.colateral && !d.acciones) ? 'cerrar' : d.acciones ? 'pedir' : 'comprar'; };
   const pintarPanel = () => E.de && PANELES[E.pestana] && PANELES[E.pestana]();
-  function fallo(t) { $('fallo').textContent = t; $('fallo').hidden = !t; }
+  /** What went wrong, close to what was being done: at the door, right under its card. */
+  function fallo(t) {
+    const f = $('fallo');
+    if (t && !E.cadena) $('puerta').after(f); else if (t) $('cartera').append(f);
+    f.textContent = t;
+    f.hidden = !t;
+    if (t) f.scrollIntoView({ block: 'nearest', behavior: quieto ? 'auto' : 'smooth' });
+  }
   /** What a field says, in atomic units; null if it isn't an amount. */
   const campo = (id) => { const x = L.atomico($(id).value.replace(/,(?=\d{3}\b)/g, '')); return x && x > 0n ? x : null; };
 
@@ -679,6 +686,9 @@
     $('dir').textContent = cadena.real ? corta(cadena.quien) : 'Practice';
     $('menu-dir').textContent = `${titulo}: ${cadena.quien}`;
     $('menu-ver').hidden = $('b-copiar-menu').hidden = !cadena.real;
+    $('f-renombrar').hidden = !cadena.propia;
+    $('b-nombre').hidden = true;
+    if (cadena.propia) $('menu-nombre').value = (W.guardada() || {}).nombre || 'Shield wallet';
     $('menu-ver').href = `https://bscscan.com/address/${cadena.quien}#tokentxns`;
     // with one's own wallet there is nothing to explain: it is real, and the header says which
     $('donde').hidden = !(cadena.modo || cadena.mira || !cadena.real);
@@ -746,7 +756,7 @@
     $('clave').textContent = '';
     $('dir').textContent = '';
     delete $('app').dataset.cuarto;
-    pintarArriba();
+    pintarNueva();
     fallo('');
     inicial();
   }
@@ -802,8 +812,10 @@
       el('a', { class: 'boton', href: `https://link.metamask.io/dapp/${aqui}` }, 'Open in MetaMask'),
       /Android/i.test(navigator.userAgent) ? el('a', { class: 'boton secundario', href: `https://link.trustwallet.com/open_url?coin_id=20000714&url=${encodeURIComponent(`https://${aqui}`)}` }, 'Open in Trust Wallet') : '',
     ] : []));
-    $('entrar-t').textContent = `${hay.length || (!movil && hayPasaporte) ? '' : movil ? 'MetaMask has its own browser, and this page opens in it. ' : "There is no wallet in this browser. If you have MetaMask or another one, open this page where it's installed. "}To practise, you get $1,000 that isn't real, on a copy of BNB Chain.`;
-    for (const b of $('carteras').querySelectorAll('a')) b.classList.toggle('secundario', hayPasaporte);
+    // the browsers inside other apps, and at times those that aren't Apple's on an iPhone, can't make a wallet
+    const otro = movil && !hay.length && hayPasaporte === false ? `Open this page in ${/Android/i.test(navigator.userAgent) ? 'Chrome' : 'Safari'} to make a wallet with ${CON}. ` : '';
+    $('entrar-t').textContent = `${otro}${hay.length || (!movil && hayPasaporte) ? '' : movil ? 'MetaMask has its own browser, and this page opens in it. ' : "There is no wallet in this browser. If you have MetaMask or another one, open this page where it's installed. "}To practise, you get $1,000 that isn't real, on a copy of BNB Chain.`;
+    for (const b of $('carteras').querySelectorAll('a')) b.classList.toggle('secundario', !!hayPasaporte);
     pintarNueva();
   }
   async function conectar(w, callado = false) {
@@ -835,37 +847,55 @@
   // ----- a wallet made here, with a passkey (cartera.js)
   const W = window.shieldCartera;
   const CON = /iPhone/.test(navigator.userAgent) ? 'Face ID' : /Android/i.test(navigator.userAgent) ? 'your fingerprint' : /Mac/.test(navigator.platform || '') ? 'Touch ID' : /Win/.test(navigator.platform || '') ? 'Windows Hello' : 'a passkey';
-  let hayPasaporte = false;
+  /** Whether this browser can make one: null until it says. */
+  let hayPasaporte = null;
+  /** Whoever has a wallet here, and wants to make another one. */
+  let otraMas = false;
+  /** Another of the wallets that this browser knows: its name and its address, and a way to take it off the list. */
+  function otra(x) {
+    const suyo = x.nombre || 'Shield wallet', abre = el('button', { type: 'button' }, el('b', {}, suyo), el('span', {}, corta(x.direccion)));
+    const quita = el('button', { type: 'button', class: 'quitar', title: 'Take it off this list', 'aria-label': `Take ${suyo} ${corta(x.direccion)} off this list` }, '×');
+    abre.addEventListener('click', () => { if ($('b-nueva').disabled) return; W.elegir(x.id); pintarNueva(); nueva(); });
+    quita.addEventListener('click', () => { W.olvidar(x.id); pintarNueva(); });
+    return el('li', {}, abre, quita);
+  }
   function pintarNueva() {
-    const g = W.guardada();
+    const l = W.todas(), g = otraMas ? null : l[0];
     $('nueva').hidden = !hayPasaporte;
     pintarArriba();
-    $('b-nueva').textContent = g ? `Open your wallet ${corta(g.direccion)}` : `Create a wallet with ${CON}`;
+    $('b-nueva').textContent = g ? `Open ${g.nombre && g.nombre !== 'Shield wallet' ? g.nombre : 'your wallet'} ${corta(g.direccion)}` : `Create a wallet with ${CON}`;
     $('b-nueva').classList.toggle('secundario', (!g && carteras.size > 0) || !$('prestado').hidden);
     $('nueva-t').textContent = g ? `With ${CON}. Its key is made again each time, and kept nowhere.` : 'A real one, in five seconds. Nothing to install and no words to write down: only your device can open it.';
     $('b-ya-tengo').textContent = g ? 'Open another one' : 'I have one already';
+    $('b-ya-tengo').hidden = otraMas;
+    $('b-otra-mas').textContent = otraMas ? 'Never mind' : 'Make a new one';
+    $('b-otra-mas').hidden = !l.length;
+    $('f-nombre').hidden = !!g;
+    $('otras').hidden = !g || l.length < 2;
+    $('otras').replaceChildren(...(g ? l.slice(1).map(otra) : []));
   }
   const direccionDe = (clave) => L.conMayusculas(window.shieldEvm.direccion(clave));
-  /** Opens the wallet of this device, or makes it. With `otra`, a new one, and this device forgets which it had. */
   /** The button at the top does whatever comes first here: the wallet made with a passkey, the one that this browser
    * has, or the practice one. */
   function pintarArriba() {
     const b = $('b-arriba'), [w] = carteras.values();
     b.hidden = !!E.cadena;
     b.textContent = hayPasaporte ? (W.guardada() ? 'Open wallet' : 'Create wallet') : w ? 'Connect' : 'Practise';
-    E.arriba = hayPasaporte ? nueva : w ? () => conectar(w) : ensayar;
+    E.arriba = hayPasaporte ? () => { otraMas = false; return nueva(); } : w ? () => conectar(w) : ensayar;
   }
-  /** With `mia`, one that its owner has and this browser doesn't know: they choose its passkey. With `agente`, its agent too,
-   * though nothing here says that it has one. */
-  async function nueva({ otra = false, mia = false, agente = false } = {}) {
+  /** Opens the wallet of this device, or makes it. With `mia`, one that its owner has and this browser doesn't know: they
+   * choose its passkey. With `agente`, its agent too, though nothing here says that it has one. */
+  async function nueva({ mia = false, agente = false } = {}) {
     const b = $('b-nueva'), V = window.shieldPrivado;
     b.disabled = $('b-arriba').disabled = true;
     fallo('');
     try {
       await Promise.all([guion('evm.js'), guion('qr.js')]);
-      const g = !otra && W.guardada();
+      const g = otraMas ? null : W.guardada();
       // with an agent of its own, the same look at the phone opens both
-      const x = mia ? await W.abrir(direccionDe, { cualquiera: true }) : !g ? await W.crear(direccionDe) : (g.agente || agente) && V ? await V.abrir() : await W.abrir(direccionDe);
+      const x = mia ? await W.abrir(direccionDe, { cualquiera: true }) : !g ? await W.crear(direccionDe, $('nombre').value) : (g.agente || agente) && V ? await V.abrir() : await W.abrir(direccionDe);
+      otraMas = false;
+      $('nombre').value = '';
       if (mia && V) V.puedeTener();
       guardar(null);
       history.replaceState(null, '', location.pathname);
@@ -875,7 +905,19 @@
     } finally { b.disabled = $('b-arriba').disabled = false; pintarNueva(); }
   }
   $('b-nueva').addEventListener('click', () => nueva());
+  $('nombre').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('b-nueva').click(); } });
+  // the name of the wallet that is open, in the menu under its address: the device's list of passkeys gets it too
+  $('menu-nombre').addEventListener('input', () => { $('b-nombre').hidden = false; $('b-nombre').textContent = 'Save'; });
+  $('f-renombrar').addEventListener('submit', (e) => {
+    e.preventDefault();
+    W.nombrar($('menu-nombre').value);
+    $('menu-nombre').value = (W.guardada() || {}).nombre || 'Shield wallet';
+    $('menu-nombre').blur();
+    $('b-nombre').textContent = 'Saved';
+    setTimeout(() => { $('b-nombre').hidden = true; }, 1600);
+  });
   $('b-ya-tengo').addEventListener('click', () => nueva({ mia: true }));
+  $('b-otra-mas').addEventListener('click', () => { otraMas = !otraMas; fallo(''); pintarNueva(); if (otraMas) $('nombre').focus(); });
   $('b-arriba').addEventListener('click', () => E.arriba && E.arriba());
   $('b-propia').addEventListener('click', () => nueva());
   $('b-sigue').addEventListener('click', () => abrir('comprar', true));
@@ -911,7 +953,7 @@
   $('b-copiar').addEventListener('click', () => copiar($('b-copiar'), E.cadena.quien));
   $('b-copiar-menu').addEventListener('click', () => copiar($('b-copiar-menu'), E.cadena.quien));
   // on the device of Shield's owner, the way to the owner's side (console.js)
-  try { $('quien').hidden = localStorage.getItem('shield.dueno') !== 'si'; } catch (e) { /* private browsing */ }
+  try { $('quien').hidden = !localStorage.getItem('shield.dueno'); } catch (e) { /* private browsing */ }
   // the menu under the address closes with a tap anywhere else, or with Escape
   document.addEventListener('click', (e) => { if ($('menu').open && !$('menu').contains(e.target)) $('menu').open = false; });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('menu').open) { $('menu').open = false; $('dir').focus(); } });

@@ -83,8 +83,19 @@ async function comprobar() {
 /** Face ID over the session's challenge: any passkey of this site is offered, only the owner's opens. */
 const conPasskey = async (reto) => {
   const cred = await navigator.credentials.get({ publicKey: { challenge: reto, rpId: location.hostname, allowCredentials: [], userVerification: "required", timeout: 120000 } });
-  return respuestaDeFirma(cred).response;
+  suya = respuestaDeFirma(cred);
+  return suya.response;
 };
+let suya = null;
+/** This device is the owner's, and that was their passkey: the enclave has just taken it. The app shows the way here (usar.js)
+ * and never takes it for a wallet's (cartera.js). A device shows all of a site's passkeys together, so it is told this one's name. */
+function anotarSuya() {
+  try { localStorage.setItem("shield.dueno", suya?.id ?? "si"); } catch { /* private browsing */ }
+  const P = globalThis.PublicKeyCredential, userId = suya?.response.userHandle, name = "Shield owner";
+  if (!P?.signalCurrentUserDetails || !userId) return;
+  // nobody waits for the answer: there are versions of Safari where it never comes
+  try { Promise.resolve(P.signalCurrentUserDetails({ rpId: location.hostname, userId, name, displayName: name })).catch(() => {}); } catch { /* it keeps the name it had */ }
+}
 
 async function abrir() {
   fallo(null);
@@ -98,8 +109,7 @@ async function abrir() {
     canal = await Canal.abrir({ origen: enclave.origen, atestacion: enclave.atestacion, nonce: enclave.nonce, firmar: conPasskey });
     $("puerta").hidden = true;
     $("dentro").hidden = false;
-    // this device is the owner's: the app shows the way here (usar.js)
-    try { localStorage.setItem("shield.dueno", "si"); } catch { /* private browsing */ }
+    anotarSuya();
     abrirCuarto(cuarto);
     await refrescar();
   } catch (e) {
@@ -160,9 +170,9 @@ function pintarCurso() {
 /**
  * What has to be known before an order: `campos`, each {id, tipo, etiqueta} and shown if `si(v)`; `nota(v)`, what comes
  * of it; `hacer(v)`, the order: [title, args, answer]. «elige» is one of a few, «cantidad» an amount, «texto» a line
- * and «clave» a secret.
+ * and «clave» a secret. `direccion`: an address to be copied, under the note.
  */
-function pedirDatos({ titulo, nota = "", campos = [], boton, hacer, otros = [] }) {
+function pedirDatos({ titulo, nota = "", campos = [], direccion = null, boton, hacer, otros = [] }) {
   const f = $("ficha"), hechos = [];
   const v = () => Object.fromEntries(campos.map((c) => [c.id, c.tipo === "elige" ? f.querySelector(`input[name="${c.id}"]:checked`)?.value : f.querySelector(`#f-${c.id}`)?.value.trim()]));
   for (const c of campos) {
@@ -185,7 +195,7 @@ function pedirDatos({ titulo, nota = "", campos = [], boton, hacer, otros = [] }
     }
     $("ficha-t").textContent = typeof nota === "function" ? nota(x) : nota;
   };
-  f.replaceChildren(...hechos, el("button", { class: "boton", type: "submit" }, boton),
+  f.replaceChildren(...(direccion ? [el("p", { class: "direccion-z" }, direccion, " ", botonCopiar(direccion))] : []), ...hechos, el("button", { class: "boton", type: "submit" }, boton),
     ...(otros.length ? [el("p", { class: "otros" }, ...otros.map(([t, a]) => el("button", { class: "enlace", type: "button", onclick: () => correr(t, a) }, t)))] : []));
   f.oninput = ajustar;
   f.onsubmit = (ev) => {
@@ -239,6 +249,9 @@ function pintarLinea(l) {
   const c = l.e ? null : texto.match(COPIABLE)?.[1];
   // a link inside a sentence can be tapped too
   if (!c) return [el("span", l.e ? { class: "mal" } : {}, ...texto.split(/(https:\/\/[^\s,)]+)/).map((t, i) => (i % 2 ? el("a", { href: t, target: "_blank", rel: "noopener" }, t) : t)), "\n")];
+  return [c.startsWith("https://") ? el("a", { href: c, target: "_blank", rel: "noopener" }, texto.trim()) : el("span", { class: "mono" }, texto.trim()), " ", botonCopiar(c), "\n"];
+}
+function botonCopiar(c) {
   const copiar = el("button", { class: "copia", type: "button", onclick: async () => {
     try {
       await navigator.clipboard.writeText(c);
@@ -248,7 +261,7 @@ function pintarLinea(l) {
       fallo(new Error("This browser did not let the page copy: press and hold the text."));
     }
   } }, "Copy");
-  return [c.startsWith("https://") ? el("a", { href: c, target: "_blank", rel: "noopener" }, texto.trim()) : el("span", { class: "mono" }, texto.trim()), " ", copiar, "\n"];
+  return copiar;
 }
 
 let pintada = null;
@@ -679,12 +692,12 @@ function pintarVisitas(e, x) {
 }
 /** The desk that lends visitors real money (prestado.js): its contract, whether it takes people, and how they do. */
 function lineasMesa(m) {
-  if (!m) return [{ t: "The visitors' desk", va: false, s: "A contract of yours lends each visitor 25 USDC for half an hour, to try all of it. It can only come back to you", b: ["Make it", orden("Make the visitors' desk", "trial", "deploy")] }];
-  const poco = m.abierta && m.acciones.some((a) => a.vaults < 3);
-  const motivo = m.motivo === "full" ? "All its money is lent" : m.motivo === "closed" ? "It takes nobody now: it needs money, sealed vaults and enough in the reserve" : m.motivo ? "It rests now: too many in an hour" : "There is room";
+  if (!m) return [{ t: "The visitors' desk", va: false, s: "A contract of yours lends each visitor 25 USDC for half an hour, one at a time, to try all of it. It can only come back to you", b: ["Make it", orden("Make the visitors' desk", "trial", "deploy")] }];
+  const poco = m.abierta && m.acciones.some((a) => a.vaults < 3), basta = m.basta ?? 26, hay = m.dinero == null ? null : importe(m.dinero, "USDC"), llega = m.dinero == null || m.dinero >= basta - 1;
+  const motivo = m.motivo === "full" ? (m.dentro ? "Somebody is in now" : "All its money is lent") : m.motivo === "closed" ? "It takes nobody now: it needs money, sealed vaults and enough in the reserve" : m.motivo ? "It rests now: too many in an hour" : "There is room";
   return [
-    { t: "The visitors' desk", va: m.abierta, s: m.abierta ? `${m.han} of ${m.total} so far, ${m.dentro} in now, ${plural(m.defendidas, "loan")} saved. ${motivo}` : `Closed. Send it USDC on BNB Chain, 25 for each visitor at once, to ${corta(m.mesa)}, and open it`, b: m.abierta ? ["Close", orden("Close the desk", "trial", "close")] : ["Open", orden("Open the desk", "trial", "open"), true] },
-    { t: "The desk's money and vaults", s: `${m.acciones.map((a) => `${a.nombre} ${a.vaults}`).join(", ")}`, b: ["See", () => pedirDatos({ titulo: "The visitors' desk", nota: `Its address, on BNB Smart Chain: ${m.mesa}`, boton: "How it is going", hacer: () => ["The visitors' desk", ["trial"]], otros: [["Bring its money back", ["trial", "empty"]], ...(poco ? [["Seal more vaults", ["trial", "open"]]] : [])] })] },
+    { t: "The visitors' desk", va: m.abierta, s: m.abierta ? `${m.han} of ${m.total} so far, ${m.dentro} in now, ${plural(m.defendidas, "loan")} saved. ${motivo}` : hay && llega ? `Closed, with ${hay} in it. Open it whenever you want` : `Closed${m.dinero ? `, with ${hay} in it` : ""}. It needs ${basta} USDC on BNB Chain: «See» has its address`, b: m.abierta ? ["Close", orden("Close the desk", "trial", "close")] : ["Open", orden("Open the desk", "trial", "open"), true] },
+    { t: "The desk's money and vaults", s: `${hay ? `${hay} now. ` : ""}${m.acciones.some((a) => a.vaults) ? `Vaults: ${m.acciones.map((a) => `${a.nombre} ${a.vaults}`).join(", ")}` : "Its vaults are sealed when it opens"}`, b: ["See", () => pedirDatos({ titulo: "The visitors' desk", nota: `${hay ? `There are ${hay} in it now. ` : ""}Its address, for USDC on BNB Smart Chain (BEP-20) and nothing else:`, direccion: m.mesa, boton: "How it is going", hacer: () => ["The visitors' desk", ["trial"]], otros: [["Bring its money back", ["trial", "empty"]], ...(poco ? [["Seal more vaults", ["trial", "open"]]] : [])] })] },
   ];
 }
 const pedirClaveIa = () => pedirDatos({

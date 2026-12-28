@@ -279,8 +279,10 @@ const PASOS = ["Check the enclave", "It writes your agent's rules", "You sign th
 async function hacer() {
   if (ocupado) return;
   const k = E.cadena, wallet = k.quien, otra = ajena(), detras = E.pestana === "defender" && E.de.deuda > 0 && E.m.id;
-  const paso = (i, que) => pasos(otra ? ["A passkey that owns it", ...PASOS] : PASOS, otra ? i + 1 : i, que);
   let g = otra ? llaveDe(wallet) : W.guardada();
+  // what comes before, for who has it to do: the passkey that will own it, or one look more at the wallet's
+  const antes = otra ? "A passkey that owns it" : !(g && g.publica) ? "Ask your passkey who it is" : null;
+  const paso = (i, que) => pasos(antes ? [antes, ...PASOS] : PASOS, antes ? i + 1 : i, que);
   ocupado = haciendo = true;
   fallo("");
   $("b-agente").disabled = true;
@@ -291,7 +293,7 @@ async function hacer() {
       anotarLlave(wallet, (g = await W.llave(`Shield agent for ${corta(wallet)}`)));
     }
     if (!otra && (!g || g.direccion.toLowerCase() !== wallet.toLowerCase())) throw new Error("Open the wallet of this device first.");
-    if (!g.publica) { $("pv-otra").hidden = false; throw new Error("This wallet was made before there were agents, or on another device, and its passkey only gives what an agent needs when it is made."); }
+    if (!g.publica) { paso(-1, U.CON === "a passkey" ? "" : U.CON); g = await W.averiguar(); }
     paso(0, "A few seconds");
     await hablar();
     paso(1);
@@ -328,7 +330,7 @@ async function hacer() {
     haciendo = false;
     if (otra && /has its agent already/.test(e.message)) anotarLlave(wallet, { ...g, agente: true });
     // it was asked for beside the loan, and nothing of another wallet's agent stays in its money
-    if (detras && !suyo() && $("pv-otra").hidden) { if (E.cadena === k) U.abrir("defender"); U.fallo(dice(e)); } else fallo(dice(e));
+    if (detras && !suyo()) { if (E.cadena === k) U.abrir("defender"); U.fallo(dice(e)); } else fallo(dice(e));
   } finally { ocupado = haciendo = false; $("b-agente").disabled = false; pintar(); }
 }
 /** Beside a loan that nobody defends: what whoever is looking at it can do. Null if it is nothing. */
@@ -646,7 +648,6 @@ function salvada(y) {
 
 // ----- the page
 $("b-agente").addEventListener("click", hacer);
-$("b-otra").addEventListener("click", () => { $("pv-otra").hidden = true; U.nueva({ otra: true }); });
 $("b-reabrir").addEventListener("click", () => U.nueva({ agente: true }));
 for (const x of ["entra", "manda", "sale"]) $("pt-" + x).addEventListener("click", () => ir(x));
 $("pv-entra").addEventListener("change", (e) => { if (e.target.name === "de-que") direccion(e.target.value); });
@@ -668,7 +669,7 @@ window.shieldPrivado = {
   hay: suyo, abierto: () => abierto, oculto: tengo,
   haciendo: () => haciendo, oferta, yaTengo,
   /** Another wallet comes in: what was open of somebody else's is closed. */
-  soloDe: (a) => { if (de && de.toLowerCase() !== a.toLowerCase()) cerrar(); },
+  soloDe: (a) => { if (de && de.toLowerCase() !== a.toLowerCase()) cerrar(); else if (!haciendo) fallo(""); },
   /** Somebody has opened a wallet that this browser didn't know: whether it has an agent, only its enclave can say. */
   puedeTener: () => { if (!yo) sinEllo = QUIZA; },
   /** To buy with it, without going through the wallet first by hand: what is suggested, what is wrong with an amount, what

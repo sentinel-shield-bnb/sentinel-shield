@@ -116,7 +116,7 @@ try {
   assert.deepEqual([await mesa.OWNER(), await mesa.host(), await mesa.shares()], [await dueno.getAddress(), k.direccion(), 8n]);
   for (const [i, a] of ACCIONES_MESA.entries()) assert.deepEqual([(await mesa.share(i))[0].amount, (await mesa.share(i))[1].collateralToken], [$(a.cantidad), a.token]);
   await hecho(usdc.mint(u.mesa, $(75)));
-  assert.deepEqual(await d.mesa.abrirMesa({ vaults: 3, porHora: 30, porDia: 30 }), { nuevas: 24, listas: 24 });
+  assert.deepEqual(await d.mesa.abrirMesa({ vaults: 3, porHora: 30, porDia: 30, aLaVez: 2 }), { nuevas: 24, listas: 24 });
   await d.mesa.revisarSitio();
   const pedir = (m) => deVisitante({ datos, m, ahora: Date.now() + mas });
   assert.deepEqual(pedir({}).shares.map((a) => a.reason), ACCIONES_MESA.map(() => null));

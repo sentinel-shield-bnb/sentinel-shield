@@ -93,7 +93,7 @@ export function cantidadAdelanto(p, { cantidad = null } = {}, azar = 0.5, decima
   if (x > tope) x = tope;
   return (x / centimo) * centimo;
 }
-const VERSION = "0.24.1";
+const VERSION = "0.25.0";
 
 /**
  * What the next rescue of a loan may take, in the loan's currency: what brings it back from its trigger to its

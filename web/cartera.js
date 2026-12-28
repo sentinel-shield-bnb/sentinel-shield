@@ -100,18 +100,19 @@
   /** What the passkey signed to open the wallet: half of what it takes to work out that key later (averiguar). */
   let vista = null;
 
-  const abierta = async ({ id, secreto, publica, firma, nombre, usuario }, direccionDe) => {
+  const abierta = async ({ id, secreto, publica, firma, nombre, usuario, agente }, direccionDe) => {
     const clave = await claveDe(secreto), direccion = direccionDe(clave);
     const antes = todas().find((x) => x.id === id) || {}, p = publica == null ? antes.publica : publica;
     vista = firma ? { id, r: firma.response } : null;
     // whose passkey it is, for the device: it says so each time that it opens the wallet
     const u = usuario || (firma && firma.response.userHandle && firma.response.userHandle.byteLength ? b64(firma.response.userHandle) : antes.usuario);
-    guardar({ ...antes, id, direccion, ...(p == null ? {} : { publica: p }), ...(u ? { usuario: u } : {}), ...(nombre ? { nombre } : {}) });
+    guardar({ ...antes, id, direccion, ...(p == null ? {} : { publica: p }), ...(u ? { usuario: u } : {}), ...(nombre ? { nombre } : {}), ...(agente === undefined ? {} : { agente }) });
     decir();
     return { id, clave, direccion, firma };
   };
-  /** Whether this wallet has an agent of its own: then one Face ID opens both. */
-  const anotarAgente = (si) => { const g = guardada(); if (g && !!g.agente !== si) { const { agente: _, ...x } = g; guardar(si ? { ...x, agente: true } : x); } };
+  /** Whether this wallet has an agent of its own: then one Face ID opens both. Until this is called nobody knows, unless the
+   * wallet was made here: its agent may have been made in another browser. */
+  const anotarAgente = (si) => { const g = guardada(); if (g && g.agente !== si) guardar({ ...g, agente: si }); };
 
   /** Makes a new passkey, and the wallet that comes out of it. `direccionDe` turns a private key into its address. */
   async function crear(direccionDe, nombre) {
@@ -128,7 +129,7 @@
     if (!p || p.enabled === false) throw new Error(NO_PRF);
     // some give the answer with the new passkey, and others want to be asked for it
     const secreto = secretoDe(c), publica = await publicaDe(c);
-    return abierta({ ...(secreto ? { id, secreto } : await preguntar(id)), publica, nombre: suyo, usuario: b64(usuario) }, direccionDe);
+    return abierta({ ...(secreto ? { id, secreto } : await preguntar(id)), publica, nombre: suyo, usuario: b64(usuario), agente: false }, direccionDe);
   }
   /** Opens the wallet again: the one of this device, or the one of whichever passkey its owner chooses. Some browsers
    * forget what a page kept after a week without visiting it, and on another device nothing was kept: the passkey is there. */

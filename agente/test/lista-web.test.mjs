@@ -51,6 +51,12 @@ test("the exchanges: the way each currency takes, the price asked for and the sw
   const g = L.mejor(todos, [sale(63801872410219234n), no, sale(0n), no, sale(63679503021054128n), no, no, no]);
   assert.deepEqual([g.casa.nombre, g.comision, g.sale], ["Uniswap", 500, 63801872410219234n]);
   assert.equal(L.mejor(todos, todos.map(() => no)), null);
+  // how far from Lista's price: on 28 December, at 08:07 UTC, 24.95 USDC of NVIDIA and of Google
+  const lejos = (sale, precio) => L.distancia({ n: 2495n * 10n ** 16n, sale, precio });
+  assert.equal(lejos(180916179403770500n, 137392n * 10n ** 33n).toFixed(1), "0.4");
+  assert.equal(lejos(77911609887502060n, 287452527546100606223705740278889850094n).toFixed(1), "11.4");
+  assert.ok(lejos(95000000000000000n, 287452527546100606223705740278889850094n) < -8);
+  for (const [sale, precio] of [[0n, 1n], [1n, 0n]]) assert.equal(lejos(sale, precio), null);
   const s = new Interface(["function multicall(uint256 deadline,bytes[] data) payable returns (bytes[])", "function exactInput((bytes path,address recipient,uint256 amountIn,uint256 amountOutMinimum)) payable returns (uint256)"]);
   for (const { casa, r } of [todos[0], todos[4], { casa: uni, r: L.ruta({ casa: uni, accion: x, comision: 500, con: "USDT" }) }]) {
     const t = L.cambiar({ casa, r, n: 25n * E18, minimo: 6n, quien: YO, hasta: 1_800_000_000, valor: 9n });
@@ -59,6 +65,18 @@ test("the exchanges: the way each currency takes, the price asked for and the sw
     assert.equal(t.data, s.encodeFunctionData("multicall", [1_800_000_000n, [s.encodeFunctionData("exactInput", [[r, YO, 25n * E18, 6n]])]]));
   }
   for (const a of [...L.CASAS.flatMap((k) => [k.precios, k.router]), ...Object.values(L.DINERO).map((d) => d.token)]) assert.equal(getAddress(a), a, "checksummed");
+});
+
+test("the gas that a transaction is signed with: some to spare, and what there is when there is little", () => {
+  const precio = 50_000_000n, g = (gas, hay) => L.gasQueCabe({ precio, gas, hay });
+  assert.deepEqual({ ...g(100_000n, E18) }, { precioGas: 55_000_000n, gas: 130_000n });
+  // a visitor at the desk, on 28 December: 0.00012 BNB to begin with, three transactions done and the money still to give back
+  const queda = 120_000_000_000_000n - 1_343_733n * 55_000_000n;
+  assert.ok(queda < (690_000n * 13n / 10n) * 55_000_000n);
+  assert.deepEqual({ ...g(690_000n, queda) }, { precioGas: precio, gas: 897_000n });
+  assert.deepEqual({ ...g(690_000n, 700_000n * precio) }, { precioGas: precio, gas: 700_000n });
+  for (const hay of [689_999n * precio, 0n, -1n]) assert.throws(() => g(690_000n, hay), /insufficient funds/);
+  assert.match(L.porque(new Error("insufficient funds for gas")), /not enough BNB/);
 });
 
 test("one market per share, amounts as people type them, and what a loan would be", () => {

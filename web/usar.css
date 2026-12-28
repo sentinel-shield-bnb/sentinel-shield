@@ -41,6 +41,8 @@
 .acciones label:has(:disabled) { opacity: 0.36; cursor: default; }
 .acciones input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
 #prestado .pasos:not(:empty) { margin-top: 14px; }
+.avance { height: 4px; margin: 14px 0 12px; border-radius: 2px; background: var(--raya); overflow: hidden; }
+.avance i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--luz); transition: width 0.5s linear; }
 #suya > summary { display: none; }
 #suya.mirar { margin: 16px 0; }
 #suya.mirar > summary { display: list-item; }

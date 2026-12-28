@@ -86,6 +86,13 @@ test("a wallet made on an iPhone can have an agent, and so can one that its brow
   const nueva = await navegador(llave, guardado).crear(direccionDe);
   assert.equal(JSON.parse(guardado.get("shield.pasaporte")).publica, publica);
   assert.equal(llave.miradas, 0, "the new passkey isn't asked for anything else");
+  // made here a moment ago, it has no agent; opened where nobody has seen it, it may have one that was made somewhere else
+  const suAgente = (m) => JSON.parse(m.get("shield.pasaporte")).agente, otro = new Map(), alli = navegador(llave, otro);
+  assert.equal(suAgente(guardado), false);
+  await alli.abrir(direccionDe, { cualquiera: true });
+  assert.equal(suAgente(otro), undefined);
+  for (const si of [true, false]) { alli.anotarAgente(si); await alli.abrir(direccionDe); assert.equal(suAgente(otro), si); }
+  llave.miradas = 0;
   // as version 0.24.1 left them on an iPhone: the wallet, without its key
   const { publica: _, ...sin } = JSON.parse(guardado.get("shield.pasaporte"));
   guardado.set("shield.pasaporte", JSON.stringify({ ...sin, agente: true }));

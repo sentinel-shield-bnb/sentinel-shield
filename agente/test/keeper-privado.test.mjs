@@ -6,8 +6,8 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { AbiCoder, Interface, Wallet, getAddress } from "ethers";
-import { FABRICA, GAS_ENVIO_PRIVADO, Keeper, motivo } from "../src/keeper.mjs";
+import { AbiCoder, Contract, Interface, Transaction, Wallet, getAddress } from "ethers";
+import { FABRICA, GAS_ENVIO_PRIVADO, Keeper, MESA, motivo } from "../src/keeper.mjs";
 
 const FAB = "0x93C4565eBB6996BC030525E4a87787A46AdDefED";
 const USDT = "0x55d398326f99059fF775485246999027B3197955";
@@ -185,4 +185,56 @@ test("a node that is down fails at once, one of another chain is refused, and ea
     k.cerrar();
     srv.close();
   }
+});
+
+const DESK = getAddress("0x" + "de".repeat(20)), VISITANTE = getAddress("0x" + "77".repeat(20)), iMesa = new Interface(MESA.abi);
+/** A keeper whose node is played: what it is asked, what it is sent, and what a block has. */
+function conNodo() {
+  const k = keeperDe(), n = { preguntas: [], bloque: new Map(), numero: 7, precio: 50_000_000n, alEnviar: () => {} };
+  k.proveedor = {
+    send: async (m) => (n.preguntas.push(m), `0x${n.precio.toString(16)}`),
+    getTransactionCount: async (a, t) => (n.preguntas.push(`count ${t}`), n.numero),
+    broadcastTransaction: async (cruda) => n.alEnviar(cruda),
+    getTransactionReceipt: async (h) => n.bloque.get(h) ?? null,
+  };
+  return { k, n, c: new Contract(DESK, MESA.abi, k.cartera()), entra: (h, status = 1) => n.bloque.set(h, { status, logs: [] }) };
+}
+
+test("the opening of an account is signed with what was read before, and whoever waits for it has it first", async () => {
+  const { k, n, c, entra } = conNodo(), turno = await k.leerTurno();
+  assert.deepEqual([turno.numero, turno.precio], [7, 50_000_000n]);
+  n.preguntas.length = 0;
+  let dada = null;
+  n.alEnviar = () => { assert.ok(dada); throw new Error("already known"); };
+  const { hash, r } = await k.enviarRapido(c, "open", [VISITANTE, 1], { value: 5n, gas: 320_000n, turno, alFirmar: (cruda, h) => { dada = cruda; entra(h); } });
+  assert.deepEqual(n.preguntas, [], "nobody waits for a question to the node");
+  assert.equal(r.status, 1);
+  const tx = Transaction.from(dada);
+  assert.deepEqual([tx.hash, tx.from, tx.to, tx.nonce, tx.gasPrice, tx.gasLimit, tx.value, tx.chainId, tx.data], [hash, k.direccion(), DESK, 7, 55_000_000n, 320_000n, 5n, 56n, iMesa.encodeFunctionData("open", [VISITANTE, 1])]);
+  await assert.rejects(k.enviarRapido(c, "open", [VISITANTE, 1], { gas: 320_000n, alFirmar: (cruda, h) => entra(h, 0) }), /reverted/);
+});
+
+test("the keeper sends one transaction at a time, and what was read serves until it sends another", async () => {
+  const { k, n, c, entra } = conNodo(), turno = await k.leerTurno(), orden = [];
+  const rescate = k.enFila(async () => { orden.push("rescue"); await new Promise((ok) => setTimeout(ok, 30)); n.numero = 8; orden.push("it is in"); throw new Error("and it failed"); });
+  const abre = k.enviarRapido(c, "open", [VISITANTE, 1], { gas: 320_000n, turno, alFirmar: (cruda, h) => { orden.push(Transaction.from(cruda).nonce); entra(h); } });
+  await assert.rejects(rescate, /it failed/);
+  await abre;
+  assert.deepEqual(orden, ["rescue", "it is in", 8]);
+});
+
+test("an opening that no block takes is signed again, and only one of the two can ever get in", async () => {
+  const { k, n, c, entra } = conNodo(), args = [VISITANTE, 1];
+  let vistas = [];
+  const anota = (cruda, h) => { const { nonce, gasPrice } = Transaction.from(cruda); vistas.push({ nonce, gasPrice, h }); };
+  // the first one gets in after all
+  const u = await k.enviarRapido(c, "open", args, { gas: 320_000n, esperaMs: 0, alFirmar: (cruda, h) => { anota(cruda, h); if (vistas.length === 2) entra(vistas[0].h); } });
+  assert.deepEqual(vistas.map((x) => x.nonce), [7, 7]);
+  assert.ok(vistas[1].gasPrice >= (vistas[0].gasPrice * 5n) / 4n, "the node only takes the place of one for a better price");
+  assert.equal(u.hash, vistas[0].h);
+  // its number was spent by somebody else's order: it can't get in any more, and the next one has its own
+  vistas = [];
+  const v = await k.enviarRapido(c, "open", [VISITANTE, 2], { gas: 320_000n, esperaMs: 0, alFirmar: (cruda, h) => { anota(cruda, h); if (vistas.length === 1) n.numero = 9; else entra(h); } });
+  assert.deepEqual(vistas.map((x) => x.nonce), [7, 9]);
+  assert.equal(v.hash, vistas[1].h);
 });

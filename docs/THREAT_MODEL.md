@@ -1,6 +1,6 @@
 # Shield threat model
 
-This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.25.0. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). Since 24 December 2026 it does, and [the enclave's page](https://shield.h10xindex.xyz/enclave.html) lets anyone check it.
+This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.25.1. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). Since 24 December 2026 it does, and [the enclave's page](https://shield.h10xindex.xyz/enclave.html) lets anyone check it.
 
 Short version: **Shield hides who is defended, with how much and by which rules, until the moment it defends. It never puts the owner's money in a place where anyone but the owner's own loan can use it.** What it does not hide, and what still has to be trusted, is listed in [Residual risks](#7-residual-risks) without softening.
 
@@ -312,7 +312,7 @@ Then it words the policy from the policy itself. If anything does not match, the
 **R25. Strangers take loans with our money.** While it is open, the desk lends whoever asks some 25 dollars for half an hour, and Shield stands behind the loan if they want it to.
 - *What they could get out of it:* no more than a bad trade. Whoever moved the exchange's price could have the account buy or sell up to 5 % worse than Lista's price, five times at most, with 25 to 35 dollars each time. The pools' own fees cost more than that.
 - *What it costs the owner:* the gas, what the exchanges keep, and a dollar or two of the reserve for each rescue, which end up at the desk. A share could also fall so fast that Lista sold it before Shield paid, and then what is lost is the liquidator's discount.
-- *What it says of the reserve:* that it had those dollars. Each rescue shows its payment and its vault, as any other. The desk closes by itself with the reserve near what the owner's loan needs, and says «not right now» without saying why.
+- *What it says of the reserve:* that it had those dollars. Each rescue shows its payment and its vault, as any other. The desk closes by itself with the reserve, or the keeper's BNB, near what the owner's loan needs, and says «not right now» without saying why.
 - *How many:* one at a time and once each, unless the owner says otherwise, and so many an hour, a day and in all. «Each» is a wallet, and a browser: whoever made new ones could come back and keep the place taken, not take anything. An account that nobody is looking at gives its place up in six minutes.
 - *What it says of the visitor:* their address, and that they are trying Shield. The wallet that the page makes is new. The enclave knows the address it lends to, and keeps it with the trial.
 - The accounts and their loans are public and easy to find, since the desk makes them. Only what is behind each one isn't, until it pays.
@@ -343,8 +343,8 @@ Then it words the policy from the policy itself. If anything does not match, the
 | --- | --- |
 | Deployed factory bytecode equals this repository's | Source verified on BscScan and Sourcify (exact match); `npm test` in `contracts/` recompiles the standard JSON input and compares byte for byte |
 | A vault can only repay or refund | 14 contract tests against Lista's real Moolah code, including 200 random repayment amounts, and random sequences of everybody's actions over the same code ([SECURITY.md](SECURITY.md)) |
-| Each person reaches their own agent only, signs rules that pay nobody else, and is defended with their own money | `agente/test/personas.test.mjs`, 12 tests: the phone's real channel and checks against the enclave's real server, and payments that are cut, refused or repeated |
-| ZEC is sold only for a rescue, for what it takes and with a floor, and a sale whose answer is lost is never made twice | `agente/test/garantia.test.mjs`, 21 tests |
+| Each person reaches their own agent only, signs rules that pay nobody else, and is defended with their own money | `agente/test/personas.test.mjs`, 16 tests: the phone's real channel and checks against the enclave's real server, and payments that are cut, refused or repeated |
+| ZEC is sold only for a rescue, for what it takes and with a floor, and a sale whose answer is lost is never made twice | `agente/test/garantia.test.mjs`, 22 tests |
 | Payments outside the policy are refused | Refused on mainnet by the Agent API; agent tests against an in-memory API |
 | Every agent payment is provable | Proof checked against NEAR Intents' transparency log (mainnet: 7 events, tree of 17,056) |
 | The owner's phone recomputes what the passkey signs | `agente/test/dueno-web.test.mjs`: the page's challenges and policy hashes equal NEAR's SDK; links the agent really prints pass; seventeen kinds of tampering (rules, nonce, policy, revision, agent, action, challenge, message, type, a hash tucked into a nested field, a missing vault…) turn signing off |

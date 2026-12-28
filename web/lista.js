@@ -44,11 +44,16 @@
     const ida = con === 'USDT' ? [u, comision, accion] : [d, casa.puente[con], u, comision, accion];
     return camino(vender ? ida.reverse() : ida);
   }
+  /** What to ask an exchange, to know what `n` would give by the way `r`. */
+  const cuanto = (casa, r, n) => ({ to: casa.precios, data: '0x' + A.selector('quoteExactInput(bytes,uint256)') + A.palabra(64n) + A.palabra(n) + octetos(r) });
   /** Every way to swap `n`: what to ask, one question each, to compare the answers. */
   const caminos = ({ accion, con, n, vender = false }) => CASAS.flatMap((casa) => casa.comisiones.map((comision) => {
     const r = ruta({ casa, accion, comision, con, vender });
-    return { casa, comision, r, to: casa.precios, data: '0x' + A.selector('quoteExactInput(bytes,uint256)') + A.palabra(64n) + A.palabra(n) + octetos(r) };
+    return { casa, comision, r, ...cuanto(casa, r, n) };
   }));
+  /** How far an exchange is from Lista's own price, in %, when `n` buys `sale` shares there: over it when it asks more.
+   * `precio` is Lista's, as its contract gives it. Null if one of them gives none. */
+  const distancia = ({ n, sale, precio }) => (n > 0n && sale > 0n && precio > 0n ? (Number(n) / Number(sale) / (Number(precio) / 1e36) - 1) * 100 : null);
   /** Of those, the one that gives most: `respuestas` are [{ok, data}], in the same order. Null if none gives anything. */
   function mejor(todos, respuestas) {
     let m = null;
@@ -62,6 +67,19 @@
   function cambiar({ casa, r, n, minimo, quien, hasta, valor = 0n }) {
     const uno = A.selector('exactInput((bytes,address,uint256,uint256))') + A.palabra(32n) + A.palabra(128n) + A.palabra(quien) + A.palabra(n) + A.palabra(minimo) + octetos(r);
     return { to: casa.router, value: valor, data: '0x' + A.selector('multicall(uint256,bytes[])') + A.palabra(BigInt(hasta)) + A.palabra(64n) + A.palabra(1n) + A.palabra(32n) + octetos(uno) };
+  }
+
+  /**
+   * The gas a transaction is signed with: a third more than what it is worked out to take, at a price a little over the
+   * node's. BNB Chain wants all of it to be there beforehand, and gives back what isn't used. Whoever has little left can
+   * do with less than that, down to what it takes and no less.
+   */
+  function gasQueCabe({ precio, gas, hay }) {
+    let precioGas = (precio * 11n) / 10n, tope = (gas * 13n) / 10n;
+    if (precioGas * tope > hay) precioGas = precio;
+    if (precioGas * tope > hay) tope = hay > 0n && precioGas > 0n ? hay / precioGas : 0n;
+    if (tope < gas) throw new Error('insufficient funds for gas');
+    return { precioGas, gas: tope };
   }
 
   // ----- reading
@@ -117,5 +135,5 @@
     return m ? `The contract says no: ${m[1].trim()}.` : t.slice(0, 200) || 'It did not work, and nobody says why.';
   }
 
-  global.shieldLista = { CASAS, DINERO, params, aprobar, lista, ruta, caminos, mejor, cambiar, conMayusculas, saldo, permiso, numero, atomico, mercados, cuentas, porque };
+  global.shieldLista = { CASAS, DINERO, params, aprobar, lista, ruta, cuanto, caminos, distancia, mejor, cambiar, gasQueCabe, conMayusculas, saldo, permiso, numero, atomico, mercados, cuentas, porque };
 })(typeof window !== 'undefined' ? window : globalThis);

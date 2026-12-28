@@ -268,7 +268,7 @@ export function deVisitante({ datos, m, ahora = Date.now() }) {
     const p = visita(datos, m.id);
     return { trial: p && visitaPublica(p), ...(m.ask === undefined ? {} : { asked: true }) };
   }
-  return m?.to !== undefined ? pedirCuenta({ datos, to: m.to, share: m.share, ahora }) : sitioEnMesa({ datos, ahora });
+  return m?.to !== undefined ? pedirCuenta({ datos, to: m.to, share: m.share, gas: m.gas, ahora }) : sitioEnMesa({ datos, ahora });
 }
 
 /**

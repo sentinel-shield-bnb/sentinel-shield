@@ -189,7 +189,7 @@ async function abrir() {
     if (!w) throw e;
     canal = yo = null;
     // the enclave has never seen this passkey, or doesn't know it any more
-    if (/not one this enclave knows/.test(e.message)) { W.anotarAgente(false); desviar(false); } else sola();
+    if (/not one this enclave knows/.test(e.message)) { W.anotarAgente(false); sinEllo = null; desviar(false); } else sola();
   }
   return w;
 }
@@ -532,8 +532,9 @@ function si(cambia, id, hacerlo) {
 }
 function pintar() {
   const k = E.cadena, hay = suyo(), suya = !!(k && k.propia), mia = suya || hay || (ajena() && haciendo);
-  // one that has an agent, and has come in by another door (prestado.js)
-  if (suya && !hay && !canal && !ocupado && (W.guardada() || {}).agente) sinEllo = sinEllo || "This wallet has an agent.";
+  // one that has an agent and has come in by another door (prestado.js), or that may have one: this browser doesn't know
+  const g = suya && !hay && !canal && !ocupado && !sinEllo && W.guardada();
+  if (g && g.agente !== false) sinEllo = g.agente ? "This wallet has an agent." : QUIZA;
   $("privado").hidden = !mia || !(hay || abierto || sinEllo || ocupado);
   // sent straight to it is the only way without an agent; with one, it waits folded
   $("directo").classList.toggle("mirar", !$("privado").hidden);

@@ -29,6 +29,8 @@ export const GAS_RESCATE = 1_200_000n;
  * not charged. */
 export const GAS_ENVIO_PRIVADO = 1_500_000n;
 const HEX32 = /^0x[0-9a-fA-F]{64}$/;
+/** What a node says of a transaction that it has already, or whose number is spent. */
+const YA_ESTA = /already known|nonce too low|known transaction|already exists|nonce has already been used/i;
 
 function guardar(ruta, valor, modo = 0o600) {
   writeFileSync(`${ruta}.tmp`, `${JSON.stringify(valor, null, 2)}\n`, { mode: modo });
@@ -108,12 +110,27 @@ export class Keeper {
   }
 
   /**
+   * One transaction at a time, in the order they are asked for: the number of each is known once the one before is in a
+   * block. The visitors' desk sends its own while a pass is going on.
+   */
+  enFila(f) {
+    const r = (this._fila ?? Promise.resolve()).then(f);
+    this._fila = r.then(() => {}, () => {});
+    this.enviadas = (this.enviadas ?? 0) + 1;
+    return r;
+  }
+
+  /**
    * Sends a contract call. With a private RPC, the signed transaction goes there first, so nobody
    * sees it before a block includes it. If that RPC cannot be reached, or does not get it included in
    * time and the call would still succeed, the same signed transaction goes to the public network
    * (it cannot run twice: same nonce, same hash).
    */
-  async enviar(contrato, metodo, args) {
+  enviar(contrato, metodo, args) {
+    return this.enFila(() => this.enviarUna(contrato, metodo, args));
+  }
+
+  async enviarUna(contrato, metodo, args) {
     if (!this.envio) {
       const tx = await contrato[metodo](...args);
       return { hash: tx.hash, r: await tx.wait(this.confirmaciones), ruta: "public" };
@@ -150,7 +167,7 @@ export class Keeper {
         try {
           await this.proveedor.broadcastTransaction(firmado);
         } catch (e) {
-          if (!/already known|nonce too low|known transaction|nonce has already been used/i.test(String(e?.message ?? e))) throw e;
+          if (!YA_ESTA.test(String(e?.message ?? e))) throw e;
         }
         r = await this.recibo(hash, 180_000);
         if (!r) throw new Error(`transaction ${hash} was not included`);
@@ -165,7 +182,11 @@ export class Keeper {
    * Sends a call that hides nothing, such as those of the visitors' desk: tried first on the node, and then to the
    * public network at once. `tope`: the most gas it may take, for calls that end in somebody else's address.
    */
-  async enviarYa(contrato, metodo, args, { value = 0n, tope = 1_500_000n } = {}) {
+  enviarYa(contrato, metodo, args, o = {}) {
+    return this.enFila(() => this.enviarYaUna(contrato, metodo, args, o));
+  }
+
+  async enviarYaUna(contrato, metodo, args, { value = 0n, tope = 1_500_000n } = {}) {
     await this.comprobarRed();
     const w = this.cartera();
     try {
@@ -178,6 +199,63 @@ export class Keeper {
       return { hash: tx.hash, r };
     } finally {
       w.reset(); // the next one counts from what the chain says
+    }
+  }
+
+  /** What it takes to sign without asking anybody anything: this wallet's next number and the price of gas. It serves until
+   * something else is sent. */
+  async leerTurno() {
+    const direccion = this.direccion(), enviadas = this.enviadas ?? 0;
+    const [precio, numero] = await Promise.all([this.proveedor.send("eth_gasPrice", []), this.proveedor.getTransactionCount(direccion, "pending")]);
+    return { direccion, enviadas, numero, precio: BigInt(precio) };
+  }
+
+  /**
+   * Sends a call that hides nothing, signed with what `turno` read beforehand: whoever is waiting for it gets it at once
+   * (`alFirmar`) and can take it to the chain themselves, with no need to go round by the mixnet as this does. `gas`: what it
+   * may take, that isn't asked either. If no block has it soon it is signed again, with what the chain says then and the same
+   * number, so that only one of the two can ever get in.
+   */
+  enviarRapido(contrato, metodo, args, { value = 0n, gas, turno = null, alFirmar = () => {}, esperaMs = 20_000 }) {
+    return this.enFila(async () => {
+      const w = this.cartera(), pet = await contrato[metodo].populateTransaction(...args), hechas = [];
+      const probar = async (numero, precio, ms) => {
+        const cruda = await w.signer.signTransaction({ to: pet.to, data: pet.data, value, nonce: numero, gasPrice: precio, gasLimit: gas, chainId: this.cadena, type: 0 });
+        hechas.push(keccak256(cruda));
+        alFirmar(cruda, hechas.at(-1));
+        // whoever was waiting for it may have taken it already. If the node doesn't want it, no block will have it
+        await this.proveedor.broadcastTransaction(cruda).catch((e) => { if (/insufficient funds/i.test(String(e?.message ?? e))) throw new Error("the keeper is out of BNB"); });
+        return this.reciboDe(hechas, ms);
+      };
+      try {
+        // this one is the last that `enviadas` has counted: what was read serves if nothing else was sent in between
+        const sirve = turno && turno.precio > 0n && turno.direccion === this.direccion() && turno.enviadas + 1 === this.enviadas;
+        const t = sirve ? turno : await this.leerTurno(), precio = (t.precio * 11n) / 10n;
+        let x = await probar(t.numero, precio, esperaMs);
+        if (!x) {
+          // with its number spent by another one it can't get in any more, and the next takes a new one
+          const gastado = (await this.proveedor.getTransactionCount(t.direccion, "latest")) > t.numero, y = await this.leerTurno();
+          const mas = (y.precio * 11n) / 10n, menos = (precio * 5n) / 4n;
+          x = (gastado && (await this.reciboDe(hechas, Math.min(5000, esperaMs)))) || (await probar(gastado ? y.numero : t.numero, mas > menos ? mas : menos, 90_000));
+        }
+        if (!x) throw new Error(`transaction ${hechas.at(-1)} was not included`);
+        if (x.r.status !== 1) throw new Error(`transaction ${x.hash} reverted`);
+        return x;
+      } finally {
+        w.reset();
+      }
+    });
+  }
+
+  /** The receipt of whichever of these gets into a block first, asked for every second. */
+  async reciboDe(hashes, ms) {
+    for (const fin = Date.now() + ms; ;) {
+      for (const hash of hashes) {
+        const r = await this.proveedor.getTransactionReceipt(hash).catch(() => null);
+        if (r) return { hash, r };
+      }
+      if (Date.now() > fin) return null;
+      await new Promise((ok) => setTimeout(ok, 1000));
     }
   }
 

@@ -35,7 +35,7 @@ async function montar({ dinero = 80, reserva = 20n, presupuesto = "20" } = {}) {
   const io = { decir: (t) => salida.push(String(t)), preguntar: async () => { const e = [...salida].reverse().find((l) => l.startsWith(`${ORIGEN}/dueno.html#`)); return e.endsWith("#registro") ? registrar(llave) : firmarEnlace(e, llave); } };
   const datos = mkdtempSync(join(tmpdir(), "shield-mesa-")), web = mkdtempSync(join(tmpdir(), "shield-mesa-web-"));
   // what the chain says, as the test leaves it
-  const c = { abiertas: ACCIONES_MESA.map(() => 0), dinero, cuentas: new Map(), llamadas: [], falla: null, sinPrestar: new Set(), sinPrecio: new Set(), host: quien(999), t: Date.parse("2026-12-28T10:00:00Z") };
+  const c = { abiertas: ACCIONES_MESA.map(() => 0), dinero, cuentas: new Map(), llamadas: [], falla: null, sinPrestar: new Set(), sinPrecio: new Set(), leido: 0, preguntas: 0, host: quien(999), t: Date.parse("2026-12-28T10:00:00Z") };
   const deMercado = (id) => ACCIONES_MESA.find((a) => a.mercado === id);
   const plan = (args) => {
     const de = (k) => args[args.indexOf(k) + 1], x = c.cuentas.get(de("--prestatario").toLowerCase()), a = deMercado(de("--mercado")), L = LLTV[a.simbolo], l = x?.ltv ?? 0, va = l >= L - 2.5;
@@ -49,7 +49,9 @@ async function montar({ dinero = 80, reserva = 20n, presupuesto = "20" } = {}) {
   const saldos = new Map(), recibo = (nombre, args) => ({ logs: [{ address: DESK, ...iMesa.encodeEventLog(nombre, args) }] });
   const keeper = {
     moolah: quien(5), direccion: () => c.host, anteriores: () => [], cartera: () => null, contratos: () => ({ fabrica: "0x" + "fa".repeat(20), fabrica_version: 2 }),
-    proveedor: { getFeeData: async () => ({ gasPrice: 50_000_000n }), getBalance: async () => c.bnb ?? 0n },
+    enviadas: 0,
+    leerTurno: async () => (c.leido++, { direccion: c.host, enviadas: keeper.enviadas, numero: 3 + keeper.enviadas, precio: 50_000_000n }),
+    enviarRapido: async (contrato, metodo, args, { alFirmar, turno, ...o }) => { keeper.enviadas++; c.turno = turno; alFirmar(`0xf8${turno.numero}`); await c.alFirmar?.(); return keeper.enviarYa(contrato, metodo, args, o); },
     desplegarMesa: async (x) => { c.desplegada = x; return { mesa: DESK, tx: "0x" + "aa".repeat(32), bloque: 5, gas: 1n }; },
     direccionSellada: async ({ sello }) => getAddress("0x" + keccak256(sello).slice(-40)),
     saldoEn: async (v) => saldos.get(v.toLowerCase()) ?? 0n,
@@ -81,6 +83,7 @@ async function montar({ dinero = 80, reserva = 20n, presupuesto = "20" } = {}) {
       case "accountAt": return [cuentaDe(...a)];
       case "balanceOf": return [String(to) === USDC ? BigInt(c.dinero) * E18 : 0n];
       case "host": return [c.host];
+      case "getEthBalance": return [c.gas ?? E18];
       case "TIME": return [1800n];
       case "finished": return x ? [Boolean(x.fin)] : null;
       case "deadline": return x ? [BigInt(x.plazo)] : null;
@@ -92,7 +95,7 @@ async function montar({ dinero = 80, reserva = 20n, presupuesto = "20" } = {}) {
       default: throw new Error(f);
     }
   };
-  d.mesa.leerVarias = async (l) => l.map(([to, i, f, a]) => responde(to, i, f, a));
+  d.mesa.leerVarias = async (l) => (c.preguntas++, l.map(([to, i, f, a]) => responde(to, i, f, a)));
   d.ponerModo("real");
   const pedir = (m) => deVisitante({ datos, m, ahora: c.t });
   return { falsa, ag, d, mesa: d.mesa, datos, web, salida, c, cuentaDe, pedir, pasa: (ms) => { c.t += ms; }, politica: () => [...falsa.agentes.values()][0].politica };
@@ -211,7 +214,7 @@ test("a visit from beginning to end: the account, Shield behind it only if it is
   const m = await abierta();
   const p = await dentro(m, 1);
   assert.deepEqual([p.estado, p.numero, p.accion, p.cuenta], ["open", 1, "TSLAB", m.cuentaDe(0, 0)]);
-  assert.deepEqual(m.c.llamadas[0], ["open", DESK, quien(1), "0", 120_000_000_000_000n]);
+  assert.deepEqual(m.c.llamadas[0], ["open", DESK, quien(1), "0", 160_000_000_000_000n]);
   const donde = m.c.cuentas.get(p.cuenta.toLowerCase());
   // over the line, and nobody has asked for Shield: nothing happens
   donde.ltv = 74.2;
@@ -258,6 +261,77 @@ test("a visit from beginning to end: the account, Shield behind it only if it is
   const e = estadoEnclave({ datos: m.datos, servicio: { hijo: null, falta: () => [], lineas: [] } }).mesa;
   assert.deepEqual([e.mesa, e.abierta, e.han, e.defendidas, e.dentro], [DESK, true, 1, 1, 0]);
   assert.deepEqual(e.acciones.slice(0, 2), [{ simbolo: "TSLAB", nombre: "Tesla", cantidad: "25", vaults: 5, motivo: null }, { simbolo: "NVDAB", nombre: "NVIDIA", cantidad: "25", vaults: 5, motivo: null }]);
+});
+
+test("whoever comes in doesn't wait for the mixnet: the opening is signed with what was read before, and their page has it at once", async () => {
+  const m = await abierta({ dinero: 200 }), pide = (n, mas = {}) => m.pedir({ to: quien(n), share: "NVDAB", ...mas }).trial;
+  const p = pide(1), antes = [m.c.preguntas, m.c.leido];
+  m.c.alFirmar = () => {
+    assert.deepEqual([m.c.preguntas, m.c.leido], antes, "nothing is asked between the order and the signature");
+    const t = m.pedir({ id: p.id }).trial;
+    assert.deepEqual([t.state, t.raw, t.account], ["opening", "0xf83", m.cuentaDe(1, 0)]);
+    // its account may be on the chain by now, and its visitor in it: what they ask for is kept
+    assert.equal(m.pedir({ id: p.id, ask: "defend" }).asked, true);
+  };
+  await m.mesa.atender();
+  assert.deepEqual([m.pedir({ id: p.id }).trial.state, m.pedir({ id: p.id }).trial.raw], ["open", null]);
+  assert.ok(!JSON.stringify(visita(m.datos, p.id)).includes("0xf83"), "it is of no use any more");
+  await m.mesa.atender();
+  assert.ok(m.pedir({ id: p.id }).trial.defended);
+  // it was looked again as soon as it was open, and that serves for the next one
+  m.c.alFirmar = null;
+  await dentro(m, 2, "NVDAB");
+  assert.deepEqual([m.c.turno.numero, m.c.abiertas[1]], [4, 2]);
+  // something else has been sent since, or it was too long ago: it is read again
+  for (const cambia of [() => { m.d.keeper.enviadas++; }, () => m.pasa(4 * 60_000)]) {
+    const leido = m.c.leido, q = pide(3 + m.c.abiertas[1]);
+    cambia();
+    m.c.alFirmar = () => assert.equal(m.c.leido, leido + 1);
+    await m.mesa.atender();
+    assert.equal(visita(m.datos, q.id).estado, "open");
+    m.c.alFirmar = null;
+    await m.mesa.revisarSitio();
+  }
+  // whoever says that they have BNB isn't given any
+  pide(9, { gas: true });
+  await m.mesa.atender();
+  assert.equal(m.c.llamadas.filter(([x]) => x === "open").at(-1)[4], 0n);
+});
+
+test("a pass takes its time, and visitors are attended while it goes on; only one rescue is paid at once", async () => {
+  const m = await abierta(), pausa = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const { id } = m.pedir({ to: quien(1), share: "TSLAB" }).trial;
+  let acaba;
+  const pasada = m.mesa.mientras(new Promise((ok) => { acaba = ok; }));
+  for (let i = 0; i < 40 && visita(m.datos, id).estado !== "open"; i++) await pausa(100);
+  assert.equal(visita(m.datos, id).estado, "open", "the pass hasn't ended");
+  // the owner's loan is being saved: the visitor's is seen, and waits for its turn
+  let suelta;
+  const suyo = m.d.aSuTurno(() => new Promise((ok) => { suelta = ok; }));
+  m.c.cuentas.get(m.cuentaDe(0, 0).toLowerCase()).ltv = 74.2;
+  m.pedir({ id, ask: "defend" });
+  for (let i = 0; i < 40 && !visita(m.datos, id).rescate; i++) await pausa(100);
+  await pausa(300);
+  assert.deepEqual([visita(m.datos, id).rescate.estado, m.falsa.retiradas.length], ["seen", 0]);
+  suelta();
+  await suyo;
+  for (let i = 0; i < 40 && visita(m.datos, id).rescate.estado !== "done"; i++) await pausa(100);
+  assert.deepEqual([visita(m.datos, id).rescate.estado, m.falsa.retiradas.length], ["done", 1]);
+  acaba();
+  await pasada;
+  await assert.rejects(m.mesa.mientras(Promise.reject(new Error("what the pass says"))), /what the pass says/);
+  // a look that began before another one says nothing after it
+  const lento = m.mesa.leerVarias;
+  let sigue;
+  m.mesa.leerVarias = async (l) => { const r = await lento(l); await new Promise((ok) => { sigue = ok; }); return r; };
+  const viejo = m.mesa.revisarSitio();
+  await pausa(20);
+  m.mesa.leerVarias = lento;
+  m.c.dinero = 7;
+  await m.mesa.revisarSitio();
+  sigue();
+  await viejo;
+  assert.equal(JSON.parse(readFileSync(join(m.datos, "mesa-sitio.json"), "utf8")).dinero, 7);
 });
 
 test("each share is defended by its own limit, with several in at once", async () => {
@@ -320,6 +394,13 @@ test("places: as many as the desk's money, each share's vaults, Lista and the re
   assert.deepEqual(porAccion(justa.pedir({})), { ...todasCon(null), SPCXB: "closed" });
   await dentro(justa, 2);
   assert.equal(justa.pedir({}).reason, "closed");
+  // the gas of the owner's rescues comes first too: five of them, and what one visitor takes
+  const seca = await abierta();
+  for (const [bnb, dice] of [[550_000_000_000_000n, null], [530_000_000_000_000n, "closed"]]) {
+    seca.c.gas = bnb;
+    await seca.mesa.revisarSitio();
+    assert.equal(seca.pedir({}).reason, dice);
+  }
   // three times a day for the same wallet
   const vuelve = await abierta({ dinero: 200, porHora: 9, reserva: 40n });
   for (let i = 0; i < 3; i++) { const p = await dentro(vuelve, 1); vuelve.c.acaba(p.cuenta); vuelve.pasa(40_000); await vuelve.mesa.atender(); }

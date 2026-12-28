@@ -93,7 +93,7 @@ export function cantidadAdelanto(p, { cantidad = null } = {}, azar = 0.5, decima
   if (x > tope) x = tope;
   return (x / centimo) * centimo;
 }
-const VERSION = "0.25.0";
+const VERSION = "0.25.1";
 
 /**
  * What the next rescue of a loan may take, in the loan's currency: what brings it back from its trigger to its
@@ -393,9 +393,21 @@ export class Defensa {
    * the record. `p` is the plan it follows; `que`, "rescue", "manual" with an amount the owner gave, or
    * "guest" from a guest's link, who follows it step by step (`alPaso`). `soloDolares`: for somebody else, so
    * it is paid whole and with the dollars at hand, or not at all. */
-  async rescate(x, { repago, token, m, motivo, p, que = "rescue", todo = false, adelanto = null, soloDolares = que === "guest", alPaso = () => {} }) {
+  rescate(x, o) {
+    return this.aSuTurno(() => this.pagarRescate(x, o));
+  }
+
+  /** One rescue at a time, whoever's the loan is: the visitors' are looked at while a pass is going on. */
+  aSuTurno(f) {
+    const r = (this._turno ?? Promise.resolve()).then(f);
+    this._turno = r.then(() => {}, () => {});
+    return r;
+  }
+
+  /** `sinPagar`: this vault has never been sent anything, so there is no need to ask what it holds. */
+  async pagarRescate(x, { repago, token, m, motivo, p, que = "rescue", todo = false, adelanto = null, soloDolares = que === "guest", alPaso = () => {}, sinPagar = false }) {
     // a rescue is due: the first time the vault's balance is asked, and to the private RPC first
-    const saldo = await this.keeper.saldoEn(x.vault, token, { privado: true });
+    const saldo = sinPagar ? 0n : await this.keeper.saldoEn(x.vault, token, { privado: true });
     let falta = repago > saldo ? repago - saldo : 0n;
     let corto = 0n;
     let luego = 0n;
@@ -1236,21 +1248,27 @@ export class Defensa {
     }
   }
 
+  /** Everything that is looked at once a minute. It never throws. */
+  async pasada() {
+    await this.mirarSalida();
+    try {
+      await this.ciclo();
+    } catch (err) {
+      this.agente.decir(`ERROR in the pass: ${describirError(err)}`);
+    }
+    await this.mesa.revisarSitio();
+    await this.gente?.vuelta();
+    this.alLado();
+  }
+
   async bucle({ cadaMs = 60_000, parar = () => false } = {}) {
     this.cerrarPerdidos();
     await this.mesa.retomar();
     this.agente.decir(`Shield automatic defense: ${this.prestamos().length} loans, ${this.modoEn()} mode, one pass every ${cadaMs / 1000} s`);
     while (!parar()) {
       const t0 = this.ahora();
-      await this.mirarSalida();
-      try {
-        await this.ciclo();
-      } catch (err) {
-        this.agente.decir(`ERROR in the pass: ${describirError(err)}`);
-      }
-      await this.mesa.revisarSitio();
-      await this.gente?.vuelta();
-      this.alLado();
+      // through the mixnet a pass takes half a minute, and the visitors at the desk don't wait for it
+      await this.mesa.mientras(this.pasada());
       const fin = Date.now() + Math.max(1000, cadaMs - (this.ahora() - t0));
       while (Date.now() < fin && !parar()) {
         await new Promise((r) => setTimeout(r, Math.min(1000, Math.max(1, fin - Date.now()))));

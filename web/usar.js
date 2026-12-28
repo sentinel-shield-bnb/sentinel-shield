@@ -97,8 +97,8 @@
   });
   /** With a wallet that a passkey opened, the page itself signs, and sends it through a public node. */
   async function firmarAqui(quien, clave, { to, data, value }) {
-    const [nonce, precio, gas] = await Promise.all([rpc('eth_getTransactionCount', [quien, 'pending']), rpc('eth_gasPrice', []), rpc('eth_estimateGas', [{ from: quien, to, data, value: hex(value) }])]);
-    const { cruda, hash } = window.shieldEvm.firmar({ clave, cadena: 56, nonce: BigInt(nonce), precioGas: (BigInt(precio) * 11n) / 10n, gas: (BigInt(gas) * 13n) / 10n, a: to, valor: value, datos: data });
+    const [nonce, precio, gas, bnb] = await Promise.all([rpc('eth_getTransactionCount', [quien, 'pending']), rpc('eth_gasPrice', []), rpc('eth_estimateGas', [{ from: quien, to, data, value: hex(value) }]), rpc('eth_call', [{ to: P.MULTICALL, data: A.llamada('getEthBalance(address)', quien) }, 'latest'])]);
+    const { cruda, hash } = window.shieldEvm.firmar({ clave, cadena: 56, nonce: BigInt(nonce), ...L.gasQueCabe({ precio: BigInt(precio), gas: BigInt(gas), hay: BigInt(bnb) - BigInt(value) }), a: to, valor: value, datos: data });
     // if one node took it and its answer got lost, the other one says that it knows it already
     await rpc('eth_sendRawTransaction', [cruda]).catch((e) => { if (!/already known|known transaction|already exists/i.test(e.message)) throw e; });
     return hash;
@@ -879,7 +879,7 @@
    * has, or the practice one. */
   function pintarArriba() {
     const b = $('b-arriba'), [w] = carteras.values();
-    b.hidden = !!E.cadena;
+    b.hidden = !!E.cadena || !!E.viene; // while the money of a trial is on its way, there is no other wallet to open
     b.textContent = hayPasaporte ? (W.guardada() ? 'Open wallet' : 'Create wallet') : w ? 'Connect' : 'Practise';
     E.arriba = hayPasaporte ? () => { otraMas = false; return nueva(); } : w ? () => conectar(w) : ensayar;
   }
@@ -1043,5 +1043,5 @@
   if (a) { $('direccion').value = a; mirar(a); }
   if (location.hash === '#practice') ensayar();
 
-  window.shieldUsar = { porOtroCamino: (f) => { via = f; }, E, el, $, num, dos, usd, cto, corta, enlace, pausa, quieto, rpc, enBnb, irABnb, entrar, salir, leer, pintar, abrir, firmar, fallo, cuentas, guion, carteras, conPasaporte, direccionDe, CON, puedeLlave, nueva, qr, copiar, nombre, enFrase, respaldo, semana };
+  window.shieldUsar = { porOtroCamino: (f) => { via = f; }, E, el, $, num, dos, usd, cto, corta, enlace, pausa, quieto, rpc, enBnb, irABnb, entrar, salir, leer, pintar, abrir, firmar, fallo, cuentas, guion, carteras, conPasaporte, direccionDe, CON, puedeLlave, nueva, pintarNueva, qr, copiar, nombre, enFrase, respaldo, semana };
 })();

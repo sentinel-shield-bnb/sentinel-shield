@@ -16,7 +16,7 @@ import { Contract, Interface, Wallet, getAddress, solidityPacked } from "ethers"
 import { Aviso, describirError } from "./agente.mjs";
 import { MONEDAS, monedaDeToken } from "./config.mjs";
 import { RESTO_RESERVA } from "./invitados.mjs";
-import { MESA, motivo as porque } from "./keeper.mjs";
+import { GAS_RESCATE, MESA, motivo as porque } from "./keeper.mjs";
 import { aAtomico, deAtomico } from "./politica.mjs";
 
 const HORA = 3600_000;
@@ -54,6 +54,8 @@ const POR_FIRMA = 40;
 const PERDIDA_MS = 5 * 60_000;
 /** How often the loans that Shield is behind are looked at, and the rest. */
 const MIRAR_MS = 7000;
+/** And how often it is seen whether a visitor has asked for something. */
+const TURNO_MS = 700;
 const REPASAR_MS = 30_000;
 /** An account whose time is up is closed from here, unless its visitor did it. */
 const CORTESIA_MS = 20_000;
@@ -61,9 +63,17 @@ const CORTESIA_MS = 20_000;
  * few seconds while it is in sight, and what the server writes down of that is good to within `ANOTAR_MS`. */
 const AUSENTE_MS = 6 * 60_000;
 const ANOTAR_MS = 20_000;
-/** What a visitor's own transactions take, all of them, and between what limits it is given to them. */
-const GAS_VISITANTE = 2_400_000n;
+/** What a visitor's own transactions take, and between what limits it is given to them. The four of them burn some 1.95
+ * million, but a wallet has to have all that it signs for beforehand, and the last one is signed for almost a million: with
+ * 2.4 there was too little left to give the money back. */
+const GAS_VISITANTE = 3_200_000n;
 const REGALO = { min: 80_000_000_000_000n, max: 600_000_000_000_000n };
+/** What opening an account may take. It took 194,922 on BNB Chain, for the first one of a share and a visitor with no BNB. */
+const GAS_ABRIR = 320_000n;
+/** The keeper's BNB that no visitor takes: the gas of five rescues of the owner's loan. */
+const RESTO_GAS = 5n * GAS_RESCATE;
+/** What is read for the next opening is good for this long, if the keeper sends nothing in between. */
+const LISTO_MS = 3 * 60_000;
 const ID = /^[A-Za-z0-9_-]{22}$/;
 const DIRECCION = /^0x[0-9a-fA-F]{40}$/;
 
@@ -165,8 +175,8 @@ export function sitioEnMesa({ datos, ahora = Date.now() }) {
   return responde(true, l.includes(null) ? null : l.includes("full") ? "full" : "closed", wait, por);
 }
 
-/** Somebody wants to try it, with this address of theirs and this share. */
-export function pedirCuenta({ datos, to, share, ahora = Date.now() }) {
+/** Somebody wants to try it, with this address of theirs and this share. `gas`: they have BNB enough already. */
+export function pedirCuenta({ datos, to, share, gas = false, ahora = Date.now() }) {
   const s = sitioEnMesa({ datos, ahora });
   if (typeof to !== "string" || !DIRECCION.test(to) || /^0x0{40}$/.test(to)) return { ...s, reason: "address" };
   const visitante = getAddress(to.toLowerCase());
@@ -182,7 +192,7 @@ export function pedirCuenta({ datos, to, share, ahora = Date.now() }) {
   const elegida = s.shares.find((a) => a.symbol === share);
   if (!elegida || elegida.reason) return { ...s, reason: elegida ? elegida.reason : "share" };
   if (suyas.filter((p) => ahora - Date.parse(p.pedido) < DIA).length >= 3) return { ...s, reason: "yours" };
-  const p = { id: randomBytes(16).toString("base64url"), visitante, accion: elegida.symbol, pedido: new Date(ahora).toISOString() };
+  const p = { id: randomBytes(16).toString("base64url"), visitante, accion: elegida.symbol, pedido: new Date(ahora).toISOString(), ...(gas === true ? { gas } : {}) };
   mkdirSync(carpeta(datos), { recursive: true, mode: 0o700 });
   guardar(join(carpeta(datos), `${p.id}.json`), p);
   return { ...s, trial: visitaPublica({ estado: "asked", ...p }) };
@@ -190,7 +200,8 @@ export function pedirCuenta({ datos, to, share, ahora = Date.now() }) {
 
 /** What a visitor asks for later, with the number of their trial: Shield behind the loan, or a look at it now. */
 export function pedirAlgo({ datos, id, que }) {
-  if (!["defend", "look"].includes(que) || visita(datos, id)?.estado !== "open") return false;
+  // whoever took the opening to the chain themselves (`raw`) may ask before the enclave has seen it there
+  if (!["defend", "look"].includes(que) || !["open", "opening"].includes(visita(datos, id)?.estado)) return false;
   writeFileSync(join(carpeta(datos), `${id}.${que}`), "", { mode: 0o600 });
   return true;
 }
@@ -200,6 +211,8 @@ export function visitaPublica(p) {
   const r = p.rescate;
   return {
     id: p.id, state: p.estado, visitor: p.visitante, share: p.accion, number: p.numero ?? null, account: p.cuenta ?? null, deadline: p.plazo ?? null, openTx: p.tx ?? null,
+    // the opening, signed by the keeper: the page can take it to the chain itself, and sooner than through the mixnet
+    raw: p.estado === "opening" ? p.cruda ?? null : null,
     defended: p.defendida ?? null,
     rescue: r ? { state: r.estado, steps: r.pasos, ...(r.estado === "done" ? { vault: r.vault, paymentTx: r.tx_pago, rescueTx: r.tx_rescate, nearOperation: r.op, asset: r.moneda, repaid: r.repagado, debtBefore: r.deuda_antes, debtAfter: r.deuda_despues } : {}) } : null,
     closeTx: p.tx_cierre ?? null, closedBy: p.cerrada_por ?? null, left: Boolean(p.se_fue),
@@ -207,7 +220,7 @@ export function visitaPublica(p) {
 }
 
 // ----- the defense's half
-const iMultis = new Interface(["function aggregate3((address target,bool allowFailure,bytes callData)[]) payable returns ((bool success,bytes returnData)[])"]);
+const iMultis = new Interface(["function aggregate3((address target,bool allowFailure,bytes callData)[]) payable returns ((bool success,bytes returnData)[])", "function getEthBalance(address) view returns (uint256)"]);
 export const iMoolah = new Interface([
   "function position(bytes32,address) view returns (uint256 supplyShares,uint128 borrowShares,uint128 collateral)",
   "function market(bytes32) view returns (uint128 totalSupplyAssets,uint128 a,uint128 totalBorrowAssets,uint128 totalBorrowShares,uint128 b,uint128 c)",
@@ -255,7 +268,7 @@ export class Mesa {
   /** Writes down how a visit goes, for its page to read. */
   anotar(p, estado, mas = {}) {
     Object.assign(p, mas, { estado, movido: new Date(this.ahora()).toISOString() });
-    const { id, visitante, accion, pedido, ...va } = p;
+    const { id, visitante, accion, pedido, gas, ...va } = p;
     guardar(join(carpeta(this.datos), `${id}.va.json`), va);
   }
 
@@ -348,13 +361,15 @@ export class Mesa {
   async revisarSitio() {
     const m = leerMesa(this.datos);
     if (!m || !this.keeper) return;
-    const t = this.ahora();
+    const t = this.ahora(), yo = (this._vez = (this._vez ?? 0) + 1);
     if (t - this._barrido > HORA) await this.barrer();
     if (!m.abierta) return this.mirarDinero(m, t);
-    let sitio = { cerrada: true };
+    let sitio = { cerrada: true }, listo = null;
     try {
-      const { abiertas, mas: [anfitrion, dinero, ...lista] } = await this.abiertasDe(m, [
-        [m.mesa, iDesk, "host"], [MONEDAS[m.moneda].token, iToken, "balanceOf", [m.mesa]],
+      // with the rest, what the next account will take to be opened: whoever asks for it doesn't wait for these questions
+      const turno = this.keeper.leerTurno().catch(() => null);
+      const { abiertas, mas: [anfitrion, dinero, bnb, ...lista] } = await this.abiertasDe(m, [
+        [m.mesa, iDesk, "host"], [MONEDAS[m.moneda].token, iToken, "balanceOf", [m.mesa]], [MULTICALL, iMultis, "getEthBalance", [this.keeper.direccion()]],
         ...m.acciones.flatMap((a) => [[this.keeper.moolah, iMoolah, "market", [a.mercado]], [this.keeper.moolah, iMoolah, "getPrice", [params(a)]]]),
       ]);
       if (!anfitrion || !dinero) throw new Error("the node doesn't know the desk");
@@ -371,10 +386,15 @@ export class Mesa {
       const hay = Number(saldos?.disponible?.[m.moneda] ?? 0) - RESTO_RESERVA - enCurso;
       const dia = politica?.usage?.budget?.daily;
       const queda = dia?.limit_usd && dia.remaining_usd != null ? Number(dia.remaining_usd) - Number(dia.limit_usd) / 2 - enCurso : hay;
-      sitio = { cerrada: this.defensa.modo() !== "real", dinero: Number(deAtomico(dinero[0], 18)), reserva: Math.max(0, Math.min(hay, queda)), vaults, presta };
+      const gas = await turno, sinGas = gas && bnb && bnb[0] < (RESTO_GAS + GAS_ABRIR + GAS_VISITANTE + GAS_RESCATE) * gas.precio;
+      sitio = { cerrada: this.defensa.modo() !== "real" || Boolean(sinGas), dinero: Number(deAtomico(dinero[0], 18)), reserva: Math.max(0, Math.min(hay, queda)), vaults, presta };
+      listo = { t, abiertas, turno: gas };
     } catch (e) {
       this.decir(`The desk could not be looked at: ${describirError(e)}`);
     }
+    // somebody has begun to look after this did, and what they see is newer
+    if (yo !== this._vez) return;
+    this._listo = listo;
     anotarSitio(this.datos, sitio, t);
   }
 
@@ -395,9 +415,20 @@ export class Mesa {
     this.decir("The visitors' desk answers to the new keeper now.");
   }
 
+  /** The visitors are attended while a pass is going on too: this ends when it does. */
+  async mientras(pasada) {
+    let fin = false;
+    const p = Promise.resolve(pasada).finally(() => { fin = true; }), acaba = p.catch(() => {});
+    while (!fin) {
+      await Promise.race([acaba, new Promise((ok) => setTimeout(ok, TURNO_MS))]);
+      if (!fin) await this.atender();
+    }
+    return p;
+  }
+
   /**
-   * Between two passes, every second: the orders of the visitors, one at a time, and the loans that Shield is behind.
-   * It never throws. Returns whether it did something long, and then the next pass comes at once.
+   * Every second: the orders of the visitors, one at a time, and the loans that Shield is behind. It never throws.
+   * Returns whether it did something long, and then the next pass comes at once.
    */
   async atender() {
     if (!this.keeper || !leerMesa(this.datos)) return false;
@@ -434,16 +465,19 @@ export class Mesa {
     try {
       const m = leerMesa(this.datos), c = this.contrato(m), i = m.acciones.findIndex((a) => a.simbolo === p.accion), a = m.acciones[i];
       if (!a) throw new Aviso(`the desk has no ${p.accion}`);
-      const n = (await this.abiertasDe(m)).abiertas[a.simbolo];
+      // what the last look left ready, unless the keeper has sent something since
+      const l = this._listo, listo = l?.turno && this.ahora() - l.t < LISTO_MS && l.turno.enviadas === (this.keeper.enviadas ?? 0) ? l : null;
+      const n = (listo ?? (await this.abiertasDe(m))).abiertas[a.simbolo];
       const x = esperan(leerCuentas(this.datos)).find((y) => y.accion === a.simbolo && y.n === n);
       if (!x) throw new Aviso(`the next account for ${a.nombre} has no sealed vault: «trial open» signs more`);
       const numero = cuantas(visitas(this.datos)) + 1;
       this.anotar(p, "opening", { cuenta: x.prestatario });
-      const [precio, tiene] = await Promise.all([this.keeper.proveedor.getFeeData().then((f) => f.gasPrice ?? 0n), this.keeper.proveedor.getBalance(p.visitante)]);
-      const justo = precio * GAS_VISITANTE, value = justo < REGALO.min ? REGALO.min : justo > REGALO.max ? REGALO.max : justo;
-      const { hash, r } = await this.keeper.enviarYa(c, "open", [p.visitante, i], { value: tiene >= value ? 0n : value });
+      const turno = listo?.turno ?? (await this.keeper.leerTurno());
+      const justo = turno.precio * GAS_VISITANTE, value = p.gas ? 0n : justo < REGALO.min ? REGALO.min : justo > REGALO.max ? REGALO.max : justo;
+      const { hash, r } = await this.keeper.enviarRapido(c, "open", [p.visitante, i], { value, gas: GAS_ABRIR, turno, alFirmar: (cruda) => this.anotar(p, "opening", { cruda }) });
       const ev = r.logs.filter((l) => getAddress(l.address) === getAddress(m.mesa)).map((l) => c.interface.parseLog(l)).find((e) => e?.name === "Opened");
       if (Number(ev?.args.share) !== i || Number(ev.args.number) !== n || getAddress(ev.args.account) !== getAddress(x.prestatario)) throw new Error("the desk opened another account than the one expected");
+      delete p.cruda;
       this.anotar(p, "open", { numero, entro: new Date(this.ahora()).toISOString(), plazo: new Date(Number(ev.args.deadline) * 1000).toISOString(), tx: hash });
       guardarCuenta(this.datos, { ...x, visita: numero });
       this.decir(`Visitor ${numero}: ${a.cantidad} USDC of the desk lent for ${m.minutos} minutes, to buy ${a.nombre}, in ${x.prestatario}`);
@@ -488,11 +522,14 @@ export class Mesa {
       const m = monedaDeToken(q.prestado.token), repago = BigInt(q.repago_raw), cuanto = Number(deAtomico(repago, m.decimales));
       paso("seen", { ltv: q.ltv_pct });
       if (cuanto > TOPE_PRUEBA) throw new Aviso(`it would take ${q.repago} ${m.simbolo}, more than any visitor's loan should`);
-      const saldos = await this.defensa.leerSaldos({ yaMismo: true });
-      if (!x.revelado && !(Number(saldos?.disponible?.[m.clave] ?? 0) - cuanto >= RESTO_RESERVA)) throw new Aviso("the reserve has to be kept for its owner's loan");
       const motivo = `Visitor ${p.numero}'s loan: LTV ${q.ltv_pct} %, over its ${q.disparo_pct} % trigger: repay ${q.repago} ${m.simbolo} to go back to ${q.objetivo_pct} %`;
-      this.decir(motivo);
-      const u = await this.defensa.rescate(x, { repago, token: q.prestado.token, m, p: q, motivo, soloDolares: true, alPaso: paso });
+      const u = await this.defensa.aSuTurno(async () => {
+        // asked for once its turn has come: another rescue may have just been paid. Without an answer, what it was some minutes ago
+        const dolares = await this.agente.balance().then((b) => b.dolares, () => this.defensa._saldos?.disponible);
+        if (!x.revelado && !(Number(dolares?.[m.clave] ?? 0) - cuanto >= RESTO_RESERVA)) throw new Aviso("the reserve has to be kept for its owner's loan");
+        this.decir(motivo);
+        return this.defensa.pagarRescate(x, { repago, token: q.prestado.token, m, p: q, motivo, soloDolares: true, alPaso: paso, sinPagar: !p.fallos && !p.rescate?.pasos?.paying });
+      });
       x.ultima = u;
       guardarCuenta(this.datos, x);
       this.defensa._saldos = null;

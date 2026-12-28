@@ -2,6 +2,17 @@
 
 What changed in each version of Shield.
 
+## 0.25.1 (28 Dec 2026)
+
+- The visitors' desk is open on mainnet, and its first visit went all the way: 25 USDC lent, NVIDIA's share bought, a loan on Lista taken to its limit, Shield's rescue and the money back, in 3 minutes and 40 seconds ([the transactions](docs/EVIDENCE.md)). What follows comes from that visit, and from a rehearsal of it against BNB Chain just before.
+- Coming in is a matter of seconds. That visitor waited 52 for their account: until the pass over the owner's loans was over, and then for ten questions through the mixnet, one after another. Now visitors are attended while a pass goes on, the opening is signed with what had been read beforehand, and their own page takes it to BNB Chain. It is seen as soon that a loan has gone too far, which took 37 seconds.
+- While the money comes the page counts the seconds, says that it is on its way and asks not to leave. Whoever loads the page again finds it.
+- A new wallet has gas enough to give the money back. A wallet has to have beforehand all the gas that it signs for, and with what the desk gave there was too little left for the last step. The desk gives a third more, and the page signs with what there is.
+- A share isn't offered while its exchange is more than 4.5 % away from Lista's price. The contract wouldn't buy it, and whoever chose it took the place for nothing. That morning it was Google's, 11 % over.
+- The keeper sends one transaction at a time, and only one rescue is paid at a time, whoever's the loan is. The desk also closes by itself before its visitors take the gas that the owner's rescues need.
+- A wallet whose agent was made in another browser says that it may have one, and how to open it. Before, the page showed nothing but the wallet's own address, in sight of everybody, and money meant for the private balance was sent there.
+- The step that takes the loan too far says what is going to happen, and that there is nothing to lose.
+
 ## 0.25.0 (28 Dec 2026)
 
 - The visitors' desk takes one person at a time, and each of them once, so some 26 dollars are enough to have it open. The next one comes in when the money is back at the desk. Whoever goes away for six minutes gives their place up, unless a rescue is on its way. Whoever waits is told how long at the most, and the page says when it is their turn. `trial open --at-once --each` change both numbers.

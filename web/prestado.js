@@ -30,7 +30,7 @@
   };
 
   // ----- the enclave
-  let origen = null, sitio = null;
+  let origen = null, sitio = null; // `sitio`, what there is for a visitor now: `apuntar`
   async function pedir(m) {
     if (!origen) {
       const r = await fetch('tee-app.json', { cache: 'no-store' });
@@ -42,6 +42,43 @@
     if (r.status === 429) throw new Error('Too many questions at once. Try again in a minute.');
     if (!r.ok) throw new Error('The enclave did not take it. Try again in a minute.');
     return r.json();
+  }
+
+  // ----- the exchange
+  /**
+   * The contract neither buys nor sells more than 5 % away from Lista's price (`MAX_LOSS_BPS`), and there is little money
+   * in some of these pools: whoever moves one can leave it further away than that for a while. A visitor could not buy that
+   * share, or could not sell it at the end, so it isn't offered. The page asks BNB Chain by itself, once a minute.
+   */
+  const CERCA = 4.5, QUEDA = 5n * 10n ** 16n, lejos = new Map();
+  let rutas = null, mirado = 0, mirando = Promise.resolve();
+  async function mirarPrecios() {
+    const s = sitio, k = s && s.desk && s.shares ? U.enBnb(s.desk) : null;
+    if (!k || Date.now() - mirado < 60_000) return;
+    mirado = Date.now();
+    try {
+      if (!rutas || rutas.de !== s.desk) {
+        const r = await k.varias(s.shares.map((a, i) => ({ to: s.desk, data: A.llamada('route(uint256,bool)', i, false) })));
+        rutas = { de: s.desk, l: r.map((x) => {
+          const [router, , largo] = x.ok ? A.palabras(x.data) : [], casa = largo && L.CASAS.find((c) => BigInt(c.router) === router);
+          return casa ? { casa, r: `0x${x.data.slice(194, 194 + 2 * Number(largo))}` } : null; // after the router, where the bytes start and how many they are
+        }) };
+      }
+      const n = s.shares.map((a) => L.atomico(a.amount) - QUEDA), ve = s.shares.map((a, i) => i).filter((i) => rutas.l[i]);
+      const r = await k.varias(ve.flatMap((i) => [{ to: k.contratos.moolah, data: A.llamada('getPrice((address,address,address,address,uint256))', L.params(mercado(s.shares[i]))) }, L.cuanto(rutas.l[i].casa, rutas.l[i].r, n[i])]));
+      const uno = (x) => (x.ok && x.data.length > 2 ? A.palabras(x.data)[0] : 0n);
+      lejos.clear();
+      ve.forEach((i, j) => {
+        const d = L.distancia({ n: n[i], sale: uno(r[2 * j + 1]), precio: uno(r[2 * j]) });
+        if (d === null || Math.abs(d) > CERCA) lejos.set(s.shares[i].symbol, d);
+      });
+    } catch (e) { /* nobody answers: they are all offered, and the contract looks at the price by itself */ }
+  }
+  /** What the enclave says of the place, and what the exchanges do of each share. */
+  function apuntar(r) {
+    for (const a of r.shares || []) if (!a.reason && lejos.has(a.symbol)) a.reason = 'price';
+    if (r.open && !r.reason && r.shares && r.shares.every((a) => a.reason)) r.reason = 'closed';
+    sitio = r;
   }
 
   /** The trial that this browser has going on: its number, whose it is, and the key if the wallet lives in this page. */
@@ -88,32 +125,65 @@
     const t = ['Your wallet', `A contract lends it ${elegida() ? elegida().amount : 25} USDC`, 'BNB Chain has it'];
     $('abriendo').replaceChildren(...t.map((x, k) => el('li', { class: k < i ? 'si' : k === i ? 'ahora' : null }, el('strong', {}, x), el('span', {}, k === i ? dice : ''))));
   }
+  /**
+   * While the money comes: for how long, a bar that never says it is there before it is, and what to do meanwhile, which is
+   * nothing. It is some seconds, or a minute if the mixnet is slow. Returns how to stop it.
+   */
+  function contar() {
+    const t0 = Date.now(), barra = el('i'), t = el('p', { class: 'pista', 'aria-live': 'polite' }), hora = el('b', { class: 'n' });
+    $('avance').replaceChildren(el('div', { class: 'avance' }, barra), t);
+    $('b-prestado').textContent = 'On its way…';
+    $('prestado-t').hidden = true;
+    let dicho = '';
+    const pinta = () => {
+      const s = (Date.now() - t0) / 1000, frase = s < 12 ? 'It is real money, on its way to you. A few seconds.' : s < 60 ? "It is taking a little longer, up to a minute. Don't close or reload this page: it is on its way." : 'It is slow today, and still on its way. If you reload the page, it waits for you.';
+      barra.style.width = `${Math.round(100 * (1 - Math.exp(-s / 9)))}%`;
+      hora.textContent = mmss(s);
+      if (frase !== dicho) { dicho = frase; t.replaceChildren(hora, ` ${frase}`); }
+    };
+    pinta();
+    const reloj = setInterval(pinta, 500);
+    return () => { clearInterval(reloj); $('avance').replaceChildren(); $('prestado-t').hidden = false; };
+  }
   async function empezar(opciones) {
     const b = $('b-prestado');
     if (b.disabled) return;
     b.disabled = true;
     $('prestado-sin').hidden = true;
     U.fallo('');
+    let para = () => {};
     try {
       paso(0, U.CON === 'a passkey' || (opciones && opciones.sinCara) ? '' : U.CON);
       const w = await firmante(opciones);
-      paso(1, 'A few seconds');
+      paso(1);
+      para = contar();
+      E.viene = $('b-nueva').disabled = true;
+      U.pintarNueva();
       const g = guardado(), mia = g && g.quien.toLowerCase() === w.quien.toLowerCase() ? (await pedir({ id: g.id })).trial : null;
       let t = mia && mia.state === 'open' ? mia : null;
       if (!t) {
-        const r = await pedir({ to: w.quien, share: E.elegida });
-        if (r.shares) sitio = r;
+        await mirando;
+        if (lejos.has(E.elegida)) { apuntar(sitio); throw new Error(no({ reason: 'price', shares: sitio.shares })); }
+        const r = await pedir({ to: w.quien, share: E.elegida, gas: await conGas(w.quien) });
+        if (r.shares) apuntar(r);
         if (!r.trial) throw new Error(no(r));
         t = r.trial;
       }
       guardar({ id: t.id, quien: w.quien, ...(w.dePagina ? { clave: w.dePagina } : {}) });
-      for (const t0 = Date.now(); t.state !== 'open'; await pausa(1500)) {
+      // the enclave opens it through the mixnet, that takes its time. It gives the page the transaction too, signed already,
+      // and from here it is in a block in a second or two: nobody has to wait for the enclave to see it there
+      const esta = async () => (await U.rpc('eth_getCode', [t.account, 'latest']).catch(() => '0x')) !== '0x';
+      let llevada = null, hay = false;
+      for (const t0 = Date.now(); t.state !== 'open' && !hay; await pausa(600)) {
         if (t.state === 'failed' || t.state === 'closed' || Date.now() - t0 > 180_000) { guardar(null); throw new Error(NO.failed); }
-        t = (await pedir({ id: t.id })).trial || t;
+        if (t.raw && t.raw !== llevada) { llevada = t.raw; paso(2); await U.rpc('eth_sendRawTransaction', [t.raw]).catch(() => {}); }
+        hay = !!llevada && (await esta());
+        if (!hay) t = (await pedir({ id: t.id })).trial || t;
       }
       paso(2);
       // the public node that answers this page may be a block or two behind
-      for (let i = 0; i < 20 && (await U.rpc('eth_getCode', [t.account, 'latest']).catch(() => '0x')) === '0x'; i++) await pausa(1000);
+      for (let i = 0; i < 20 && !hay; i++) { hay = await esta(); if (!hay) await pausa(1000); }
+      t = abiertaYa(t);
       history.replaceState(null, '', location.pathname);
       $('abriendo').replaceChildren();
       const a = sitio && sitio.shares.find((x) => x.symbol === t.share);
@@ -126,11 +196,25 @@
       const cancelado = e.name === 'NotAllowedError';
       $('prestado-sin').hidden = !cancelado;
       U.fallo(cancelado ? 'It was cancelled, or it took too long. Nothing happened.' : /fetch|load failed|network/i.test(e.message) ? "The enclave doesn't answer. It may be restarting: try again in a minute." : L.porque(e));
-    } finally { b.disabled = false; pintarEntrada(); }
+    } finally { para(); E.viene = b.disabled = $('b-nueva').disabled = false; U.pintarNueva(); pintarEntrada(); }
+  }
+  /** As the page has it from the moment its account exists, though the enclave hasn't seen it on the chain yet. */
+  function abiertaYa(t) {
+    if (t.state !== 'opening') return t;
+    const antes = trial && trial.id === t.id ? trial : null;
+    return { ...t, state: 'open', deadline: t.deadline || (antes && antes.deadline) || new Date(Date.now() + sitio.minutes * 60_000).toISOString() };
+  }
+  /** Whether a wallet has BNB enough for all of it, by what the public node says: then the desk gives it none. */
+  async function conGas(quien) {
+    try {
+      const [precio, hay] = await Promise.all([U.rpc('eth_gasPrice', []), U.rpc('eth_getBalance', [quien, 'latest'])]);
+      return BigInt(hay) >= BigInt(precio) * 3_600_000n;
+    } catch (e) { return false; }
   }
   const probar = (w) => async (tx) => {
     try { return await w.probar(tx); } catch (e) {
-      const t = ERRORES[String((e.data && e.data.data) || e.data || '').slice(2, 10)];
+      const t = /Too little received/i.test(e.message) ? `The exchange is over 5% away from Lista's price for ${U.enFrase(E.m)} now, and the contract doesn't take that. Give the money back and choose another one: this go doesn't count.`
+        : ERRORES[String((e.data && e.data.data) || e.data || '').slice(2, 10)];
       throw t ? new Error(t) : e;
     }
   };
@@ -170,8 +254,8 @@
       await pausa(prisa ? 1500 : 6000);
       if (yo !== vuelta || !trial || !E.cadena || !E.cadena.modo) return;
       if (document.hidden && !prisa) continue;
-      const n = await pedir({ id: trial.id }).then((x) => x.trial).catch(() => null);
-      if (!n || !trial || n.id !== trial.id) continue;
+      const x = await pedir({ id: trial.id }).then((y) => y.trial).catch(() => null), n = x && trial && x.id === trial.id ? abiertaYa(x) : null;
+      if (!n) continue;
       const antes = JSON.stringify([trial.state, trial.defended, trial.rescue]);
       trial = { ...n, defended: n.defended || trial.defended }; // the enclave takes a second to write down that Shield was asked for
       if (JSON.stringify([n.state, trial.defended, n.rescue]) === antes) continue;
@@ -227,7 +311,7 @@
     desde = null;
     const falta = Math.max(0.1, Math.floor(((c.valor * demasiado(E.m)) / d.prestado - d.deuda) * 100) / 100);
     const n = L.atomico(falta.toFixed(2));
-    const b = boton(`Borrow ${dos(falta)} USDC more`, () => U.firmar([{ t: `Borrow ${dos(falta)} USDC more`, tx: () => con('borrow(uint256,uint256)', 0n, n) }], () => {
+    const b = boton(`Go too far: borrow $${dos(falta)} more`, () => U.firmar([{ t: `Borrow ${dos(falta)} USDC more`, tx: () => con('borrow(uint256,uint256)', 0n, n) }], () => {
       desde = Date.now();
       pedir({ id: trial.id, ask: 'look' }).catch(() => {});
       U.pintar();
@@ -235,7 +319,7 @@
     b.disabled = E.ocupado;
     caja.replaceChildren(
       el('p', { class: 'suceso' }, 'Shield is behind it. Look at the public record: nothing says so.'),
-      parrafo('Now take it too far. With this much more you would owe ', el('b', {}, `${(demasiado(E.m) * 100).toFixed(1)}%`), ` of what the shares are worth, and Lista takes them at ${c.lltv.toFixed(0)}%. Nobody in their right mind would leave a loan like that.`), b);
+      parrafo('Now take it too far, on purpose, to see it work. With this much more you would owe ', el('b', {}, `${(demasiado(E.m) * 100).toFixed(1)}%`), ` of what the shares are worth, and Lista takes them at ${c.lltv.toFixed(0)}%. Shield should pay within two minutes. The money is ours: you have nothing to lose.`), b);
   }
 
   /** The rescue, step by step, as the enclave tells it. */
@@ -341,7 +425,7 @@
     const a = elegida(), mas = a && Number(a.amount) > Math.min(...s.shares.map((x) => Number(x.amount)));
     b.textContent = sigue ? 'Go on with our money' : `Try it with $${a.amount} of ours`;
     b.disabled = !sigue && !!s.reason;
-    $('prestado-t').textContent = sigue ? `It is yours for ${mmss(Math.max(0, (Date.parse(g.vivo) - Date.now()) / 1000))} more.` : s.reason ? no(s)
+    $('prestado-t').textContent = sigue ? (Date.parse(g.vivo) ? `It is yours for ${mmss(Math.max(0, (Date.parse(g.vivo) - Date.now()) / 1000))} more.` : 'It is on its way to you, or there already.') : s.reason ? no(s)
       : `${llego ? 'It is your turn: the money is back. ' : ''}Real money, on BNB Chain, lent for ${s.minutes} minutes.${mas ? ` It is more than with the others because Lista lends less against ${U.enFrase(a)}.` : ''} Buy ${U.enFrase(a)} with it, borrow against it, go too far on purpose and watch Shield save the loan. One go each, and if you go away for some minutes it passes to the next one.`;
   }
   /** Somebody who found the place taken, and the page's own title for when they stop waiting. */
@@ -350,18 +434,25 @@
   /** Whether there is a place now, and whether this browser left one half done. */
   async function preguntar() {
     try {
-      sitio = await pedir({});
+      apuntar(await pedir({}));
       const g = guardado();
       if (g) {
         const t = (await pedir({ id: g.id })).trial;
-        if (t && t.state === 'open') guardar({ ...g, vivo: t.deadline });
-        else if (!t || t.state !== 'asked') {
+        // one that was on its way when the page was loaded again is still theirs
+        if (t && ['asked', 'opening', 'open'].includes(t.state)) guardar({ ...g, vivo: t.deadline || 'on its way' });
+        else {
           if (t && t.rescue && t.rescue.state === 'done') otroTurno(); // it was closed while this page was away
           guardar(null);
         }
       }
     } catch (e) { sitio = null; }
-    if (!E.cadena) pintarEntrada();
+    if (E.cadena) return;
+    pintarEntrada();
+    if (!sitio || !sitio.open || tuvo()) return;
+    await (mirando = mirarPrecios());
+    if (E.cadena || !sitio || $('abriendo').hasChildNodes()) return;
+    apuntar(sitio);
+    pintarEntrada();
   }
   $('b-prestado').addEventListener('click', () => { $('fin').hidden = true; empezar(); });
   $('b-sin').addEventListener('click', () => empezar({ sinCara: true }));

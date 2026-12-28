@@ -19,7 +19,8 @@ async function llamar(url, cuerpo) {
   try {
     r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo), cache: "no-store" });
   } catch {
-    throw new Error("The enclave does not answer. It may be restarting: try again in a minute.");
+    // `corte`: what was sent may have got there all the same, as when a phone's owner looks at another app meanwhile
+    throw Object.assign(new Error("The enclave does not answer. It may be restarting: try again in a minute."), { corte: true });
   }
   let j = null;
   try {

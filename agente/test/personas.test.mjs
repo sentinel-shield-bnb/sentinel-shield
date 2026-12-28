@@ -127,6 +127,9 @@ test("one Face ID makes an agent of their own, and the phone checks everything i
     assert.equal((await otro.pedir({ op: "estado" })).yo.agente, r.yo.agente);
     await assert.rejects(m.pedirAgente(otro, llave, 1), /its agent already/);
     await assert.rejects(m.pedirAgente(await m.abrir(), llave, 1), /its agent already/);
+    // a cut connection is not a refusal, and the page can tell: what it sent may have got here
+    m.cerrar();
+    await assert.rejects(otro.pedir({ op: "estado" }), (e) => e.corte === true && /does not answer/.test(e.message));
   } finally { m.cerrar(); }
 });
 
@@ -263,11 +266,18 @@ test("whoever leaves signs the address, and everything goes there; then nothing 
     const { t, llave, bolsa, h } = await m.nuevo(1, 38);
     const suya = "0x" + "ab".repeat(20);
     await assert.rejects(t.pedir({ op: "olvidar" }), /take it out first/);
-    const { tarea } = await t.pedir({ op: "salir", a: suya });
-    assert.equal(tarea.que, "salir");
+    const antes = (await t.pedir({ op: "salir", a: suya })).tarea;
+    assert.equal(antes.que, "salir");
     // the phone sees that it is the address that was typed, letter by letter, and no other
+    assert.equal((await ctx.shieldReto.comprobar(antes.firma, contrato, [suya])).ok, true);
+    assert.equal((await ctx.shieldReto.comprobar(antes.firma, contrato, ["0x" + "cd".repeat(20)])).ok, false);
+    // their phone closed it before they signed, or they loaded the page again: it is asked for again, to another address too
+    const otra = (await t.pedir({ op: "salir", a: "0x" + "cd".repeat(20) })).tarea;
+    assert.equal((await ctx.shieldReto.comprobar(otra.firma, contrato, ["0x" + "cd".repeat(20)])).ok, true);
+    assert.equal((await ctx.shieldReto.comprobar(otra.firma, contrato, [suya])).ok, false);
+    const { tarea } = await t.pedir({ op: "salir", a: suya });
     assert.equal((await ctx.shieldReto.comprobar(tarea.firma, contrato, [suya])).ok, true);
-    assert.equal((await ctx.shieldReto.comprobar(tarea.firma, contrato, ["0x" + "cd".repeat(20)])).ok, false);
+    assert.equal(m.falsa.retiradas.length, 0);
     // while nobody signs, a rescue could still use that money
     assert.equal(existsSync(join(carpetaDe(m.datos, h), "dinero.lock")), false);
     await m.firmar(t, tarea, llave);

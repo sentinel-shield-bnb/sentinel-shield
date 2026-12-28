@@ -137,10 +137,9 @@ export class Keeper {
     }
     const w = this.cartera().signer;
     const pet = await contrato[metodo].populateTransaction(...args);
-    const nonce = await this.proveedor.getTransactionCount(w.address, "pending");
     // the gas limit is set here: left to ethers, it would be estimated on the shared RPC, which would
     // then see the whole transaction before the private RPC sends it
-    const gasLimit = await this.gasPrivado(pet, w.address);
+    const [nonce, gasLimit] = await Promise.all([this.proveedor.getTransactionCount(w.address, "pending"), this.gasPrivado(pet, w.address)]);
     const firmado = await w.signTransaction(await w.populateTransaction({ ...pet, nonce, chainId: this.cadena, gasLimit }));
     const hash = keccak256(firmado);
     let ruta = "private";

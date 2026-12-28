@@ -1292,9 +1292,11 @@ test("a watcher that prints a warning before its answer does not stop the defens
 
 // --- guests' links: small, real rescues from a browser ---------------------------------------------------
 const SANO = { decision: "esperar" };
-async function conInvitado({ usos = 3, vaults = 4, plan = SANO } = {}) {
+/** `hoy`: its clock starts now, for what looks at the real one too: the link would expire some day, and the test with it. */
+async function conInvitado({ usos = 3, vaults = 4, plan = SANO, hoy = false } = {}) {
   const keeper = keeperFalso();
   const x = await conDefensa({ keeper, plan: planDe(plan) });
+  if (hoy) x.avanzar(Date.now() - x.d.ahora());
   x.falsa.saldo = 100n * E18;
   await x.d.proteger({ mercado: MERCADO, prestatario: PRESTATARIO, vaults });
   x.d.ponerModo("real");
@@ -1398,7 +1400,7 @@ test("guests' limits: by link, by hour, and never what the loan needs", async ()
 });
 
 test("a guest's code: only its hash is kept, and a link taken back, expired or made up opens nothing", async () => {
-  const { d, datos, codigo, avanzar, pregunta } = await conInvitado();
+  const { d, datos, codigo, avanzar, pregunta } = await conInvitado({ hoy: true });
   assert.match(codigo, CODIGO);
   assert.ok(!readFileSync(join(datos, "invitados.json"), "utf8").includes(codigo));
   for (const code of ["", "x".repeat(22), `${codigo}x`, null, { a: 1 }]) assert.deepEqual(deInvitado({ datos, m: { code, launch: true }, ahora: d.ahora() }), { valid: false });
@@ -1499,8 +1501,8 @@ test("«guest open»: one signature adds the vaults and the payments an hour, an
 });
 
 test("the enclave's server takes a guest's order, and «guest» makes and takes back the links", async (t) => {
-  const { d, datos, webDir, codigo, pregunta } = await conInvitado();
   // the server has the real clock
+  const { d, datos, webDir, codigo, pregunta } = await conInvitado({ hoy: true });
   anotarAbierto(datos, true);
   const srv = servidorEnclave({ dstack: {}, datos, web: webDir, canal: {}, atender: async () => ({}) });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));

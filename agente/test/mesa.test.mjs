@@ -35,7 +35,7 @@ async function montar({ dinero = 80, reserva = 20n, presupuesto = "20" } = {}) {
   const io = { decir: (t) => salida.push(String(t)), preguntar: async () => { const e = [...salida].reverse().find((l) => l.startsWith(`${ORIGEN}/dueno.html#`)); return e.endsWith("#registro") ? registrar(llave) : firmarEnlace(e, llave); } };
   const datos = mkdtempSync(join(tmpdir(), "shield-mesa-")), web = mkdtempSync(join(tmpdir(), "shield-mesa-web-"));
   // what the chain says, as the test leaves it
-  const c = { abiertas: ACCIONES_MESA.map(() => 0), dinero, cuentas: new Map(), llamadas: [], falla: null, sinPrestar: new Set(), sinPrecio: new Set(), leido: 0, preguntas: 0, host: quien(999), t: Date.parse("2026-12-28T10:00:00Z") };
+  const c = { abiertas: ACCIONES_MESA.map(() => 0), dinero, cuentas: new Map(), llamadas: [], falla: null, sinPrestar: new Set(), sinPrecio: new Set(), leido: 0, preguntas: 0, host: quien(999), t: Date.now() };
   const deMercado = (id) => ACCIONES_MESA.find((a) => a.mercado === id);
   const plan = (args) => {
     const de = (k) => args[args.indexOf(k) + 1], x = c.cuentas.get(de("--prestatario").toLowerCase()), a = deMercado(de("--mercado")), L = LLTV[a.simbolo], l = x?.ltv ?? 0, va = l >= L - 2.5;
@@ -233,7 +233,13 @@ test("a visit from beginning to end: the account, Shield behind it only if it is
   // and over it, a rescue: the watcher is asked without the cover list, for the vault's rules
   donde.ltv = 74.2;
   m.pedir({ id: p.id, ask: "look" });
+  assert.equal(m.mesa.apurado(), true);
+  const antes = m.falsa.peticiones.length;
   assert.equal(await m.mesa.atender(), true);
+  assert.equal(m.mesa.apurado(), false);
+  // each question through the mixnet is time that they wait: the rules once, and the balance is the one that was read before
+  const hecho = m.falsa.peticiones.slice(antes).map((x) => x.ruta.split("/").at(-1));
+  assert.deepEqual(hecho.slice(0, hecho.indexOf("status") + 1), ["policy", "withdraw", "withdraw", "status"]);
   assert.ok(!m.c.args.includes("--cover"));
   const u = m.pedir({ id: p.id }).trial.rescue;
   assert.deepEqual([u.state, u.vault, u.repaid, Object.keys(u.steps)], ["done", x.vault, "1.05", ["seen", "paying", "paid", "done"]]);
@@ -332,6 +338,29 @@ test("a pass takes its time, and visitors are attended while it goes on; only on
   sigue();
   await viejo;
   assert.equal(JSON.parse(readFileSync(join(m.datos, "mesa-sitio.json"), "utf8")).dinero, 7);
+});
+
+test("the next pass waits for a visitor who is being saved, and only for a while", async () => {
+  const m = await abierta(), pasadas = [];
+  m.d.pasada = async () => { pasadas.push(Date.now()); };
+  let dentro = true, fin = false;
+  m.mesa.apurado = () => dentro;
+  const va = m.d.bucle({ cadaMs: 1, parar: () => fin }), pausa = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  await pausa(2600);
+  assert.equal(pasadas.length, 1, "somebody is in");
+  dentro = false;
+  await pausa(1900);
+  assert.ok(pasadas.length >= 2, "nobody is");
+  // two minutes and a half later it goes on, with them in or not
+  const reloj = Date.now;
+  dentro = true;
+  await pausa(1100);
+  const van = pasadas.length;
+  Date.now = () => reloj() + 160_000;
+  try { await pausa(1500); } finally { Date.now = reloj; }
+  assert.ok(pasadas.length > van);
+  fin = true;
+  await va;
 });
 
 test("each share is defended by its own limit, with several in at once", async () => {
@@ -500,11 +529,11 @@ test("once each: whoever has seen their loan saved has had their turn, and whoev
   assert.equal((await visitar(2, { rescate: false })).rescue, null);
   assert.equal((await visitar(2, { rescate: true })).rescue.state, "done");
   assert.equal(m.pedir({ to: quien(2), share: "TSLAB" }).reason, "had");
-  // and one that we couldn't save, with the reserve gone
-  const antes = m.falsa.saldoUsdc;
-  m.falsa.saldoUsdc = 55n * E18 / 10n;
+  // and one that we couldn't save, with the reserve gone: its owner took it out, and it is asked for again after that
+  const antes = m.falsa.saldoUsdc, saca = (n) => { m.falsa.saldoUsdc = n; writeFileSync(join(m.datos, "saldos.viejo"), ""); };
+  saca(55n * E18 / 10n);
   assert.equal((await visitar(3, { rescate: true })).rescue.state, "failed");
-  m.falsa.saldoUsdc = antes;
+  saca(antes);
   await m.mesa.abrirMesa({ vaults: 5, porHora: 20, cadaUno: 2 });
   await m.mesa.revisarSitio();
   assert.equal((await visitar(3, { rescate: true })).rescue.state, "done");
@@ -516,7 +545,9 @@ test("the owner's loan goes first: with the reserve gone, a visitor's rescue isn
   const m = await abierta();
   const p = await dentro(m, 1);
   m.pedir({ id: p.id, ask: "defend" });
+  // another rescue has just been paid
   m.falsa.saldoUsdc = 55n * E18 / 10n;
+  m.d._saldos = null;
   m.c.cuentas.get(p.cuenta.toLowerCase()).ltv = 74.2;
   assert.equal(await m.mesa.atender(), true);
   assert.equal(m.falsa.retiradas.length, 0);

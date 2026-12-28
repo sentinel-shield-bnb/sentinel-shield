@@ -390,7 +390,8 @@
   function limites(propon = false) {
     const d = E.de, t = $('pedir-t'), b = $('b-pedir'), r = $('pido-r');
     const { acciones } = pedido();
-    const con = cuentas(acciones), tope = Math.min((con.maximo * 0.995) / d.prestado - d.deuda, d.hay), min = d.deuda ? 0 : d.minimo;
+    // with money of ours, a little under Lista's limit: any closer and the shares could be sold before Shield paid
+    const con = cuentas(acciones), hasta = E.cadena.modo ? con.valor * E.cadena.modo.hasta : con.maximo * 0.995, tope = Math.min(hasta / d.prestado - d.deuda, d.hay), min = d.deuda ? 0 : d.minimo;
     const cabe = tope >= min && tope > 0;
     r.disabled = $('pido').disabled = !cabe;
     r.min = min.toFixed(2); r.max = Math.max(min, tope).toFixed(2); r.step = '0.01';
@@ -405,6 +406,7 @@
     else if (acciones > d.acciones + 1e-9) t.textContent = `You have ${cto(d.acciones)} shares.`;
     else if (!cabe) t.textContent = d.hay < d.minimo ? `Lista has nothing left to lend against ${enFrase()} right now.` : d.deuda ? "That's all these shares can take." : `Lista lends from ${dos(d.minimo)} ${E.m.loanSymbol}, and lets you borrow up to ${con.lltv.toFixed(0)}% of what the shares are worth. You need about ${usd((d.minimo * d.prestado) / (con.lltv / 100))} of them, and these are ${usd(con.valor)}.`;
     else if (deuda && d.deuda + deuda < d.minimo) t.textContent = `Lista lends from ${dos(d.minimo)} ${E.m.loanSymbol}.`;
+    else if (deuda > tope + 0.005) t.textContent = `Up to ${dos(tope)} ${E.m.loanSymbol}.${E.cadena.modo ? ` Any closer to Lista's limit, and it could sell the shares before Shield has time to pay.` : ''}`;
     else if (!nuevo.limite) t.textContent = `Up to ${dos(tope)} ${E.m.loanSymbol}.`;
     else t.replaceChildren('They can take your shares if ', enFrase(), ' falls ', el('b', { class: nuevo.caida < 10 ? 'alta' : null }, `${nuevo.caida.toFixed(1)}%`), `, to ${usd(nuevo.limite)}. Everyone will see that price.${d.anual == null || d.anual < 0.05 ? '' : ` Lista charges ${d.anual.toFixed(1)}% a year today.`}`);
     dibujar();

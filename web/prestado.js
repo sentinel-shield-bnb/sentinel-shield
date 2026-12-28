@@ -44,6 +44,15 @@
     return r.json();
   }
 
+  /** Asked again when the connection is cut, as a phone does when its owner looks at another app. The enclave gives each wallet
+   * the account that it has already, so nothing comes twice. */
+  async function insistir(m, veces = 8) {
+    for (;;) {
+      try { return await pedir(m); } catch (e) { if (!(e instanceof TypeError) || --veces < 0) throw e; }
+      await pausa(1200);
+    }
+  }
+
   // ----- the exchange
   /**
    * The contract neither buys nor sells more than 5 % away from Lista's price (`MAX_LOSS_BPS`), and there is little money
@@ -159,12 +168,12 @@
       para = contar();
       E.viene = $('b-nueva').disabled = true;
       U.pintarNueva();
-      const g = guardado(), mia = g && g.quien.toLowerCase() === w.quien.toLowerCase() ? (await pedir({ id: g.id })).trial : null;
+      const g = guardado(), mia = g && g.quien.toLowerCase() === w.quien.toLowerCase() ? (await insistir({ id: g.id })).trial : null;
       let t = mia && mia.state === 'open' ? mia : null;
       if (!t) {
         await mirando;
         if (lejos.has(E.elegida)) { apuntar(sitio); throw new Error(no({ reason: 'price', shares: sitio.shares })); }
-        const r = await pedir({ to: w.quien, share: E.elegida, gas: await conGas(w.quien) });
+        const r = await insistir({ to: w.quien, share: E.elegida, gas: await conGas(w.quien) });
         if (r.shares) apuntar(r);
         if (!r.trial) throw new Error(no(r));
         t = r.trial;
@@ -178,7 +187,7 @@
         if (t.state === 'failed' || t.state === 'closed' || Date.now() - t0 > 180_000) { guardar(null); throw new Error(NO.failed); }
         if (t.raw && t.raw !== llevada) { llevada = t.raw; paso(2); await U.rpc('eth_sendRawTransaction', [t.raw]).catch(() => {}); }
         hay = !!llevada && (await esta());
-        if (!hay) t = (await pedir({ id: t.id })).trial || t;
+        if (!hay) t = (await insistir({ id: t.id })).trial || t;
       }
       paso(2);
       // the public node that answers this page may be a block or two behind
@@ -222,13 +231,14 @@
   // ----- what changes in the app when the money is ours
   let trial = null; // what the enclave last said of it
   let desde = null; // since when the visitor waits for the rescue
+  let tenia = null; // the most that this loan has had at Lista, {acciones, deuda}
   const con = (firma, ...x) => ({ to: trial.account, data: A.llamada(firma, ...x) });
   function modo(t, w, a) {
     trial = t;
-    desde = null;
+    desde = tenia = null;
     const m = mercado(a);
     return {
-      mercado: m, propone: propone(m), queda: 5n * 10n ** 16n, w,
+      mercado: m, propone: propone(m), hasta: demasiado(m), queda: 5n * 10n ** 16n, w,
       defendida: () => !!trial.defended,
       aviso: () => [`${m.symbol} is a bStock, a token backed by real ${U.respaldo(m)}. The contract buys it on ${a.exchange} with our money and keeps it: you only decide what it does. It can't leave the contract.`],
       async cotizar(n) {
@@ -280,6 +290,10 @@
   const tx = (h, t) => enlace(`https://bscscan.com/tx/${h}`, t);
   function pintarDefensa(caja) {
     const d = E.de, c = U.cuentas(), r = trial.rescue;
+    // only the end takes shares out of Lista, or pays: with fewer there or nothing owed, and the loan's dollars still here,
+    // Lista has sold them
+    if (!tenia || d.colateral >= tenia.acciones) tenia = { acciones: d.colateral, deuda: d.deuda };
+    if ((d.colateral < tenia.acciones * 0.999 || (d.colateral && !d.deuda)) && num(d.dinero.USDC) > 1 && !(r && ['seen', 'paying', 'paid'].includes(r.state))) return pintarVendido(caja, r && r.state === 'done');
     if (!d.deuda && !(r && r.state === 'done')) { caja.replaceChildren(parrafo('There is nothing to defend yet. Buy the shares and borrow against them first.')); return; }
     if (r && r.state === 'done') return pintarSalvado(caja, r);
     if (r && r.state === 'failed') {
@@ -322,6 +336,16 @@
       parrafo('Now take it too far, on purpose, to see it work. With this much more you would owe ', el('b', {}, `${(demasiado(E.m) * 100).toFixed(1)}%`), ` of what the shares are worth, and Lista takes them at ${c.lltv.toFixed(0)}%. Shield should pay within two minutes. The money is ours: you have nothing to lose.`), b);
   }
 
+  /** The price got to the limit, and Lista sold the shares before anybody paid, or after the one rescue that a visit has. */
+  function pintarVendido(caja, salvado) {
+    const d = E.de, cuesta = (tenia.acciones - d.colateral) * d.precio - (tenia.deuda - d.deuda), n = U.enFrase(E.m);
+    caja.replaceChildren(
+      el('p', { class: 'suceso' }, `Lista sold ${d.deuda ? 'some of ' : ''}your shares${salvado ? '' : ' first'}.`),
+      parrafo(`${n[0].toUpperCase()}${n.slice(1)} fell to the limit of your loan${salvado ? ' again, and Shield pays once for each visit' : trial.defended ? ' before Shield had paid' : ', and Shield was not behind it'}. The money was ours, so it costs you nothing${cuesta > 0.1 ? `, and us some ${usd(cuesta)}: what Lista gives to whoever pays such a loan off` : ''}.`),
+      parrafo('That is what Shield is for. It pays our own loan down points before the limit, and not at the edge, where you had taken this one on purpose.'),
+      boton('Give the money back', () => U.abrir('cerrar')));
+  }
+
   /** The rescue, step by step, as the enclave tells it. */
   function pintarEspera(caja, r, c, ltv) {
     const n = ['seen', 'paying', 'paid', 'done'].indexOf(r ? r.state : '');
@@ -358,6 +382,7 @@
     e.preventDefault();
     if (E.ocupado || !trial) return;
     let hash = null;
+    tenia = null;
     const w = E.cadena.modo.w, enviar = E.cadena.enviar;
     E.cadena.enviar = async (x) => (hash = await enviar(x));
     U.firmar([{ t: 'Pay the loan, sell the shares and give it all back', tx: () => con('finish()') }], () => { pedir({ id: trial.id, ask: 'look' }).catch(() => {}); acabado(hash, w); });

@@ -85,6 +85,28 @@ async function pedir(m) {
     throw e;
   }
 }
+/**
+ * After a cut, whether what was asked for got there: how it goes is asked again, and never the thing itself, that could be
+ * done twice. `hecho`: how it shows in the enclave's answer. A phone cuts the connection when its owner looks at another
+ * app, so the time doesn't count while the page isn't on the screen.
+ */
+async function insiste(e, hecho = () => true, ms = 30_000) {
+  if (!e.corte) throw e;
+  let fin = Date.now() + ms, contesta = false;
+  for (;;) {
+    await pausa(1500);
+    if (document.hidden) { fin = Date.now() + ms; continue; }
+    const r = await pedir({ op: "estado" }).catch((x) => { if (!x.corte) throw x; return null; });
+    if (r && hecho(r)) return r;
+    contesta = contesta || !!r;
+    if (Date.now() > fin) throw contesta ? new Error("The connection was cut before your agent got that, and nothing was done. Try again.") : e;
+  }
+}
+/** Sends money to the wallet, once. */
+function enviarse(m) {
+  const viejos = new Set(yo.pagos.map((x) => x.id));
+  return pedir({ op: "mandar", ...m }).catch((e) => insiste(e, (r) => !!r.yo && r.yo.pagos.some((x) => !viejos.has(x.id))));
+}
 function saber(r) {
   const antes = JSON.stringify(yo), vacia = tengo() < 1;
   yo = r.yo;
@@ -242,14 +264,25 @@ async function firmar(firma, { titulo, reglas, escritas = null, revisar }) {
   $("pv-firma-t").textContent = titulo;
   $("pv-reglas").replaceChildren(...reglas(firma).map((x) => el("li", {}, x)));
   $("pv-aviso").replaceChildren(...String(firma.s || "").split("\n").map((l) => el("p", {}, ...l.split(/(https:\/\/[^\s]+[^\s.,;)])/).map((x) => (/^https:\/\//.test(x) ? enlace(x, x.replace("https://", "")) : x)))));
-  if (!(await responda(`Sign with ${CON}`, "Not now"))) throw Object.assign(new Error("cancelled"), { name: "NotAllowedError" });
-  const cred = await navigator.credentials.get({ publicKey: opcionesDeFirma(firma.o) });
-  return empaquetar({ tipo: "firma", c: firma.c, credential: respuestaDeFirma(cred) });
+  for (let mal = ""; ;) {
+    if (!(await responda(`Sign with ${CON}`, "Not now", mal))) throw Object.assign(new Error("cancelled"), { name: "NotAllowedError" });
+    if (Date.parse(firma.e) < Date.now()) throw new Error("That took too long, and what NEAR gave to sign is no longer good. Ask for it again.");
+    try {
+      const cred = await navigator.credentials.get({ publicKey: opcionesDeFirma(firma.o) });
+      return empaquetar({ tipo: "firma", c: firma.c, credential: respuestaDeFirma(cred) });
+    } catch (e) {
+      if (e.name !== "NotAllowedError") throw e;
+      // a phone closes it by itself now and then, and what there was to sign is still good
+      mal = "Your device closed it before the end, and nothing was signed. Try again.";
+    }
+  }
 }
-/** Waits for one of the two buttons under what is asked. */
-async function responda(si, no) {
+/** Waits for one of the two buttons under what is asked. `mal`: what went wrong the last time. */
+async function responda(si, no, mal = "") {
   $("b-firmar").textContent = si;
   $("b-no-firmar").textContent = no;
+  $("pv-firma-mal").textContent = mal;
+  $("pv-firma-mal").hidden = !mal;
   $("pv-firma").hidden = false;
   pintar();
   $("pv-firma").scrollIntoView({ block: "nearest", behavior: U.quieto ? "auto" : "smooth" });
@@ -257,19 +290,20 @@ async function responda(si, no) {
     return await new Promise((ok) => { $("b-firmar").onclick = () => ok(true); $("b-no-firmar").onclick = () => ok(false); });
   } finally { $("pv-firma").hidden = true; pintar(); }
 }
-/** Follows a task until it ends: what the enclave asks for on the way is signed or answered here. */
+/** Follows a task until it ends: what the enclave asks for on the way is signed or answered here. If an answer is lost, the
+ * task goes on: what comes next is in the following one. */
 async function terminar(r, como) {
   while (r.tarea && !r.tarea.fin) {
     if (r.tarea.firma) {
       const bloque = await firmar(r.tarea.firma, como);
       if (como.firmada) como.firmada();
-      r = await pedir({ op: "firma", bloque });
+      r = await pedir({ op: "firma", bloque }).catch((e) => insiste(e));
     } else if (r.tarea.pregunta) {
       $("pv-firma-t").textContent = r.tarea.pregunta;
       $("pv-reglas").replaceChildren();
       $("pv-aviso").replaceChildren();
-      r = await pedir({ op: "respuesta", si: await responda("Yes", "No") });
-    } else { await pausa(1500); r = await pedir({ op: "estado" }); }
+      r = await pedir({ op: "respuesta", si: await responda("Yes", "No") }).catch((e) => insiste(e));
+    } else { await pausa(1500); r = await pedir({ op: "estado" }).catch((e) => insiste(e)); }
   }
   if (r.tarea && !r.tarea.fin.ok) throw new Error(r.tarea.fin.error);
   return r;
@@ -297,7 +331,7 @@ async function hacer() {
     paso(0, "A few seconds");
     await hablar();
     paso(1);
-    const r = await pedir({ op: "crear", credential_id: g.id, public_key: g.publica, wallet });
+    const r = await pedir({ op: "crear", credential_id: g.id, public_key: g.publica, wallet }).catch((e) => insiste(e, (x) => !!x.tarea));
     if (r.tarea && r.tarea.firma) paso(2);
     await terminar(r, {
       titulo: `These are its rules. Only ${CON} can change them.`,
@@ -311,6 +345,7 @@ async function hacer() {
         return !q.bien || q.otros.length || f.o.allowCredentials.some((c) => c.id !== g.id) ? "These rules would let the agent do more than it should." : null;
       },
     });
+    if (!yo) throw new Error("It didn't get to the end. Try again.");
     de = wallet;
     if (otra) anotarLlave(wallet, { ...g, agente: true });
     $("pv-pasos").replaceChildren();
@@ -419,7 +454,7 @@ function traer(v) {
       const k = E.cadena, habia = num(E.de.dinero.USDC), viejos = new Set(yo.pagos.map((x) => x.id)), luz = await despierta();
       try {
         cuenta("Asking it");
-        await pedir({ op: "mandar", cantidad: v, cuando: "ya", gas }).catch((e) => { throw new Error(dice(e)); });
+        await enviarse({ cantidad: v, cuando: "ya", gas }).catch((e) => { throw new Error(dice(e)); });
         cuenta("A minute or two");
         for (const fin = Date.now() + 12 * 60_000; Date.now() < fin; await pausa(3000)) {
           if (E.cadena !== k) throw Object.assign(new Error("You closed the wallet, and the money goes on to it by itself."), { avisa: true });
@@ -457,7 +492,7 @@ async function mandar(e) {
   ocupado = true;
   fallo("");
   pintar();
-  try { await pedir({ op: "mandar", cantidad, cuando, gas: conGas() }); eligio = false; } catch (x) { fallo(dice(x)); } finally { ocupado = false; pintar(); }
+  try { await enviarse({ cantidad, cuando, gas: conGas() }); eligio = false; } catch (x) { fallo(dice(x)); } finally { ocupado = false; pintar(); }
 }
 
 function pintarSale() {
@@ -492,7 +527,7 @@ async function salir(e) {
   pintar();
   try {
     const cuanto = tengo();
-    await terminar(await pedir({ op: "salir", a }), {
+    await terminar(await pedir({ op: "salir", a }).catch((e) => insiste(e, (r) => !!r.tarea)).catch((x) => sinFirmar(x, a)), {
       titulo: "Your agent will be able to pay one more address: this one.", escritas: [a.toLowerCase()],
       reglas: () => [`${a}, on ${/^0x/i.test(a) ? "BNB Chain" : "Zcash"}.`, `Then it sends all of it there: ${usd(cuanto)}, less NEAR's fee.`],
       revisar: (f) => {
@@ -502,6 +537,14 @@ async function salir(e) {
     });
     $("salir-a").value = "";
   } catch (x) { fallo(dice(x)); } finally { ocupado = false; pintar(); }
+}
+/** They asked for it before and didn't sign: an enclave of before 0.25.2 keeps that for some minutes, and it can be signed now. */
+async function sinFirmar(x, a) {
+  if (!/waiting for you/i.test(x.message)) throw x;
+  const r = await pedir({ op: "estado" }), f = r.tarea && r.tarea.firma, a1 = f && f.sal && f.sal.address;
+  if (!f) throw x;
+  if (a1 && a1.toLowerCase() !== a.toLowerCase()) throw new Error(`What you asked for before, to ${corta(a1)}, is still waiting to be signed. It is forgotten in some minutes: ask for this one then.`);
+  return r;
 }
 /** What the wallet has, back to the private balance: the wallet signs it here, to an address of NEAR's that is only this
  * agent's. */

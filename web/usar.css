@@ -128,6 +128,7 @@
 #pv-mov li.larga span { text-align: left; }
 #privado .boton + .pista { margin-top: 12px; }
 #privado .error { margin: 12px 0 0; }
+#privado .firma .error { margin: 0 0 14px; }
 .firma .reglas { overflow-wrap: anywhere; margin: 0 0 14px; padding-left: 18px; color: var(--tinta-2); font-size: 15px; line-height: 1.45; }
 .firma .reglas:empty { display: none; }
 .firma .reglas li + li { margin-top: 7px; }

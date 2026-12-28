@@ -169,8 +169,8 @@ function aMano(o) {
   console.log(`    4. Constructor arguments: ${o.args}`);
 }
 
-async function bscscan(o) {
-  console.log("\nBscScan (with your Etherscan key):");
+async function bscscan(o, otra = false) {
+  if (!otra) console.log("\nBscScan (with your Etherscan key):");
   if (!CLAVE) {
     console.log("  no key: skipping it");
     aMano(o);
@@ -217,6 +217,12 @@ async function bscscan(o) {
     if (/pass|already verified/i.test(res)) {
       bien(`verified on BscScan: ${enlace}`);
       return true;
+    }
+    // Sourcify sends BscScan whatever it verifies, and when both get there at once BscScan gives this and no reason
+    if (/other exception/i.test(res) && !otra) {
+      console.log("  BscScan could not take it now, maybe because Sourcify was sending it too: once more in a minute...");
+      await dormir(ESPERA * 15);
+      return bscscan(o, true);
     }
     aviso(`BscScan does not verify it: ${res || "no detail"}`);
     aMano(o);

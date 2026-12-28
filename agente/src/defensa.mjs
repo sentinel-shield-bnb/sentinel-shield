@@ -53,6 +53,8 @@ const ADELANTO_MAX_MS = 24 * 3600_000;
 const ADELANTO_REINTENTO_MS = 60 * 60_000;
 /** The owner's panel asks NEAR Intents for the confidential balance at most this often. */
 const SALDOS_CADA_MS = 5 * 60_000;
+/** How long the next pass may wait, at the most, for a visitor of the desk who is being saved. */
+const VISITA_MS = 150_000;
 /** A receipt NEAR's log does not cover yet is asked for again on the next pass; after a failure, later. */
 const RECIBO_REINTENTO_MS = 10 * 60_000;
 /** Behind the door: failed reads in a row before another node is asked and what saves a loan stops
@@ -93,7 +95,7 @@ export function cantidadAdelanto(p, { cantidad = null } = {}, azar = 0.5, decima
   if (x > tope) x = tope;
   return (x / centimo) * centimo;
 }
-const VERSION = "0.25.1";
+const VERSION = "0.25.2";
 
 /**
  * What the next rescue of a loan may take, in the loan's currency: what brings it back from its trigger to its
@@ -404,8 +406,9 @@ export class Defensa {
     return r;
   }
 
-  /** `sinPagar`: this vault has never been sent anything, so there is no need to ask what it holds. */
-  async pagarRescate(x, { repago, token, m, motivo, p, que = "rescue", todo = false, adelanto = null, soloDolares = que === "guest", alPaso = () => {}, sinPagar = false }) {
+  /** `sinPagar`: this vault has never been sent anything, so there is no need to ask what it holds. `politica`: the rules, if
+   * somebody is reading them already. */
+  async pagarRescate(x, { repago, token, m, motivo, p, que = "rescue", todo = false, adelanto = null, soloDolares = que === "guest", alPaso = () => {}, sinPagar = false, politica = null }) {
     // a rescue is due: the first time the vault's balance is asked, and to the private RPC first
     const saldo = sinPagar ? 0n : await this.keeper.saldoEn(x.vault, token, { privado: true });
     let falta = repago > saldo ? repago - saldo : 0n;
@@ -417,7 +420,7 @@ export class Defensa {
     const pagar = () => {
       // written before the payment is requested, which carries its hash
       decision = escribirDecision({ que, x, p, paga: falta, repago, habia: saldo, venta, simbolo: m.simbolo, ahora: this.ahora() });
-      return this.agente.defender({ destino: x.vault, cantidad: deAtomico(falta, m.decimales), moneda: m.clave, motivo, decision });
+      return this.agente.defender({ destino: x.vault, cantidad: deAtomico(falta, m.decimales), moneda: m.clave, motivo, decision, politica });
     };
     // what a smaller payment may take, so that the debt stays over Lista's minimum loan. An amount that the owner gave
     // is paid whole or not at all, and so is somebody else's
@@ -552,6 +555,7 @@ export class Defensa {
       if (pago?.status !== "SUCCESS") throw new Error(`the payment ended in ${pago?.status ?? "?"}${pago?.failure_code ? ` (${pago.failure_code})` : ""}`);
       a.pagado = { cuando: new Date(this.ahora()).toISOString(), cantidad, moneda: m.simbolo, op: pago?.correlation_id ?? null, tx: pago?.details?.destination_tx_hash ?? null, decision: decision.texto };
       a.error = null;
+      this._saldos = null;
     } catch (err) {
       a.error = describirError(err);
       a.cuando = new Date(this.ahora() + ADELANTO_REINTENTO_MS).toISOString();
@@ -1270,10 +1274,14 @@ export class Defensa {
       // through the mixnet a pass takes half a minute, and the visitors at the desk don't wait for it
       await this.mesa.mientras(this.pasada());
       const fin = Date.now() + Math.max(1000, cadaMs - (this.ahora() - t0));
-      while (Date.now() < fin && !parar()) {
-        await new Promise((r) => setTimeout(r, Math.min(1000, Math.max(1, fin - Date.now()))));
+      // a pass fills the mixnet for some twenty seconds, and whoever is about to see their loan saved would wait for all of
+      // them. So the next one waits for the visitor, and for a while only: the owner's loan is looked at all the same
+      while ((Date.now() < fin || (Date.now() < fin + VISITA_MS && this.mesa.apurado())) && !parar()) {
+        const falta = fin - Date.now();
+        await new Promise((r) => setTimeout(r, falta > 0 ? Math.min(1000, falta) : 700));
         if (this.gente?.hayPrisa()) await this.gente.vuelta();
-        if ((await this.atenderInvitado()) || (await this.mesa.atender())) break;
+        if (await this.atenderInvitado()) break;
+        if ((await this.mesa.atender()) && !this.mesa.apurado()) break;
       }
     }
   }

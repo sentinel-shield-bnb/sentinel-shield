@@ -2,6 +2,15 @@
 
 What changed in each version of Shield.
 
+## 0.25.2 (28 Dec 2026)
+
+- A signature that the phone cuts short can be given again. A wallet's agent asked for one, to let the money out to an address, the iPhone closed its sheet before the end, and the page left it there. Asked for once more, it said that something else was waiting, for ten minutes. Now the box stays, says what happened and signs again. And what nobody signed gives way to whatever is asked for next, to another address too.
+- A phone that cuts the connection, as it does when its owner looks at another app, no longer ends in an error. The page said that the enclave did not answer, when the signature had got there and the money was on its way. Now it asks how that goes, and never sends the same thing twice. Whoever waits for our money can look at another app too.
+- Shield gets to a visitor's loan sooner. In the second visit the rescue took 114 seconds, and 23 of them went in asking NEAR Intents what the reserve had, while a pass over the owner's loans filled the same way out. Now what was read in the last five minutes will do, the rules are read at the same time as the loan, and the next pass waits for whoever is about to be saved, for two and a half minutes at the most.
+- With our money, nobody can borrow closer than 0.8 points to Lista's limit. Any nearer, Lista could sell the shares before Shield paid. If it ever does, the page says so, with what it cost us and that it costs them nothing.
+- Three tests had a date in them. One ran out this morning at 10:10 UTC, and has failed since then without anything being wrong; the other two would have in February. They go by the clock of whoever runs them now, and all of them have been run with the calendar forty days ahead, and four hundred.
+- The source of the visitors' desk, and of the accounts that it opens, is verified on BscScan and Sourcify. The script that does it tries BscScan once more when it gives no reason: Sourcify sends there whatever it verifies, and the two had met.
+
 ## 0.25.1 (28 Dec 2026)
 
 - The visitors' desk is open on mainnet, and its first visit went all the way: 25 USDC lent, NVIDIA's share bought, a loan on Lista taken to its limit, Shield's rescue and the money back, in 3 minutes and 40 seconds ([the transactions](docs/EVIDENCE.md)). What follows comes from that visit, and from a rehearsal of it against BNB Chain just before.

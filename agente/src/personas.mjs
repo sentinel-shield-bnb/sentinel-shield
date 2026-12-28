@@ -575,13 +575,18 @@ export class Personas {
   }
 
   /** All of it, or part, to an address of theirs on BNB Chain or Zcash. They sign it: it is not in the rules yet. One
-   * that was cut halfway goes on by itself, to where it was going, unless they leave it (`dejar`). */
+   * that was cut halfway goes on by itself, to where it was going, unless they leave it (`dejar`). And one that nobody has
+   * signed, because the phone closed it or the page was loaded again, gives way to what they ask for now. */
   async salir(p, m) {
-    if (p.tarea && !p.tarea.fin) throw new Aviso("something else is waiting for you");
+    if (p.tarea && !p.tarea.fin) {
+      if (!p.tarea.pide) throw new Aviso("your agent is still at the last thing you asked for: give it a moment");
+      p.tarea.dejar("begun again");
+      await p.tarea.hecha;
+    }
     const tarea = (p.tarea = new Tarea("salir"));
     const ag = new AgenteDe({ api: this.api(), datos: p.carpeta, tarea });
     const r = new SalidaDe({ ag, datos: p.carpeta, decir: () => {} });
-    this.seguir(tarea, async () => {
+    tarea.hecha = this.seguir(tarea, async () => {
       if (!salidaPendiente(p.carpeta)) await aSolas(p.carpeta, async () => { while (await this.cuadrar(p)) await dormir(this.pausaMs); });
       const f = await r.retirar(m.dejar === true ? { cerrar: true } : { hacia: m.a, cantidad: m.cantidad ?? "all", moneda: "usdc" });
       p.saldo = null;

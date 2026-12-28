@@ -741,7 +741,7 @@ export class Agente {
    * `decision` (decision.mjs), the payment carries its hash as the reference, which NEAR's receipt
    * commits to, and NEAR is not told the reason; without it, `motivo` goes in the execution's note.
    */
-  async defender({ destino, cantidad, mercado, prestatario, caida, motivo, decision = null, simular = false, keeper = null, moneda: monedaPedida = "usdt" }) {
+  async defender({ destino, cantidad, mercado, prestatario, caida, motivo, decision = null, simular = false, keeper = null, moneda: monedaPedida = "usdt", politica: leida = null }) {
     const { agent_id } = this.agente();
     const a = direccion(destino);
     let importe;
@@ -763,7 +763,7 @@ export class Agente {
       razon ??= `Forecast LTV ${p.ltv_previsto_pct}% with a ${p.caida_pct}% drop (trigger ${p.disparo_pct}%): repay ${p.repago} to get back to ${p.objetivo_pct}%`;
     }
     if (importe <= 0n) throw new Aviso("nothing to pay");
-    const politica = (await this.api.getPolicy(agent_id)).policy;
+    const politica = ((await leida) ?? (await this.api.getPolicy(agent_id))).policy;
     const permitidos = destinosDe(politica);
     if (!permitidos.includes(a)) throw new Aviso(`${a} is not in the signed policy (${permitidos.join(", ") || "none"})`);
     if (!activosDe(politica).includes(m.asset)) throw new Aviso(`the signed policy does not allow paying ${m.simbolo}: change it with «change» (the owner signs)`);

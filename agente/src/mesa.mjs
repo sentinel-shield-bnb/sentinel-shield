@@ -57,6 +57,9 @@ const MIRAR_MS = 7000;
 /** And how often it is seen whether a visitor has asked for something. */
 const TURNO_MS = 700;
 const REPASAR_MS = 30_000;
+/** A visitor's first minutes, when they go too far and Shield saves them: the pass over everybody else's loans waits for that
+ * (`apurado`, and `bucle` in defensa.mjs). */
+const APURO_MS = 6 * 60_000;
 /** An account whose time is up is closed from here, unless its visitor did it. */
 const CORTESIA_MS = 20_000;
 /** And one whose visitor has gone away, for this long: somebody else may be waiting. Their page asks how it goes every
@@ -513,10 +516,18 @@ export class Mesa {
     return false;
   }
 
+  /** Whether somebody is in and on their way to being saved. Nothing else should fill the mixnet meanwhile. */
+  apurado() {
+    const t = this.ahora();
+    return visitas(this.datos).some((p) => viva(p, t) && !["done", "failed"].includes(p.rescate?.estado) && t - Date.parse(p.pedido) < APURO_MS);
+  }
+
   /** The rescue of a visitor's loan. The watcher's own plan decides, as for any other loan, and the same steps follow. */
   async salvar(p, x) {
     const paso = (estado, mas = {}) => this.anotar(p, "open", { rescate: { ...p.rescate, ...mas, estado, pasos: { ...p.rescate?.pasos, [estado]: new Date(this.ahora()).toISOString() } } });
     try {
+      // the rules are read meanwhile: it opens the connection to NEAR too, which through the mixnet takes some five seconds
+      const politica = this.agente.politicaActual().catch(() => null);
       const q = await this.agente.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, callado: true, lecturas: 3, cubierta: null });
       if (q.decision !== "defender") return false; // it was on the line, and the watcher sees it under
       const m = monedaDeToken(q.prestado.token), repago = BigInt(q.repago_raw), cuanto = Number(deAtomico(repago, m.decimales));
@@ -524,11 +535,12 @@ export class Mesa {
       if (cuanto > TOPE_PRUEBA) throw new Aviso(`it would take ${q.repago} ${m.simbolo}, more than any visitor's loan should`);
       const motivo = `Visitor ${p.numero}'s loan: LTV ${q.ltv_pct} %, over its ${q.disparo_pct} % trigger: repay ${q.repago} ${m.simbolo} to go back to ${q.objetivo_pct} %`;
       const u = await this.defensa.aSuTurno(async () => {
-        // asked for once its turn has come: another rescue may have just been paid. Without an answer, what it was some minutes ago
-        const dolares = await this.agente.balance().then((b) => b.dolares, () => this.defensa._saldos?.disponible);
-        if (!x.revelado && !(Number(dolares?.[m.clave] ?? 0) - cuanto >= RESTO_RESERVA)) throw new Aviso("the reserve has to be kept for its owner's loan");
+        // once its turn has come: what was read some minutes ago, unless something has been paid since. Then it is asked again
+        const { disponible } = await this.defensa.leerSaldos();
+        if (!disponible) throw new Error("NEAR doesn't say what there is in the reserve");
+        if (!x.revelado && !(Number(disponible[m.clave] ?? 0) - cuanto >= RESTO_RESERVA)) throw new Aviso("the reserve has to be kept for its owner's loan");
         this.decir(motivo);
-        return this.defensa.pagarRescate(x, { repago, token: q.prestado.token, m, p: q, motivo, soloDolares: true, alPaso: paso, sinPagar: !p.fallos && !p.rescate?.pasos?.paying });
+        return this.defensa.pagarRescate(x, { repago, token: q.prestado.token, m, p: q, motivo, soloDolares: true, alPaso: paso, sinPagar: !p.fallos && !p.rescate?.pasos?.paying, politica });
       });
       x.ultima = u;
       guardarCuenta(this.datos, x);

@@ -1,0 +1,41 @@
+{
+  "name": "shield-movil",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shield for iPhone and Android: a wallet of BNB Chain around Shield's site, with its keys in the phone.",
+  "license": "Apache-2.0",
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "bundle": "expo export --platform all --output-dir dist"
+  },
+  "dependencies": {
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "@scure/bip32": "2.2.0",
+    "@scure/bip39": "1.6.0",
+    "expo": "~58.0.24",
+    "expo-camera": "58.0.14",
+    "expo-clipboard": "~58.0.4",
+    "expo-constants": "~58.0.16",
+    "expo-crypto": "~58.0.8",
+    "expo-haptics": "~58.0.8",
+    "expo-linear-gradient": "~58.0.4",
+    "expo-local-authentication": "~58.0.3",
+    "expo-screen-capture": "58.0.6",
+    "expo-secure-store": "~58.0.3",
+    "expo-status-bar": "~58.0.5",
+    "expo-system-ui": "~58.0.7",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-svg": "15.16.0",
+    "react-native-webview": "14.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  }
+}

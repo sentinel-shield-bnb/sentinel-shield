@@ -81,8 +81,8 @@
     real: true, quien, contratos: P.LISTA,
     varias: (ll) => P.agregado(ll, (params) => rpc('eth_call', params)),
     probar: ({ to, data, value = 0n }) => rpc('eth_call', [{ from: quien, to, data, value: hex(value) }, 'latest']),
-    async enviar({ to, data = '0x', value = 0n }) {
-      if (w.clave) return firmarAqui(quien, w.clave, { to, data, value });
+    async enviar({ to, data = '0x', value = 0n }, para = '') {
+      if (w.clave || w.movil) return firmarAqui(quien, w, { to, data, value }, para);
       if ((await w.p.request({ method: 'eth_chainId' })) !== BSC) await irABnb(w.p);
       return w.p.request({ method: 'eth_sendTransaction', params: [{ from: quien, to, data, value: hex(value) }] });
     },
@@ -95,10 +95,15 @@
       throw new Error("BNB Chain hasn't taken it yet. Look at it in your wallet, and reload this page when it's done.");
     },
   });
-  /** With a wallet that a passkey opened, the page itself signs, and sends it through a public node. */
-  async function firmarAqui(quien, clave, { to, data, value }) {
+  /** With a wallet that a passkey opened, the page itself signs, and sends it through a public node. In the app for phones it
+   * is the phone that signs, once its owner has seen what it is (puente.js); `para` is what the page says that it is for. */
+  async function firmarAqui(quien, { clave, movil: enMovil }, { to, data, value }, para) {
     const [nonce, precio, gas, bnb] = await Promise.all([rpc('eth_getTransactionCount', [quien, 'pending']), rpc('eth_gasPrice', []), rpc('eth_estimateGas', [{ from: quien, to, data, value: hex(value) }]), rpc('eth_call', [{ to: P.MULTICALL, data: A.llamada('getEthBalance(address)', quien) }, 'latest'])]);
-    const { cruda, hash } = window.shieldEvm.firmar({ clave, cadena: 56, nonce: BigInt(nonce), ...L.gasQueCabe({ precio: BigInt(precio), gas: BigInt(gas), hay: BigInt(bnb) - BigInt(value) }), a: to, valor: value, datos: data });
+    const cabe = L.gasQueCabe({ precio: BigInt(precio), gas: BigInt(gas), hay: BigInt(bnb) - BigInt(value) }), t0 = Date.now();
+    const { cruda, hash } = enMovil ? await window.shieldMovil.pedir('firmar', { nota: para, tx: { a: L.conMayusculas(to), datos: data, valor: hex(value), nonce: hex(nonce), precioGas: hex(cabe.precioGas), gas: hex(cabe.gas) } })
+      : window.shieldEvm.firmar({ clave, cadena: 56, nonce: BigInt(nonce), ...cabe, a: to, valor: value, datos: data });
+    // whoever reads slowly before signing may find that the price has moved: it is tried again before it is sent
+    if (Date.now() - t0 > 8000) await rpc('eth_call', [{ from: quien, to, data, value: hex(value) }, 'latest']);
     // if one node took it and its answer got lost, the other one says that it knows it already
     await rpc('eth_sendRawTransaction', [cruda]).catch((e) => { if (!/already known|known transaction|already exists/i.test(e.message)) throw e; });
     return hash;
@@ -200,6 +205,7 @@
     if (!$('f-cuando').hidden && !$('v-cuando').hasChildNodes()) $('v-cuando').append(tachado('some points under it'));
     pintarPanel();
     dibujar();
+    if (E.alPintar) E.alPintar();
   }
   /** The loan on one line (regla.js). While the price falls the line stays as it was, and what moves are the marks. */
   function pintarRegla(c, real) {
@@ -230,6 +236,7 @@
     if (foco) $(cuarto === 'prestamo' ? 't-' + p : 'c-' + cuarto).focus();
     fallo('');
     if (E.de) { pintarPanel(); dibujar(); }
+    if (E.alAbrir) E.alAbrir(cuarto);
   }
   /** What comes next with a loan, for whoever goes into its room without saying what for. */
   const queToca = () => { const d = E.de; return !d ? 'comprar' : d.deuda || (d.colateral && !d.acciones) ? 'cerrar' : d.acciones ? 'pedir' : 'comprar'; };
@@ -237,7 +244,7 @@
   /** What went wrong, close to what was being done: at the door, right under its card. */
   function fallo(t) {
     const f = $('fallo');
-    if (t && !E.cadena) $('puerta').after(f); else if (t) $('cartera').append(f);
+    if (E.alAbrir) { /* the app for phones has a place of its own for it (movil.js) */ } else if (t && !E.cadena) $('puerta').after(f); else if (t) $('cartera').append(f);
     f.textContent = t;
     f.hidden = !t;
     if (t) f.scrollIntoView({ block: 'nearest', behavior: quieto ? 'auto' : 'smooth' });
@@ -473,13 +480,14 @@
           dice('Trying it on the chain');
           const tx = await probada(p.tx, i > 0);
           dice(E.cadena.real && !E.cadena.propia ? 'Sign it in your wallet' : '');
-          hash = await E.cadena.enviar(tx);
+          hash = await E.cadena.enviar(tx, p.t);
           dice('Waiting for BNB Chain');
           await E.cadena.esperar(hash);
         }
         if (E.cadena !== k) return; // they have closed it meanwhile
         li[i].className = 'si';
         dice(E.cadena.real && hash ? enlace(`https://bscscan.com/tx/${hash}`, 'Done') : 'Done');
+        if (E.alFirmar && hash && k.propia) E.alFirmar({ t: p.t, hash });
       }
       tocado = false;
       await leer();
@@ -885,6 +893,8 @@
     b.textContent = hayPasaporte ? (W.guardada() ? 'Open wallet' : 'Create wallet') : w ? 'Connect' : 'Practise';
     E.arriba = hayPasaporte ? () => { otraMas = false; return nueva(); } : w ? () => conectar(w) : ensayar;
   }
+  /** What a wallet that has just been opened here is, to go in with it: its key is in this page, or in the phone. */
+  const suya = (x) => ({ ...enBnb(x.direccion, { clave: x.clave, movil: x.movil }), propia: true });
   /** Opens the wallet of this device, or makes it. With `mia`, one that its owner has and this browser doesn't know: they
    * choose its passkey. With `agente`, its agent too, though nothing here says that it has one. */
   async function nueva({ mia = false, agente = false } = {}) {
@@ -892,7 +902,7 @@
     b.disabled = $('b-arriba').disabled = true;
     fallo('');
     try {
-      await Promise.all([guion('evm.js'), guion('qr.js')]);
+      await Promise.all([window.shieldMovil ? null : guion('evm.js'), guion('qr.js')]);
       const g = otraMas ? null : W.guardada();
       // with an agent of its own, the same look at the phone opens both
       const x = mia ? await W.abrir(direccionDe, { cualquiera: true }) : !g ? await W.crear(direccionDe, $('nombre').value) : (g.agente || agente) && V ? await V.abrir() : await W.abrir(direccionDe);
@@ -901,7 +911,7 @@
       if (mia && V) V.puedeTener();
       guardar(null);
       history.replaceState(null, '', location.pathname);
-      await entrar({ ...enBnb(x.direccion, { clave: x.clave }), propia: true }, 'Your wallet');
+      await entrar(suya(x), 'Your wallet');
     } catch (e) {
       fallo(e.name === 'NotAllowedError' ? 'It was cancelled, or it took too long. Nothing happened.' : L.porque(e));
     } finally { b.disabled = $('b-arriba').disabled = false; pintarNueva(); }
@@ -936,6 +946,7 @@
   }
   function copiar(b, texto) {
     const dice = (t) => { b.textContent = t; setTimeout(() => { b.textContent = 'Copy the address'; }, 1600); };
+    if (window.shieldMovil) { window.shieldMovil.pedir('copiar', { texto }).then(() => dice('Copied'), () => dice('Select it and copy it')); return; }
     navigator.clipboard.writeText(texto).then(() => dice('Copied'), () => dice('Select it and copy it'));
   }
   const vacia = () => E.de && !E.de.acciones && !E.de.colateral && !Object.values(E.de.dinero).some((x) => x > 0n);
@@ -1045,5 +1056,5 @@
   if (a) { $('direccion').value = a; mirar(a); }
   if (location.hash === '#practice') ensayar();
 
-  window.shieldUsar = { porOtroCamino: (f) => { via = f; }, E, el, $, num, dos, usd, cto, corta, enlace, pausa, quieto, rpc, enBnb, irABnb, entrar, salir, leer, pintar, abrir, firmar, fallo, cuentas, guion, carteras, conPasaporte, direccionDe, CON, puedeLlave, nueva, pintarNueva, qr, copiar, nombre, enFrase, respaldo, semana };
+  window.shieldUsar = { porOtroCamino: (f) => { via = f; }, cargado, elegir, permitir, alEscribir, suya, GAS, E, el, $, num, dos, usd, cto, corta, enlace, pausa, quieto, rpc, enBnb, irABnb, entrar, salir, leer, pintar, abrir, firmar, fallo, cuentas, guion, carteras, conPasaporte, direccionDe, CON, puedeLlave, nueva, pintarNueva, qr, copiar, nombre, enFrase, respaldo, semana };
 })();

@@ -49,6 +49,8 @@
   const guardar = (x) => poner([x, ...todas().filter((y) => y.id !== x.id)]);
   /** From the list, the one to open now. */
   const elegir = (id) => { const x = todas().find((y) => y.id === id); if (x) guardar(x); };
+  /** What is known of one, from outside: the app for phones says whose wallet it has (puente.js). */
+  const apuntar = (x) => guardar({ ...(todas().find((y) => y.id === x.id) || {}), ...x });
   /** Takes one off the list, when its passkey is gone. The wallet is where it was: whoever has its passkey opens it again. */
   const olvidar = (id) => poner(todas().filter((y) => y.id !== id));
 
@@ -167,5 +169,5 @@
   /** Its signature over `reto`. Without `id`, its owner chooses which. */
   const firmarCon = (id, reto) => navigator.credentials.get({ publicKey: { challenge: reto, rpId: location.hostname, userVerification: 'required', timeout: 120_000, allowCredentials: id ? [{ type: 'public-key', id: de64(id) }] : [] } });
 
-  global.shieldCartera = { crear, abrir, averiguar, nombrar, guardada, todas, elegir, olvidar, puede, claveDe, anotarAgente, llave, firmarCon };
+  global.shieldCartera = { crear, abrir, averiguar, nombrar, guardada, todas, elegir, olvidar, apuntar, puede, claveDe, anotarAgente, llave, firmarCon };
 })(typeof window !== 'undefined' ? window : globalThis);

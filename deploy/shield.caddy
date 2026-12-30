@@ -32,6 +32,8 @@ shield.h10xindex.xyz {
 	header /ip Cache-Control "no-store"
 	header /fuentes/* Cache-Control "public, max-age=31536000, immutable"
 	header /nym/* Cache-Control "public, max-age=31536000, immutable"
+	# the app for Android, for whoever downloads it from here
+	header *.apk Content-Type "application/vnd.android.package-archive"
 	file_server {
 		precompressed gzip
 	}

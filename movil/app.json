@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "Shield",
+    "slug": "shield-h10x",
+    "scheme": "shieldh10x",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icono.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#060807",
+    "ios": {
+      "bundleIdentifier": "xyz.h10xindex.shield",
+      "supportsTablet": false,
+      "config": { "usesNonExemptEncryption": false },
+      "infoPlist": { "CFBundleAllowMixedLocalizations": true }
+    },
+    "android": {
+      "package": "xyz.h10xindex.shield",
+      "adaptiveIcon": {
+        "backgroundColor": "#060807",
+        "foregroundImage": "./assets/android-delante.png",
+        "backgroundImage": "./assets/android-detras.png",
+        "monochromeImage": "./assets/android-mono.png"
+      },
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      ["expo-secure-store", { "faceIDPermission": "Shield uses Face ID to protect your wallet's key." }],
+      ["expo-local-authentication", { "faceIDPermission": "Shield uses Face ID to open the app and to protect your wallet's key." }],
+      ["expo-camera", { "cameraPermission": "Shield uses the camera only to read the QR code of an address.", "recordAudioAndroid": false }]
+    ],
+    "extra": {}
+  }
+}

@@ -2,7 +2,7 @@
 # Pushes Shield's code to its GitHub repository from the server, with that repository's deploy key
 # (/root/.ssh/sentinel_shield). Nobody else signs or pushes anything.
 #
-#   bash /root/shield-v0.25.3/deploy/publicar_github.sh
+#   bash /root/shield-v0.26.0/deploy/publicar_github.sh
 #
 # What it does:
 #   1. Checks the key, and github.com's host key against the fingerprint GitHub publishes.
@@ -161,7 +161,7 @@ fi
 find "$COPIA" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 tar -C "$AQUI" --exclude=./target --exclude=./puerta/target --exclude=./puerta/banco/nym --exclude=./puerta/banco/target --exclude='*.db' --exclude='*.db-*' --exclude='*.env' --exclude='.env*' \
   --exclude=./contracts/node_modules --exclude=./contracts/vendor --exclude=./contracts/artifacts \
-  --exclude=./contracts/cache --exclude=./agente/node_modules --exclude=./deploy/enclave/phala/node_modules -cf - . | tar -C "$COPIA" -xf -
+  --exclude=./contracts/cache --exclude=./agente/node_modules --exclude=./movil/node_modules --exclude=./movil/.expo --exclude=./deploy/enclave/phala/node_modules -cf - . | tar -C "$COPIA" -xf -
 git -C "$COPIA" add -A
 echo "  $(git -C "$COPIA" ls-files | grep -c .) files"
 

@@ -5,7 +5,7 @@
 # `shield` pointing to the same IP as sentinel.h10xindex.xyz.
 #
 # Usage, as root, from the package copy:
-#   bash /root/shield-v0.25.3/deploy/instalar_web.sh
+#   bash /root/shield-v0.26.0/deploy/instalar_web.sh
 #
 # What it does:
 #   1. Checks the DNS (if it does not resolve yet, it goes on: Caddy gets the certificate once it does).
@@ -43,8 +43,8 @@ carpeta() { # owner group mode path
 
 [ "$(id -u)" -eq 0 ] || fallo "run it as root"
 # every file of the page (agente/test/sitio-web.test.mjs fails if one is missing here)
-PAGINA=(index.html try.html crash.html live.html near.html verificar.html judges.html app.html data.html enclave.html nym.html zec.html panel.html dueno.html console.html estilo.css finde.css usar.css previa.png llms.txt
-  app.js vivo.js ciudad.js acciones.js regla.js robo.js cielo.js finde.js mundo.js mundo.json evm.js usar.js prestado.js privado.js abierta.js lista.js cartera.js datos.js radar.js prestamos.js nym.js abi.js verificar.js comprobar.js keccak.js near.js zec.js qr.js panel.js
+PAGINA=(index.html try.html crash.html live.html near.html verificar.html judges.html app.html data.html enclave.html nym.html zec.html panel.html dueno.html console.html estilo.css finde.css usar.css movil.css previa.png llms.txt
+  app.js vivo.js ciudad.js acciones.js regla.js robo.js cielo.js finde.js mundo.js mundo.json evm.js usar.js prestado.js privado.js abierta.js lista.js cartera.js puente.js movil.js datos.js radar.js prestamos.js nym.js abi.js verificar.js comprobar.js keccak.js near.js zec.js qr.js panel.js
   avisos.js avisos-sw.js app.webmanifest panel.webmanifest icono-180.png icono-192.png icono-512.png insignia.png
   dueno.js webauthn.js reto.js tee.js dcap.js enclave.js live.js console.js canal.js shieldvault.json
   fuentes/archivo.woff2 fuentes/inter-tight.woff2 fuentes/doto.woff2 fuentes/OFL-archivo.txt fuentes/OFL-inter-tight.txt fuentes/OFL-doto.txt
@@ -52,7 +52,7 @@ PAGINA=(index.html try.html crash.html live.html near.html verificar.html judges
 for f in "${PAGINA[@]/#/web/}" deploy/shield-web.service deploy/shield-web.timer deploy/shield-radar.service deploy/shield-radar.timer deploy/shield.caddy; do
   [ -f "$AQUI/$f" ] || fallo "$AQUI/$f is missing"
 done
-case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.25.3)" ;; esac
+case "$AQUI/" in /srv/*) fallo "run it from root's copy (for example /root/shield-v0.26.0)" ;; esac
 id "$USR" >/dev/null 2>&1 || fallo "user $USR does not exist: install Shield first with deploy/instalar.sh"
 [ -x "$BIN" ] || fallo "$BIN is missing: install Shield first with deploy/instalar.sh"
 "$BIN" web --help >/dev/null 2>&1 || fallo "$BIN has no web command: install this version first with deploy/instalar.sh"
@@ -84,6 +84,8 @@ carpeta root caddy 750 "$WEB"
 carpeta root caddy 750 "$WEB/fuentes"
 carpeta root caddy 750 "$WEB/acciones"
 for f in "${PAGINA[@]}"; do install -o root -g caddy -m 640 "$AQUI/web/$f" "$WEB/$f"; done
+# where the app for phones is, once it is somewhere (movil/compilar.sh): each new version of the page leaves it as it was
+[ -f "$WEB/movil.json" ] || { echo '{}' > "$WEB/movil.json"; chown root:caddy "$WEB/movil.json"; chmod 640 "$WEB/movil.json"; }
 # what earlier versions left and no page asks for any more
 rm -f "$WEB"/{portada,simulador}.js "$WEB"/radar.html "$WEB"/fuentes/{libre-franklin.woff2,OFL-libre-franklin.txt}
 echo "  ${#PAGINA[@]} files, from fonts to pages: a visit loads nothing from third parties"

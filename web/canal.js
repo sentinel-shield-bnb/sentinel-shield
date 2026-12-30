@@ -10,8 +10,9 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 
 /** What the passkey signs: the enclave's channel key, this phone's and the nonce. */
-export async function retoSesion({ canal, epk, nonce }) {
-  return new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(`${ETIQUETA_SESION}|${canal}|${epk}|${nonce}`)));
+export const mensajeSesion = ({ canal, epk, nonce }) => `${ETIQUETA_SESION}|${canal}|${epk}|${nonce}`;
+export async function retoSesion(x) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(mensajeSesion(x))));
 }
 
 async function llamar(url, cuerpo) {
@@ -34,14 +35,15 @@ async function llamar(url, cuerpo) {
 
 export class Canal {
   /**
-   * `firmar(reto)` asks the passkey for a signature over those 32 bytes (navigator.credentials.get). With `persona`, it is
+   * `firmar(reto, mensaje)` asks the passkey for a signature over those 32 bytes (navigator.credentials.get), which are the
+   * hash of `mensaje`: the app for phones looks at it to know that it only opens this line (puente.js). With `persona`, it is
    * not Shield's owner who calls, but somebody with an agent of their own in there; without `firmar`, somebody who still
    * has none, and can only ask for one.
    */
   static async abrir({ origen, atestacion, nonce, firmar = null, persona = false }) {
     const par = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
     const epk = aB64u(await crypto.subtle.exportKey("raw", par.publicKey));
-    const reto = await retoSesion({ canal: atestacion.canal, epk, nonce });
+    const sobre = { canal: atestacion.canal, epk, nonce }, reto = await retoSesion(sobre);
     const suya = await crypto.subtle.importKey("raw", deB64u(atestacion.canal), { name: "ECDH", namedCurve: "P-256" }, false, []);
     const secreto = await crypto.subtle.importKey("raw", await crypto.subtle.deriveBits({ name: "ECDH", public: suya }, par.privateKey, 256), "HKDF", false, ["deriveKey"]);
     const clave = (quien, uso) => crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: reto, info: enc.encode(`${ETIQUETA_CANAL}|${quien}`) }, secreto, { name: "AES-GCM", length: 256 }, false, [uso]);
@@ -49,7 +51,7 @@ export class Canal {
     c.origen = origen;
     c.mia = await clave("phone", "encrypt");
     c.suya = await clave("enclave", "decrypt");
-    const r = await llamar(`${origen}/sesion`, { v: 1, nonce, epk, ...(firmar ? { firma: await firmar(reto) } : {}), ...(persona ? { persona: true } : {}) });
+    const r = await llamar(`${origen}/sesion`, { v: 1, nonce, epk, ...(firmar ? { firma: await firmar(reto, mensajeSesion(sobre)) } : {}), ...(persona ? { persona: true } : {}) });
     c.s = r.s;
     c.n = 0;
     // only the enclave of that attestation can have written this

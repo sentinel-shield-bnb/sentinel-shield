@@ -64,4 +64,14 @@
   window.shieldApp = { hecho, hechos, siguiente, marcar, codigo: () => leer('shield.codigo') };
   marcar();
   window.addEventListener('pageshow', marcar);
+
+  // where to get the app for phones, when it is somewhere: movil/compilar.sh writes it
+  const movil = document.getElementById('en-el-movil');
+  if (movil) fetch('movil.json').then((r) => (r.ok ? r.json() : {})).then((x) => {
+    const va = { ios: /^https:\/\/testflight\.apple\.com\/join\/\w+$/, android: /^[\w.-]+\.apk$/ };
+    for (const a of movil.querySelectorAll('[data-en]')) if (va[a.dataset.en].test(x[a.dataset.en] || '')) { a.href = x[a.dataset.en]; a.hidden = movil.hidden = false; }
+  }).catch(() => {});
+
+  // the app for phones (movil/): its rooms go over the dapp's, once all of it is here
+  if (document.documentElement && document.documentElement.dataset.movil && document.getElementById('app')) document.addEventListener('DOMContentLoaded', () => { const g = document.createElement('script'); g.src = 'movil.js'; document.head.append(g); });
 })();

@@ -171,7 +171,7 @@ async function abrirAjena() {
   try {
     await comprobada();
     let id = null;
-    await hablar(async (reto) => { const c = await W.firmarCon(g && g.agente && g.id, reto); id = c.id; return respuestaDeFirma(c).response; });
+    await hablar(async (reto, mensaje) => { const c = await W.firmarCon(g && g.agente && g.id, reto, mensaje); id = c.id; return respuestaDeFirma(c).response; });
     if (E.cadena !== k) return cerrar();
     de = k.quien;
     await pedir({ op: "estado" });
@@ -199,8 +199,8 @@ async function abrir() {
   };
   try { await comprobada(); } catch { sola(); return W.abrir(U.direccionDe); }
   try {
-    await hablar(async (reto) => {
-      w = await W.abrir(U.direccionDe, { reto });
+    await hablar(async (reto, mensaje) => {
+      w = await W.abrir(U.direccionDe, { reto, mensaje });
       return respuestaDeFirma(w.firma).response; // the signature, and nothing of what the wallet's key comes from
     });
     de = w.direccion;
@@ -719,6 +719,8 @@ window.shieldPrivado = {
   /** To buy with it, without going through the wallet first by hand: what is suggested, what is wrong with an amount, what
    * happens before the purchase, and the step that does it. */
   propuesta, pega, traer,
+  /** Whether the agent stands behind the loan of that market. */
+  vigila: (mercado) => !!yo && yo.prestamos.some((x) => x.mercado.toLowerCase() === mercado.toLowerCase() && x.vigilado),
   /** What is on its way to the wallet, said; null if nothing is. */
   viene: () => { const x = vivos()[0]; return x ? (x.antes ? `${x.cantidad} USDC come here some time before ${hora(x.antes)}.` : `${x.cantidad} USDC are on their way here.`) : null; },
   antes: (v) => [`Your agent brings ${v} USDC to this wallet first${conGas() ? ", with a little BNB for the gas" : ""}: a minute or two, with this page open. `, queda(v)],

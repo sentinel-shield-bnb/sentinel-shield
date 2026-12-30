@@ -2,6 +2,14 @@
 
 What changed in each version of Shield.
 
+## 0.26.0 (30 Dec 2026)
+
+- Shield is an app for iPhone and Android too (`movil/`). It makes a wallet with twelve words, or opens one that you have, with its words or its key, and it is for your own money: four rooms, Wallet, Lend, Swap and Shield. The trial with our money stays on the website.
+- In the app the key never leaves the phone. The dapp shows and asks; the app reads each transaction by itself, byte by byte, looks at what its tokens are and what Lista says that they are worth, and shows it before signing. If the page said something else, it would be seen there.
+- An agent made in the app belongs to a passkey that comes out of the wallet's own key: the twelve words bring back the wallet and its agent.
+- Any token for any other: dollars, BNB and all the shares, at the best price of Uniswap and PancakeSwap, straight or through USDT.
+- GitHub checks the app's types, runs its tests and puts its code together for both phones each time that something changes.
+
 ## 0.25.3 (28 Dec 2026)
 
 - Anybody can check it all from a terminal, with nothing to install: `node verify.mjs`. It goes through every rescue, the contracts, the enclave and its ID, against BNB Chain, the signature of NEAR's log, Sourcify and Intel, and says what doesn't hold. With `--rob` it also asks for a dollar of the reserve, to see NEAR Intents refuse it. GitHub runs it with each change and every day, and the proofs of the rescues are kept in the repository too ([docs/evidence](docs/evidence/README.md)), for when the website doesn't answer.

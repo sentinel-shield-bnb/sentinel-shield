@@ -202,7 +202,8 @@ agente/            NEAR Intents agent, keeper, invisible vaults, defense loop, c
 bin/shield/        the watcher's commands and services (Rust)
 crates/lista/      Lista's contracts, NYSE's calendar, defense maths, the radar and its history (Rust)
 puerta/            the agent's only way out, through the Nym mixnet (Rust)
-web/               the website and the app: plain HTML, CSS and JavaScript, nothing from third parties
+web/               the website and the dapp: plain HTML, CSS and JavaScript, nothing from third parties
+movil/             the app for iPhone and Android: a wallet whose key never leaves the phone, around the dapp (Expo)
 deploy/            installers, systemd units, Caddy site, verification and publishing scripts, the enclave's image
 estudio/           every liquidation of a stock-backed loan on Lista, played again with a reserve (Node)
 verify.mjs         checks all of it from outside, with nothing to install (Node)

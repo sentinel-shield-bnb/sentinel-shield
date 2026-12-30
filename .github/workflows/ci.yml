@@ -123,3 +123,20 @@ jobs:
       - run: pipx install slither-analyzer==0.11.6
       - name: Any finding not explained in docs/SECURITY.md fails
         run: SOLC="$RUNNER_TEMP/solc" bash contracts/scripts/analisis.sh
+
+  phones:
+    name: The app for iPhone and Android (types, tests, and its code put together for both)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: movil
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run bundle

@@ -1,0 +1,128 @@
+// What a transaction does, read by the app itself from its bytes before it signs anything. The page that asks says what it
+// is for, and this doesn't take its word: if both don't match, what counts is this.
+//
+// It knows letting an exchange or Lista take a token, a swap, Lista's four moves, and sending. Anything else is «unknown», and is said to be.
+import { keccak_256 } from "@noble/hashes/sha3.js";
+import { aHex, deTexto } from "./octetos.ts";
+import { CASAS, LISTA, ORACULOS, WBNB } from "./contratos.ts";
+
+/** Some of a token, in its smallest unit. `token` null: BNB itself. `todo`: all there is, however much it comes to. */
+export type Cantidad = { token: string | null; n: bigint; todo?: boolean };
+export type Tipo = "permiso" | "envio" | "cambio" | "dejar" | "pedir" | "devolver" | "retirar" | "desconocido";
+export type Lectura = {
+  tipo: Tipo;
+  /** What leaves the wallet, or what the other one may take. */
+  da: Cantidad[];
+  /** What comes to the wallet, at least. */
+  recibe: Cantidad[];
+  /** The contract, or whoever gets it. */
+  quien: string;
+  /** Its name, if the app knows it. */
+  nombre: string | null;
+  /** What nobody but its owner should be able to do without noticing: money for others, or a contract that isn't known. */
+  ajeno: boolean;
+  /** For «desconocido»: why it isn't known. */
+  porque?: string;
+};
+
+export type Pedida = { a: string; datos: string; valor: bigint };
+
+const selector = (firma: string) => aHex(keccak_256(deTexto(firma)).subarray(0, 4));
+const M = "(address,address,address,address,uint256)";
+const S = {
+  permitir: selector("approve(address,uint256)"),
+  enviar: selector("transfer(address,uint256)"),
+  varias: selector("multicall(uint256,bytes[])"),
+  cambiar: selector("exactInput((bytes,address,uint256,uint256))"),
+  desenvolver: selector("unwrapWETH9(uint256,address)"),
+  dejar: selector(`supplyCollateral(${M},uint256,address,bytes)`),
+  pedir: selector(`borrow(${M},uint256,uint256,address,address)`),
+  devolver: selector(`repay(${M},uint256,uint256,address,bytes)`),
+  retirar: selector(`withdrawCollateral(${M},uint256,address,address)`),
+};
+
+/** 32-byte words, one after another. */
+class Palabras {
+  readonly h: string;
+  constructor(h: string) { this.h = h; }
+  get n(): number { return this.h.length / 64; }
+  entero(): boolean { return this.h.length % 64 === 0; }
+  num(i: number): bigint { const s = this.h.slice(64 * i, 64 * i + 64); if (s.length !== 64) throw new Error("short"); return BigInt("0x" + s); }
+  dir(i: number): string { const s = this.h.slice(64 * i, 64 * i + 64); if (s.length !== 64 || !/^0{24}/.test(s)) throw new Error("not an address"); return "0x" + s.slice(24); }
+  /** The `bytes` that starts at that byte: its length, and then what it holds. */
+  octetos(byte: bigint): string {
+    if (byte % 32n || byte > BigInt(this.h.length)) throw new Error("a strange offset");
+    const i = Number(byte / 32n), l = this.num(i);
+    if (l > BigInt(this.h.length / 2)) throw new Error("too long");
+    const de = 64 * (i + 1), s = this.h.slice(de, de + 2 * Number(l));
+    if (s.length !== 2 * Number(l)) throw new Error("short");
+    return s;
+  }
+}
+
+/** token, fee, token, fee, token: the way a swap goes. */
+function tokensDe(camino: string): string[] {
+  const resto = camino.length - 40;
+  if (resto <= 0 || resto % 46) throw new Error("not a way");
+  return Array.from({ length: resto / 46 + 1 }, (_, i) => "0x" + camino.slice(46 * i, 46 * i + 40));
+}
+
+function cambio(p: Pedida, cuerpo: string, yo: string, nombre: string): Lectura {
+  const w = new Palabras(cuerpo);
+  if (w.num(1) !== 64n) throw new Error("a strange list");
+  const l = new Palabras(cuerpo.slice(128)), n = Number(l.num(0));
+  if (n < 1 || n > 2) throw new Error("a list with other things");
+  const partes = Array.from({ length: n }, (_, i) => new Palabras(cuerpo.slice(192)).octetos(l.num(1 + i)));
+  if (partes[0]!.slice(0, 8) !== S.cambiar) throw new Error("it isn't a swap");
+  const c = new Palabras(partes[0]!.slice(8));
+  if (c.num(0) !== 32n) throw new Error("a strange swap");
+  const t = new Palabras(partes[0]!.slice(72)), via = tokensDe(t.octetos(t.num(0))), n0 = t.num(2), minimo = t.num(3);
+  const de = via[0]!, a = via[via.length - 1]!;
+  // BNB goes in with the transaction, and then it has to be the same amount: more would stay in the exchange
+  const conBnb = p.valor > 0n;
+  if (conBnb && (de !== WBNB || p.valor !== n0)) throw new Error("it leaves BNB in the exchange");
+  let destino = t.dir(1), sale: string | null = a, al = minimo;
+  if (n === 2) {
+    // to come out as BNB, the exchange keeps it a moment and unwraps it
+    const u = new Palabras(partes[1]!.slice(8));
+    if (partes[1]!.slice(0, 8) !== S.desenvolver || a !== WBNB || destino !== "0x" + "2".padStart(40, "0")) throw new Error("a list with other things");
+    destino = u.dir(1);
+    sale = null;
+    al = u.num(0);
+  }
+  return { tipo: "cambio", da: [{ token: conBnb ? null : de, n: n0 }], recibe: [{ token: sale, n: al }], quien: p.a.toLowerCase(), nombre, ajeno: destino !== yo };
+}
+
+function enLista(sel: string, cuerpo: string, yo: string): Lectura {
+  const w = new Palabras(cuerpo), [prestan, accion, oraculo] = [w.dir(0), w.dir(1), w.dir(2)];
+  const base = { quien: LISTA, nombre: "Lista", ajeno: !ORACULOS.includes(oraculo) };
+  const mio = (i: number) => w.dir(i) === yo;
+  const sinMas = (i: number) => { if (w.octetos(w.num(i)) !== "") throw new Error("it calls something else on the way"); };
+  if (sel === S.dejar) { sinMas(7); return { ...base, tipo: "dejar", da: [{ token: accion, n: w.num(5) }], recibe: [], ajeno: base.ajeno || !mio(6) }; }
+  if (sel === S.pedir) return { ...base, tipo: "pedir", da: [], recibe: [{ token: prestan, n: w.num(5), todo: w.num(5) === 0n }], ajeno: base.ajeno || !mio(7) || !mio(8) };
+  if (sel === S.devolver) { sinMas(8); return { ...base, tipo: "devolver", da: [{ token: prestan, n: w.num(5), todo: w.num(5) === 0n }], recibe: [], ajeno: base.ajeno || !mio(7) }; }
+  return { ...base, tipo: "retirar", da: [], recibe: [{ token: accion, n: w.num(5) }], ajeno: base.ajeno || !mio(6) || !mio(7) };
+}
+
+/** Reads it. `yo`: the address that signs. It never throws: what can't be read is unknown. */
+export function leer(p: Pedida, yo: string): Lectura {
+  const mi = yo.toLowerCase(), a = p.a.toLowerCase(), d = p.datos.replace(/^0x/i, "").toLowerCase();
+  const raro = (porque: string): Lectura => ({ tipo: "desconocido", da: p.valor > 0n ? [{ token: null, n: p.valor }] : [], recibe: [], quien: a, nombre: CASAS[a] ?? (a === LISTA ? "Lista" : null), ajeno: true, porque });
+  if (d === "") return p.valor > 0n ? { tipo: "envio", da: [{ token: null, n: p.valor }], recibe: [], quien: a, nombre: null, ajeno: a !== mi } : raro("It sends nothing.");
+  const sel = d.slice(0, 8), cuerpo = d.slice(8), w = new Palabras(cuerpo);
+  if (sel.length !== 8 || !w.entero()) return raro("It can't be read.");
+  try {
+    if (a in CASAS) return sel === S.varias ? cambio(p, cuerpo, mi, CASAS[a]!) : raro("It isn't a swap.");
+    if (p.valor > 0n) return raro("It takes BNB with it.");
+    if (a === LISTA) return [S.dejar, S.pedir, S.devolver, S.retirar].includes(sel) ? enLista(sel, cuerpo, mi) : raro("It isn't one of the moves of a loan.");
+    if (sel === S.permitir && w.n === 2) {
+      const quien = w.dir(0), nombre = CASAS[quien] ?? (quien === LISTA ? "Lista" : null), n = w.num(1);
+      // leaving it open for ever is what thieves ask for, and nothing here needs it
+      return { tipo: "permiso", da: [{ token: a, n, todo: n >= 1n << 200n }], recibe: [], quien, nombre, ajeno: !nombre || n >= 1n << 200n };
+    }
+    if (sel === S.enviar && w.n === 2) { const quien = w.dir(0); return { tipo: "envio", da: [{ token: a, n: w.num(1) }], recibe: [], quien, nombre: null, ajeno: quien !== mi }; }
+  } catch (e) {
+    return raro(`It can't be read: ${e instanceof Error ? e.message : "strange"}.`);
+  }
+  return raro("The app doesn't know that contract, or what is asked of it.");
+}

@@ -7,6 +7,7 @@
 // The page asks the enclave how it goes, and everything about the loan it reads from BNB Chain by itself.
 (function () {
   'use strict';
+  if (document.documentElement.dataset.movil) return; // the app for phones is only for one's own money (movil.js)
   const U = window.shieldUsar, L = window.shieldLista, A = window.shieldAbi, C = window.shieldCartera;
   const { E, el, $, num, dos, usd, cto, corta, enlace, pausa } = U;
   /** One of the desk's shares, as the rest of the app knows Lista's markets. */

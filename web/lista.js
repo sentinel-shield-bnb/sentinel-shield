@@ -63,10 +63,31 @@
     });
     return m;
   }
-  /** The swap itself, inside a multicall with a deadline: `minimo` or nothing, before `hasta` or not at all. */
-  function cambiar({ casa, r, n, minimo, quien, hasta, valor = 0n }) {
-    const uno = A.selector('exactInput((bytes,address,uint256,uint256))') + A.palabra(32n) + A.palabra(128n) + A.palabra(quien) + A.palabra(n) + A.palabra(minimo) + octetos(r);
-    return { to: casa.router, value: valor, data: '0x' + A.selector('multicall(uint256,bytes[])') + A.palabra(BigInt(hasta)) + A.palabra(64n) + A.palabra(1n) + A.palabra(32n) + octetos(uno) };
+  /**
+   * Every way to take `n` of any token here into another one, at both exchanges: straight, and through USDT, which is what
+   * all of them trade against. `de` and `a` are their addresses; BNB's is that of its token, WBNB.
+   */
+  function caminosEntre({ de, a, n }) {
+    const X = limpio(de), Y = limpio(a), U = limpio(DINERO.USDT.token), dineros = Object.values(DINERO).map((d) => limpio(d.token));
+    return CASAS.flatMap((casa) => {
+      // the pool that takes a currency to USDT is known, and those of the shares have to be tried
+      const tramo = (t) => { const d = Object.keys(casa.puente).find((k) => limpio(DINERO[k].token) === t); return d ? [casa.puente[d]] : casa.comisiones; };
+      const directos = dineros.includes(X) || dineros.includes(Y) ? casa.comisiones.map((c) => [X, c, Y]) : [];
+      const porUsdt = X === U || Y === U ? [] : tramo(X).flatMap((c) => tramo(Y).map((e) => [X, c, U, e, Y]));
+      return [...directos, ...porUsdt].map((p) => { const r = camino(p); return { casa, r, ...cuanto(casa, r, n) }; });
+    });
+  }
+  /**
+   * The swap itself, inside a multicall with a deadline: `minimo` or nothing, before `hasta` or not at all. With `nativo`,
+   * what comes out is BNB: the exchange keeps its token a moment (address 2, for these routers, is themselves), and hands it
+   * over unwrapped.
+   */
+  function cambiar({ casa, r, n, minimo, quien, hasta, valor = 0n, nativo = false }) {
+    const uno = A.selector('exactInput((bytes,address,uint256,uint256))') + A.palabra(32n) + A.palabra(128n) + A.palabra(nativo ? 2n : quien) + A.palabra(n) + A.palabra(nativo ? 0n : minimo) + octetos(r);
+    const partes = nativo ? [uno, A.selector('unwrapWETH9(uint256,address)') + A.palabra(minimo) + A.palabra(quien)] : [uno], cuerpos = partes.map(octetos);
+    let sitio = 32n * BigInt(partes.length);
+    const lugares = cuerpos.map((c) => { const x = A.palabra(sitio); sitio += BigInt(c.length / 2); return x; }).join('');
+    return { to: casa.router, value: valor, data: '0x' + A.selector('multicall(uint256,bytes[])') + A.palabra(BigInt(hasta)) + A.palabra(64n) + A.palabra(BigInt(partes.length)) + lugares + cuerpos.join('') };
   }
 
   /**
@@ -135,5 +156,5 @@
     return m ? `The contract says no: ${m[1].trim()}.` : t.slice(0, 200) || 'It did not work, and nobody says why.';
   }
 
-  global.shieldLista = { CASAS, DINERO, params, aprobar, lista, ruta, cuanto, caminos, distancia, mejor, cambiar, gasQueCabe, conMayusculas, saldo, permiso, numero, atomico, mercados, cuentas, porque };
+  global.shieldLista = { CASAS, DINERO, params, aprobar, lista, ruta, cuanto, caminos, caminosEntre, distancia, mejor, cambiar, gasQueCabe, conMayusculas, saldo, permiso, numero, atomico, mercados, cuentas, porque };
 })(typeof window !== 'undefined' ? window : globalThis);

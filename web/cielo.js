@@ -1,6 +1,14 @@
 // This site keeps the hours of New York's regular session: its light is up while it is open, and down while it isn't.
 (() => {
   'use strict';
+  // inside the app for phones (movil/), the pages have its look and its bar, from the first moment
+  if (typeof navigator !== 'undefined' && typeof document !== 'undefined' && /\bShieldApp\//.test(navigator.userAgent)) {
+    document.documentElement.dataset.movil = 'app';
+    const l = document.createElement('link');
+    l.rel = 'stylesheet';
+    l.href = 'movil.css';
+    document.head.append(l);
+  }
   // NYSE's holidays, and the days it closes at 13:00
   const FIESTAS = '2026-12-25 2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24';
   const MEDIAS = '2026-12-24 2027-11-26';

@@ -2,6 +2,13 @@
 
 What changed in each version of Shield.
 
+## 0.31.1 (1 Jan 2027)
+
+- The app is for iPhone and for Android, and the website says both wherever it offers it, a phone's own first. It showed each phone only its own. While one of them isn't out, its button says «soon».
+- On a computer, the loan's paper no longer goes over what comes under the form when the page is moved.
+- In the app, the paper of a loan in sight no longer touches the button over it, and taking the shares out has no empty line on top.
+- The enclave goes on with 0.30.0: nothing in this version runs there.
+
 ## 0.31.0 (1 Jan 2027)
 
 The same Shield, easier to understand. The website and the app's screens, built again around the loan. Nothing changes in the contracts or in the agent.

@@ -130,6 +130,9 @@ input.tirador:disabled { opacity: 0.35; cursor: default; }
 #puerta .dos-enlaces span { display: flex; flex-wrap: wrap; gap: 8px 22px; }
 #puerta .dos-enlaces .enlace { min-height: 36px; text-align: left; }
 
+#vista-in { display: contents; }
+#vista-in > * { min-width: 0; }
+
 /* on a phone, the loan that there is comes before what can be done with it */
 @media (max-width: 899px) {
   .app3:is([data-cuarto="loan"]) { display: flex; flex-direction: column; }
@@ -150,7 +153,9 @@ input.tirador:disabled { opacity: 0.35; cursor: default; }
 
   .pido > input { font-size: 76px; }
   .aguanta { margin: 0; }
-  #a-la-vista { position: sticky; top: 84px; }
+  /* it stays in sight beside the form, and never over what comes after both */
+  #a-la-vista { align-self: stretch; }
+  #vista-in { display: grid; gap: 16px; position: sticky; top: 84px; }
   #entrar { grid-column: 1 / -1; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: clamp(20px, 5vw, 76px); align-items: start; }
 }
 @media (prefers-reduced-motion: reduce) { .app3 .registro, .app3 .registro dl > div { transition: none; } }

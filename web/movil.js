@@ -645,7 +645,7 @@
   let firmaSin = '';
   /** The paper (usar.js), where it belongs: under the form of a loan with no name, or back in the dapp's own room. */
   function papel() {
-    const m = mercados().find((x) => x.symbol === viendo), aparte = vista === 'accion' && !aLaVista, hay = aparte && m && !SN.falta(m) && leida(viendo) && E.cadena && (borrador || E.de.deuda > 0), x = aparte ? $('m-papel') : $('a-la-vista');
+    const m = mercados().find((x) => x.symbol === viendo), aparte = vista === 'accion' && !aLaVista, hay = aparte && m && !SN.falta(m) && leida(viendo) && E.cadena && (borrador || E.de.deuda > 0), x = aparte ? $('m-papel') : $('vista-in');
     if ($('papel').parentNode !== x) x.prepend($('papel'), $('resume'));
     $('m-papel').hidden = !hay;
     E.borrador = hay ? borrador : null;

@@ -242,7 +242,7 @@
 [data-vista="privado"] :is(#en-wallet, #directo, #sin-dinero, #mia-t, #clave), [data-vista="privado"] #mia > .letra { display: none; }
 [data-vista="privado"] #cuarto-dinero #mia { margin: 0; padding: 0; border: 0; }
 [data-vista="privado"] #privado .suceso { font-size: 22px; letter-spacing: -0.02em; }
-[data-vista="shield"] .registro { margin-top: 12px; }
+[data-movil] #a-la-vista { margin-top: 14px; }
 [data-movil] .app3 .registro { border-radius: 22px; }
 .m-papel .registro { margin-top: 4px; background: var(--papel); color: var(--ink); }
 .m-papel .resume { margin: 12px 6px 0; }

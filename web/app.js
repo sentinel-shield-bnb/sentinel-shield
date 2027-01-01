@@ -55,8 +55,9 @@
   marcar();
   window.addEventListener('pageshow', marcar);
 
-  // where to get the app for phones: movil.json says it (deploy/instalar_web.sh, movil/compilar.sh). A phone is shown its
-  // own way and how to open the one that it has, and a computer both ways and a code to take one of them to a phone
+  // where to get the app for phones: movil.json says it (deploy/instalar_web.sh, movil/compilar.sh). Both are always there,
+  // a phone's own first, and the one that isn't out yet says so. A phone is told how to open the one that it has, and a
+  // computer has a code to take one of them to a phone
   const SO = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || '')) ? 'ios' : /Android/i.test(navigator.userAgent) ? 'android' : '';
   const todos = (s) => document.querySelectorAll(s), ver = (s, si) => { for (const e of todos(s)) e.hidden = !si; };
   if (todos('[data-tienda]').length) {
@@ -68,15 +69,15 @@
     fetch('movil.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((x) => {
       const hay = Object.keys(BIEN).filter((k) => BIEN[k].test(x[k] || ''));
       for (const a of todos('[data-tienda]')) {
-        const k = a.dataset.tienda;
-        a.hidden = !hay.includes(k) || (!!SO && SO !== k);
-        if (!a.hidden) a.href = x[k];
-        a.classList.toggle('secundario', !SO && hay.length > 1);
+        const k = a.dataset.tienda, sale = hay.includes(k);
+        a.hidden = !hay.length;
+        if (sale) a.href = x[k]; else a.textContent = `${NOMBRE[k]}, soon`;
+        a.classList.toggle('pronto', !sale);
+        a.classList.toggle('suya', SO === k);
+        a.classList.toggle('secundario', !sale || (SO ? SO !== k : hay.length > 1));
       }
       for (const a of todos('[data-tienda-de]')) a.hidden = !hay.includes(a.dataset.tiendaDe) || (!!SO && SO !== a.dataset.tiendaDe);
-      const falta = SO ? !hay.includes(SO) : !hay.length;
-      ver('[data-tienda-no]', falta);
-      if (falta && hay.length) for (const p of todos('[data-tienda-no]')) p.textContent = `The one for ${NOMBRE[SO]} isn't out yet. The one for ${NOMBRE[hay[0]]} is.`;
+      ver('[data-tienda-no]', !hay.length);
     });
   }
 

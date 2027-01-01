@@ -712,14 +712,17 @@ body.panel #pie { display: flex; flex-direction: column; align-items: flex-start
 
 /* the app for phones: where to get it, and how to take it from a computer to one */
 .tiendas { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; }
-.tiendas .boton { margin: 0; min-height: 52px; padding-inline: 24px; }
+.tiendas .boton { white-space: nowrap; margin: 0; min-height: 52px; padding-inline: 24px; }
+.tiendas .suya { order: -1; }
+.tiendas .pronto { color: var(--tinta-2); cursor: default; }
+.tiendas .pronto:hover { box-shadow: inset 0 0 0 1px var(--raya); }
 .qr-app { display: grid; justify-items: center; gap: 8px; margin: 0; }
 .qr-app img { display: block; width: 150px; height: 150px; padding: 9px; border-radius: 14px; background: #fff; }
 .qr-app figcaption { color: var(--tinta-2); font-size: 14px; line-height: 1.35; text-align: center; }
 .en-mano { display: grid; gap: 28px; align-items: center; }
 .en-mano > * { min-width: 0; }
 .en-mano .moviles { display: block; width: 100%; max-width: 520px; height: auto; margin: 0 auto; }
-@media (max-width: 859px) { .tiendas .boton { flex: 1 1 100%; } }
+@media (max-width: 859px) { .tiendas .boton { flex: 1 1 0; padding-inline: 10px; } }
 @media (min-width: 860px) {
   .en-mano { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(32px, 6vw, 88px); }
   .en-mano .qr-app { grid-template-columns: auto minmax(0, 26ch); justify-content: start; align-items: center; gap: 18px; margin-top: 26px; }

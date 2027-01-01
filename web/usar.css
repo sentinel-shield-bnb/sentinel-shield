@@ -6,7 +6,7 @@
 .tienda { display: grid; gap: 18px; scroll-margin: 84px; }
 .tienda:focus { outline: none; }
 .tienda h2 { margin: 0; font-size: 22px; letter-spacing: -0.02em; }
-.usar .tienda .boton { width: auto; flex: 1 1 200px; min-height: 54px; }
+.usar .tienda .boton { width: auto; flex: 1 1 0; min-height: 54px; padding-inline: 10px; white-space: nowrap; }
 @media (min-width: 620px) { .tienda:has(.qr-app:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } }
 .carteras { display: grid; gap: 8px; }
 .otras { display: grid; gap: 6px; margin: 14px 0 0; padding: 0; list-style: none; }
@@ -56,7 +56,7 @@
 .usar .letra a, .usar .pista a { color: var(--tinta-2); }
 .usar .alta { color: var(--cuidado); }
 .usar .columna > .error { margin: 0; }
-#p-cerrar form + form { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--linea); }
+#p-cerrar form:not([hidden]) ~ form { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--linea); }
 #p-defender .suceso + .pista { margin-top: 8px; }
 #p-defender { scroll-margin-top: 142px; }
 #p-defender .caidas { margin-top: 4px; }
@@ -139,5 +139,5 @@
 #sin-dinero .enlace { font-size: inherit; }
 #cuarto-dinero:has(#privado:not([hidden])) #sin-dinero { order: 2; margin: 16px 0 0; }
 .usar .escena { margin-top: 6px; }
-@media (min-width: 900px) { .usar .escena { margin: 0; } #a-la-vista { position: sticky; top: 84px; } }
+@media (min-width: 900px) { .usar .escena { margin: 0; } }
 

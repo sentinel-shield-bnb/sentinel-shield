@@ -119,7 +119,7 @@ test("the visit's four steps: what is done stays on the tab, and a page that doe
 async function tienda(agente, movil, extra = {}) {
   const html = leer("app.html"), elementos = [...html.matchAll(/<(\w+)([^>]*\sdata-(?:tienda|tienda-no|tienda-de|abre|en-ordenador)(?:="[^"]*")?[^>]*)>/g)].map(([, , a]) => {
     const puestas = new Set();
-    return { a, hidden: / hidden/.test(a), href: null, textContent: "", dataset: { tienda: /data-tienda="(\w+)"/.exec(a)?.[1], tiendaDe: /data-tienda-de="(\w+)"/.exec(a)?.[1] }, classList: { puestas, toggle: (c, si) => (si ? puestas.add(c) : puestas.delete(c)) } };
+    return { a, hidden: / hidden/.test(a), href: null, textContent: /data-tienda=/.test(a) ? null : "", dataset: { tienda: /data-tienda="(\w+)"/.exec(a)?.[1], tiendaDe: /data-tienda-de="(\w+)"/.exec(a)?.[1] }, classList: { puestas, toggle: (c, si) => (si ? puestas.add(c) : puestas.delete(c)) } };
   }), enlace = { href: "shieldh10x://" };
   const de = (q) => (q === "[data-abre] a" ? [enlace] : elementos.filter((e) => new RegExp(`${q.slice(1, -1)}[ =>"]|${q.slice(1, -1)}$`).test(e.a)));
   const document = { querySelectorAll: (q) => (/^\[data-(tienda|abre|en-)/.test(q) ? de(q) : []), querySelector: () => null, getElementById: () => null };
@@ -127,20 +127,22 @@ async function tienda(agente, movil, extra = {}) {
   new Function("window", "document", "sessionStorage", "localStorage", "location", "navigator", "fetch", leer("app.js"))({ addEventListener() {} }, document, { getItem: () => null, setItem() {} }, { getItem: () => null }, { hash: "" }, { userAgent: agente, maxTouchPoints: 0, platform: "", ...extra }, fetch);
   await new Promise((ok) => setTimeout(ok, 5));
   const ve = (q) => de(q).some((e) => !e.hidden);
-  return { ios: de("[data-tienda]").find((e) => e.dataset.tienda === "ios" && !e.hidden)?.href ?? null, android: de("[data-tienda]").find((e) => e.dataset.tienda === "android" && !e.hidden)?.href ?? null, abre: ve("[data-abre]") && enlace.href, codigo: ve("[data-en-ordenador]"), falta: de("[data-tienda-no]").filter((e) => !e.hidden).map((e) => e.textContent)[0] ?? null };
+  const puestos = de("[data-tienda]").filter((e) => !e.hidden).sort((p, q) => q.classList.puestas.has("suya") - p.classList.puestas.has("suya")).map((e) => `${e.textContent ?? e.dataset.tienda}${e.classList.puestas.has("secundario") ? "" : " *"}`);
+  return { puestos: puestos.join(", "), ios: de("[data-tienda]").find((e) => e.dataset.tienda === "ios" && !e.hidden)?.href ?? null, android: de("[data-tienda]").find((e) => e.dataset.tienda === "android" && !e.hidden)?.href ?? null, abre: ve("[data-abre]") && enlace.href, codigo: ve("[data-en-ordenador]"), falta: de("[data-tienda-no]").filter((e) => !e.hidden).map((e) => e.textContent)[0] ?? null };
 }
 
-test("the way to the app: a phone is shown its own, and a computer both and a code for the phone", async () => {
+test("the way to the app: both phones are always there, one's own first, and a computer has a code for the phone", async () => {
   const TODO = { ios: "https://testflight.apple.com/join/9Abgx3ck", android: "shield.apk" }, IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X)", ANDROID = "Mozilla/5.0 (Linux; Android 16; Pixel 10)", PC = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
-  assert.deepEqual(await tienda(IPHONE, TODO), { ios: TODO.ios, android: null, abre: "shieldh10x://", codigo: false, falta: null });
+  assert.deepEqual(await tienda(IPHONE, TODO), { puestos: "ios *, android", ios: TODO.ios, android: "shield.apk", abre: "shieldh10x://", codigo: false, falta: null });
   const a = await tienda(ANDROID, TODO);
-  assert.deepEqual([a.ios, a.android, a.codigo, a.falta], [null, "shield.apk", false, null]);
+  assert.deepEqual([a.puestos, a.ios, a.android, a.codigo, a.falta], ["android *, ios", TODO.ios, "shield.apk", false, null]);
   assert.match(a.abre, /^intent:\/\/open#Intent;scheme=shieldh10x;package=xyz\.h10xindex\.shield;S\.browser_fallback_url=https%3A%2F%2Fshield\.h10xindex\.xyz%2Fget;end$/, "whoever hasn't got it goes where it is");
-  assert.deepEqual(await tienda(PC, TODO), { ios: TODO.ios, android: "shield.apk", abre: false, codigo: true, falta: null });
+  assert.deepEqual(await tienda(PC, TODO), { puestos: "ios, android", ios: TODO.ios, android: "shield.apk", abre: false, codigo: true, falta: null });
   // an iPad says that it is a Mac
   assert.equal((await tienda("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", TODO, { maxTouchPoints: 5, platform: "MacIntel" })).codigo, false);
-  assert.equal((await tienda(ANDROID, { ios: TODO.ios })).falta, "The one for Android isn't out yet. The one for iPhone is.");
-  assert.deepEqual([await tienda(IPHONE, null), (await tienda(PC, {})).falta], [{ ios: null, android: null, abre: "shieldh10x://", codigo: false, falta: "" }, ""], "nothing is offered that leads nowhere");
+  // while one of them isn't out, it says so and leads nowhere
+  for (const [en, puestos] of [[IPHONE, "ios *, Android, soon"], [ANDROID, "Android, soon, ios"], [PC, "ios *, Android, soon"]]) { const x = await tienda(en, { ios: TODO.ios }); assert.deepEqual([x.puestos, x.android, x.falta], [puestos, null, null], en); }
+  assert.deepEqual([await tienda(IPHONE, null), (await tienda(PC, {})).falta], [{ puestos: "", ios: null, android: null, abre: "shieldh10x://", codigo: false, falta: "" }, ""], "nothing is offered that leads nowhere");
   // and nobody else's address, whatever the file says
   assert.equal((await tienda(PC, { ios: "https://testflight.apple.com.example.org/join/x", android: "https://example.org/shield.apk" })).ios, null);
 });

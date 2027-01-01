@@ -26,7 +26,7 @@ test("a transaction comes with all its numbers, or it doesn't come", () => {
   // from the address of a loan, that acts as the one contract that the app hands addresses over to
   const suya = m({ op: "firmar", cuenta: 3, tx: { ...TX, delega: L.DELEGADO } });
   assert.deepEqual([suya.cuenta, suya.tx.delega], [3, L.DELEGADO.toLowerCase()]);
-  for (const cuenta of [-1, 9, 1.5, "1", null]) assert.throws(() => m({ op: "firmar", tx: TX, cuenta }), /no such address/);
+  for (const cuenta of [-1, 12, 1.5, "1", null]) assert.throws(() => m({ op: "firmar", tx: TX, cuenta }), /no such address/);
   for (const delega of [TX.a, "0x", 1, {}]) assert.throws(() => m({ op: "firmar", tx: { ...TX, delega } }), /doesn't know/);
   assert.throws(() => m({ op: "firmar" }));
 });

@@ -1,5 +1,6 @@
 // «My loan»: the whole way in one page, with the visitor's own wallet or with a practice one. Buy a tokenized
-// share where it is cheapest, borrow against it on Lista, put Shield behind the loan, and all the way back.
+// share where it is cheapest, borrow against it on Lista, put Shield behind the loan, and all the way back. Or the same with
+// BNB, bitcoin or ether, on Venus (venus.js).
 // Each transaction is written here (lista.js), tried on the chain first and signed in the visitor's wallet:
 // this site's server takes no part in it, and never learns the address.
 //
@@ -7,15 +8,17 @@
 // `E.cadena.modo` says then what changes in each part.
 (function () {
   'use strict';
-  const A = window.shieldAbi, L = window.shieldLista, P = window.shieldPrestamos;
+  const A = window.shieldAbi, L = window.shieldLista, P = window.shieldPrestamos, VN = window.shieldVenus;
   const $ = (id) => document.getElementById(id);
   const RPCS = ['https://bsc-dataseed.bnbchain.org', 'https://bsc-rpc.publicnode.com'];
   const NUESTRO = '0xFcC4343f766Af57a157BCe775631eaC1736a3b38';
   const BSC = '0x38';
   const PARAMS = '(address,address,address,address,uint256)';
-  const PRIMERAS = ['TSLAB', 'NVDAB', 'AAPLB', 'GOOGLB', 'QQQB', 'SPYB'];
+  const PRIMERAS = ['TSLAB', 'NVDAB', 'AAPLB', 'GOOGLB', 'QQQB', 'SPYB', 'WBNB', 'BTCB', 'ETH'];
   /** Shield's usual rules: a 10 % fall assumed, trigger 5 and target 10 points below the limit. */
   const REGLAS = { caida: 0.1, disparo: 0.05, objetivo: 0.1 };
+  /** And on Venus: these coins trade day and night, and fall faster (agente/src/venus.mjs). */
+  const REGLAS_VENUS = { caida: 0, disparo: 0.08, objetivo: 0.15 };
   /** How much of the shares' worth is suggested to borrow: with practice money, closer to the edge. */
   const PROPONE = { true: 0.5, false: 0.65 };
   /** BNB that a wallet should keep for the gas of what comes after. */
@@ -51,7 +54,15 @@
   const ciudad = window.shieldCiudad({ lienzo: $('ciudad'), raya: $('r-limite'), quieta: true });
   const nombre = (m = E.m) => window.shieldNombre(m.symbol);
   /** The same inside a sentence: «if NVIDIA falls», «if the S&P 500 falls». */
-  const enFrase = (m) => nombre(m).replace(/^(?=Nasdaq|S&P|Gold)/, 'the ');
+  const enFrase = (m) => (m && m.casa ? nombre(m).replace(/^(Bitcoin|Ether)$/, (x) => x.toLowerCase()) : nombre(m).replace(/^(?=Nasdaq|S&P|Gold)/, 'the '));
+  /** The token as it is called on the chain, but for what everybody calls in another way. */
+  const letrasDe = (m) => (m.casa ? window.shieldLetras(m.symbol) : m.symbol);
+  /** Where that loan is, and what backs it, in words: so many shares, or so much BNB. */
+  const lugar = (m = E.m) => (m && m.casa) || 'Lista';
+  const cosas = (n, m = E.m) => `${n} ${m && m.casa ? window.shieldLetras(m.symbol) : 'shares'}`;
+  const suyo = (m = E.m) => (m && m.casa ? enFrase(m) : 'shares');
+  /** BNB itself counts with its token: one becomes the other whenever it is needed, and some stays for the gas. */
+  const esBnb = (m = E.m) => !!m && !!m.casa && m.collateral === VN.WBNB;
   /** What a token stands for. */
   const respaldo = (m = E.m) => (/^(QQQ|SPY|GLD)/.test(m.symbol) ? `shares of ${m.symbol.startsWith('SPY') ? 'an' : 'a'} ${nombre(m).replace(/ fund$/, '').replace('Gold', 'gold')} fund` : `${nombre(m)} shares`);
 
@@ -143,34 +154,42 @@
     const { cadena: k, m } = E;
     if (!k || !m) return;
     // a loan that has an address of its own (sinnombre.js) is asked about by another road: no node sees who wants to know
-    const aparte = E.aparte && k.propia ? E.aparte(m) : null, q = aparte ? aparte.quien : k.quien, varias = aparte ? aparte.varias : k.varias, c = k.contratos, p = L.params(m);
-    const r = (await varias([
+    const aparte = E.aparte && k.propia ? E.aparte(m) : null, q = aparte ? aparte.quien : k.quien, varias = aparte ? aparte.varias : k.varias, c = m.casa ? VN.contratos(k.contratos) : k.contratos, p = L.params(m);
+    const todo = await varias([
       L.saldo(m.collateral, q), L.saldo(L.DINERO.USDC.token, q), L.saldo(L.DINERO.USDT.token, q), { to: P.MULTICALL, data: A.llamada('getEthBalance(address)', q) },
       { to: c.moolah, data: A.llamada('position(bytes32,address)', m.id, q) }, { to: c.moolah, data: A.llamada('market(bytes32)', m.id) },
       { to: c.moolah, data: A.llamada(`getPrice(${PARAMS})`, p) }, { to: c.moolah, data: A.llamada(`minLoan(${PARAMS})`, p) },
       { to: c.marketSwitch, data: A.llamada('isEnabled(address)', m.collateral) }, { to: c.priceOracle, data: A.llamada('peek(address)', m.loan) },
-    ])).map((x) => (x.ok && x.data.length > 2 ? A.palabras(x.data) : null));
+      ...(m.casa ? VN.preguntas(m, q) : []),
+    ]), r = todo.slice(0, 10).map((x) => (x.ok && x.data.length > 2 ? A.palabras(x.data) : null));
     const [acciones, usdc, usdt, bnb, pos, mk, gp, ml, on, pl] = r;
-    if (!pos || !mk || !gp) throw new Error("Lista's contract does not answer about this share right now.");
-    const i = await varias([{ to: m.irm, data: A.llamada(`borrowRateView(${PARAMS},(uint128,uint128,uint128,uint128,uint128,uint128))`, p, mk) }]);
+    if (!pos || !mk || !gp) throw new Error(m.casa ? 'Loans on Venus are not open here yet: the contract that Shield pays them with is not on BNB Chain. Try again in a while.' : "Lista's contract does not answer about this share right now.");
+    const i = m.casa ? [{ ok: false }] : await varias([{ to: m.irm, data: A.llamada(`borrowRateView(${PARAMS},(uint128,uint128,uint128,uint128,uint128,uint128))`, p, mk) }]);
     if (E.cadena !== k || E.m !== m || (E.aparte && k.propia ? (E.aparte(m) || {}).quien : undefined) !== (aparte || {}).quien) return; // the visitor has moved on
     const tasa = i[0].ok && i[0].data.length > 2 ? num(A.palabras(i[0].data)[0]) : null;
-    const deudaRaw = pos[1] ? A.deudaDe(pos[1], mk[2], mk[3]) : 0n;
+    // on Venus what is owed is of the whole account: it is this one's only if there is something of this behind it
+    const suya = !m.casa || pos[2] > 0n, todaDeuda = pos[1] ? A.deudaDe(pos[1], mk[2], mk[3]) : 0n, deudaRaw = suya ? todaDeuda : 0n;
     const enPrestado = Number(gp[0]) / 1e36, prestado = pl ? Number(pl[0]) / 1e8 : 1;
+    // on Venus an account is judged as a whole, and how much it may owe can change some day
+    const suVenus = m.casa ? VN.respuestas(todo.slice(10), { colateral: pos[2], deuda: deudaRaw, precio: enPrestado * prestado, prestado }) : null;
+    if (suVenus) m.lltv = suVenus.lltv.toString();
+    // what it has of BNB itself, but for the gas
+    const suelto = esBnb(m) && !aparte && bnb && bnb[0] > GAS ? bnb[0] - GAS : 0n, enToken = acciones ? acciones[0] : 0n;
     E.de = {
       quien: q,
       dinero: { USDC: usdc ? usdc[0] : 0n, USDT: usdt ? usdt[0] : 0n, BNB: bnb ? bnb[0] : 0n },
-      accionesRaw: acciones ? acciones[0] : 0n, acciones: num(acciones ? acciones[0] : 0n),
-      partes: pos[1], colateralRaw: pos[2], colateral: num(pos[2]), deudaRaw, deuda: num(deudaRaw),
+      accionesRaw: enToken + suelto, acciones: num(enToken + suelto), enToken,
+      partes: suya ? pos[1] : 0n, colateralRaw: pos[2], colateral: num(pos[2]), deudaRaw, deuda: num(deudaRaw),
       // the price in what is borrowed, that Lista goes by, and in dollars
-      enPrestado, precio: enPrestado * prestado, prestado, minimo: num(ml ? ml[0] : 0n), hay: num(mk[0] > mk[2] ? mk[0] - mk[2] : 0n),
-      abierta: on ? on[0] !== 0n : true, anual: tasa == null ? null : (Math.exp(tasa * 31_536_000) - 1) * 100,
+      enPrestado, precio: enPrestado * prestado, prestado, minimo: m.casa ? VN.PISO : num(ml ? ml[0] : 0n), hay: num(mk[0] > mk[2] ? mk[0] - mk[2] : 0n),
+      abierta: on ? on[0] !== 0n : true, anual: suVenus ? suVenus.anual : tasa == null ? null : (Math.exp(tasa * 31_536_000) - 1) * 100,
+      ...(suVenus ? { cf: suVenus.cf, resto: suVenus.resto, vales: suVenus.vales, dentro: suVenus.dentro } : {}),
     };
     if (!aparte && E.vivos) E.vivos[pos[1] > 0n ? 'add' : 'delete'](m.id.toLowerCase());
     pintar();
   }
   /** The loan as it stands, or with some shares and some debt more. */
-  const cuentas = (acciones = 0, deuda = 0) => L.cuentas({ colateral: E.de.colateral + acciones, deuda: (E.de.deuda + deuda) * E.de.prestado, precio: E.de.precio, lltv: E.m.lltv });
+  const cuentas = (acciones = 0, deuda = 0) => L.cuentas({ colateral: E.de.colateral + acciones, deuda: (E.de.deuda + deuda) * E.de.prestado, precio: E.de.precio, lltv: E.m.lltv, cf: E.de.cf, resto: E.de.resto });
 
   // ----- the card
   const usables = () => E.cadena && !E.cadena.mira;
@@ -178,6 +197,8 @@
     const d = E.de, m = E.m, c = cuentas(), k = E.cadena;
     $('app').classList.remove('leyendo');
     $('precio').textContent = usd(d.precio);
+    for (const [id, t] of [['d-acciones', m.casa ? window.shieldLetras(m.symbol) : 'Shares'], ['dejo-l', m.casa ? `${window.shieldLetras(m.symbol)} to lock` : 'Shares to lock'], ['b-retirar', m.casa ? `Take the ${window.shieldLetras(m.symbol)} out` : 'Take the shares out'], ['nada-casa', lugar(m)], ['fuera-casa', lugar(m)]]) $(id).textContent = t;
+    pintarCasas();
     $('s-acciones').textContent = cto((k.mira ? 0 : d.acciones) + d.colateral);
     $('f-dolares').hidden = !!k.mira;
     $('s-dolares').textContent = usd(num(d.dinero.USDT) + num(d.dinero.USDC));
@@ -201,7 +222,7 @@
     // a wallet that only NEAR Intents has paid has no past to look at
     $('f-quien').hidden = !(k.propia && V && (d.quien !== k.quien || V.anonima()));
     if (!$('f-quien').hidden && !$('v-quien').hasChildNodes()) $('v-quien').append(tachado('NEAR Intents paid it'));
-    $('v-prestamo').textContent = d.deuda ? `${dos(d.deuda)} ${m.loanSymbol} on ${cto(d.colateral)} ${m.symbol}` : d.colateral ? `Nothing owed, ${cto(d.colateral)} ${m.symbol} locked` : 'None yet';
+    $('v-prestamo').textContent = d.deuda ? `${dos(d.deuda)} ${m.loanSymbol} on ${cto(d.colateral)} ${letrasDe(m)}${m.casa ? ', on Venus' : ''}` : d.colateral ? `Nothing owed, ${cto(d.colateral)} ${letrasDe(m)} locked` : 'None yet';
     $('v-limite').textContent = d.deuda ? `Below ${usd(c.limite)}, now ${usd(d.precio)}` : 'Nothing to take';
     if (defendida && d.deuda) $('v-detras').replaceChildren(tachado('a reserve in NEAR Intents'));
     else $('v-detras').textContent = 'Nothing';
@@ -222,7 +243,7 @@
     const mas = E.pestana === 'pedir' && usables() && d ? pedido() : null;
     const c = d && (mas ? cuentas(mas.acciones, mas.deuda) : cuentas());
     ciudad({ precios: s || [], ahora: d ? d.precio : null, limite: c && c.limite ? c.limite : null });
-    $('t-precio').textContent = `${E.m.symbol} ${d ? dos(d.precio) : ''}`;
+    $('t-precio').textContent = `${letrasDe(E.m)} ${d ? dos(d.precio) : ''}`;
   }
 
   const PANELES = { dinero: pintarDinero, comprar: pintarCompra, pedir: pintarPedido, cerrar: pintarCierre, defender: pintarDefensa };
@@ -273,7 +294,7 @@
     // with dollars in it and nothing else, what comes next is one button away
     const con = masDolares(d.dinero), listo = num(d.dinero[con]);
     $('b-sigue').hidden = !!(V || k.modo || k.mira) || listo < 1 || !!(d.acciones || d.colateral || d.deuda);
-    $('b-sigue').textContent = k.propia || !k.real ? `Buy a share with your ${dos(listo)} ${con}` : 'Buy a share';
+    $('b-sigue').textContent = k.propia || !k.real ? `Buy ${E.m.casa ? enFrase(E.m) : 'a share'} with your ${dos(listo)} ${con}` : `Buy ${E.m.casa ? enFrase(E.m) : 'a share'}`;
     $('ajena-t').hidden = !!(k.propia || k.mira);
     $('b-propia').hidden = !(k.real && !k.propia && !k.modo && !k.mira && hayPasaporte && window.shieldPrivado && window.shieldPrivado.abierto());
     if (!k.propia) {
@@ -332,9 +353,13 @@
     conLoQueHay();
     const oculto = conLoOculto();
     $('moneda').hidden = !k.real || !!k.modo || oculto;
+    // BNB isn't bought with BNB
+    $('moneda').querySelector('[value=BNB]').parentNode.hidden = esBnb();
+    if (esBnb() && $('moneda').querySelector(':checked').value === 'BNB') $('moneda').querySelector(`[value=${masDolares(d)}]`).checked = true;
     $('pago-u').hidden = $('comprar-oculto').hidden = !oculto;
     $('comprar-aviso').replaceChildren(...(k.modo ? k.modo.aviso() : k.real
-      ? [`${E.m.symbol} is a bStock, a token backed by real ${respaldo()}. You buy it from Uniswap or PancakeSwap, not from us. `, `Its issuer doesn't offer it in some countries, among them the United States, the European Union, the United Kingdom, Australia and Japan, and it can freeze the tokens. `, enlace('https://www.binance.com/en/learn/bstocks', 'Read its terms'), ' before you buy.']
+      ? E.m.casa ? [`${esBnb() ? 'It comes as the token of BNB, one for one, which is what Venus takes.' : `It is ${E.m.symbol}, the token that stands for ${enFrase(E.m)} on BNB Chain.`} You buy it from Uniswap or PancakeSwap, not from us.`]
+        : [`${E.m.symbol} is a bStock, a token backed by real ${respaldo()}. You buy it from Uniswap or PancakeSwap, not from us. `, `Its issuer doesn't offer it in some countries, among them the United States, the European Union, the United Kingdom, Australia and Japan, and it can freeze the tokens. `, enlace('https://www.binance.com/en/learn/bstocks', 'Read its terms'), ' before you buy.']
       : ["The copy has no exchange, so this page plays it, at NVIDIA's last price on Lista. The rest is real code."]));
     alEscribir(preciar);
   }
@@ -353,7 +378,7 @@
     const sale = num(c.sale), gastado = con === 'BNB' ? null : num(n);
     const cada = gastado ? ` at ${usd(gastado / sale)} each` : '';
     const caro = gastado && gastado / sale / E.de.precio - 1 > 0.02;
-    t.replaceChildren('About ', el('b', {}, `${cto(sale)} shares`), `${cada}${c.casa ? `, from ${c.casa.nombre}` : ''}. `, caro ? el('span', { class: 'alta' }, `That is ${((gastado / sale / E.de.precio - 1) * 100).toFixed(1)}% over Lista's price. `) : '', ...(V ? V.antes(num(n)) : [`You have ${con === 'BNB' ? cto(num(tengo)) : dos(num(tengo))} ${con}.`]));
+    t.replaceChildren('About ', el('b', {}, cosas(cto(sale))), `${cada}${c.casa ? `, from ${c.casa.nombre}` : ''}. `, caro ? el('span', { class: 'alta' }, `That is ${((gastado / sale / E.de.precio - 1) * 100).toFixed(1)}% over ${lugar()}'s price. `) : '', ...(V ? V.antes(num(n)) : [`You have ${con === 'BNB' ? cto(num(tengo)) : dos(num(tengo))} ${con}.`]));
     if (V) { b.disabled = E.ocupado; return; }
     const viene = secreto() && secreto().viene();
     if (viene) t.append(` ${viene}`);
@@ -366,14 +391,16 @@
     const [r] = await E.cadena.varias([L.permiso(token, E.cadena.quien, casa)]);
     return r.ok && A.palabras(r.data)[0] >= n ? [] : [{ t: texto, tx: () => L.aprobar(token, casa, n) }];
   };
+  /** What is missing of BNB's token to have `n` of it, out of the BNB that there is: a step of its own. */
+  const envolver = (n) => (esBnb() && n > E.de.enToken ? [{ t: `Turn ${cto(num(n - E.de.enToken))} BNB into its token`, tx: ((falta) => () => VN.envolver(falta))(n - E.de.enToken) }] : []);
   /** The steps of a swap: letting the exchange take the money, and the swap at a price asked again just before. */
   async function pasosDeCambio({ con, n, vender }) {
     const c = await cotizar({ con, n, vender }), m = E.m, k = E.cadena;
     if (!c) throw new Error('Nobody swaps that much right now.');
     const D = L.DINERO[con], entra = vender ? m.collateral : D.token, sale = vender ? D.token : m.collateral;
-    const que = vender ? `${cto(num(n))} shares` : `${con === 'BNB' ? cto(num(n)) : dos(num(n))} ${con}`;
+    const que = vender ? cosas(cto(num(n)), m) : `${con === 'BNB' ? cto(num(n)) : dos(num(n))} ${con}`;
     if (!c.casa) return [{ t: `Swap ${que}`, propio: async () => (await k.mundo.cambiar({ vende: entra, compra: sale, n, sale: c.sale })).hash }];
-    const antes = entra === D.token && D.nativo ? [] : await permitir(entra, c.casa.router, n, `Let ${c.casa.nombre} take ${que}`);
+    const antes = entra === D.token && D.nativo ? [] : [...(vender ? envolver(n) : []), ...await permitir(entra, c.casa.router, n, `Let ${c.casa.nombre} take ${que}`)];
     return [...antes, {
       t: vender ? `Sell ${cto(num(n))} ${nombre()} for ${con}` : `Buy ${nombre()} with ${que}`,
       tx: async () => {
@@ -411,18 +438,18 @@
     const { deuda } = pedido(), nuevo = cuentas(acciones, deuda);
     r.value = deuda;
     r.style.setProperty('--lleno', `${Math.max(0, Math.min(100, ((deuda - min) / Math.max(0.01, tope - min)) * 100))}%`);
-    b.textContent = deuda ? `Borrow ${dos(deuda)} ${E.m.loanSymbol}${d.deuda ? ' more' : ''}` : acciones && d.deuda ? `Lock ${cto(acciones)} shares more` : d.deuda ? 'Borrow more' : 'Borrow';
+    b.textContent = deuda ? `Borrow ${dos(deuda)} ${E.m.loanSymbol}${d.deuda ? ' more' : ''}` : acciones && d.deuda ? `Lock ${cosas(cto(acciones))} more` : d.deuda ? 'Borrow more' : 'Borrow';
     b.disabled = E.ocupado || !(deuda || (acciones && d.deuda)) || !d.abierta || (!!deuda && (deuda > tope + 0.005 || d.deuda + deuda < d.minimo)) || acciones > d.acciones + 1e-9;
     if (!d.abierta) t.textContent = `Lista has ${enFrase()} switched off right now, so nobody can borrow against it.`;
-    else if (!d.colateral && d.hay < d.minimo) t.textContent = `Nobody lends against ${enFrase()} on Lista right now. Today they do against ${E.mercados.filter(presta).map(nombre).join(', ').replace(/, ([^,]*)$/, ' and $1')}.`;
-    else if (!d.acciones && !d.colateral) t.textContent = `You have no ${nombre()} shares yet. Buy some first.`;
-    else if (acciones > d.acciones + 1e-9) t.textContent = `You have ${cto(d.acciones)} shares.`;
-    else if (!cabe) t.textContent = d.hay < d.minimo ? `Lista has nothing left to lend against ${enFrase()} right now.` : d.deuda ? "That's all these shares can take." : `Lista lends from ${dos(d.minimo)} ${E.m.loanSymbol}, and lets you borrow up to ${con.lltv.toFixed(0)}% of what the shares are worth. You need about ${usd((d.minimo * d.prestado) / (con.lltv / 100))} of them, and these are ${usd(con.valor)}.`;
-    else if (deuda && d.deuda + deuda < d.minimo) t.textContent = `Lista lends from ${dos(d.minimo)} ${E.m.loanSymbol}.`;
+    else if (!d.colateral && d.hay < d.minimo) t.textContent = `Nobody lends against ${enFrase()} on ${lugar()} right now. Today they do against ${E.mercados.filter(presta).map(nombre).join(', ').replace(/, ([^,]*)$/, ' and $1')}.`;
+    else if (!d.acciones && !d.colateral) t.textContent = `You have no ${E.m.casa ? enFrase(E.m) : `${nombre()} shares`} yet. Buy some first.`;
+    else if (acciones > d.acciones + 1e-9) t.textContent = `You have ${cosas(cto(d.acciones))}.`;
+    else if (!cabe) t.textContent = d.hay < Math.max(d.minimo, 1) ? `${lugar()} has nothing left to lend against ${enFrase()} right now.` : d.deuda ? `That's all ${E.m.casa ? `this ${enFrase(E.m)}` : 'these shares'} can take.` : `${E.m.casa ? 'A loan here is of at least' : 'Lista lends from'} ${dos(d.minimo)} ${E.m.loanSymbol}, and ${lugar()} lets you borrow up to ${con.lltv.toFixed(0)}% of what ${E.m.casa ? `your ${suyo()} is` : 'the shares are'} worth. You need about ${usd((d.minimo * d.prestado) / (con.lltv / 100))} of them, and these are ${usd(con.valor)}.`;
+    else if (deuda && d.deuda + deuda < d.minimo) t.textContent = `${E.m.casa ? 'A loan here is of at least' : 'Lista lends from'} ${dos(d.minimo)} ${E.m.loanSymbol}.`;
     else if (deuda > tope + 0.005) t.textContent = `Up to ${dos(tope)} ${E.m.loanSymbol}.${E.cadena.modo ? ` Any closer to Lista's limit, and it could sell the shares before Shield has time to pay.` : ''}`;
     else if (!nuevo.limite) t.textContent = `Up to ${dos(tope)} ${E.m.loanSymbol}.`;
     else if (!deuda && !acciones && d.deuda) t.textContent = `You owe ${dos(d.deuda)} ${E.m.loanSymbol}. You could borrow up to ${dos(tope)} more, and your loan would break sooner.`;
-    else t.replaceChildren('They can take your shares if ', enFrase(), ' falls ', el('b', { class: nuevo.caida < 10 ? 'alta' : null }, `${nuevo.caida.toFixed(1)}%`), `, to ${usd(nuevo.limite)}. Everyone will see that price.${d.anual == null || d.anual < 0.05 ? '' : ` Lista charges ${d.anual.toFixed(1)}% a year today.`}`);
+    else t.replaceChildren(`They can take your ${suyo()} if `, enFrase(), ' falls ', el('b', { class: nuevo.caida < 10 ? 'alta' : null }, `${nuevo.caida.toFixed(1)}%`), `, to ${usd(nuevo.limite)}. Everyone will see that price.${d.anual == null || d.anual < 0.05 ? '' : ` ${lugar()} charges ${d.anual.toFixed(1)}% a year today.`}`);
     dibujar();
   }
 
@@ -440,15 +467,16 @@
     if (d.deuda) {
       if (!tocado) $('devuelvo').value = arriba(d.deuda);
       const n = campo('devuelvo'), todo = n && num(n) >= d.deuda - 0.005, queda = d.deuda - (n ? num(n) : 0);
-      const mal = !n ? 'Write how much.' : !todo && queda < d.minimo ? `Lista doesn't keep loans under ${dos(d.minimo)} ${u}: pay all of it back, or at most ${dos(Math.max(0, d.deuda - d.minimo))}.` : (todo ? d.deuda : num(n)) > tengo ? `You have ${dos(tengo)} ${u}, so ${dos((todo ? d.deuda : num(n)) - tengo)} are missing.` : '';
-      $('devolver-t').textContent = mal || (todo ? 'All of it, with the interest up to that moment. Then you can take your shares out.' : `You would still owe ${dos(queda)} ${u}.`);
+      const mal = !n ? 'Write how much.' : !todo && !m.casa && queda < d.minimo ? `Lista doesn't keep loans under ${dos(d.minimo)} ${u}: pay all of it back, or at most ${dos(Math.max(0, d.deuda - d.minimo))}.` : (todo ? d.deuda : num(n)) > tengo ? `You have ${dos(tengo)} ${u}, so ${dos((todo ? d.deuda : num(n)) - tengo)} are missing.` : '';
+      $('devolver-t').textContent = mal || (todo ? `All of it, with the interest up to that moment. Then you can take your ${suyo()} out.` : `You would still owe ${dos(queda)} ${u}.`);
       $('b-devolver').textContent = n ? `Pay back ${dos(todo ? d.deuda : num(n))} ${u}` : 'Pay back';
       $('b-devolver').disabled = E.ocupado || !!mal;
     }
-    $('retirar-t').textContent = `You owe nothing. ${cto(d.colateral)} ${m.symbol} are waiting at Lista.`;
+    $('retirar-t').textContent = `You owe nothing. ${cto(d.colateral)} ${letrasDe(m)} ${m.casa ? 'is' : 'are'} waiting at ${lugar(m)}.`;
     $('b-retirar').disabled = E.ocupado;
     if (!$('f-vender').hidden) {
-      if (!tocado) $('vendo').value = abajo(d.acciones, 6);
+      // the BNB that somebody has isn't put up for sale for them
+      if (!tocado) $('vendo').value = esBnb(m) ? (num(d.enToken) >= 1e-6 ? abajo(num(d.enToken), 6) : '') : abajo(d.acciones, 6);
       alEscribir(tasar);
     }
   }
@@ -459,7 +487,7 @@
   async function tasar(sigue) {
     const n = enVenta(), t = $('vender-t'), b = $('b-vender');
     b.disabled = true;
-    if (!n) { t.textContent = 'Write how many shares.'; return; }
+    if (!n) { t.textContent = E.m.casa ? 'Write how much.' : 'Write how many shares.'; return; }
     const c = await cotizar({ con: porVender(), n, vender: true });
     if (!sigue()) return;
     t.textContent = c ? `About ${dos(num(c.sale))} ${porVender()}${c.casa ? `, from ${c.casa.nombre}` : ''}.` : 'Nobody buys them on Uniswap or PancakeSwap right now.';
@@ -514,11 +542,11 @@
   async function probada(hacer, hayAntes) {
     for (let v = 0; ; v++) {
       const tx = await hacer();
-      try { await E.cadena.probar(tx); return tx; } catch (e) { if (!hayAntes || v >= 5) throw e; await pausa(1500); }
+      try { const x = await E.cadena.probar(tx); if (tx.venus && VN.niega(x)) throw Object.assign(new Error(`Venus says no to that (code ${VN.niega(x)})`), { suyo: true }); return tx; } catch (e) { if (!hayAntes || v >= 5) throw e; await pausa(1500); }
     }
   }
 
-  const q = () => L.lista(E.cadena.contratos.moolah);
+  const q = () => L.casa(E.m, E.cadena.contratos.moolah);
   $('p-comprar').addEventListener('submit', async (e) => {
     e.preventDefault();
     const n = campo('pago');
@@ -534,7 +562,9 @@
     try {
       if (E.cadena.modo) return await firmar(E.cadena.modo.pedir(n, x.deudaRaw), () => abrir('defender'));
       const pasos = [];
-      if (n) pasos.push(...await permitir(m.collateral, E.cadena.contratos.moolah, n, `Let Lista take ${cto(num(n))} shares`), { t: `Lock ${cto(num(n))} ${nombre()} at Lista`, tx: () => q().dejar(m, n, yo) });
+      if (n) pasos.push(...envolver(n), ...await permitir(m.collateral, q().toma, n, `Let ${lugar(m)} take ${cosas(cto(num(n)), m)}`), { t: `Lock ${cto(num(n))} ${nombre()} at ${lugar(m)}`, tx: () => q().dejar(m, n, yo) });
+      // what is kept at Venus backs nothing until it is said that it does
+      if (q().entrar && !E.de.dentro) pasos.push({ t: `Use the ${letrasDe(m)} to borrow`, tx: () => q().entrar() });
       if (x.deudaRaw) pasos.push({ t: `Borrow ${dos(x.deuda)} ${m.loanSymbol}`, tx: () => q().pedir(m, x.deudaRaw, yo) });
       await firmar(pasos, () => abrir('defender'));
     } catch (y) { fallo(L.porque(y)); }
@@ -546,11 +576,11 @@
     // what is owed grows with every block: a little more is let go, and only what is owed is taken
     const deja = todo ? (d.deudaRaw * 1001n) / 1000n : n;
     try {
-      await firmar([...await permitir(m.loan, E.cadena.contratos.moolah, deja, `Let Lista take ${dos(num(deja))} ${m.loanSymbol}`),
+      await firmar([...await permitir(m.loan, q().cobra, deja, `Let ${lugar(m)} take ${dos(num(deja))} ${m.loanSymbol}`),
         { t: todo ? 'Pay all of it back' : `Pay back ${dos(num(n))} ${m.loanSymbol}`, tx: () => q().devolver(m, todo ? { partes: d.partes } : { n }, E.cadena.quien) }]);
     } catch (x) { fallo(L.porque(x)); }
   });
-  $('f-retirar').addEventListener('submit', (e) => { e.preventDefault(); const n = E.de.colateralRaw; firmar([{ t: `Take ${cto(num(n))} ${nombre()} out of Lista`, tx: () => q().retirar(E.m, n, E.cadena.quien) }]); });
+  $('f-retirar').addEventListener('submit', (e) => { e.preventDefault(); const n = E.de.colateralRaw, v = E.de.vales; firmar([{ t: `Take ${cto(num(n))} ${nombre()} out of ${lugar()}`, tx: () => q().retirar(E.m, n, E.cadena.quien, v) }, ...(esBnb() ? [{ t: 'Turn its token back into BNB', tx: () => VN.desenvolver(n + E.de.enToken) }] : [])]); });
   $('f-vender').addEventListener('submit', async (e) => {
     e.preventDefault();
     const n = enVenta();
@@ -564,21 +594,21 @@
     if (k.modo) return k.modo.defensa(caja);
     if (!k.real) return pintarEnsayo(caja);
     if (privado()) return privado().defensa(caja);
-    if (!d.deuda) { caja.replaceChildren(el('p', { class: 'pista' }, k.mira ? `${corta(k.quien)} owes nothing against ${enFrase()} on Lista.` : 'There is nothing to defend yet. Borrow first.')); return; }
+    if (!d.deuda) { caja.replaceChildren(el('p', { class: 'pista' }, k.mira ? `${corta(k.quien)} owes nothing against ${enFrase()} on ${lugar()}.` : 'There is nothing to defend yet. Borrow first.')); return; }
     const c = cuentas(), l = Number(m.lltv) / 1e18;
     if (k.quien.toLowerCase() === NUESTRO.toLowerCase() && m.symbol === 'NVDAB') {
       caja.replaceChildren(el('p', { class: 'suceso' }, 'This one is ours, and Shield is behind it.'), el('p', { class: 'pista' }, `Everyone can see that it breaks at ${usd(c.limite)}. How much is hidden behind it, and when it pays, only its owner knows.`), el('a', { class: 'boton', href: 'verificar.html' }, 'See what it has paid'));
       return;
     }
     // where Shield would step in with its usual rules, and how much it would pay
-    const disparo = l - REGLAS.disparo, objetivo = l - REGLAS.objetivo;
-    const actua = c.limite * (l / (disparo * (1 - REGLAS.caida)));
+    const reglas = m.casa ? REGLAS_VENUS : REGLAS, disparo = l - reglas.disparo, objetivo = l - reglas.objetivo;
+    const actua = c.limite * (l / (disparo * (1 - reglas.caida)));
     const ya = actua >= d.precio;
-    let paga = ya ? d.deuda - (c.valor * (1 - REGLAS.caida) * objetivo) / d.prestado : d.deuda * (1 - objetivo / disparo);
+    let paga = ya ? d.deuda - (c.valor * (1 - reglas.caida) * objetivo) / d.prestado : d.deuda * (1 - objetivo / disparo);
     if (d.deuda - paga < d.minimo) paga = d.deuda;
     caja.replaceChildren(
       el('p', { class: 'suceso' }, `Everyone can see that ${k.mira ? 'this loan' : 'your loan'} breaks at ${usd(c.limite)}.`),
-      el('p', { class: 'pista' }, ya ? `That is only ${c.caida.toFixed(1)}% away. With its usual rules, Shield would pay ` : `With its usual rules, Shield would pay about `, el('b', {}, `${dos(paga)} ${m.loanSymbol}`), paga === d.deuda ? `, which is all of it because Lista doesn't keep loans under ${dos(d.minimo)}, ${ya ? 'right now' : `if ${enFrase()} fell to ${usd(actua)}`}, from money nobody can see.` : ya ? ' of it right now, from money nobody can see.' : ` of it if ${enFrase()} fell to ${usd(actua)}, from money nobody can see. No share would be sold.`),
+      el('p', { class: 'pista' }, ya ? `That is only ${c.caida.toFixed(1)}% away. With its usual rules, Shield would pay ` : `With its usual rules, Shield would pay about `, el('b', {}, `${dos(paga)} ${m.loanSymbol}`), paga === d.deuda ? `, which is all of it because ${m.casa ? 'what would be left is too little' : `Lista doesn't keep loans under ${dos(d.minimo)}`}, ${ya ? 'right now' : `if ${enFrase()} fell to ${usd(actua)}`}, from money nobody can see.` : ya ? ' of it right now, from money nobody can see.' : ` of it if ${enFrase()} fell to ${usd(actua)}, from money nobody can see. Nothing would be sold.`),
       ...deLosDemas(k).filter(Boolean));
   }
   /** Who else than us has Shield behind a loan: whoever makes an agent of their own, while there is room. It needs no
@@ -666,9 +696,27 @@
   // ----- coming in and leaving
   /** Whether somebody lends against that share today: of a hundred that Lista takes, a handful. While it isn't known how much
    * is left in each, the ones that usually have it. */
-  const presta = (m) => !E.cadena || !E.cadena.real || !!E.cadena.modo || (L.defiende(m) && !(E.quedan.get(m.id) < L.POCO));
+  const presta = (m) => !E.cadena || !E.cadena.real || !!E.cadena.modo || (L.defiende(m) && !(E.quedan.get(m.id) < L.POCO) && !(m.casa && !E.venus));
+  /** Everything that somebody has on loan: on Lista and, once its contract is there, on Venus. `mas`: how it is asked on Lista. */
+  const losPrestamos = async (quien, mas = {}) => {
+    const pedir = (params) => rpc('eth_call', params), [l, v] = await Promise.all([P.leer({ quien, mercados: E.radar.markets, pedir, ...mas }), E.venus ? P.leer({ quien, mercados: VN.MERCADOS, contratos: VN.contratos(P.LISTA), pedir }).catch(() => []) : []]);
+    // what is owed there is of the whole account: it goes with what backs the most of it
+    const suyas = v.filter((x) => x.colateral > 0n), vale = (x) => num(x.colateral) * (Number(x.estado.precio) / 1e36), mayor = suyas.reduce((a, x) => (!a || vale(x) > vale(a) ? x : a), null);
+    return [...l, ...suyas.map((x) => (x === mayor ? x : { ...x, deuda: 0n }))];
+  };
+  /** Whether loans on Venus can be had from here: once its contract is on the chain, it is for ever. */
+  const mirarVenus = async () => {
+    // the app of before can't read what is signed there, nor keeps an address for it
+    if (window.shieldMovil && !(((window.shieldMovil.cartera || {}).suyas || []).length >= L.numeroDe(VN.MERCADOS[2].id))) return false;
+    try { E.venus = E.venus || localStorage.getItem('shield.venus') === 'si'; } catch (e) { /* private browsing */ }
+    if (E.venus) return true;
+    const c = await rpc('eth_getCode', [VN.ADAPTADOR, 'latest']).catch(() => '0x');
+    if (!c || c.length < 10) return false;
+    try { localStorage.setItem('shield.venus', 'si'); } catch (e) { /* asked again the next time */ }
+    return (E.venus = true);
+  };
   const mirarQuedan = async (k) => {
-    const l = L.mercados(E.radar).filter(L.defiende), r = await k.varias(L.loQueQueda(P.LISTA.moolah, l)).catch(() => []);
+    const l = L.mercados(E.radar).filter((m) => L.defiende(m) && !(m.casa && !E.venus)), r = await k.varias(L.loQueQueda(P.LISTA.moolah, l)).catch(() => []);
     l.forEach((m, i) => { const x = L.queda(r[i]); if (x !== null) E.quedan.set(m.id, x); });
   };
   /** The shares to choose from: the visitor's first, and then those that one can borrow against. */
@@ -677,14 +725,29 @@
     const mias = E.mercados.filter((m) => suyas.has(m.symbol)), otras = E.mercados.filter((m) => !suyas.has(m.symbol)), hay = otras.filter(presta), resto = hay.length || mias.length ? hay : otras;
     const lugar = (m) => (PRIMERAS.indexOf(m.symbol) + 1 || 99);
     resto.sort((a, b) => lugar(a) - lugar(b) || nombre(a).localeCompare(nombre(b)));
+    const grupos = [['Shares, on Lista', resto.filter((m) => !m.casa)], ['Crypto, on Venus', resto.filter((m) => m.casa)]].filter(([, l]) => l.length).map(([t, l]) => el('optgroup', { label: t }, l.map(op)));
     if (E.cadena.mira) s.replaceChildren(...(mias.length ? mias : resto.slice(0, 1)).map(op));
-    else if (mias.length && resto.length) s.replaceChildren(el('optgroup', { label: 'Yours' }, mias.map(op)), el('optgroup', { label: 'To borrow against' }, resto.map(op)));
+    else if (mias.length || grupos.length > 1) s.replaceChildren(...(mias.length ? [el('optgroup', { label: 'Yours' }, mias.map(op))] : []), ...grupos);
     else s.replaceChildren(...[...mias, ...resto].map(op));
     s.disabled = s.options.length < 2;
     return mias[0] || resto[0];
   }
+  /** The two houses, to go from one to the other: shares on Lista, and the rest on Venus. */
+  function pintarCasas() {
+    const k = E.cadena, hay = !!(k && k.real && !k.modo && !k.mira && E.venus && E.mercados.some((m) => m.casa && presta(m)));
+    $('casas').hidden = !hay;
+    for (const b of $('casas').children) b.setAttribute('aria-pressed', (b.value || 'Lista') === lugar());
+  }
+  const ultimaDe = {};
+  for (const b of $('casas').children) b.addEventListener('click', () => {
+    const casa = b.value || 'Lista';
+    if (E.ocupado || casa === lugar()) return;
+    const l = [...$('accion').options].map((o) => E.mercados.find((m) => m.symbol === o.value)).filter((m) => m && lugar(m) === casa), a = l.find((m) => m.symbol === ultimaDe[casa]) || l[0];
+    if (a) elegir(a.symbol).then(() => { if (E.de && E.pestana !== 'dinero') abrir(E.pestana === 'defender' && E.de.deuda ? 'defender' : queToca()); }).catch((e) => fallo(L.porque(e)));
+  });
   async function elegir(simbolo) {
     E.m = E.mercados.find((m) => m.symbol === simbolo);
+    ultimaDe[lugar()] = simbolo;
     E.de = null;
     tocado = false;
     $('app').classList.add('leyendo'); // until BNB Chain says how this one is, nothing of the last one is in sight
@@ -741,18 +804,20 @@
         E.mercados = L.mercados(E.radar);
         // of a share with several markets, the one that the agent can stand behind
         if (privado()) E.mercados = privado().mercados(E.mercados, E.radar);
+        await mirarVenus();
         const [prestamos, saldos] = await Promise.all([
-          P.leer({ quien: cadena.quien, mercados: E.radar.markets, pedir: (params) => rpc('eth_call', params) }),
+          losPrestamos(cadena.quien),
           cadena.mira ? [] : cadena.varias(E.mercados.map((m) => L.saldo(m.collateral, cadena.quien))),
           cadena.mira ? null : mirarQuedan(cadena),
         ]);
+        if (E.venus) semanaDeVenus().then((si) => { if (si) dibujar(); });
         if (E.cadena !== cadena) return;
         for (const x of prestamos) if (x.deuda > 0n) E.vivos.add(x.m.id.toLowerCase());
         // a loan counts in the market where it is, and the largest one of each share
         const usdDe = (x) => num(x.deuda) * (x.estado.usdPrestado || 1);
         for (const x of prestamos.sort((a, b) => usdDe(a) - usdDe(b))) { suyas.add(x.m.symbol); E.mercados = [x.m, ...E.mercados.filter((m) => m.symbol !== x.m.symbol)]; }
         saldos.forEach((x, i) => { if (x.ok && A.palabras(x.data)[0] > 0n) suyas.add(L.mercados(E.radar)[i].symbol); });
-        if (cadena.mira && !prestamos.length) throw new Error(`${corta(cadena.quien)} has no loan against a share on Lista.`);
+        if (cadena.mira && !prestamos.length) throw new Error(`${corta(cadena.quien)} has no loan against a share on Lista${E.venus ? ', nor one of these on Venus' : ''}.`);
       } else {
         E.mercados = [cadena.mercado];
       }
@@ -1072,5 +1137,8 @@
   if (a) { $('direccion').value = a; mirar(a); }
   if (location.hash === '#practice') ensayar();
 
-  window.shieldUsar = { porOtroCamino: (f) => { via = f; }, cargado, presta, elegir, permitir, alEscribir, suya, GAS, E, el, $, num, dos, usd, cto, corta, enlace, pausa, quieto, rpc, enBnb, irABnb, entrar, salir, leer, pintar, abrir, firmar, fallo, cuentas, guion, carteras, conPasaporte, alApp, direccionDe, CON, puedeLlave, nueva, pintarNueva, qr, copiar, nombre, enFrase, respaldo, semana };
+  /** The week of BNB, bitcoin and ether, which the site's own record of shares doesn't have: it is on the chain. */
+  let semanas = null;
+  const semanaDeVenus = () => (semanas = semanas || VN.semana((ll) => P.agregado(ll, (params) => rpc('eth_call', params))).then((m) => { for (const [k, l] of m) E.series.set(k, l); return m.size > 0; }).catch(() => { semanas = null; return false; }));
+  window.shieldUsar = { porOtroCamino: (f) => { via = f; }, cargado, presta, elegir, permitir, alEscribir, suya, GAS, E, el, $, num, dos, usd, cto, corta, enlace, pausa, quieto, rpc, enBnb, irABnb, entrar, salir, leer, pintar, abrir, firmar, fallo, cuentas, guion, carteras, conPasaporte, alApp, direccionDe, CON, puedeLlave, nueva, pintarNueva, qr, copiar, nombre, enFrase, respaldo, semana, semanaDeVenus, losPrestamos, mirarVenus, lugar, cosas, suyo, letrasDe };
 })();

@@ -24,13 +24,15 @@ export function escribirDecision({ que, x, p, paga, repago = 0n, habia = 0n, ven
     format: FORMATO,
     what: que,
     decidedAt: new Date(ahora).toISOString(),
-    loan: { pair: x.simbolo, market: x.mercado, borrower: x.prestatario },
+    loan: { pair: x.simbolo, market: x.mercado, borrower: x.prestatario, ...(p.casa ? { venue: p.casa } : {}) },
     vault: x.vault,
     asset: simbolo,
     read: {
       block: p.bloque ?? null,
       collateral: p.colateral?.cantidad_raw ?? null,
       debt: p.deuda_raw ?? null,
+      // on Venus the debt is all that the account owes, and this is the part that can be paid: what it owes of this asset
+      ...(p.suya_raw ? { debtInAsset: p.suya_raw } : {}),
       price: p.precio_raw ?? null,
       lltv: p.lltv_raw ?? null,
       minimumLoan: p.prestamo_minimo_raw ?? null,

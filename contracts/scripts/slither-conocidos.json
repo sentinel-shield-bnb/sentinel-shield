@@ -136,5 +136,59 @@
   "check": "timestamp",
   "impact": "Low",
   "description": "TrialAccount.finish() (src/ShieldTrial.sol#301-318) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- block.timestamp <= deadline && msg.sender != visitor && msg.sender != DESK.host() && msg.sender != DESK.OWNER() (src/ShieldTrial.sol#303)\n"
+ },
+ {
+  "id": "bb408001ca8c6a94bb8a4f2fa4e50e5b220023e6d79c36f3061033c23d2aca13",
+  "check": "unused-return",
+  "impact": "Medium",
+  "description": "VenusAdapter.factors(bytes32) (src/VenusAdapter.sol#145-147) ignores return value by (None,collateralFactor,None,liquidationThreshold) = COMPTROLLER.markets(_known(id).irm) (src/VenusAdapter.sol#146)\n"
+ },
+ {
+  "id": "0984b00a4839d4db73a171eb67c2d4e61ac392f901bc739e45ef93a5763c14c9",
+  "check": "calls-loop",
+  "impact": "Low",
+  "description": "VenusAdapter.account(address) (src/VenusAdapter.sol#131-142) has external calls inside a loop: price = oracle.getUnderlyingPrice(l[i]) (src/VenusAdapter.sol#135)\n"
+ },
+ {
+  "id": "58613a354a028bf2c92d5c4ad1d143241601a1f353c48d4a91c7860156bca965",
+  "check": "calls-loop",
+  "impact": "Low",
+  "description": "VenusAdapter.account(address) (src/VenusAdapter.sol#131-142) has external calls inside a loop: owed += l[i].borrowBalanceStored(user) * price / 1e18 (src/VenusAdapter.sol#137)\n\tCalls stack containing the loop:\n\t\tVenusAdapter.position(bytes32,address)\n"
+ },
+ {
+  "id": "6db94fed884faed0a3fd40a59ee69dc236cfc127c3aca8ab98c137991d8a9dc9",
+  "check": "calls-loop",
+  "impact": "Low",
+  "description": "VenusAdapter.constructor(IVenusComptroller,IVToken[],IVToken[]) (src/VenusAdapter.sol#36-49) has external calls inside a loop: loanToken = debts[i].underlying() (src/VenusAdapter.sol#39)\n"
+ },
+ {
+  "id": "7bddfde9108057d6a7b7d34e91ccd68b4dd764c97e1f4619a5ef4df9cdc43e28",
+  "check": "calls-loop",
+  "impact": "Low",
+  "description": "VenusAdapter._supplied(IVToken,address) (src/VenusAdapter.sol#170-172) has external calls inside a loop: v.balanceOf(user) * v.exchangeRateStored() / 1e18 (src/VenusAdapter.sol#171)\n\tCalls stack containing the loop:\n\t\tVenusAdapter.position(bytes32,address)\n\t\tVenusAdapter.account(address)\n"
+ },
+ {
+  "id": "99994260166540b510e4d55ac90dbbe80d28cc2fd1ed76d642e008f23d18bc6a",
+  "check": "calls-loop",
+  "impact": "Low",
+  "description": "VenusAdapter.account(address) (src/VenusAdapter.sol#131-142) has external calls inside a loop: owed += l[i].borrowBalanceStored(user) * price / 1e18 (src/VenusAdapter.sol#137)\n"
+ },
+ {
+  "id": "b690b05c20c902d53cfbff0feeaf8e0a1b3679e91c30f8283091166ee38bf5f4",
+  "check": "calls-loop",
+  "impact": "Low",
+  "description": "VenusAdapter.constructor(IVenusComptroller,IVToken[],IVToken[]) (src/VenusAdapter.sol#36-49) has external calls inside a loop: p = MarketParams(loanToken,collaterals[j].underlying(),address(debts[i]),v,0) (src/VenusAdapter.sol#42-43)\n"
+ },
+ {
+  "id": "c7702a48a0ee5a2bd9d7285343b851d4492f5ed8f318736b8a200165d410dbb2",
+  "check": "calls-loop",
+  "impact": "Low",
+  "description": "VenusAdapter._supplied(IVToken,address) (src/VenusAdapter.sol#170-172) has external calls inside a loop: v.balanceOf(user) * v.exchangeRateStored() / 1e18 (src/VenusAdapter.sol#171)\n\tCalls stack containing the loop:\n\t\tVenusAdapter.account(address)\n"
+ },
+ {
+  "id": "caf778432dbf5267cc90e5a07c17dfb454bcaa0a2adf06deec0b0a1057fed85c",
+  "check": "calls-loop",
+  "impact": "Low",
+  "description": "VenusAdapter.account(address) (src/VenusAdapter.sol#131-142) has external calls inside a loop: price = oracle.getUnderlyingPrice(l[i]) (src/VenusAdapter.sol#135)\n\tCalls stack containing the loop:\n\t\tVenusAdapter.position(bytes32,address)\n"
  }
 ]

@@ -41,13 +41,15 @@ It goes through every rescue, the contracts, the enclave and its ID, against BNB
 
 **How it hides whose the loan is.** Money that goes straight to a wallet leaves a trail, for ever. So each person has [an agent of their own](docs/NEAR.md#an-agent-for-each-person), that one Face ID makes. The money goes in from an exchange, or as shielded ZEC, and waits in a NEAR Intents confidential balance. In the app, each loan has an address that nothing ties to your wallet: the agent pays it in a round amount, sends what you signed through the Nym mixnet, now or at a random hour and with your phone off, and the dollars that you borrow go back to the hidden balance. In a browser, it pays the wallet that was made there. Everyone can see that loan. Nobody can see whose it is, nor its Shield. We run the agent in our enclave. We can't move that money, and the code in there doesn't let us see it.
 
-**A loan you have already can have one.** Paying somebody's debt needs no leave from them. So with MetaMask, or with nothing but the address that borrowed, one button puts an agent of yours behind a loan on Lista in USDC, against any of eight shares. A passkey owns it, and the wallet signs nothing.
+**A loan you have already can have one.** Paying somebody's debt needs no leave from them. So with MetaMask, or with nothing but the address that borrowed, one button puts an agent of yours behind a loan in USDC: on Lista against any of eight shares, or on Venus against BNB, bitcoin or ether. A passkey owns it, and the wallet signs nothing.
+
+**Not only shares.** The app and the page have two houses: **shares on Lista**, and **crypto on Venus**, BNB Chain's other large lending market, where some 19.6 million USDC are borrowed. [The same vaults and the same agent](docs/NEAR.md#loans-on-venus) stand behind both.
 
 With no money to put in, [the practice wallet](https://shield.h10xindex.xyz/app.html#practice) does the same on a copy of BNB Chain in your browser, with $1,000 that isn't real and Lista's own contract. There you also hide the money behind the loan and make the price fall.
 
 So Shield stands behind our own loan and those of a few people with an agent of their own: 25 at most, and 100 dollars at once, because the contracts haven't had an outside review yet.
 
-With more time: [the enclave](https://shield.h10xindex.xyz/enclave.html), whose code your browser checks against Intel's signature; [the mixnet](https://shield.h10xindex.xyz/nym.html), through which your browser can read our loan too; [how shielded ZEC gets behind a loan](https://shield.h10xindex.xyz/zec.html); [all the loans on Lista together](https://shield.h10xindex.xyz/data.html#radar); [the owner's phone](https://shield.h10xindex.xyz/panel.html), with sample data; and `cd agente && npm ci && npm test` (Node 24), 306 tests.
+With more time: [the enclave](https://shield.h10xindex.xyz/enclave.html), whose code your browser checks against Intel's signature; [the mixnet](https://shield.h10xindex.xyz/nym.html), through which your browser can read our loan too; [how shielded ZEC gets behind a loan](https://shield.h10xindex.xyz/zec.html); [all the loans on Lista together](https://shield.h10xindex.xyz/data.html#radar); [the owner's phone](https://shield.h10xindex.xyz/panel.html), with sample data; and `cd agente && npm ci && npm test` (Node 24), 320 tests.
 
 **Would it have helped?** Almost nine times in ten. Since June, 182 loans against stocks have been liquidated on Lista. [Played again](docs/PROBLEM.md#5-it-has-happened-182-times) with a reserve behind each one, 20% of the debt was enough to keep 124 of the 139 with round-the-clock prices open a week later. The fastest took 17 hours to fall from Shield's line to Lista's limit.
 
@@ -85,6 +87,7 @@ With more time: [the enclave](https://shield.h10xindex.xyz/enclave.html), whose 
 | A visitor drives a real loan made with our money, and can't take any of it | [`ShieldTrial.sol`](contracts/src/ShieldTrial.sol); [`mesa.mjs`](agente/src/mesa.mjs); [`prestado.js`](web/prestado.js) | [`ShieldTrial.test.cjs`](contracts/test/ShieldTrial.test.cjs), with visitors who do things at random; [`integracion-mesa.mjs`](contracts/scripts/integracion-mesa.mjs), the whole way with each of the eight shares; [`mesa.test.mjs`](agente/test/mesa.test.mjs) |
 | Each person's agent pays their wallet and the vaults of their loans, and nobody else. Their passkey signs that, their page checks it first, and their session reaches no other agent | [`personas.mjs`](agente/src/personas.mjs); [`canal.mjs`](agente/src/canal.mjs): `quienFirma`; [`privado.js`](web/privado.js) | [`personas.test.mjs`](agente/test/personas.test.mjs), the phone's real channel against the enclave's real server |
 | In the app, a loan is one transaction at an address of its own, signed once. The agent can send it or not, and nothing else. It reads every step first, and refuses whatever would send money to anybody but its owner | [`lista.js`](web/lista.js): `enUna`; [`sinnombre.js`](web/sinnombre.js); [`planes.mjs`](agente/src/planes.mjs): `revisarPasos` | [`lista-web.test.mjs`](agente/test/lista-web.test.mjs), step by step against ethers; [`planes.test.mjs`](agente/test/planes.test.mjs), with each address changed for somebody else's; [`personas.test.mjs`](agente/test/personas.test.mjs): what is cut halfway, and nothing sent twice |
+| A loan on Venus is defended by the same vaults, through a contract with no owner that keeps nothing | [`VenusAdapter.sol`](contracts/src/VenusAdapter.sol); [`venus.mjs`](agente/src/venus.mjs); [`venus.js`](web/venus.js) | [`VenusAdapter.test.cjs`](contracts/test/VenusAdapter.test.cjs); [`venus.test.mjs`](agente/test/venus.test.mjs) |
 | The phone reads what it signs by itself, each step of it, whatever the page says | [`lectura.ts`](movil/src/nucleo/lectura.ts), [`hoja.ts`](movil/src/nucleo/hoja.ts) | [`movil/test`](movil/test): everything that the site writes, and the same with something changed |
 | Each person's loan is defended with their own money, and read among a hundred others | [`guardia.mjs`](agente/src/guardia.mjs) | Same file |
 | A passkey opens a real wallet: the same key each time, made in the page and kept nowhere | [`cartera.js`](web/cartera.js) | [`lista-web.test.mjs`](agente/test/lista-web.test.mjs), against ethers |
@@ -113,9 +116,10 @@ Code and file names are in Spanish; [docs/GLOSSARY.md](docs/GLOSSARY.md) maps th
 - **New in v0.20:** the AI that visitors talk into giving that order. The order and NEAR's answer are real. The AI is gullible because we told it to be, and [what we told it](agente/src/charla.mjs) is in the code.
 - **New in v0.21:** the collateral in ZEC and the app. Both work on mainnet: the collateral paid [its first rescue](docs/ZEC.md#state) on 27 December 2026.
 - **New in v0.22:** real money of ours for visitors to borrow with. Each loan it saves is [on the list](https://shield.h10xindex.xyz/verificar.html), apart from ours.
-- **New in v0.23:** an agent for each person, and loans that don't say whose they are. The first one was made on 28 December 2026, on a real iPhone. [The evidence](docs/EVIDENCE.md) will have the first loan that one of them saves on mainnet.
+- **New in v0.23:** an agent for each person, and loans that don't say whose they are. The first one was made on 28 December 2026, on a real iPhone. On 1 January 2027 one of them saved its first loan, [in two steps and not in one](docs/EVIDENCE.md), by a mistake of ours that v0.30 puts right.
 - **New in v0.26:** the app for iPhone and Android. It has had no outside audit: keep small amounts in it.
 - **New in v0.28:** loans with no name on them, in the app. [What has been tried of them, and how](docs/EVIDENCE.md).
+- **New in v0.30:** loans against BNB, bitcoin and ether, on Venus. Built and tested, and not used on mainnet yet.
 - **Not done yet:** an external review of the contracts. It comes before more people, or more money.
 
 ## How it works
@@ -202,7 +206,7 @@ Configuration lives outside the code, in `/srv/shield/config/`, and secrets are 
 ## Repository
 
 ```
-contracts/         ShieldVault, its factory and the visitors' desk (Solidity), tests against Lista's Moolah, verification input
+contracts/         ShieldVault, its factory, Venus's adapter and the visitors' desk (Solidity), tests against Lista's Moolah, verification input
 agente/            NEAR Intents agent, keeper, invisible vaults, defense loop, copilot (Node)
 bin/shield/        the watcher's commands and services (Rust)
 crates/lista/      Lista's contracts, NYSE's calendar, defense maths, the radar and its history (Rust)
@@ -219,6 +223,7 @@ docs/              questions, problem, threat model, security, architecture, enc
 | --- | --- |
 | `ShieldVaultFactory` | [`0x93C4565eBB6996BC030525E4a87787A46AdDefED`](https://bscscan.com/address/0x93c4565ebb6996bc030525e4a87787a46addefed#code), verified on BscScan and [Sourcify](https://repo.sourcify.dev/56/0x93c4565ebb6996bc030525e4a87787a46addefed). `npm test` recompiles it and fails unless the bytecode is the same, byte for byte |
 | `TrialDesk` | [`0x822256090d049d25142412e931E600D9ddd08507`](https://bscscan.com/address/0x822256090d049d25142412e931e600d9ddd08507#code), verified on BscScan and [Sourcify](https://repo.sourcify.dev/56/0x822256090d049d25142412e931e600d9ddd08507), and so is [the code of its accounts](https://bscscan.com/address/0xd70483235fb68268bdad20d34144e0f9d244d2dc#code): the visitors' desk. Whoever empties it, its money goes to one wallet, written in it when it was made |
+| `VenusAdapter`, and the factory over it | `0x1a312C86a6B325FB0951934B3fEcD3a20221CC7a` and `0x9Ef929eb6e644D0771271987884d89c3a7e0553D`: the addresses that their code gives them, there from the day the enclave has v0.30 |
 | Vaults used so far | [The list](https://shield.h10xindex.xyz/verificar.html), each with its proof. The first was [`0x3A2B…1a70`](https://bscscan.com/address/0x3A2BdDFDdc03D4340D93D636412B90d53B611a70) |
 
 Main dependencies: [`alloy`](https://github.com/alloy-rs/alloy) and SQLite in Rust; NEAR's official [Agent API SDK](https://www.npmjs.com/package/@near-intents-agent-api/sdk) 0.9.8, `ethers` 6.17 and Phala's `dcap-qvl` in Node; Nym's [`nym-sdk`](https://crates.io/crates/nym-sdk) 4.0.0 in the door, and its [`mix-tunnel`](https://www.npmjs.com/package/@nymproject/mix-tunnel) 0.3.7 in the browser; [`ethereumjs`](https://github.com/ethereumjs/ethereumjs-monorepo) 10.2 for the copy of the chain that can be crashed; solc 0.8.34 and Hardhat for the contracts. Outside services: a BNB Chain RPC, the Agent API, Uniswap and PancakeSwap from the visitor's own wallet, SQD's public archive (the radar's history), Hyperliquid's public prices for the study and the optional copilot, NEAR AI Cloud and NVIDIA's attestation service, and for the enclave, Phala Cloud, a contract on Base and the Nym mixnet.

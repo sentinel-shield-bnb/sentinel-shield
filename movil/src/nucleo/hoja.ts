@@ -46,10 +46,12 @@ export function hojaDe({ lectura: l, valores, comision, bnb, nota = "" }: Datos)
     const da = x.da[0], recibe = x.recibe[0];
     switch (x.tipo) {
       case "cambio": return { que: "Swap", valor: x.da.map((c) => cuanto(c, "All the")).join(" + "), detalle: `for at least ${cuanto(recibe!, "some")}, through ${x.nombre}` };
-      case "dejar": return { que: "Lock at Lista", valor: cuanto(da!, "All the") };
+      case "dejar": return { que: `Lock at ${x.nombre}`, valor: cuanto(da!, "All the") };
+      case "usar": return { que: "Use to borrow", valor: cuanto(recibe!, "The") };
+      case "envolver": return { que: "Turn into its token", valor: cuanto(da!, "") };
       case "pedir": return { que: "Borrow", valor: cuanto(recibe!, "Some") };
       case "devolver": return { que: "Pay back", valor: da!.todo ? `All that you owe, in ${v(da!).simbolo || "its token"}` : cuanto(da!, "") };
-      case "retirar": return { que: "Take out of Lista", valor: cuanto(recibe!, "All the") };
+      case "retirar": return { que: `Take out of ${x.nombre}`, valor: cuanto(recibe!, x.nombre === "Lista" ? "All the" : "The") };
       case "envio": return { que: "Send", valor: cuanto(da!, "All the") };
       case "permiso": return { que: "Let it take", valor: cuanto(da!, "All your"), detalle: x.nombre ?? corta(x.quien) };
       default: return { que: "Something else", valor: x.nombre ?? corta(x.quien) };
@@ -66,7 +68,7 @@ export function hojaDe({ lectura: l, valores, comision, bnb, nota = "" }: Datos)
 
   switch (l.tipo) {
     case "varias": {
-      // letting Lista or an exchange take the exact amount of the next step says nothing that the next step doesn't
+      // letting Lista, Venus or an exchange take the exact amount of the next step says nothing that the next step doesn't
       const pasos = l.pasos!, dicho = pasos.filter((x) => x.tipo !== "permiso" || x.ajeno), hay = (t: Lectura["tipo"]) => pasos.find((x) => x.tipo === t);
       titulo = hay("pedir") ? (hay("cambio") ? "Buy and borrow" : "Borrow") : hay("devolver") && hay("retirar") ? "Close the loan" : hay("devolver") ? "Pay back" : hay("cambio") ? "Swap" : hay("envio") ? "Send" : "Several steps";
       boton = "Sign it";
@@ -102,22 +104,31 @@ export function hojaDe({ lectura: l, valores, comision, bnb, nota = "" }: Datos)
       break;
     }
     case "dejar":
-      titulo = "Lock your shares at Lista";
-      filas.push(fila("You lock", l.da[0]!), { que: "Where", valor: "Lista" });
-      di("They are still yours. While you owe something, they can be sold if their price falls too far.");
+      titulo = l.nombre === "Lista" ? "Lock your shares at Lista" : `Lock it at ${l.nombre}`;
+      filas.push(fila("You lock", l.da[0]!), { que: "Where", valor: l.nombre ?? "" });
+      di(l.nombre === "Lista" ? "They are still yours. While you owe something, they can be sold if their price falls too far." : "It is still yours. While you owe something, it can be sold if its price falls too far.");
       break;
     case "pedir":
       titulo = "Borrow";
-      filas.push(fila("You get", l.recibe[0]!, "Some"), { que: "From", valor: "Lista" });
+      filas.push(fila("You get", l.recibe[0]!, "Some"), { que: "From", valor: l.nombre ?? "" });
       di("You will owe it, with its interest, until you pay it back.");
       break;
     case "devolver":
       titulo = "Pay back";
-      filas.push(l.da[0]!.todo ? { que: "You pay", valor: `All that you owe, in ${v(l.da[0]!).simbolo || "its token"}` } : fila("You pay", l.da[0]!), { que: "To", valor: "Lista" });
+      filas.push(l.da[0]!.todo ? { que: "You pay", valor: `All that you owe, in ${v(l.da[0]!).simbolo || "its token"}` } : fila("You pay", l.da[0]!), { que: "To", valor: l.nombre ?? "" });
       break;
     case "retirar":
-      titulo = "Take your shares out";
-      filas.push(fila("You get", l.recibe[0]!), { que: "From", valor: "Lista" });
+      titulo = l.nombre === "Lista" ? "Take your shares out" : `Take it out of ${l.nombre}`;
+      filas.push(fila("You get", l.recibe[0]!, l.nombre === "Lista" ? "All the" : "The"), { que: "From", valor: l.nombre ?? "" });
+      break;
+    case "usar":
+      titulo = "Use it to borrow";
+      filas.push({ que: "What backs your loan", valor: cuanto(l.recibe[0]!, "The") }, { que: "Where", valor: l.nombre ?? "" });
+      break;
+    case "envolver":
+      titulo = "BNB and its token";
+      filas.push(fila("You give", l.da[0]!), fila("You get", l.recibe[0]!));
+      di("They are the same thing, one for one. Lending markets and exchanges want the token.");
       break;
     default:
       titulo = "Something that the app doesn't know";
@@ -130,7 +141,7 @@ export function hojaDe({ lectura: l, valores, comision, bnb, nota = "" }: Datos)
   for (const c of [l, ...(l.pasos ?? [])].flatMap((x) => [...x.da, ...x.recibe]).filter((c, i, t) => t.findIndex((y) => y.token === c.token) === i)) if (c.token && !v(c).cierta) { mal(`The app can't tell which token ${corta(c.token)} is. Anybody can give a token the name they like.`); cara = true; }
   const f = centavos({ token: null, n: comision }, bnb);
   filas.push({ que: "Network fee, at most", valor: f === null ? `${enCifras(comision, 18)} BNB` : enDolares(f) });
-  return { titulo, filas, avisos, boton, cara, nota, callada: !l.ajeno && l.tipo === "permiso" };
+  return { titulo, filas, avisos, boton, cara, nota, callada: !l.ajeno && (l.tipo === "permiso" || l.tipo === "usar") };
 }
 
 /** What is said when the wallet's passkey signs something that isn't the line with the enclave. */

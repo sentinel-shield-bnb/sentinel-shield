@@ -1,5 +1,5 @@
 // Builds the solc standard JSON input that BscScan and Sourcify recompile to publish the verified
-// source of ShieldVault, its factory and the visitors' desk. It holds only the sources those contracts use and the
+// source of ShieldVault, its factory, Venus's adapter and the visitors' desk. It holds only the sources those contracts use and the
 // same settings as scripts/compilar.mjs (settings go into the metadata, whose hash ends the bytecode).
 // It recompiles that input without reading anything else from disk, and fails unless the bytecode is
 // identical, byte for byte, to agente/contratos, which is what gets deployed. (The desk deploys the code of its
@@ -18,6 +18,7 @@ const comprobar = process.argv.includes('--comprobar');
 const CONTRATOS = {
   ShieldVaultFactory: 'src/ShieldVaultFactory.sol',
   ShieldVault: 'src/ShieldVault.sol',
+  VenusAdapter: 'src/VenusAdapter.sol',
   TrialDesk: 'src/ShieldTrial.sol',
   TrialAccount: 'src/ShieldTrial.sol',
 };

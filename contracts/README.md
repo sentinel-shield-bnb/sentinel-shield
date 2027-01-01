@@ -14,6 +14,12 @@ Shield's agent withdraws from its NEAR Intents confidential balance to the vault
 - **Invisible until used.** `vaultAddress(marketId, borrower, owner, seal)` gives the address before deployment, so the owner can sign the agent's policy first. The secret `seal` goes into the CREATE2 salt, so nothing links the address to the loan until `createAndDefend` deploys the vault and repays in the same transaction, emitting the seal in `VaultCreated`. With no funds there, that transaction reverts and deploys nothing. A third party with the seal can only deploy the same vault.
 - **Refuses markets it cannot serve:** unknown markets and markets with a broker, where only the broker may repay.
 
+## Loans on Venus
+
+[`VenusAdapter`](src/VenusAdapter.sol) lets the same vaults stand behind a loan on Venus. It answers the questions that a vault asks Lista (`idToMarketParams`, `position`, `market`, `minLoan`) with what Venus's Core Pool says, and `repay` takes the money from whoever calls and repays with `repayBorrowBehalf`. It has no owner and no storage that changes, it is left with no balance and no allowance, and what Venus doesn't take goes back to the caller in the same call. Its market is USDC or USDT against BNB, BTCB or ETH, or against the whole account.
+
+A second `ShieldVaultFactory`, made with the adapter where the first has Lista, deploys those vaults. Both are deployed through [the deterministic deployer](https://github.com/Arachnid/deterministic-deployment-proxy), so their addresses are known beforehand: `0x1a312C86a6B325FB0951934B3fEcD3a20221CC7a` and `0x9Ef929eb6e644D0771271987884d89c3a7e0553D`.
+
 ## Tests
 
 The tests deploy **Lista's real Moolah code** (MIT, pinned at commit `a43f8e6`) behind its ERC1967 proxy, with mocks only for the tokens, the interest rate model and the stock oracle (which, like Lista's, reverts `peek` for a closed stock).

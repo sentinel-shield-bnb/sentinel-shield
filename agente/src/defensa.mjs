@@ -21,7 +21,7 @@
 import { randomInt } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { formatEther, getAddress } from "ethers";
+import { MaxUint256, formatEther, getAddress } from "ethers";
 import { MONEDAS, monedaDeToken } from "./config.mjs";
 import { Aviso, PASADO, conHolgura, describirError } from "./agente.mjs";
 import { Alertas, alertasDe, resumen } from "./alertas.mjs";
@@ -95,7 +95,10 @@ export function cantidadAdelanto(p, { cantidad = null } = {}, azar = 0.5, decima
   if (x > tope) x = tope;
   return (x / centimo) * centimo;
 }
-const VERSION = "0.29.0";
+const VERSION = "0.30.0";
+
+/** What a debt may grow by until its payment gets there, at most: 0.002 %, ten minutes at 100 % a year. */
+export const crece = (deuda, decimales) => deuda / 50_000n + 10n ** BigInt(Math.max(0, decimales - 6));
 
 /**
  * What the next rescue of a loan may take, in the loan's currency: what brings it back from its trigger to its
@@ -192,7 +195,7 @@ export class Defensa {
   /** Seals `n` vault addresses for a loan: the first with the owner's rules, the rest (reserve) with
    * rules moved toward an earlier defense. Nothing is written to BNB Chain. */
   async sellarVaults({ mercado, pr, du, base, n }) {
-    const fabrica = this.keeper.contratos().fabrica;
+    const fabrica = this.keeper.fabricaDe?.(mercado) ?? this.keeper.contratos().fabrica;
     // Nothing about a new vault goes to BNB Chain or its RPC: not even a check for code at its
     // address, which would show the RPC the address while the watcher reads the loan. A 32-byte
     // random nonce makes a clash impossible in practice; the vaults this server already knows are
@@ -411,7 +414,10 @@ export class Defensa {
   async pagarRescate(x, { repago, token, m, motivo, p, que = "rescue", todo = false, adelanto = null, soloDolares = que === "guest", alPaso = () => {}, sinPagar = false, politica = null }) {
     // a rescue is due: the first time the vault's balance is asked, and to the private RPC first
     const saldo = sinPagar ? 0n : await this.keeper.saldoEn(x.vault, token, { privado: true });
-    let falta = repago > saldo ? repago - saldo : 0n;
+    // a debt grows while its payment travels: to be rid of all of it takes a little more than what was read. Without that
+    // the vault would be a millionth short, and could only pay down to the least that Lista lends (seen on mainnet, 1 January)
+    const entera = repago > 0n && repago >= BigInt(p.suya_raw ?? p.deuda_raw ?? repago + 1n), lleva = entera ? repago + crece(repago, m.decimales) : repago;
+    let falta = lleva > saldo ? lleva - saldo : 0n;
     let corto = 0n;
     let luego = 0n;
     let pago = null;
@@ -466,14 +472,14 @@ export class Defensa {
     alPaso("paid");
     // money set aside ahead of time is all used: left in a spent, public vault it would show that
     // the loan is still defended (the contract still keeps the debt above Lista's minimum loan)
-    const maximo = todo && saldo > repago ? saldo : repago;
+    const maximo = entera ? MaxUint256 : todo && saldo > repago ? saldo : repago;
     const d = await this.keeper.crearYDefender({ mercado: x.mercado, prestatario: x.prestatario, dueno: x.dueno, sello: x.sello, maximo });
     this.agente.decir(
-      `Rescue: ${d.creada ? "vault deployed and " : ""}${deAtomico(d.repagado, m.decimales)} ${m.simbolo} repaid on Lista in one transaction · debt ${deAtomico(d.deudaAntes, m.decimales)} -> ${deAtomico(d.deudaDespues, m.decimales)}`,
+      `Rescue: ${d.creada ? "vault deployed and " : ""}${deAtomico(d.repagado, m.decimales)} ${m.simbolo} repaid on ${p.casa ?? "Lista"} in one transaction · debt ${deAtomico(d.deudaAntes, m.decimales)} -> ${deAtomico(d.deudaDespues, m.decimales)}`,
       `  BSC transaction: https://bscscan.com/tx/${d.tx} · ${d.ruta === "private" ? "sent privately, straight to block builders" : "sent through the public mempool"}`,
     );
     let resto = 0n;
-    if (maximo > repago) {
+    if (!entera && maximo > repago) {
       resto = await this.keeper.saldoEn(x.vault, token);
       if (resto > 0n) this.agente.decir(`WARNING: ${deAtomico(resto, m.decimales)} ${m.simbolo} set aside is left in the vault (Lista's minimum loan capped the repayment). It is the owner's: they can take it back with the vault's withdraw from their wallet.`);
     }

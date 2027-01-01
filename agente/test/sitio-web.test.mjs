@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { MERCADOS_VENUS } from "../src/venus.mjs";
 
 const WEB = new URL("../../web/", import.meta.url);
 const leer = (f) => readFileSync(new URL(f, WEB), "utf8");
@@ -218,13 +219,13 @@ test("each script finds the elements it asks its page for", () => {
   }
 });
 
-test("the app offers an agent beside the loans that the enclave can defend, and no others", () => {
+test("the app offers an agent beside the loans that the enclave can defend, and no others: eight shares, and three coins", () => {
   // read as text: the desk's module brings packages that nothing else here needs
   const mesa = readFileSync(new URL("../src/mesa.mjs", import.meta.url), "utf8"), lista = /ACCIONES_MESA = \[([\s\S]*?)\n\];/.exec(mesa)[1];
   const enclave = [...lista.matchAll(/nombre: "([^"]+)"[^}]*mercado: "(0x[0-9a-f]{64})"/g)].map((m) => [m[2], m[1]]);
   const pagina = [...leer("lista.js").matchAll(/'(0x[0-9a-f]{64})': '([^']+)'/g)].map((m) => [m[1], m[2]]);
   assert.equal(enclave.length, 8);
-  assert.deepEqual(pagina, enclave);
+  assert.deepEqual(pagina, [...enclave, ...MERCADOS_VENUS.map((m) => [m.mercado, m.nombre])]);
 });
 
 test("the installer publishes every file of the website", () => {

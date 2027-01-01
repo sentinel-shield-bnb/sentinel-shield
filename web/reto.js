@@ -191,7 +191,7 @@
       } catch { /* the address check below fails anyway */ }
       const sello = C.sello(x.nonce, x.reglas);
       const calc = C.direccionVault({
-        fabrica: x.fabrica, moolah: contrato.moolah, mercado: x.mercado, prestatario: x.prestatario, dueno: x.dueno, sello, bytecode: contrato.bytecode,
+        fabrica: x.fabrica, moolah: C.casaDe(contrato, x.fabrica), mercado: x.mercado, prestatario: x.prestatario, dueno: x.dueno, sello, bytecode: contrato.bytecode,
       });
       return { ...x, reglas, sello, ok: calc === String(x.v).toLowerCase() };
     });

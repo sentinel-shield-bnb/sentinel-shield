@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { AbiCoder, Interface, Transaction, dataLength, dataSlice, keccak256 } from "ethers";
 import { Aviso } from "./agente.mjs";
 import { CASAS, MONEDAS, MOOLAH } from "./config.mjs";
+import { COMPTROLLER, MERCADOS_VENUS } from "./venus.mjs";
 
 export const DELEGADO = "0x4Cd241E8d1510e30b2076397afc7508Ae59C66c9";
 /** What can be asked for, and whether the loan is looked after from then on: null, as it was. */
@@ -51,23 +52,29 @@ const iPasos = new Interface([
   `function repay(${MERCADO} market,uint256 assets,uint256 shares,address onBehalf,bytes extra)`, `function withdrawCollateral(${MERCADO} market,uint256 assets,address onBehalf,address receiver)`,
 ]);
 
+/** What is done at Venus: there, only whoever calls can borrow or take out, and it goes to them. */
+const iVenus = new Interface([
+  "function mint(uint256 n)", "function enterMarkets(address[] l)", "function borrow(uint256 n)", "function repayBorrow(uint256 n)", "function redeem(uint256 n)", "function redeemUnderlying(uint256 n)",
+]);
+
 /**
  * Every step of what is done at the address `de`, whose loan is of `mercado` against `token`. Nothing may go anywhere but to
- * that address and to `vuelve`, which takes one payment and no more, and nothing may be done but in that market and at the
- * two exchanges. Throws if something would. Returns whether `vuelve` is paid.
+ * that address and to `vuelve`, which takes one payment and no more, and nothing may be done but in that market, Lista's or
+ * Venus's, and at the two exchanges. Throws if something would. Returns whether `vuelve` is paid.
  */
 export function revisarPasos(data, { de, mercado, token, vuelve = null }) {
   const no = (que) => { throw new Aviso(`that isn't done from here: ${que}`); };
   const suyo = (a) => igual(a, de), dolares = (a) => igual(a, MONEDAS.usdc.token), casa = (a) => Object.values(CASAS).some((c) => igual(c, a));
+  const v = MERCADOS_VENUS.find((m) => m.mercado === mercado) ?? null;
   let pasos, pagos = 0;
   try { pasos = [...iPasos.decodeFunctionData("executeBatch", data).calls]; } catch { no("it isn't a list of steps"); }
   for (const { target, value, data: d } of pasos) {
     let x = null;
-    try { x = iPasos.parseTransaction({ data: d }); } catch { /* it has that name and isn't it */ }
+    try { x = (v && iVenus.parseTransaction({ data: d })) || iPasos.parseTransaction({ data: d }); } catch { /* it has that name and isn't it */ }
     if (value !== 0n) no("a step sends BNB");
     const a = x?.args;
     if (x?.name === "approve") {
-      if (!(dolares(target) || igual(target, token)) || !(igual(a.spender, MOOLAH) || casa(a.spender))) no("somebody else would be let take something");
+      if (!(dolares(target) || igual(target, token)) || !(casa(a.spender) || igual(a.spender, !v ? MOOLAH : dolares(target) ? v.cobra : v.guarda))) no("somebody else would be let take something");
     } else if (x?.name === "transfer") {
       if (!dolares(target) || !vuelve || !igual(a.to, vuelve)) no("money would go somewhere else");
       pagos++;
@@ -80,6 +87,10 @@ export function revisarPasos(data, { de, mercado, token, vuelve = null }) {
         const { path } = z.args.params, n = dataLength(path), dos = [dataSlice(path, 0, 20), dataSlice(path, n - 20)];
         if (!(dos.some(dolares) && dos.some((t) => igual(t, token)))) no("it would be swapped for something else");
       }
+    } else if (v) {
+      const alli = { mint: v.guarda, redeem: v.guarda, redeemUnderlying: v.guarda, borrow: v.cobra, repayBorrow: v.cobra, enterMarkets: COMPTROLLER }[x?.name];
+      if (!alli) no("there is a step that nobody knows here");
+      if (!igual(target, alli) || (x.name === "enterMarkets" && !(a.l.length === 1 && igual(a.l[0], v.guarda)))) no("it isn't the market of that loan");
     } else if (["supplyCollateral", "borrow", "repay", "withdrawCollateral"].includes(x?.name)) {
       if (!igual(target, MOOLAH) || keccak256(AbiCoder.defaultAbiCoder().encode([MERCADO], [a.market])) !== mercado) no("it isn't the market of that loan");
       if (!suyo(a.onBehalf) || ("supplyCollateral repay".includes(x.name) && a.extra !== "0x")) no("it would be done for another loan");

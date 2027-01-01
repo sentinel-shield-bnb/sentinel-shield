@@ -84,7 +84,7 @@
 #mia .direccion { background: var(--hondo); }
 #mia .letra .enlace { font-size: inherit; }
 
-.moneda { flex: none; display: flex; gap: 2px; margin: 0; padding: 0; border: 0; }
+.moneda:not(.accion, .m-ico) { flex: none; display: flex; gap: 2px; margin: 0; padding: 0; border: 0; }
 .moneda label { position: relative; padding: 6px 8px; border-radius: 8px; color: var(--tinta-2); font-size: 14px; font-weight: 600; cursor: pointer; }
 .moneda label:has(:checked) { background: var(--menta-s); box-shadow: inset 0 0 0 1px var(--menta-l); color: var(--tinta); }
 .moneda label:has(:focus-visible) { outline: 2px solid var(--marco); outline-offset: 2px; }
@@ -177,3 +177,11 @@
 #cuarto-dinero:has(#privado:not([hidden])) #sin-dinero { order: 2; margin: 16px 0 0; }
 .usar .escena { margin-top: 6px; }
 @media (min-width: 900px) { .usar .escena { margin: 0; } #a-la-vista { position: sticky; top: 84px; } }
+
+/* the two lending markets: shares on Lista, and the rest on Venus */
+.casas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 18px; }
+.casas[hidden], [data-movil] .casas { display: none; }
+.casas button { min-height: 44px; padding: 0 10px; border: 0; border-radius: 22px; background: none; box-shadow: var(--filo); color: var(--tinta-2); font: inherit; font-size: 15px; cursor: pointer; }
+.casas button b { font-weight: 600; color: inherit; }
+.casas button:hover { color: var(--tinta); }
+.casas button[aria-pressed="true"] { background: var(--menta-s); box-shadow: inset 0 0 0 1px var(--menta-l); color: var(--tinta); }

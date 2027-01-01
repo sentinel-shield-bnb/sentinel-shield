@@ -25,13 +25,14 @@ import { BNB, CADENA, MONEDAS, ORIGEN, RP_ID, claveApi, moneda, rpcBsc } from ".
 import { Defensa } from "./defensa.mjs";
 import { actualizarDeposito, guardarDepositos, leerDepositos, terminado } from "./depositos.mjs";
 import { empaquetar, leerRegistro } from "./dueno.mjs";
-import { AgenteDe, MERCADOS, REGLAS_PRESTAMO, aSolas, carpetaDe, enObras, fichaDe, guardar, leer, leerGente, personas, quedanSitios } from "./gente.mjs";
+import { AgenteDe, MERCADOS, REGLAS_PRESTAMO, aSolas, carpetaDe, enObras, fichaDe, guardar, leer, leerGente, personas, quedanSitios, reglasPara } from "./gente.mjs";
 import { Keeper } from "./keeper.mjs";
 import { Planes, QUE, hashDe, leerFirmada, nombrePlan, revisarPasos } from "./planes.mjs";
 import { aAtomico, conGas, construirPolitica, deAtomico } from "./politica.mjs";
 import { carpetaPuerta, nodoPublico } from "./puerta.mjs";
 import { Recarga } from "./recarga.mjs";
 import { Retirada, anotar as anotarSalida, leerSalida, salidaPendiente } from "./retirada.mjs";
+import { REGLAS_VENUS, esVenus } from "./venus.mjs";
 
 const MINUTO = 60_000;
 const HORA = 60 * MINUTO;
@@ -274,7 +275,7 @@ export class Personas {
     return {
       ...base,
       yo: {
-        agente: f.agente, wallet: f.wallet, suyas: f.suyas ?? null, desde: f.creada, hasta: this.leer(p, "clave-grant.json", {}).caduca ?? null, reglas: { alVez: Number(REGLAS.alVez), alDia: Number(REGLAS.alDia), ...REGLAS_PRESTAMO },
+        agente: f.agente, wallet: f.wallet, suyas: f.suyas ?? null, desde: f.creada, hasta: this.leer(p, "clave-grant.json", {}).caduca ?? null, reglas: { alVez: Number(REGLAS.alVez), alDia: Number(REGLAS.alDia), ...REGLAS_PRESTAMO, venus: REGLAS_VENUS },
         saldo: p.saldo,
         ingresos: leerDepositos(join(p.carpeta, "depositos.json")).filter((d) => !(terminado(d) && this.ahora() - Date.parse(d.terminado) > DIA)).slice(-6)
           .map((d) => ({ de: d.moneda, red: d.red, direccion: d.direccion, minimo: d.minimo, caduca: d.caduca, estado: d.estado, visto: d.visto ?? null, llego: d.abonado ?? null, cuando: d.terminado ?? null, para: d.para ?? null })),
@@ -354,39 +355,41 @@ export class Personas {
   /** A loan to come, at that address, with its vaults: each with rules a step away from the usual ones, that anybody can
    * read here. What a vault doesn't use goes back to the same address, so it ties it to nothing. */
   async sellar(d, mercado, de, desde) {
-    const [primera, ...reserva] = await d.sellarVaults({ mercado, pr: de, du: de, base: REGLAS_PRESTAMO, n: POR_MERCADO }), { simbolo } = MERCADOS.find((x) => x.mercado === mercado);
-    return { mercado, prestatario: de, dueno: de, ...primera, base: REGLAS_PRESTAMO, reserva: reserva.map((v) => ({ ...v, estado: "armado" })), gastados: [], moneda: "usdc", simbolo: `${simbolo}/USDC`, estado: "armado", desde };
+    const base = reglasPara(mercado), [primera, ...reserva] = await d.sellarVaults({ mercado, pr: de, du: de, base, n: POR_MERCADO }), { simbolo } = MERCADOS.find((x) => x.mercado === mercado);
+    return { mercado, prestatario: de, dueno: de, ...primera, base, reserva: reserva.map((v) => ({ ...v, estado: "armado" })), gastados: [], moneda: "usdc", simbolo: `${simbolo}/USDC`, estado: "armado", desde };
   }
 
   /** The address that somebody gives each loan: one for every share that can be defended, and no two the same. With `menos`
-   * some can be left out, those of the loans that their wallet has already: the agent stands behind them where they are. */
+   * some can be left out, those of the loans that their wallet has already: the agent stands behind them where they are. And
+   * those on Venus always can: the apps of before don't know of them. */
   suyasDe(x, wallet, menos = false) {
-    const l = MERCADOS.map(({ mercado }) => [mercado, x?.[mercado]]).filter(([, a]) => !menos || a !== undefined);
+    const l = MERCADOS.map(({ mercado }) => [mercado, x?.[mercado]]).filter(([mercado, a]) => (!menos && !esVenus(mercado)) || a !== undefined);
     if (l.some(([, a]) => typeof a !== "string" || !DIRECCION.test(a) || /^0x0{40}$/.test(a))) throw new Aviso("an address is missing for some of the loans");
     const todas = [wallet, ...l.map(([, a]) => a)].map((a) => getAddress(a.toLowerCase()));
     if (new Set(todas).size !== todas.length) throw new Aviso("each loan needs an address of its own");
     return Object.fromEntries(l.map(([mercado], i) => [mercado, todas[i + 1]]));
   }
 
-  /** For an agent of before each loan had its own address. Those that it doesn't stand behind now get one, with one
-   * signature; the rest go on as they are until they are paid back. */
+  /** For an agent of before: of when each loan didn't have its own address, or of before there were loans on Venus. The loans
+   * that it doesn't stand behind now get one, with one signature; the rest go on as they are until they are paid back. Without
+   * `suyas`, from a wallet whose loans are all its own, only what it knew nothing of is added. */
   async separar(p, m) {
-    const ficha = fichaDe(this.datos, p.h), todas = this.suyasDe(m.suyas, ficha.wallet), ruta = join(p.carpeta, "prestamos.json"), si = new Set(this.leer(p, "vigila.json", []));
-    const toca = this.leer(p, "prestamos.json", []).filter((x) => x.prestatario === ficha.wallet && !si.has(x.mercado)).map((x) => x.mercado);
+    const ficha = fichaDe(this.datos, p.h), todas = m.suyas ? this.suyasDe(m.suyas, ficha.wallet) : {}, ruta = join(p.carpeta, "prestamos.json"), si = new Set(this.leer(p, "vigila.json", []));
+    const hay = new Map(this.leer(p, "prestamos.json", []).map((x) => [x.mercado, x])), toca = MERCADOS.map((x) => x.mercado).filter((k) => !hay.has(k) || (hay.get(k).prestatario === ficha.wallet && !si.has(k) && todas[k]));
     if (!toca.length) return;
     await this.otraTarea(p);
     const tarea = (p.tarea = new Tarea("separar")), ag = new AgenteDe({ api: this.api(), datos: p.carpeta, tarea });
     tarea.hecha = this.seguir(tarea, async () => {
       const d = new Defensa({ agente: ag, keeper: this.keeper(), datos: p.carpeta, web: null, ahora: this.ahora }), desde = new Date(this.ahora()).toISOString(), nuevos = [];
-      for (const mercado of toca) nuevos.push(await this.sellar(d, mercado, todas[mercado], desde));
-      const con = (l) => l.map((x) => nuevos.find((y) => y.mercado === x.mercado) ?? x), suyas = { ...ficha.suyas, ...Object.fromEntries(toca.map((k) => [k, todas[k]])) };
+      for (const mercado of toca) nuevos.push(await this.sellar(d, mercado, todas[mercado] ?? ficha.wallet, desde));
+      const con = (l) => [...l.map((x) => nuevos.find((y) => y.mercado === x.mercado) ?? x), ...nuevos.filter((y) => !l.some((x) => x.mercado === y.mercado))], suyas = { ...ficha.suyas, ...Object.fromEntries(toca.filter((k) => todas[k]).map((k) => [k, todas[k]])) };
       const queda = con(this.leer(p, "prestamos.json", [])), vaults = queda.flatMap((x) => [x, ...x.reserva].map((v) => Defensa.paraFirmar(x, v))), { policy } = await ag.politicaActual();
       ag.nuevas = { suyas: Object.values(suyas), prestamos: nuevos };
       const { destinations } = reglasDe({ wallet: ficha.wallet, suyas: Object.values(suyas), vaults: vaults.map((v) => v.v) });
       await ag.firmarPolitica({ ...policy, destinations });
       await aSolas(p.carpeta, async () => {
         guardar(ruta, con(leer(ruta, [])));
-        guardar(join(p.carpeta, "persona.json"), { ...fichaDe(this.datos, p.h), suyas });
+        guardar(join(p.carpeta, "persona.json"), { ...fichaDe(this.datos, p.h), ...(Object.keys(suyas).length ? { suyas } : {}) });
       });
       await ag.reglasEnVigor().catch(() => {});
     });
@@ -441,7 +444,7 @@ export class Personas {
   /** The loan of that market, if it has an address of its own. */
   suyo(p, mercado) {
     const x = this.leer(p, "prestamos.json", []).find((y) => y.mercado === mercado);
-    if (!x) throw new Aviso("your agent knows nothing of that share");
+    if (!x) throw new Aviso("your agent knows nothing of that loan");
     if (x.prestatario === fichaDe(this.datos, p.h).wallet) throw new Aviso("that loan has no address of its own");
     return x;
   }

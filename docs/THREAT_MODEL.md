@@ -1,6 +1,6 @@
 # Shield threat model
 
-This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.29.0. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). Since 24 December 2026 it does, and [the enclave's page](https://shield.h10xindex.xyz/enclave.html) lets anyone check it.
+This document says what Shield keeps private, from whom, what it cannot hide, and what an attacker gains by compromising each part. It covers the code in this repository as deployed at https://shield.h10xindex.xyz, version 0.30.0. Where it matters it says two things: how it is while the agent runs on our server, and how it is once it runs in its enclave ([ENCLAVE.md](ENCLAVE.md)). Since 24 December 2026 it does, and [the enclave's page](https://shield.h10xindex.xyz/enclave.html) lets anyone check it.
 
 Short version: **Shield hides who is defended, with how much and by which rules, until the moment it defends. It never puts the owner's money in a place where anyone but the owner's own loan can use it.** What it does not hide, and what still has to be trusted, is listed in [Residual risks](#7-residual-risks) without softening.
 
@@ -352,13 +352,22 @@ Then it words the policy from the policy itself. If anything does not match, the
 - *What the phone can't know* is whose the last address is, the one that the dollars go back to. It shows it, and says that it is Shield's page that calls it the way to the hidden balance. The enclave does know. It reads every step too, and takes nothing that would send money anywhere but there, or do something outside that loan's market and the two exchanges. So a page that somebody had rewritten (R24) would get nothing paid by the agent. It could still send by itself what was signed: from an address with a loan in it, that is what the loan could still borrow.
 - *NEAR Intents* sees which balance pays each address. The enclave knows them too, and nobody can read inside it.
 
+**R29. Loans on Venus are newer than the rest.** Since v0.30, against BNB, bitcoin or ether ([how](NEAR.md#loans-on-venus)).
+- *A contract of ours in between.* `VenusAdapter` is a short contract with no owner that keeps no money, and nobody outside has reviewed it. If it failed, the repayment wouldn't go through. What the agent had paid would be in the vault, and the vault gives it back to its owner without asking the adapter.
+- *An account is judged whole.* In an account that owes something else, or has another collateral, a fall there counts here. The agent looks at all of it, and pays only USDC: of a debt in something else it can pay nothing. A loan with no name on it has an address to itself, and that doesn't happen.
+- *A coin falls faster than a share.* The agent looks once a minute and takes about two to pay. That is why it steps in earlier. A fall of eight points in three minutes would still get there first.
+- *Venus decides its own rules.* How much of each coin counts, and which of its doors are open, is up to its votes. If it closed repayments there would be no rescue. If it lowered what a coin counts for, every loan against it would be nearer to its limit at once.
+- *It hides among fewer.* Each question about one of these loans goes with fourteen other accounts, and not a hundred, because Venus works out the price of everything that an account has each time it is asked. They are always the same fourteen, so that comparing two questions tells nothing.
+- *BTCB and ETH are tokens of BNB Chain* that stand for the other two. What they are worth rests on who keeps the coins behind them.
+
 ## 8. What is verified, and how
 
 | Property | Evidence |
 | --- | --- |
 | Deployed factory bytecode equals this repository's | Source verified on BscScan and Sourcify (exact match); `npm test` in `contracts/` recompiles the standard JSON input and compares byte for byte |
 | A vault can only repay or refund | 14 contract tests against Lista's real Moolah code, including 200 random repayment amounts, and random sequences of everybody's actions over the same code ([SECURITY.md](SECURITY.md)) |
-| Each person reaches their own agent only, signs rules that pay nobody else, and is defended with their own money | `agente/test/personas.test.mjs`, 21 tests: the phone's real channel and checks against the enclave's real server, and payments that are cut, refused or repeated |
+| Each person reaches their own agent only, signs rules that pay nobody else, and is defended with their own money | `agente/test/personas.test.mjs`, 24 tests: the phone's real channel and checks against the enclave's real server, and payments that are cut, refused or repeated |
+| A vault on Venus can only repay or refund, and the enclave takes nothing signed for a loan there that would send money to anybody else | 8 contract tests of `VenusAdapter` with the vaults over it, on stand-ins for Venus; `agente/test/venus.test.mjs`: every address in what is signed, changed for somebody else's, and 900 accounts whose rescue the page works out again |
 | ZEC is sold only for a rescue, for what it takes and with a floor, and a sale whose answer is lost is never made twice | `agente/test/garantia.test.mjs`, 22 tests |
 | Payments outside the policy are refused | Refused on mainnet by the Agent API; agent tests against an in-memory API |
 | Every agent payment is provable | Proof checked against NEAR Intents' transparency log (mainnet: 7 events, tree of 17,056) |

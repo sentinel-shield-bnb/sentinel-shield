@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import vm from "node:vm";
 import { createAgentApi } from "@near-intents-agent-api/sdk";
-import { AbiCoder, Interface, Wallet, getAddress, toBeHex } from "ethers";
+import { AbiCoder, Interface, MaxUint256, Wallet, getAddress, toBeHex } from "ethers";
 import * as wa from "../../web/webauthn.js";
 import { Canal as Telefono } from "../../web/canal.js";
 import { Agente } from "../src/agente.mjs";
@@ -23,6 +23,7 @@ import { FABRICA_VERSION, Keeper } from "../src/keeper.mjs";
 import { Personas, preguntarNodo } from "../src/personas.mjs";
 import { DELEGADO } from "../src/planes.mjs";
 import { elegirCubierta } from "../src/traslado.mjs";
+import { VENUS, esVenus } from "../src/venus.mjs";
 import { ApiFalsa, Autenticador, registrar, firmarEnlace } from "./falso.mjs";
 import { RegistroFalso } from "./registro-falso.mjs";
 
@@ -373,7 +374,7 @@ async function defender(m, { modo = "real", vigilante = null } = {}) {
   });
   const saldos = new Map();
   const keeper = {
-    moolah: wallet(500), contratos: () => ({ fabrica: FABRICA, fabrica_version: FABRICA_VERSION }),
+    moolah: wallet(500), hayVenus: async () => true, fabricaDe: (k) => (esVenus(k) ? VENUS.fabrica : FABRICA), contratos: () => ({ fabrica: FABRICA, fabrica_version: FABRICA_VERSION }),
     saldoEn: async (v) => saldos.get(v.toLowerCase()) ?? 0n,
     esperarSaldoEn: async (v, token, n) => { saldos.set(v.toLowerCase(), n); return n; },
     crearYDefender: async (x) => {
@@ -381,7 +382,7 @@ async function defender(m, { modo = "real", vigilante = null } = {}) {
       c.defendidos.push(x);
       c.alDefender?.();
       de(x.mercado, x.prestatario).ltv = 55;
-      return { tx: "0x" + "ee".repeat(32), ruta: "private", creada: true, repagado: 3n * E18, deudaAntes: 20n * E18, deudaDespues: 17n * E18, bloque: 9 };
+      return c.queda ?? { tx: "0x" + "ee".repeat(32), ruta: "private", creada: true, repagado: 3n * E18, deudaAntes: 20n * E18, deudaDespues: 17n * E18, bloque: 9 };
     },
   };
   const ag = new Agente({ api: m.api, datos: m.datos, shield: "/no", io: { decir: (t) => dicho.push(String(t)), preguntar: async () => "" }, ejecutar: async (b, args) => ({ stdout: JSON.stringify(plan(args)) }), cubierta: null });
@@ -392,6 +393,12 @@ async function defender(m, { modo = "real", vigilante = null } = {}) {
     return l.map(([, , f, a]) => {
       if (f === "idToMarketParams") return [wallet(1), wallet(2), wallet(3), wallet(4), BigInt(LLTV) * 10n ** 16n];
       if (f === "getPrice") return [10n ** 36n];
+      // on Venus it is the account that is asked about: 100 dollars behind it, of which 80 count
+      if (f === "getBlockNumber") return [9n];
+      if (f === "account" || f === "borrowBalanceStored") {
+        const y = [...c.prestamos].find(([k]) => esVenus(k.split(":")[0]) && k.endsWith(a[0].toLowerCase()))?.[1], debe = BigInt(Math.round((y?.ltv ?? 0) * 1e4)) * 10n ** 14n;
+        return f === "account" ? { vale: 100n * E18, limite: 80n * E18, debe } : [debe];
+      }
       if (f === "market") return { totalBorrowAssets: 10n ** 24n, totalBorrowShares: 10n ** 30n };
       const x = de(a[0], a[1]);
       return x ? { collateral: 100n * E18, borrowShares: BigInt(Math.round(x.ltv * 1e4)) * 10n ** 20n } : { collateral: 0n, borrowShares: 0n };
@@ -451,6 +458,94 @@ test("each one's loan is defended with their own money, and everybody else's is 
     m.reloj.t += 11 * 60_000;
     await g.d.gente.vuelta();
     assert.equal(g.c.defendidos.length, 2);
+  } finally { m.cerrar(); }
+});
+
+test("a debt that has to go whole is paid with a little more, for what it grows on the way, and the page takes it", async () => {
+  const m = await montar();
+  try {
+    // 15.50 against 23 dollars: under Lista's least loan there is nothing but paying all of it (1 January, on mainnet)
+    const { t, a, bolsa, wallet: w } = await m.nuevo(1, 20), debe = 15_500_000_000_000_000_001n, g = await defender(m, { vigilante: () => ({
+      bloque: 1, prestado: { token: "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d", simbolo: "USDC" }, colateral: { simbolo: "NVDAB" }, accion_abierta: true, deuda: "15.5", deuda_raw: debe.toString(), prestamo_minimo_raw: (15n * E18).toString(), repago_total: true,
+      ltv_pct: 67, ltv_previsto_pct: 75, caida_pct: 10, disparo_pct: 70, objetivo_pct: 65, lltv_pct: 75, decision: "defender", repago: "15.5", repago_raw: debe.toString(),
+    }) });
+    g.c.queda = { tx: "0x" + "ee".repeat(32), ruta: "private", creada: true, repagado: debe + 400n, deudaAntes: debe + 400n, deudaDespues: 0n, bloque: 9 };
+    g.pon(w, 67);
+    await t.pedir({ op: "vigilar", mercado: TSLAB, si: true });
+    await g.d.gente.vuelta();
+    const pago = BigInt(m.falsa.retiradas.at(-1).amount_out);
+    assert.ok(pago > debe + debe / 60_000n && pago < debe + 10n ** 15n, `${pago}`);
+    // the vault is told to pay all that there is to pay, and not what it was a while ago
+    assert.equal(g.c.defendidos[0].maximo, MaxUint256);
+    const e = (await t.pedir({ op: "estado" })).yo;
+    assert.deepEqual([e.prestamos.find((x) => x.mercado === TSLAB).estado, e.rescates[0].lastRescue.debtAfter], ["salvado", "0"]);
+    assert.ok(a.politica.destinations.list.length && bolsa.saldoUsdc < 5n * E18);
+  } finally { m.cerrar(); }
+});
+
+test("a loan on Venus is looked at with its account and paid from the vaults that are over it, with the rules for coins", async () => {
+  const m = await montar();
+  try {
+    const BNB = MERCADOS.find((x) => x.simbolo === "WBNB").mercado, suyas = suyasDe(llavesDe(3)), { t, a } = await m.nuevo(3, 30, suyas), g = await defender(m), suyo = async () => (await t.pedir({ op: "estado" })).yo.prestamos.find((x) => x.mercado === BNB);
+    await t.pedir({ op: "vigilar", mercado: BNB, si: true });
+    await t.pedir({ op: "vigilar", mercado: TSLAB, si: true });
+    g.pon(suyas[BNB], 68, BNB);
+    g.pon(suyas[TSLAB], 40);
+    await g.d.gente.vuelta();
+    assert.deepEqual([g.c.defendidos.length, (await suyo()).estado, (await suyo()).ltv], [0, "bien", 68]);
+    // eight points under the limit, or one more, it steps in, and the watcher of Lista isn't asked about it
+    g.pon(suyas[BNB], 73, BNB);
+    await g.d.gente.vuelta();
+    assert.equal(g.c.planes.length, 0);
+    const [x] = g.c.defendidos, pago = m.falsa.retiradas.at(-1);
+    assert.deepEqual([x.mercado, x.prestatario, x.dueno, pago.amount_out], [BNB, suyas[BNB], suyas[BNB], x.maximo.toString()]);
+    assert.ok(x.maximo >= 8n * E18 && x.maximo <= 11n * E18, `${x.maximo}`);
+    assert.ok(a.politica.destinations.list.some((y) => y.address === pago.recipient));
+    const { yo } = await t.pedir({ op: "estado" });
+    assert.equal((await suyo()).estado, "salvado");
+    assert.equal(yo.rescates[0].factory, VENUS.fabrica);
+    assert.deepEqual([yo.reglas.venus.disparo, yo.reglas.venus.objetivo], [8, 15]);
+    // without the contracts that stand behind them, it says so, and the others go on
+    const s = await defender(m);
+    s.d.keeper.hayVenus = async () => { throw new Error("the node is away"); };
+    s.pon(suyas[BNB], 75, BNB);
+    s.pon(suyas[TSLAB], 68);
+    m.reloj.t += 3600_000;
+    await s.d.gente.vuelta();
+    assert.deepEqual(s.c.defendidos.map((y) => y.mercado), [TSLAB]);
+    assert.match((await suyo()).fallo, /aren't on BNB Chain yet/);
+  } finally { m.cerrar(); }
+});
+
+test("an agent of before Venus is given its three addresses with one signature, and keeps the eight that it had", async () => {
+  const m = await montar();
+  try {
+    const todas = suyasDe(llavesDe(5)), ocho = Object.fromEntries(Object.entries(todas).filter(([k]) => !esVenus(k))), { t, llave, a, h } = await m.nuevo(5, 30, ocho), ruta = join(carpetaDe(m.datos, h), "prestamos.json");
+    // as the enclave of before left it: eight loans, and no more addresses to pay
+    const l = JSON.parse(readFileSync(ruta, "utf8")).filter((x) => !esVenus(x.mercado));
+    writeFileSync(ruta, JSON.stringify(l));
+    const de = async () => (await t.pedir({ op: "estado" })).yo.prestamos;
+    assert.equal((await de()).filter((x) => x.quedan).length, 8);
+    await assert.rejects(t.pedir({ op: "ingreso", de: "usdc", para: MERCADOS.at(-1).mercado }), /knows nothing of that loan/);
+    a.cambioAntes = null;
+    const { tarea } = await t.pedir({ op: "separar", suyas: todas });
+    assert.deepEqual([...(await ctx.shieldReto.comprobar(tarea.firma, contrato)).fallos], []);
+    await m.firmar(t, tarea, llave);
+    const despues = JSON.parse(readFileSync(ruta, "utf8"));
+    assert.equal(despues.length, 11);
+    assert.deepEqual(despues.filter((x) => !esVenus(x.mercado)), l, "the eight stay as they were");
+    assert.deepEqual(despues.filter((x) => esVenus(x.mercado)).map((x) => [x.prestatario, x.base]), MERCADOS.slice(8).map((x) => [todas[x.mercado], { caida: 0, disparo: 8, objetivo: 15 }]));
+    assert.ok(MERCADOS.every((x) => a.politica.destinations.list.some((y) => y.address === todas[x.mercado].toLowerCase())));
+    assert.equal((await t.pedir({ op: "separar", suyas: todas })).tarea, null);
+    // and the one of a browser's wallet, where the loans are all at that address: the same, with nothing to give
+    const o = await m.nuevo(6, 30), otra = join(carpetaDe(m.datos, o.h), "prestamos.json"), eran = JSON.parse(readFileSync(otra, "utf8")).filter((x) => !esVenus(x.mercado));
+    writeFileSync(otra, JSON.stringify(eran));
+    o.a.cambioAntes = null;
+    const r = await o.t.pedir({ op: "separar" });
+    assert.deepEqual([...(await ctx.shieldReto.comprobar(r.tarea.firma, contrato)).fallos], []);
+    await m.firmar(o.t, r.tarea, o.llave);
+    const son = JSON.parse(readFileSync(otra, "utf8"));
+    assert.deepEqual([son.length, son.filter((x) => !esVenus(x.mercado)), son.every((x) => x.prestatario === o.wallet)], [11, eran, true]);
   } finally { m.cerrar(); }
 });
 
@@ -655,7 +750,7 @@ test("the owner opens and closes the door, and is told how many there are and no
     assert.equal((await (await m.abrir()).pedir({ op: "estado" })).quedan, 0);
     // whether NEAR would take one, on mainnet, before anybody is let in: nothing is signed and nothing is left
     const antesHay = m.falsa.agentes.size, [, ensayo] = await orden("people", "check");
-    assert.match(ensayo, /would take an agent like theirs: its own key, 3 currencies and 25 addresses/);
+    assert.match(ensayo, /would take an agent like theirs: its own key, 3 currencies and 34 addresses/);
     assert.match(ensayo, /1\.5 USDC would reach a wallet as 0\.0031 BNB/);
     assert.equal(m.falsa.agentes.size, antesHay);
   } finally {
@@ -700,7 +795,7 @@ test("each loan gets an address of its own, and the phone checks that nobody els
     assert.equal(v.ok, true);
     const van = tarea.firma.p.destinations.list.map((d) => d.address);
     assert.deepEqual(van, [wallet(1), ...MERCADOS.map((x) => suyas[x.mercado]), ...tarea.firma.vs.map((x) => x.v)].map((a) => a.toLowerCase()));
-    assert.equal(van.length, 25);
+    assert.equal(van.length, 1 + 11 + 22);
     // what a vault doesn't use goes back to the address of that loan, and never to the wallet
     assert.ok(tarea.firma.vs.every((x) => x.prestatario === suyas[x.mercado] && x.dueno === suyas[x.mercado]));
     const { yo } = await m.firmar(t, tarea, llave);
@@ -715,7 +810,7 @@ test("whoever has a loan in their wallet already gets an agent that stands behin
     const suyas = suyasDe(llavesDe(6)), { [TSLAB]: _, ...menos } = suyas, llave = new Autenticador(), t = await m.abrir(), { tarea } = await m.pedirAgente(t, llave, 6, menos);
     assert.equal((await ctx.shieldReto.comprobar(tarea.firma, contrato)).ok, true);
     assert.ok(tarea.firma.vs.every((x) => x.prestatario === (menos[x.mercado] ?? wallet(6))));
-    assert.equal(tarea.firma.p.destinations.list.length, 1 + 7 + 16);
+    assert.equal(tarea.firma.p.destinations.list.length, 1 + 10 + 22);
     const { yo } = await m.firmar(t, tarea, llave), de = (l, k) => l.prestamos.find((x) => x.mercado === k).de;
     assert.deepEqual(yo.suyas, menos);
     assert.equal(de(yo, TSLAB), wallet(6));
@@ -859,7 +954,7 @@ test("an agent of before is given an address for each loan with one signature, a
     assert.equal(TSLAB in yo.suyas, false);
     const van = new Set(a.politica.destinations.list.map((d) => d.address));
     assert.ok(MERCADOS.every((x) => van.has(suyas[x.mercado].toLowerCase()) === (x.mercado !== TSLAB)) && van.has(w.toLowerCase()));
-    assert.equal(van.size, 1 + 7 + 16);
+    assert.equal(van.size, 1 + 10 + 22);
     // and once that one is paid back, it gets its own too
     await t.pedir({ op: "vigilar", mercado: TSLAB, si: false });
     m.reloj.t += 3600_000;

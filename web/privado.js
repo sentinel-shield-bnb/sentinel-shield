@@ -384,14 +384,15 @@ async function hacer() {
  * behind now stay where they are until they are paid back. */
 async function separar() {
   if (ocupado) return;
+  const nuevas = !!suyas();
   ocupado = true;
   fallo("");
   pintar();
   try {
     const wallet = de.toLowerCase();
-    await terminar(await pedir({ op: "separar", suyas: suyas() }).catch((e) => insiste(e, (r) => !!r.tarea)), {
-      titulo: "From now on, each loan at an address of its own.",
-      reglas: (f) => { const { vaults } = deQuienes(f.p, f.vs || [], { wallet }); return [`It can send money to this wallet, to the addresses that your words keep for your loans, and to ${vaults} sealed vaults that can only pay those loans. To nobody else.`, "How much at once and in a day stays as it was."]; },
+    await terminar(await pedir({ op: "separar", ...(nuevas ? { suyas: suyas() } : {}) }).catch((e) => insiste(e, (r) => !!r.tarea)), {
+      titulo: nuevas ? "From now on, each loan at an address of its own." : "From now on, your agent can stand behind loans on Venus too.",
+      reglas: (f) => { const { vaults } = deQuienes(f.p, f.vs || [], { wallet }); return [nuevas ? `It can send money to this wallet, to the addresses that your words keep for your loans, and to ${vaults} sealed vaults that can only pay those loans. To nobody else.` : `It can send money to this wallet, and to ${vaults} sealed vaults that can only pay those loans. To nobody else.`, "How much at once and in a day stays as it was."]; },
       revisar: (f) => { const q = deQuienes(f.p, f.vs || [], { wallet }); return !q.bien || q.otros.length ? "These rules would let the agent do more than it should." : null; },
     });
   } catch (e) { fallo(dice(e)); throw e; } finally { ocupado = false; pintar(); }
@@ -733,17 +734,23 @@ async function vigilar(si) {
   try { await pedir({ op: "vigilar", mercado: deEsta().mercado, si }); } catch (e) { U.fallo(dice(e)); }
   U.pintar();
 }
-/** How far down the loan holds with what is hidden: Lista doesn't keep loans under its minimum, so it is all or down to that. */
+/** How far down the loan holds with what is hidden: Lista doesn't keep loans under its minimum, and on Venus what would be left
+ * under some dollars is paid too, so it is all or down to that. */
 function aguanta() {
   const d = E.de, r = tengo() * 0.97, paga = r >= d.deuda ? d.deuda : Math.min(r, Math.max(0, d.deuda - d.minimo));
   return { paga, limite: U.cuentas(0, -paga).limite };
 }
+/** Whether the agent has ever heard of that market. */
+const conoce = (m) => !DEFIENDE[m.id.toLowerCase()] || !yo || yo.prestamos.some((y) => y.mercado.toLowerCase() === m.id.toLowerCase());
 function defensa(caja) {
   const d = E.de, x = deEsta(), c = U.cuentas(), u = E.m.loanSymbol;
+  // an agent of before knows nothing of Venus until its owner says so, with one signature
+  if (!conoce(E.m)) return caja.replaceChildren(...(yo.reglas && yo.reglas.venus ? [parrafo(`Your agent was made before there were loans on ${U.lugar(E.m)} here. Sign it once, and it can stand behind them too.`), boton("Let it stand behind these too", () => { U.abrir("dinero", true); separar().then(() => U.leer()).then(() => U.abrir("defender")).catch(() => {}); })] : [parrafo("Your agent will be able to stand behind loans on Venus in a while: Shield's enclave has to be brought up to date first.")]));
   if (!x && DEFIENDE[E.m.id.toLowerCase()]) return caja.replaceChildren(parrafo("Your agent stands behind the loans that have an address of their own. This one is the wallet's, in sight of everybody: pay it back, and open it again with no name on it."));
   if (!x) return caja.replaceChildren(parrafo(`Your agent can't stand behind this one: it pays USDC, and only for ${yo.prestamos.map((y) => y.simbolo.replace(/B$/, "")).join(", ")}.`));
   const ultima = yo.rescates.filter((y) => y.market.toLowerCase() === x.mercado.toLowerCase()).at(-1);
-  if (!d.deuda) return caja.replaceChildren(ultima ? salvada(ultima) : parrafo("There is nothing to defend yet. Borrow first."));
+  // with nothing owed there is nothing to pay, but it would stand behind the next one: whoever doesn't want it can say so
+  if (!d.deuda) return caja.replaceChildren(ultima ? salvada(ultima) : parrafo("There is nothing to defend yet. Borrow first."), ...(x.vigilado ? [parrafo("Your agent is still watching. If you borrow again here, it will stand behind it."), boton("Stop watching it", () => vigilar(false), "enlace")] : []));
   const s = tengo(), h = aguanta();
   if (!x.vigilado) {
     return caja.replaceChildren(el("p", { class: "suceso" }, `Everyone can see that your loan breaks at ${usd(c.limite)}.`),
@@ -757,12 +764,12 @@ function defensa(caja) {
       boton(deLaWallet() >= 1 ? `Hide the ${usd(cabe())} of this wallet` : "Hide some money", () => { U.abrir("dinero", true); ir("entra"); }), boton("Stop watching it", () => vigilar(false), "enlace"));
   }
   const mira = x.mirado ? `It looked ${Math.max(1, Math.round((Date.now() - Date.parse(x.mirado)) / 1000)) < 90 ? "less than a minute ago" : `at ${hora(x.mirado)}`}` : "It looks at it once a minute";
-  if (x.estado === "salvando") return caja.replaceChildren(el("p", { class: "suceso" }, "It is close, and your agent is paying."), parrafo("From your private balance to a sealed vault, and from there to Lista. It takes a minute or two."));
+  if (x.estado === "salvando") return caja.replaceChildren(el("p", { class: "suceso" }, "It is close, and your agent is paying."), parrafo(`From your private balance to a sealed vault, and from there to ${U.lugar(E.m)}. It takes a minute or two.`));
   caja.replaceChildren(
     ...(ultima ? [salvada(ultima)] : [el("p", { class: "suceso" }, "Your agent is behind it, and nothing on BNB Chain says so.")]),
     parrafo(`Everyone sees it break at ${usd(c.limite)}. `, h.paga >= 0.5 ? el("b", {}, h.paga >= d.deuda ? "What is hidden could pay all of it back." : `With what is hidden, it holds down to ${usd(h.limite)}.`)
       // so close to the least that Lista lends, there is no paying a part of it
-      : d.deuda < d.minimo + 0.5 ? el("span", { class: "alta" }, `Lista keeps no loan under ${usd(d.minimo)}, so the next time your agent has to pay all ${usd(d.deuda)} of it, and there are ${usd(s)} hidden. Put some more in, or pay it back.`)
+      : d.deuda < d.minimo + 0.5 ? el("span", { class: "alta" }, `${E.m.casa ? `Less than ${usd(d.minimo)} isn't worth keeping` : `Lista keeps no loan under ${usd(d.minimo)}`}, so the next time your agent has to pay all ${usd(d.deuda)} of it, and there are ${usd(s)} hidden. Put some more in, or pay it back.`)
         : el("span", { class: "alta" }, "What is hidden is too little to hold it: put some more in.")),
     parrafo(`${mira}, and it steps in some points before the limit. `, x.fallo ? el("span", { class: "alta" }, `Last time: ${x.fallo}.`) : ""),
     boton("Stop defending it", () => vigilar(false), "enlace"));
@@ -777,7 +784,7 @@ function salvada(y) {
     } catch (e) { U.fallo(dice(e)); }
   }, "boton secundario");
   return el("div", { class: "salvada" }, el("p", { class: "suceso" }, `Your agent paid ${dos(Number(u.repaid))} ${u.asset} of your debt, at ${hora(u.at)}.`),
-    parrafo("From money that nobody could see until then. ", enlace(`https://bscscan.com/tx/${u.rescueTx}`, "The rescue"), " is on BscScan. No share was sold."), b);
+    parrafo("From money that nobody could see until then. ", enlace(`https://bscscan.com/tx/${u.rescueTx}`, "The rescue"), " is on BscScan. Nothing was sold."), b);
 }
 
 // ----- the page
@@ -826,9 +833,9 @@ window.shieldPrivado = {
   /** Whether nothing on BNB Chain says whose the wallet is: its money came from NEAR Intents. */
   anonima: () => !!yo && yo.pagos.some((x) => x.estado === "hecho"),
   /** The markets that the agent can defend, in place of others of the same share. */
-  mercados: (l, radar) => l.map((m) => { const x = yo && yo.prestamos.find((y) => y.simbolo === m.symbol); return (x && radar.markets.find((y) => y.id.toLowerCase() === x.mercado.toLowerCase())) || m; }),
+  mercados: (l, radar) => l.map((m) => { const x = yo && yo.prestamos.find((y) => y.simbolo === m.symbol); return (x && !m.casa && radar.markets.find((y) => y.id.toLowerCase() === x.mercado.toLowerCase())) || m; }),
   /** What is suggested to borrow: far enough from the line for the agent not to pay at once. */
-  propone: (m) => 0.9 * (Number(m.lltv) / 1e18 - 0.06) - 0.05,
+  propone: (m) => (m.casa ? 0.98 * (Number(m.lltv) / 1e18 - 0.09) - 0.08 : 0.9 * (Number(m.lltv) / 1e18 - 0.06) - 0.05),
   /** Where the loan breaks with what is hidden behind it. */
   limite: () => aguanta().limite,
   /** Whether what was hidden from this phone a moment ago is still on its way in. */

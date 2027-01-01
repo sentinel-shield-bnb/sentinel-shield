@@ -25,21 +25,22 @@ test("words give the account that MetaMask or Trust Wallet give", () => {
 test("each loan has the next account of the same words, which any other wallet finds", () => {
   const s = secretoDePalabras(DE_TODOS[0][0]);
   assert.deepEqual(suyasDe(ramaDe(s)), ["0x70997970C51812dc3A010C7d01b50e0d17dc79C8", "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", "0x90F79bf6EB2c4f870365E785982E1f101E93b906", "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
-    "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc", "0x976EA74026E726554dB657fA54763abd0C3a0aa9", "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955", "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f"]);
+    "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc", "0x976EA74026E726554dB657fA54763abd0C3a0aa9", "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955", "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
+    "0xa0Ee7A142d267C1f36714E4a8F75612F20a79720", "0xBcd4042DE499D14e55001CcbB24a551F3b954096", "0x71bE63f3384f5fb98995898A86B02Fb2426c5788"]);
   assert.equal(claveDe(s.rama, 0), s.clave);
   // a wallet of version 1.0 didn't have that branch written down: it comes out of its words again
   const { rama, ...vieja } = s;
   assert.equal(ramaDe(vieja), rama);
-  // one for each share that the site offers to borrow against, and each keeps its number
+  // one for each thing that the site offers to borrow against, and each keeps its number: Venus's came after the shares
   assert.equal(CUANTAS_SUYAS, Object.keys(L.DEFIENDE).length);
-  assert.deepEqual(Object.values(L.DEFIENDE), ["Tesla", "NVIDIA", "Google", "Meta", "S&P 500", "Nasdaq 100", "Circle", "SpaceX"]);
+  assert.deepEqual(Object.values(L.DEFIENDE), ["Tesla", "NVIDIA", "Google", "Meta", "S&P 500", "Nasdaq 100", "Circle", "SpaceX", "BNB", "Bitcoin", "Ether"]);
 });
 
 test("a wallet brought by its key has an address for each loan too, always the same ones, and no relation to be seen", () => {
   const s = secretoDeClave(DE_TODOS[0][1]), { rama, ...sola } = s, l = suyasDe(rama);
   assert.equal(ramaDe(sola), rama);
   assert.deepEqual(l, suyasDe(ramaDe(secretoDeClave(DE_TODOS[0][1]))));
-  assert.equal(new Set([direccionDe(s.clave), ...l, ...suyasDe(ramaDe(secretoDePalabras(DE_TODOS[0][0])))]).size, 17);
+  assert.equal(new Set([direccionDe(s.clave), ...l, ...suyasDe(ramaDe(secretoDePalabras(DE_TODOS[0][0])))]).size, 23);
   // changing how they come out of the key would leave somebody without theirs
   assert.equal(l[0], PRIMERA_DE_CLAVE);
 });

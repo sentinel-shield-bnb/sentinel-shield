@@ -28,6 +28,8 @@
   /** seal = keccak256(abi.encode(nonce, keccak256(rules))) */
   const sello = (nonce, reglas) => bytesAHex(k(concat(palabra(nonce), k(utf8(reglas)))));
 
+  /** Who stands for Lista in the vaults of that factory: Lista, or Venus's adapter. `contrato`: web/shieldvault.json. */
+  const casaDe = (contrato, fabrica) => (contrato.venus && String(fabrica).toLowerCase() === contrato.venus.fabrica.toLowerCase() ? contrato.venus.moolah : contrato.moolah);
   /** The vault's CREATE2 address: the same math as ShieldVaultFactory.vaultAddress. */
   function direccionVault({ fabrica, moolah, mercado, prestatario, dueno, sello: s, bytecode }) {
     const sal = k(concat(palabra(mercado), palabra(prestatario), palabra(dueno), palabra(s)));
@@ -97,19 +99,23 @@
     const fallos = [];
     const { read: l, rules: r, plan: p } = d;
     if (r.dropPct !== reglas.caida || r.triggerPoints !== reglas.disparo || r.targetPoints !== reglas.objetivo) fallos.push('its rules are not the sealed ones');
-    // the drop is assumed only while the stock is off on Lista or New York is closed
-    const caida = l.newYorkClosed || l.stockOnLista === 'off' ? r.dropPct : 0;
+    // the drop is assumed only while the stock is off on Lista or New York is closed. On Venus nothing closes
+    const caida = d.loan.venue === 'Venus' || l.newYorkClosed || l.stockOnLista === 'off' ? r.dropPct : 0;
     if (p.assumedDropPct !== caida) fallos.push(`it assumes a ${p.assumedDropPct}% drop where the rules say ${caida}%`);
     const hecho = plan({
       colateral: BigInt(l.collateral), deuda: BigInt(l.debt), precio: BigInt(l.price), lltv: BigInt(l.lltv), minimo: BigInt(l.minimumLoan || 0),
       caidaPct: caida, disparoPuntos: r.triggerPoints, objetivoPuntos: r.targetPoints, factor: l.lower24hPrice ? l.lower24hPrice.factor : null,
     });
+    // on Venus an account may owe something else too, and only this is paid
+    if (l.debtInAsset != null && hecho.repago >= BigInt(l.debtInAsset)) Object.assign(hecho, { repago: BigInt(l.debtInAsset), total: true });
     if (hecho.decision !== 'defender') fallos.push('those readings call for no rescue');
     else if (hecho.repago !== BigInt(p.repay)) fallos.push(`those readings call for repaying ${resumida(unidades(hecho.repago))}, not ${resumida(unidades(BigInt(p.repay)))}`);
     // what the vault already held (money set aside) counts; a payment smaller than the rest is a reserve that fell short
     const habia = BigInt(d.vaultHeld || 0), falto = BigInt(p.repay) - habia - BigInt(d.pay);
-    if (falto < 0n) fallos.push('it pays more than it repays');
-    return { fallos, plan: hecho, habia, falto: d.vaultHeld == null ? 0n : falto };
+    // to pay all of a debt it takes a little more than what was read: it grows on the way
+    const deMas = hecho.total ? BigInt(p.repay) / 50_000n + 10n ** 12n : 0n;
+    if (falto < -deMas) fallos.push('it pays more than it repays');
+    return { fallos, plan: hecho, habia, falto: d.vaultHeld == null || falto < 0n ? 0n : falto };
   }
 
   /**
@@ -204,5 +210,5 @@
   }
   const corta = (h) => `${h.slice(0, 6)}…${h.slice(-4)}`;
 
-  global.shieldComprobar = { sello, direccionVault, leerRecibo, recibido, rehacerDecision, revisarPago, revisarVenta, unidades, resumida, MONEDAS, TOPICO_CREADA, TOPICO_DEFENDIDA, TOPICO_TRANSFER };
+  global.shieldComprobar = { sello, casaDe, direccionVault, leerRecibo, recibido, rehacerDecision, revisarPago, revisarVenta, unidades, resumida, MONEDAS, TOPICO_CREADA, TOPICO_DEFENDIDA, TOPICO_TRANSFER };
 })(typeof window !== 'undefined' ? window : globalThis);

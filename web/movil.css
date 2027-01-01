@@ -267,6 +267,7 @@
 .m-ve dd { margin: -9px 0 0 23px; font-size: 16px; line-height: 1.42; }
 .m-ve dd b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .m-dos-modos { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
+#m-casas { margin-bottom: 14px; }
 #m-swap-modo { margin: 0 0 14px; }
 .m-dos-modos .m-cual { flex: 1 0 auto; justify-content: center; padding: 0 13px; font-size: 15px; }
 .m-dos-modos .m-cual svg { width: 17px; height: 17px; }

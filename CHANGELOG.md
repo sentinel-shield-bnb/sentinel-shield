@@ -2,6 +2,19 @@
 
 What changed in each version of Shield.
 
+## 0.30.0 (1 Jan 2027)
+
+Not only shares. BNB, bitcoin and ether can back a loan too, on Venus, and everything that Shield does for the others it does for these.
+
+- On the web and in the app there are two houses to choose from: **shares on Lista** and **crypto on Venus**, BNB Chain's other lending market. There somebody borrows USDC against BNB, BTCB or ETH. Buying it, locking it, borrowing, paying back and the way out are the same as always, from a wallet of one's own or with no name on it. [How it works](docs/NEAR.md#loans-on-venus).
+- The same sealed vaults stand behind them, without a letter changed. What is new is a small contract, [`VenusAdapter`](contracts/src/VenusAdapter.sol), that answers Lista's questions with what Venus says and passes the repayment on. It has no owner and keeps no money. Nobody outside has reviewed it, and [it hasn't been used on mainnet yet](docs/EVIDENCE.md).
+- The address of that contract and of its factory come out of their own code, so the phone signs for the vaults before they exist, and the first enclave that needs them puts them on BNB Chain.
+- On Venus an account is judged as a whole, all that it has against all that it owes, so that is what the agent looks at. Coins trade day and night and fall faster than shares: it steps in eight points under the limit, and not five.
+- An agent of before learns of Venus with one signature. The loans that it is looking after stay as they are. In the app it takes the next build: until then it shows what it showed.
+- **A rescue that has to pay a whole debt pays it.** The first loan that somebody's own agent saved, on 1 January, showed us that it didn't: it sent what was owed when it looked, the debt grew by less than a millionth of a dollar on the way, and the vault could then pay no more than Lista's minimum loan let it. Now it sends a little more than the debt, for what it grows, and the page that checks a rescue knows it. [What happened](docs/EVIDENCE.md).
+- Where nothing is owed any more, the app says that the agent is still watching, and has a button to stop it.
+- `deploy/verificar.sh venus` publishes the source of both contracts.
+
 ## 0.29.0 (1 Jan 2027)
 
 The same loan with a Shield and without one, side by side and with real money.

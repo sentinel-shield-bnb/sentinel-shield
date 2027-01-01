@@ -3,7 +3,8 @@
 // confidential balance, and the keeper sends the one transaction that pays the debt. Nobody's money ever helps another's.
 //
 // Everybody's loans are read in one question to the node, among the hundred that hide the owner's own, so it can't tell
-// whose Shield is behind any of them. Only one that is close to its line gets the watcher's whole plan.
+// whose Shield is behind any of them. Only one that is close to its line gets the watcher's whole plan. The ones on Venus are
+// read apart, among some of the last to borrow there, and the plan is worked out here (venus.mjs).
 //
 // Each person's rescues are written in their folder and told to nobody else: this log is Shield's owner's to read, and
 // all it says is that somebody's loan was defended.
@@ -14,6 +15,7 @@ import { monedaDeToken, rutas } from "./config.mjs";
 import { AgenteDe, MERCADOS, aSolas, carpetaDe, guardar, leer, personas, vigilados } from "./gente.mjs";
 import { iMoolah } from "./mesa.mjs";
 import { deAtomico } from "./politica.mjs";
+import { esVenus, leerCuentas, planDe } from "./venus.mjs";
 
 const MINUTO = 60_000;
 const DIA = 24 * 60 * MINUTO;
@@ -28,6 +30,8 @@ const REINTENTO_MS = MINUTO;
 const TURNO_MS = MINUTO;
 /** What one person's loans may ask of the keeper in a day: its gas is Shield's. */
 const RESCATES_DIA = 6;
+/** If the contracts for Venus could not be put on the chain, how long until another try. */
+const VENUS_CADA_MS = 30 * MINUTO;
 /** Less than this in somebody's balance pays for nothing. */
 const ALGO = 0.5;
 
@@ -68,11 +72,30 @@ export class Guardia {
   /** The markets as Lista's contract takes them. They never change. */
   async mercados() {
     if (!this._mercados) {
-      const r = await this.defensa.mesa.leerVarias(MERCADOS.map((a) => [this.defensa.keeper.moolah, iMoolah, "idToMarketParams", [a.mercado]]));
+      const l = MERCADOS.filter((a) => !a.venus), r = await this.defensa.mesa.leerVarias(l.map((a) => [this.defensa.keeper.moolah, iMoolah, "idToMarketParams", [a.mercado]]));
       if (r.some((x) => !x)) throw new Error("the node doesn't know Lista's markets");
-      this._mercados = MERCADOS.map((a, i) => ({ ...a, params: [...r[i]], lltv: r[i][4] }));
+      this._mercados = l.map((a, i) => ({ ...a, params: [...r[i]], lltv: r[i][4] }));
     }
     return this._mercados;
+  }
+
+  /** Whether the contracts that stand behind the loans on Venus are on the chain. The first enclave that finds they aren't
+   * puts them there: some cents, once, for everybody. */
+  async venusListo() {
+    const { keeper, agente } = this.defensa, t = this.ahora();
+    if (this._venus === true || !keeper.hayVenus || t - (this._venusT ?? -Infinity) < VENUS_CADA_MS) return this._venus === true;
+    this._venusT = t;
+    try {
+      this._venus = await keeper.hayVenus();
+      if (!this._venus && this.defensa.modo() === "real") {
+        const txs = await keeper.desplegarVenus();
+        this._venus = true;
+        agente.decir(`The contracts for the loans on Venus are on BNB Chain now: ${txs.map((x) => `https://bscscan.com/tx/${x}`).join(" · ")}`);
+      }
+    } catch (e) {
+      agente.decir(`The contracts for the loans on Venus could not be put on BNB Chain: ${describirError(e)}. Another try in half an hour; the loans on Lista go on as always.`);
+    }
+    return this._venus === true;
   }
 
   /** After each pass, and when somebody asks: looks at everybody's loans, and helps the ones that need it, the closest to
@@ -80,6 +103,7 @@ export class Guardia {
   async vuelta() {
     if (!this.defensa.keeper) return;
     const t = this.ahora(), queda = () => this.ahora() - t < TURNO_MS;
+    await this.venusListo();
     try {
       const l = personas(this.datos).flatMap((h) => vigilados(this.datos, h).map((x) => ({ h, x })));
       if (!l.length) return;
@@ -90,8 +114,34 @@ export class Guardia {
     }
   }
 
+  /** Those that need a closer look, the closest to its limit first. What goes wrong with one house says nothing of the other. */
+  async mirar(todos) {
+    const de = [[todos.filter((y) => !esVenus(y.x.mercado)), "mirarLista"], [todos.filter((y) => esVenus(y.x.mercado)), "mirarVenus"]].filter(([l]) => l.length), fallos = [];
+    const cerca = (await Promise.all(de.map(([l, f]) => this[f](l).catch((e) => { fallos.push(e); return []; })))).flat();
+    if (fallos.length === de.length) throw fallos[0];
+    if (fallos.length) this.defensa.agente.decir(`Some of the loans of the people with an agent of their own could not be looked at: ${describirError(fallos[0])}`);
+    return cerca.sort((a, b) => b.ltv / b.e.lltv - a.ltv / a.e.lltv);
+  }
+
+  /** The accounts of some loans on Venus, among some of the last to borrow there: see mirar. */
+  cuentasDeVenus(l) {
+    return leerCuentas((x) => this.defensa.mesa.leerVarias(x), l.map((x) => x.prestatario), leer(this.defensa.agente.cubierta ?? rutas().cubierta, null)?.venus ?? []);
+  }
+
+  async mirarVenus(l) {
+    const cuentas = await this.cuentasDeVenus(l.map((y) => y.x)), mirado = new Date(this.ahora()).toISOString(), cerca = [];
+    for (const { h, x } of l) {
+      const c = cuentas.get(x.prestatario);
+      if (!c) { this.anotar(h, x.mercado, { error: "Venus didn't answer about it" }); continue; }
+      const p = planDe(c, x), e = this.anotar(h, x.mercado, { mirado, deuda: p.deuda, ltv: p.ltv_pct ?? 0, lltv: p.lltv_pct });
+      if (p.decision === "defender") cerca.push({ h, x, e, ltv: p.ltv_pct });
+      else if (e.estado !== "salvado") this.anotar(h, x.mercado, { estado: "bien", error: null });
+    }
+    return cerca;
+  }
+
   /** One question for all of them, with the list that hides them (the watcher uses the same). */
-  async mirar(l) {
+  async mirarLista(l) {
     const moolah = this.defensa.keeper.moolah, ms = await this.mercados();
     const clave = (m, q) => `${m}:${q}`.toLowerCase(), pares = new Map((leer(this.defensa.agente.cubierta ?? rutas().cubierta, null)?.cuentas ?? []).map(([m, q]) => [clave(m, q), [m, q]]));
     for (const { x } of l) pares.set(clave(x.mercado, x.prestatario), [x.mercado, x.prestatario]);
@@ -111,18 +161,26 @@ export class Guardia {
       if (deuda > 0n && ltv >= CERCA * (lltv - PASO_DE_VAULT)) cerca.push({ h, x, e, ltv });
       else if (e.estado !== "salvado") this.anotar(h, x.mercado, { estado: "bien", error: null });
     }
-    // the one that is closest to its limit goes first
-    return cerca.sort((a, b) => b.ltv / b.e.lltv - a.ltv / a.e.lltv);
+    return cerca;
   }
 
-  /** The watcher's plan for one of them and, if it says so, the rescue, with its own agent's money. */
+  /** The plan for one of them, read again now: the watcher's, or what its account on Venus says. */
+  async plan(ag, d, x) {
+    if (!esVenus(x.mercado)) return ag.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, senal: d.senal, callado: true });
+    if (!(await this.venusListo())) throw new Error("the contracts for the loans on Venus aren't on BNB Chain yet");
+    const c = (await this.cuentasDeVenus([x])).get(x.prestatario);
+    if (!c) throw new Error("Venus didn't answer about it");
+    return planDe(c, x);
+  }
+
+  /** The plan for one of them and, if it says so, the rescue, with its own agent's money. */
   async atender({ h, x, e }) {
     const { ag, d, carpeta } = this.de(h), t = this.ahora();
     if (e.enfriamiento > t) return;
     const nota = (mas) => (e = this.anotar(h, x.mercado, mas));
     let enJuego = false;
     try {
-      const p = await ag.plan({ mercado: x.mercado, prestatario: x.prestatario, caida: x.caida, soloCerrada: true, disparo: x.disparo, objetivo: x.objetivo, senal: d.senal, callado: true });
+      const p = await this.plan(ag, d, x);
       if (p.decision !== "defender") { nota({ estado: "bien", error: null, fallos: 0 }); return; }
       const m = monedaDeToken(p.prestado.token);
       if (!m) throw new Error(`the loan is in ${p.prestado.simbolo}, and the agent pays USDC`);

@@ -1,6 +1,6 @@
-// Loans with no name on them, in the app for phones. Each share's loan lives at an address of its own, that comes out of
+// Loans with no name on them, in the app for phones. Each share's loan, or that of BNB, bitcoin or ether, lives at an address of its own, that comes out of
 // the same words as the wallet and that nothing on the chain ties to it (movil/src/nucleo/llaves.ts). Its money comes from
-// the confidential balance and goes back to it: Lista shows a loan, how much it is and where it breaks, and nobody can tell
+// the confidential balance and goes back to it: Lista, or Venus, shows a loan, how much it is and where it breaks, and nobody can tell
 // whose it is, which others are theirs, or what defends it.
 //
 // Everything that is done there is one transaction with all its steps (lista.js, `enUna`). It is written here, tried on the
@@ -10,7 +10,7 @@
 // together.
 (function () {
   'use strict';
-  const M = window.shieldMovil, U = window.shieldUsar, L = window.shieldLista, A = window.shieldAbi, P = window.shieldPrestamos;
+  const M = window.shieldMovil, U = window.shieldUsar, L = window.shieldLista, A = window.shieldAbi, P = window.shieldPrestamos, VN = window.shieldVenus;
   if (!M || !U) return;
   const { E, el, num, dos, usd, cto, enlace } = U;
   const V = () => window.shieldPrivado;
@@ -31,9 +31,9 @@
   const suya = (m) => (m && L.defiende(m) && M.cartera && M.cartera.suyas ? M.cartera.suyas[L.numeroDe(m.id) - 1] : null) || null;
   /** What the agent knows of that loan. */
   const ficha = (m) => { const y = V() && V().yo(); return (y && m && y.prestamos.find((x) => igual(x.mercado, m.id))) || null; };
-  /** How things are for that share: «lista», or what is missing. */
+  /** How things are for that share: «lista», or what is missing. The apps of before have no address for the loans on Venus, and nothing of it is shown there. */
   function falta(m) {
-    if (!M.cartera || !M.cartera.suyas) return 'app';
+    if (!M.cartera || !M.cartera.suyas || (L.defiende(m) && !suya(m))) return 'app';
     if (!L.defiende(m)) return 'accion';
     if (!V() || !V().hay()) return 'agente';
     const f = ficha(m);
@@ -49,7 +49,7 @@
   let leyendo = null;
   const uno = (x) => (x && x.ok && x.data.length > 2 ? A.palabras(x.data)[0] : 0n);
   async function leerUna(m) {
-    const yo = suya(m), c = P.LISTA.moolah, p = L.params(m);
+    const yo = suya(m), c = m.casa ? VN.ADAPTADOR : P.LISTA.moolah, p = L.params(m);
     const r = await varias([L.saldo(m.collateral, yo), L.saldo(USDC, yo), { to: P.MULTICALL, data: A.llamada('getEthBalance(address)', yo) }, { to: c, data: A.llamada('position(bytes32,address)', m.id, yo) },
       { to: c, data: A.llamada('market(bytes32)', m.id) }, { to: c, data: A.llamada('getPrice((address,address,address,address,uint256))', p) }]);
     const w = (i) => (r[i].ok && r[i].data.length > 2 ? A.palabras(r[i].data) : null), q = w(3), mk = w(4), pr = w(5);
@@ -80,7 +80,7 @@
   const leido = (id) => { try { localStorage.setItem(LEIDOS, JSON.stringify([...leidos(), id].slice(-40))); } catch (e) { /* it is shown again, and that is all */ } };
 
   // ----- writing it, trying it and having it signed
-  const hay = () => { const d = E.de; return { usdc: d.dinero.USDC, acciones: d.accionesRaw, colateral: d.colateralRaw, partes: d.partes, deuda: d.deudaRaw }; };
+  const hay = () => { const d = E.de; return { usdc: d.dinero.USDC, acciones: d.accionesRaw, colateral: d.colateralRaw, partes: d.partes, deuda: d.deudaRaw, vales: d.vales }; };
   async function cotizar(m, n, vender = false) {
     const l = L.caminos({ accion: m.collateral, con: 'USDC', n, vender });
     return L.mejor(l, await varias(l));
@@ -95,7 +95,7 @@
   async function tantear(m, que, data, usdc) {
     const yo = suya(m), sitio = '0x' + Array.from(window.shieldKeccak.keccak256(Uint8Array.from((A.palabra(yo) + A.palabra(1n)).match(/../g), (x) => parseInt(x, 16))), (x) => x.toString(16).padStart(2, '0')).join('');
     const como = { [yo]: { code: '0xef0100' + L.DELEGADO.slice(2).toLowerCase(), balance: hex(10n ** 17n) }, [USDC]: { stateDiff: { [sitio]: '0x' + A.palabra(usdc) } } };
-    const r = await V().camino('eth_call', [{ from: yo, to: yo, data, gas: hex(L.GAS_DE[que]) }, 'latest', como]);
+    const r = await V().camino('eth_call', [{ from: yo, to: yo, data, gas: hex(L.gasDe(m, que)) }, 'latest', como]);
     if (r.error && (/revert/i.test(r.error.message) || r.error.data)) throw new Error(porque(r.error));
   }
   /** What has to come from the balance to be rid of the debt: round, and a little more than what is owed. */
@@ -108,14 +108,14 @@
    */
   async function hacer(que, { trae = 0, pide = 0, luego = false, dice = () => {} } = {}) {
     const { m } = E, yo = suya(m), numero = L.numeroDe(m.id);
-    if (!m || falta(m)) throw new Error('That share has no address of its own yet.');
+    if (!m || falta(m)) throw new Error('That one has no address of its own yet.');
     if (vivo(plan(m))) throw new Error('There is something under way with this loan. It ends first.');
     E.ocupado = true;
     try {
       dice('Looking at how things are');
       await U.leer();
       const [nonce, precio, codigo] = await Promise.all([preguntar('eth_getTransactionCount', [yo, 'latest']), preguntar('eth_gasPrice', []), preguntar('eth_getCode', [yo, 'latest'])]);
-      const node = BigInt(precio), precioGas = ((node > GWEI_MINIMO ? node : GWEI_MINIMO) * (luego ? 15n : 11n)) / 10n, gas = L.GAS_DE[que];
+      const node = BigInt(precio), precioGas = ((node > GWEI_MINIMO ? node : GWEI_MINIMO) * (luego ? 15n : 11n)) / 10n, gas = L.gasDe(m, que);
       const sinGas = E.de.dinero.BNB < gas * precioGas;
       // BNB only travels with some dollars: what isn't used of them comes back with the rest, or waits there to be hidden
       if (sinGas && !trae) trae = PASO;
@@ -136,7 +136,7 @@
       const h = hay(), con = { ...h, usdc: h.usdc + (trae ? BigInt(trae) * E18 - PELLIZCO : 0n) }, hasta = Date.now() + (luego ? ESPERA.luego : ESPERA.ya), q = L.enUna(P.LISTA.moolah), x = { m, yo, vuelve, hay: con, hasta: Math.floor(hasta / 1000) };
       const pido = L.atomico(pide.toFixed(2));
       /** What it will give, and the least that is taken: the price moves while the money travels, and more if it is for later. */
-      const c = async (n, vender) => { const y = await cotizar(m, n, vender); if (!y) throw new Error(`Nobody ${vender ? 'buys' : 'sells'} that much of ${U.enFrase(m)} on Uniswap or PancakeSwap right now.`); const mas = vender ? 0 : (num(n) / num(y.sale) / E.de.enPrestado - 1) * 100; if (mas > CARO) throw new Error(`Both exchanges ask ${mas.toFixed(0)}% more for ${U.enFrase(m)} right now than what Lista says it is worth. It would be money lost: try again in some hours.`); return { casa: y.casa, r: y.r, minimo: (y.sale * (luego ? 970n : 990n)) / 1000n }; };
+      const c = async (n, vender) => { const y = await cotizar(m, n, vender); if (!y) throw new Error(`Nobody ${vender ? 'buys' : 'sells'} that much of ${U.enFrase(m)} on Uniswap or PancakeSwap right now.`); const mas = vender ? 0 : (num(n) / num(y.sale) / E.de.enPrestado - 1) * 100; if (mas > CARO) throw new Error(`Both exchanges ask ${mas.toFixed(0)}% more for ${U.enFrase(m)} right now than what ${U.lugar(m)} says it is worth. It would be money lost: try again in some hours.`); return { casa: y.casa, r: y.r, minimo: (y.sale * (luego ? 970n : 990n)) / 1000n }; };
       const sobra = con.usdc - (h.partes ? L.conIntereses(h.deuda) : 0n), vuelveSobra = que === 'free' && num(sobra) >= alMenos;
       if ((que === 'close' || que === 'free') && sobra < 0n) throw new Error('That is less than what is owed.');
       let venta = null;

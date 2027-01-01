@@ -81,7 +81,7 @@
     if (!usados.length) return [];
     const llamadas = [];
     for (const { m } of usados) {
-      const params = [m.loan, m.collateral, m.oracle, m.irm, BigInt(m.lltv)];
+      const params = [m.loan, m.collateral, m.oracle, m.irm, m.casa ? 0n : BigInt(m.lltv)];
       llamadas.push(
         { to: k.moolah, data: A.llamada('market(bytes32)', m.id) },
         { to: k.moolah, data: A.llamada('getPrice((address,address,address,address,uint256))', params) },

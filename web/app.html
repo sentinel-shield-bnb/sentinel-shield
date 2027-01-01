@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shield: borrow against your shares, and hide what defends them</title>
-<meta name="description" content="Connect a wallet, buy a tokenized share on Uniswap or PancakeSwap, borrow dollars against it on Lista and see the price at which it breaks. Or do it all with a practice wallet, on a copy of BNB Chain in your browser.">
+<meta name="description" content="Connect a wallet, buy a tokenized share on Uniswap or PancakeSwap, borrow dollars against it on Lista, or against BNB, bitcoin or ether on Venus, and see the price at which it breaks. Or do it all with a practice wallet, on a copy of BNB Chain in your browser.">
 <meta name="theme-color" content="#060807">
 <link rel="canonical" href="https://shield.h10xindex.xyz/app.html">
 <meta property="og:type" content="website">
@@ -28,6 +28,7 @@
 <script src="keccak.js" defer></script>
 <script src="abi.js" defer></script>
 <script src="prestamos.js" defer></script>
+<script src="venus.js" defer></script>
 <script src="lista.js" defer></script>
 <script src="acciones.js" defer></script>
 <script src="regla.js" defer></script>
@@ -120,22 +121,26 @@
       </section>
       <ol class="camino">
         <li><b>Money</b><span>Put it in from an exchange, or as shielded ZEC. Nobody sees that it's yours.</span></li>
-        <li><b>Loan</b><span>Buy a tokenized stock, and borrow dollars against it on Lista.</span></li>
-        <li><b>Shield</b><span>Your own agent hides what defends the loan, and pays before anyone can take your shares.</span></li>
+        <li><b>Loan</b><span>Buy a tokenized stock and borrow dollars against it on Lista. Or do it with BNB, bitcoin or ether, on Venus.</span></li>
+        <li><b>Shield</b><span>Your own agent hides what defends the loan, and pays before anyone can take what backs it.</span></li>
       </ol>
     </div>
 
     <div id="usar" hidden>
       <section class="carta" id="resumen" aria-label="The loan">
         <div class="de-quien"><p class="donde" id="donde" hidden></p><p class="plazo" id="plazo" role="timer" aria-live="off" hidden></p></div>
+        <div class="casas" id="casas" role="group" aria-label="What to borrow against" hidden>
+          <button type="button" value="Lista"><b>Shares</b> on Lista</button>
+          <button type="button" value="Venus"><b>Crypto</b> on Venus</button>
+        </div>
         <div class="elige">
           <span id="icono"></span>
-          <label class="sr" for="accion">Share</label>
+          <label class="sr" for="accion">What backs the loan</label>
           <select id="accion"></select>
           <b id="precio" class="n"></b>
         </div>
         <dl class="saldos">
-          <div><dt>Shares</dt><dd id="s-acciones"></dd></div>
+          <div><dt id="d-acciones">Shares</dt><dd id="s-acciones"></dd></div>
           <div id="f-dolares"><dt>Dollars</dt><dd id="s-dolares"></dd></div>
           <div><dt>You owe</dt><dd id="s-deuda"></dd></div>
           <div class="oculta" id="f-oculto" hidden><dt>Hidden</dt><dd id="s-oculto"></dd></div>
@@ -300,7 +305,7 @@
 
         <form id="p-pedir" role="tabpanel" aria-labelledby="t-pedir" hidden novalidate>
           <div class="campo">
-            <label for="dejo">Shares to lock</label>
+            <label for="dejo" id="dejo-l">Shares to lock</label>
             <input id="dejo" class="n" inputmode="decimal" autocomplete="off">
             <button class="enlace" type="button" id="b-todas">All</button>
           </div>
@@ -315,9 +320,9 @@
         </form>
 
         <div id="p-cerrar" role="tabpanel" aria-labelledby="t-cerrar" hidden>
-          <p class="pista" id="c-nada" hidden>Nothing is owed, and nothing is left at Lista. What there is, is back in the wallet.</p>
+          <p class="pista" id="c-nada" hidden>Nothing is owed, and nothing is left at <span id="nada-casa">Lista</span>. What there is, is back in the wallet.</p>
           <div id="c-fuera" hidden>
-            <p class="pista">Nothing is owed and nothing is left at Lista. What there is can go the way it came, through your private balance: nothing will tie it to where it goes.</p>
+            <p class="pista">Nothing is owed and nothing is left at <span id="fuera-casa">Lista</span>. What there is can go the way it came, through your private balance: nothing will tie it to where it goes.</p>
             <button class="boton" type="button" id="b-fuera">Take it out without a trail</button>
           </div>
           <form id="f-acabar" novalidate hidden>
@@ -361,7 +366,7 @@
   <div class="columna" id="a-la-vista">
     <div class="escena">
       <div class="tablero" aria-hidden="true"><span id="t-hora"></span><span id="t-precio"></span></div>
-      <div class="grafico" role="img" aria-label="The share's price over the last seven days, and the price at which this loan can be liquidated">
+      <div class="grafico" role="img" aria-label="The price over the last seven days, and the price at which this loan can be liquidated">
         <canvas id="ciudad"></canvas>
         <span class="raya suya" id="r-limite" hidden></span>
       </div>
@@ -380,7 +385,7 @@
       <p class="moraleja" id="moraleja" hidden>So the price everyone sees isn't where it breaks.</p>
     </section>
   </div>
-  <p class="nota dentro">Your wallet signs, and Lista, Uniswap and PancakeSwap do the rest. This site only writes the transactions, and tries each one on the chain before asking you. It never holds your money, and its server never learns your address. With money of ours, or with an agent of your own, Shield's enclave knows which wallet it is, and nobody can look inside it.</p>
+  <p class="nota dentro">Your wallet signs, and Lista, Venus, Uniswap and PancakeSwap do the rest. This site only writes the transactions, and tries each one on the chain before asking you. It never holds your money, and its server never learns your address. With money of ours, or with an agent of your own, Shield's enclave knows which wallet it is, and nobody can look inside it.</p>
 </main>
 
 <footer class="pie">

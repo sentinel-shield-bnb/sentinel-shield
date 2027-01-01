@@ -17,6 +17,7 @@ import { comprimir } from "./dueno.mjs";
 import { leerDepositos } from "./depositos.mjs";
 import { paresVigilados } from "./gente.mjs";
 import { cifrarPanel, descifrarPanel } from "./panel.mjs";
+import { esVenus } from "./venus.mjs";
 
 export const AAD_CUBIERTA = "shield-cubierta-v1";
 export const URL_CUBIERTA = `${ORIGEN}/datos/cubierta.enc`;
@@ -124,8 +125,8 @@ const claveCuenta = ([m, a]) => `${m}:${a}`.toLowerCase();
 
 /** How many borrowers a loan is read among, in how many markets, and how many of them owe nothing. All
  * the radar knows would be some 2 MB each way, which does not come back through the mixnet within a
- * read's minute. This is 100 KB, in three questions. */
-const CUBIERTA = { mercados: 8, cuentas: 100, sinDeuda: 20 };
+ * read's minute. This is 100 KB, in three questions. On Venus each one takes a lot more to answer, so they are fewer. */
+const CUBIERTA = { mercados: 8, cuentas: 100, sinDeuda: 20, venus: 14 };
 
 /**
  * The borrowers a loan is read among: the owner's own and others, the same ones as long as the list is.
@@ -167,7 +168,7 @@ export function publicarCubierta({ cubierta, web }) {
   }
   // written again only when the radar has written: a new IV each minute would say nothing new
   if (existsSync(destino) && statSync(destino).mtimeMs >= statSync(cubierta).mtimeMs) return cuentas.length;
-  guardar(destino, `${JSON.stringify(cifrarPanel({ v: 1, generado_ms: c.generado_ms ?? null, cuentas }, claveCubierta(clave), AAD_CUBIERTA))}\n`, 0o640);
+  guardar(destino, `${JSON.stringify(cifrarPanel({ v: 1, generado_ms: c.generado_ms ?? null, cuentas, venus: c.venus ?? [] }, claveCubierta(clave), AAD_CUBIERTA))}\n`, 0o640);
   return cuentas.length;
 }
 
@@ -185,10 +186,13 @@ export async function traerCubierta({ datos, destino = rutas().cubierta, fetch: 
   const todas = (v.cuentas ?? []).filter(CUENTA).slice(0, 20_000);
   if (!todas.length) throw new Error("the cover list is empty");
   // and those of the people whose agents are in here, over the number of the others
-  const suyos = paresVigilados(datos), nuestras = [...leer(join(datos, "prestamos.json"), []).map((x) => [x.mercado, x.prestatario]), ...suyos].filter(CUENTA);
+  const suyos = paresVigilados(datos).filter(([m]) => !esVenus(m)), nuestras = [...leer(join(datos, "prestamos.json"), []).map((x) => [x.mercado, x.prestatario]), ...suyos].filter(CUENTA);
   const propias = [...new Map(nuestras.map((x) => [claveCuenta(x), x])).values()];
   const cuentas = elegirCubierta(todas, { propias, semilla: claveCubierta(join(datos, "cubierta.semilla")), maximo: CUBIERTA.cuentas + suyos.length });
-  guardar(destino, { formato: 1, generado_ms: v.generado_ms ?? null, cuentas });
+  // on Venus, some of the last to borrow there: the same ones while the list has them
+  const semilla = claveCubierta(join(datos, "cubierta.semilla")), azar = (a) => createHmac("sha256", semilla).update(`venus:${a}`.toLowerCase()).digest("hex");
+  const venus = [...new Set((v.venus ?? []).filter((a) => isAddress(a)).map((a) => getAddress(a)))].slice(0, 1000).sort((a, b) => (azar(a) < azar(b) ? -1 : 1)).slice(0, CUBIERTA.venus);
+  guardar(destino, { formato: 1, generado_ms: v.generado_ms ?? null, cuentas, venus });
   return { cuentas: cuentas.length, de: todas.length };
 }
 

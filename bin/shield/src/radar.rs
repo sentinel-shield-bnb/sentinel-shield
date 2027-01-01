@@ -20,6 +20,7 @@ use shield_lista::historial::{self, Consulta, Fin};
 use shield_lista::horario::{hora_utc, siguiente_cambio_bolsa};
 use shield_lista::lectura;
 use shield_lista::radar::{self, RadarDb};
+use shield_lista::venus;
 use tracing::{info, warn};
 
 use crate::rpc::{http_provider, CUPS};
@@ -364,6 +365,11 @@ pub async fn ejecutar(env: &Path, d: &Dir, ruta_db: &Path, salida: &Path, ruta_c
     }
     poner_horas(&db, &fuentes).await?;
 
+    // who has borrowed on Venus lately, for the reads of the loans that are there. It holds nothing else back
+    if let Err(e) = venus_al_dia(&pl, &db, cabeza, tramo, paralelo).await {
+        warn!("radar: Venus's borrowers could not be brought up to date ({}); next run", secretos::limpiar(&format!("{e:#}")));
+    }
+
     // the cover list for the defense's reads, on every run: every bStock market and borrower known
     if let Err(e) = escribir_cubierta(&db, ruta_cubierta) {
         warn!("radar: the cover list was not written ({})", secretos::limpiar(&format!("{e:#}")));
@@ -423,11 +429,35 @@ pub async fn ejecutar(env: &Path, d: &Dir, ruta_db: &Path, salida: &Path, ruta_c
     Ok(())
 }
 
+/// The last accounts to borrow USDC on Venus, as they were kept: [[account, block]].
+fn de_venus(db: &RadarDb) -> Result<Vec<(Address, u64)>> {
+    Ok(db.leer("venus")?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default())
+}
+
+/// Reads who has borrowed there since the last run, or in the last two days. What a node doesn't give is left for the next
+/// one: it goes on from the newest block that it has without a gap.
+async fn venus_al_dia<P: Provider>(pl: &P, db: &RadarDb, cabeza: u64, tramo: u64, paralelo: usize) -> Result<()> {
+    let desde = db.numero("venus_hasta")?.map_or(cabeza.saturating_sub(venus::ATRAS), |b| b + 1).max(cabeza.saturating_sub(venus::ATRAS));
+    if desde > cabeza {
+        return Ok(());
+    }
+    let r = radar::recorrer(pl, &venus::filtro(), desde, cabeza, tramo, paralelo, Instant::now() + Duration::from_secs(60)).await;
+    let l = venus::juntar(de_venus(db)?, r.logs.iter().filter_map(venus::prestatario));
+    db.poner("venus", &serde_json::to_string(&l)?)?;
+    // from the top down: if it stopped halfway, what is newer than that is in already
+    db.poner("venus_hasta", &cabeza.to_string())?;
+    if let Some(m) = r.cortado {
+        anyhow::bail!("only from block {} on: {m}", r.desde);
+    }
+    Ok(())
+}
+
 /// Writes every (market, account) the radar knows in bStock markets, sorted, for `position --cover`:
 /// the defense reads its loans together with all of them, so the RPC cannot tell which one it
 /// watches. It holds borrowers' addresses, so it goes next to the radar's database, never to the
 /// website. Each one says whether it owed something the last time the loans were read, for the
-/// enclave, which reads its loans among some of them only. Returns how many accounts it lists.
+/// enclave, which reads its loans among some of them only. With them, the last to borrow on Venus.
+/// Returns how many accounts of Lista it lists.
 pub fn escribir_cubierta(db: &RadarDb, ruta: &Path) -> Result<usize> {
     let acciones: HashSet<B256> = db.mercados()?.into_iter().filter(|m| m.accion).map(|m| m.id).collect();
     let mut cuentas: Vec<(B256, Address)> = db.cuentas()?.into_iter().filter(|(m, _)| acciones.contains(m)).collect();
@@ -438,7 +468,7 @@ pub fn escribir_cubierta(db: &RadarDb, ruta: &Path) -> Result<usize> {
     }
     let abiertos = db.abiertos()?;
     let lista: Vec<Value> = cuentas.iter().map(|x| json!([x.0.to_string(), x.1.to_string(), u8::from(abiertos.contains(x))])).collect();
-    crate::web::escribir(ruta, &json!({ "formato": 1, "generado_ms": ahora_s() * 1000, "cuentas": lista }))?;
+    crate::web::escribir(ruta, &json!({ "formato": 1, "generado_ms": ahora_s() * 1000, "cuentas": lista, "venus": de_venus(db)?.iter().map(|(a, _)| a.to_string()).collect::<Vec<_>>() }))?;
     Ok(cuentas.len())
 }
 
@@ -515,6 +545,11 @@ mod tests {
         escribir_cubierta(&db, &ruta).unwrap();
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&ruta).unwrap()).unwrap();
         assert_eq!((&v["cuentas"][0][2], &v["cuentas"][1][2]), (&json!(0), &json!(1)), "who owes something is marked");
+        assert_eq!(v["venus"], json!([]), "nobody on Venus yet");
+        db.poner("venus", &serde_json::to_string(&vec![(b, 9u64), (a, 7u64)]).unwrap()).unwrap();
+        escribir_cubierta(&db, &ruta).unwrap();
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&ruta).unwrap()).unwrap();
+        assert_eq!(v["venus"], json!([b.to_string(), a.to_string()]), "the last to borrow there, by their name alone");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

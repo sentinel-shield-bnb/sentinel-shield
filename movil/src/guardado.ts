@@ -16,7 +16,7 @@ export type Cartera = {
   cara: boolean;
   creada: number;
   /** The addresses of its loans, one for each share (nucleo/llaves.ts). Written down so that nobody waits for them to be
-   * worked out; the wallets of version 1.0 don't have them yet. */
+   * worked out; the wallets of before have fewer of them, or none. */
   suyas?: string[];
 };
 export type Lista = { v: 1; elegida: string | null; carteras: Cartera[] };

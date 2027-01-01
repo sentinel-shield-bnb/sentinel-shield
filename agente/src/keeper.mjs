@@ -5,9 +5,10 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { AbiCoder, Contract, ContractFactory, FetchRequest, Interface, JsonRpcProvider, MaxUint256, Network, NonceManager, Wallet, concat, formatEther, getAddress, getCreate2Address, isAddress, keccak256 } from "ethers";
+import { AbiCoder, Contract, ContractFactory, FetchRequest, Interface, JsonRpcProvider, MaxUint256, Network, NonceManager, Wallet, ZeroHash, concat, formatEther, getAddress, getCreate2Address, isAddress, keccak256 } from "ethers";
 import { CADENA_ID, MOOLAH, USDT_BSC_CONTRATO } from "./config.mjs";
 import { deAtomico } from "./politica.mjs";
+import { DESPLEGADOR, VENUS, casaDe } from "./venus.mjs";
 
 const leer = (n) => JSON.parse(readFileSync(new URL(`../contratos/${n}.json`, import.meta.url), "utf8"));
 export const VAULT = leer("ShieldVault");
@@ -21,13 +22,15 @@ const iMesa = new Interface(MESA.abi);
 const abi = AbiCoder.defaultAbiCoder();
 /** Factory version this code ships: version 2 seals each vault's address. */
 export const FABRICA_VERSION = 2;
-/** Gas a rescue may use: deploying the vault and repaying in one transaction took about 1.06 million
- * gas in the integration test; later defends of the same vault take about 150,000. */
+/** Gas a rescue may use: deploying the vault and repaying in one transaction took 1.22 million
+ * gas on mainnet on 1 January; later defends of the same vault take about 150,000. */
 export const GAS_RESCATE = 1_200_000n;
 /** Gas limit of a private send when the private RPC cannot estimate it: estimating on the shared RPC
  * would show it the transaction (seal, loan and amount) before any block includes it. Unused gas is
- * not charged. */
-export const GAS_ENVIO_PRIVADO = 1_500_000n;
+ * not charged. On Lista a rescue has taken up to 1.22 million, and Venus does more on each repayment. */
+export const GAS_ENVIO_PRIVADO = 2_500_000n;
+/** What putting the contracts for Venus on the chain may take, each: once, and for everybody. */
+const GAS_VENUS = 6_000_000n;
 const HEX32 = /^0x[0-9a-fA-F]{64}$/;
 /** What a node says of a transaction that it has already, or whose number is spent. */
 const YA_ESTA = /already known|nonce too low|known transaction|already exists|nonce has already been used/i;
@@ -470,14 +473,53 @@ export class Keeper {
     return getAddress(c.fabrica);
   }
 
-  fabrica() {
-    return new Contract(this.direccionFabrica(), FABRICA.abi, this.cartera());
+  /** The factory of the vaults of a market: Lista's, or the one over Venus's adapter. */
+  fabricaDe(mercado) {
+    return casaDe(mercado)?.fabrica ?? this.direccionFabrica();
+  }
+
+  fabrica(mercado) {
+    return new Contract(this.fabricaDe(mercado), FABRICA.abi, this.cartera());
+  }
+
+  /** Whether the contracts for the loans on Venus are on the chain. Once they are, they are for ever. */
+  async hayVenus() {
+    this._hayVenus ||= (await this.tieneCodigo(VENUS.moolah)) && (await this.tieneCodigo(VENUS.fabrica));
+    return this._hayVenus;
+  }
+
+  /** Puts them there, the first time. Their addresses come out of their code, whoever sends it: the vaults of those loans
+   * are sealed and signed without waiting for it. Returns the transactions. */
+  async desplegarVenus() {
+    await this.comprobarRed();
+    const txs = [];
+    for (const [a, inicial] of [[VENUS.moolah, VENUS.inicial], [VENUS.fabrica, VENUS.fabricaInicial]]) {
+      if (await this.tieneCodigo(a)) continue;
+      txs.push(await this.enFila(async () => {
+        const w = this.cartera(), pide = { to: DESPLEGADOR, data: concat([ZeroHash, inicial]) };
+        try {
+          const gas = await this.proveedor.estimateGas({ ...pide, from: this.direccion() });
+          if (gas > GAS_VENUS) throw new Error(`it would take ${gas} of gas, and it should take less than ${GAS_VENUS}`);
+          const tx = await w.sendTransaction({ ...pide, gasLimit: (gas * 12n) / 10n }), x = await this.recibo(tx.hash, 180_000);
+          if (x?.status !== 1) throw new Error(`transaction ${tx.hash} ${x ? "reverted" : "was not included"}`);
+          return tx.hash;
+        } finally {
+          w.reset();
+        }
+      }));
+      // the node that answers may be a block behind
+      for (let i = 0; !(await this.tieneCodigo(a)); i++) {
+        if (i >= 10) throw new Error(`there is nothing at ${a} after deploying it`);
+        await new Promise((ok) => setTimeout(ok, 1000));
+      }
+    }
+    return txs;
   }
 
   /** CREATE2 address of a vault, computed here: the factory's salt and init code, as in Solidity. */
   direccionLocal(fabrica, { mercado, prestatario, dueno, sello }) {
     const sal = keccak256(abi.encode(["bytes32", "address", "address", "bytes32"], [mercado, getAddress(prestatario), getAddress(dueno), sello]));
-    const init = concat([VAULT.bytecode, abi.encode(["address", "bytes32", "address", "address"], [this.moolah, mercado, getAddress(prestatario), getAddress(dueno)])]);
+    const init = concat([VAULT.bytecode, abi.encode(["address", "bytes32", "address", "address"], [casaDe(mercado)?.moolah ?? this.moolah, mercado, getAddress(prestatario), getAddress(dueno)])]);
     return getCreate2Address(getAddress(fabrica), sal, keccak256(init));
   }
 
@@ -502,8 +544,9 @@ export class Keeper {
     for (const [n, a] of [["prestatario", prestatario], ["dueno", dueno]]) if (!isAddress(a)) throw new Error(`${n === "prestatario" ? "borrower" : "owner"} is not an address: ${a}`);
     if (!HEX32.test(mercado)) throw new Error(`invalid market: ${mercado}`);
     if (!HEX32.test(sello)) throw new Error("invalid seal");
-    const fabrica = this.direccionFabrica();
-    await this.comprobarFabrica(fabrica);
+    const fabrica = this.fabricaDe(mercado);
+    // the address of Venus's comes out of its code: there is nothing to ask
+    if (!casaDe(mercado)) await this.comprobarFabrica(fabrica);
     return this.direccionLocal(fabrica, { mercado, prestatario, dueno, sello });
   }
 
@@ -512,7 +555,7 @@ export class Keeper {
     await this.comprobarRed();
     const vault = await this.direccionSellada({ mercado, prestatario, dueno, sello });
     if (await this.tieneCodigo(vault)) return { vault, nueva: false };
-    const f = this.fabrica();
+    const f = this.fabrica(mercado);
     try {
       await this.simular(f, "createVault", [mercado, getAddress(prestatario), getAddress(dueno), sello]);
     } catch (e) {
@@ -552,7 +595,7 @@ export class Keeper {
   async crearYDefender({ mercado, prestatario, dueno, sello, maximo = MaxUint256 }) {
     await this.comprobarRed();
     const vault = await this.direccionSellada({ mercado, prestatario, dueno, sello });
-    const f = this.fabrica();
+    const f = this.fabrica(mercado);
     const args = [mercado, getAddress(prestatario), getAddress(dueno), sello, maximo];
     // simulated on the private RPC only (see «simular»): the seal stays off the shared RPC
     let simulada;

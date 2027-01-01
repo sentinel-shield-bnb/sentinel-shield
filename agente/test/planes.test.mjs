@@ -26,10 +26,12 @@ const TODO = {
   free: [q.librar(x), false], rest: [[...q.librar(x), L.enviar(USDC, VUELVE, E18)], true], back: [q.guardar(x), true],
 };
 
-test("the market of a loan is the hash of what it is made of: the eight of them, as Lista has them", () => {
+test("the market of a loan is the hash of what it is made of: the eight of them that are Lista's, as it has them", () => {
   const limites = { TSLAB: 75, NVDAB: 75, GOOGLB: 70, METAB: 70, SPYB: 85, QQQB: 75, CRCLB: 60, SPCXB: 50 }, hash = (x) => keccak256(AbiCoder.defaultAbiCoder().encode(["address", "address", "address", "address", "uint256"], Object.values(x)));
   assert.equal(hash(m), NVDA.mercado);
-  for (const x of MERCADOS) assert.equal(hash({ ...m, collateral: x.token, lltv: BigInt(limites[x.simbolo]) * 10n ** 16n }), x.mercado, x.simbolo);
+  const deLista = MERCADOS.filter((x) => !x.venus);
+  assert.equal(deLista.length, 8);
+  for (const x of deLista) assert.equal(hash({ ...m, collateral: x.token, lltv: BigInt(limites[x.simbolo]) * 10n ** 16n }), x.mercado, x.simbolo);
 });
 
 test("everything that the page writes is taken, for that loan and no other", () => {

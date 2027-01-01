@@ -11,6 +11,8 @@ A vault holds money only for the seconds between the agent's payment and the res
 | `defend(maxAssets)` | Anyone | The debt of the vault's own loan, on Lista |
 | `withdraw(token)` | The owner | The owner |
 
+For a loan on Venus it is the same vault, and it pays through [`VenusAdapter`](../contracts/src/VenusAdapter.sol), which has no owner, keeps nothing and can only repay the debt of whoever it is told, with the money of whoever calls it.
+
 Everything else is fixed when the vault is created: the loan, the market and the owner. It has no admin, no upgrade and no pause, and it never takes an address from whoever calls it. It holds no permission over the loan, so it can't borrow or touch the collateral.
 
 ## The visitors' desk
@@ -47,6 +49,7 @@ What comes in is theirs to take out at any time, to any address, with one signat
 | Tests against Lista's real code | The vault and its factory work with Lista's own Moolah contract, not with a copy of its behaviour: partial and full repayments, 200 random amounts, a closed market, a paused contract, a market with a broker | `cd contracts && npm test` |
 | Random sequences | Borrowers, lenders, liquidators, strangers and owners act in any order while prices, rates, time and market hours change. **100,000 steps with ten seeds on 25 December 2026, with no failure:** 5,569 rescues, and 5,438 attempts by others to take the money out. And 1,500 steps on every change | `AZAR_SEMILLA=7 AZAR_PASOS=10000 npx hardhat test --no-compile test/azar.test.cjs` |
 | Static analysis | [Slither](https://github.com/crytic/slither) 0.11.6, with the compiler and the settings of the deployed contracts. A finding that is not in the table below fails the public checks | `cd contracts && bash scripts/analisis.sh` |
+| Venus's adapter | Eight tests with the vaults over it: a part, all of the debt, more than the debt, a debt that grows in between, a refusal of Venus's, a market that isn't one of its own, and that it never keeps a cent. They run on stand-ins for Venus's contracts, not on its code. The real ones were asked on mainnet, without sending anything | `cd contracts && npm test` |
 | The visitors' desk | Ten tests against Lista's real code, one of them with visitors who do anything in any order while prices move: after each step, no token has reached them or anybody else, and at the end every account is empty. And the whole way, from the signature to the money back, with each of the eight shares | `cd contracts && npm test && npm run integracion` |
 | The deployed code | What runs on BNB Chain is this source: verified on BscScan and Sourcify, and compiled again and compared byte by byte on every change | `cd contracts && npm test` |
 
@@ -73,6 +76,13 @@ Nothing of high severity. These are its 19 findings in the vault and its factory
 | `incorrect-equality` | 2 | Medium | `available == 0` and `amount == 0` stop a rescue that has nothing to pay with. A stranger can only change that by sending money to the vault, and then it repays the loan |
 | `naming-convention` | 10 | Informational | The vault's fixed values are written in capitals |
 | `too-many-digits` | 1 | Informational | The factory includes the vault's creation code |
+
+The 9 in Venus's adapter, leaving out the informational ones:
+
+| Finding | Times | Severity | Why it stays |
+| --- | --- | --- | --- |
+| `unused-return` | 1 | Medium | Venus's `markets` returns four values, and two are wanted |
+| `calls-loop` | 8 | Low | Twice in the constructor, over the markets that it is made with. The others look at what an account has, market by market: Venus lets an account enter a limited number of them, and a vault of the app never asks for that, since its market is a single collateral |
 
 And the 15 in the visitors' desk, leaving out the informational ones:
 

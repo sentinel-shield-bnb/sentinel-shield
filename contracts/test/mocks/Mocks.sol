@@ -163,3 +163,138 @@ contract MockMulticall3 {
         }
     }
 }
+
+/// @notice The part of Venus's comptroller that matters here: who uses which market, prices, and how far an account is from
+/// being liquidated. It is its own oracle.
+contract MockComptroller {
+    mapping(address => uint256) public getUnderlyingPrice;
+    mapping(address => uint256) public cf;
+    mapping(address => uint256) public lt;
+    mapping(address => MockVToken[]) internal _in;
+    uint256 public code;
+
+    function oracle() external view returns (address) {
+        return address(this);
+    }
+
+    function set(address v, uint256 price, uint256 collateralFactor, uint256 liquidationThreshold) external {
+        (getUnderlyingPrice[v], cf[v], lt[v]) = (price, collateralFactor, liquidationThreshold);
+    }
+
+    function setCode(uint256 c) external {
+        code = c;
+    }
+
+    function enterMarkets(MockVToken[] calldata l) external returns (uint256[] memory r) {
+        r = new uint256[](l.length);
+        for (uint256 i; i < l.length; ++i) enter(msg.sender, l[i]);
+    }
+
+    function enter(address who, MockVToken v) public {
+        for (uint256 i; i < _in[who].length; ++i) if (address(_in[who][i]) == address(v)) return;
+        _in[who].push(v);
+    }
+
+    function getAssetsIn(address who) external view returns (MockVToken[] memory) {
+        return _in[who];
+    }
+
+    function markets(address v) external view returns (bool, uint256, bool, uint256, uint256, uint96, bool) {
+        return (true, cf[v], true, lt[v], 1.1e18, 0, true);
+    }
+
+    function getAccountLiquidity(address who) public view returns (uint256, uint256, uint256) {
+        (uint256 may, uint256 owes) = (0, 0);
+        for (uint256 i; i < _in[who].length; ++i) {
+            MockVToken v = _in[who][i];
+            uint256 price = getUnderlyingPrice[address(v)];
+            may += v.balanceOf(who) * v.exchangeRateStored() / 1e18 * price / 1e18 * lt[address(v)] / 1e18;
+            owes += v.borrowBalanceStored(who) * price / 1e18;
+        }
+        return may >= owes ? (code, may - owes, uint256(0)) : (code, uint256(0), owes - may);
+    }
+}
+
+/// @notice A vToken that lends and takes back, with an interest that the test decides. As Venus's, it answers some of its
+/// failures with a number and no revert.
+contract MockVToken {
+    ERC20 public immutable underlying;
+    MockComptroller public immutable comptroller;
+    mapping(address => uint256) public balanceOf;
+    mapping(address => uint256) internal _owes;
+    mapping(address => uint256) internal _index;
+    uint256 public exchangeRateStored = 1.05e18;
+    uint256 public totalBorrows;
+    uint256 public index = 1e18;
+    uint256 public pending;
+    uint256 public refuses;
+    uint256 public constant borrowRatePerBlock = 6e8;
+    /// @dev How much of a repayment it leaves untouched.
+    uint256 public leaves;
+
+    constructor(ERC20 underlying_, MockComptroller comptroller_) {
+        (underlying, comptroller) = (underlying_, comptroller_);
+    }
+
+    function setRefuses(uint256 code) external {
+        refuses = code;
+    }
+
+    function setLeaves(uint256 n) external {
+        leaves = n;
+    }
+
+    /// @notice Interest that is there and that nobody has accrued yet, of 1e18.
+    function setPending(uint256 p) external {
+        pending = p;
+    }
+
+    function getCash() public view returns (uint256) {
+        return underlying.balanceOf(address(this));
+    }
+
+    function borrowBalanceStored(address who) public view returns (uint256) {
+        return _index[who] == 0 ? 0 : _owes[who] * index / _index[who];
+    }
+
+    function accrueInterest() public returns (uint256) {
+        if (refuses == 99) return 99;
+        totalBorrows += totalBorrows * pending / 1e18;
+        index += index * pending / 1e18;
+        pending = 0;
+        return 0;
+    }
+
+    function mint(uint256 n) external returns (uint256) {
+        if (refuses != 0) return refuses;
+        underlying.transferFrom(msg.sender, address(this), n);
+        balanceOf[msg.sender] += n * 1e18 / exchangeRateStored;
+        return 0;
+    }
+
+    function borrow(uint256 n) external returns (uint256) {
+        accrueInterest();
+        comptroller.enter(msg.sender, this);
+        _set(msg.sender, borrowBalanceStored(msg.sender) + n);
+        totalBorrows += n;
+        underlying.transfer(msg.sender, n);
+        (, uint256 over,) = comptroller.getAccountLiquidity(msg.sender);
+        require(over != 0, "insufficient liquidity");
+        return 0;
+    }
+
+    function repayBorrowBehalf(address who, uint256 n) external returns (uint256) {
+        if (refuses != 0) return refuses;
+        accrueInterest();
+        uint256 owes = borrowBalanceStored(who);
+        uint256 takes = (n > owes ? owes : n) - leaves;
+        underlying.transferFrom(msg.sender, address(this), takes);
+        _set(who, owes - takes);
+        totalBorrows -= takes > totalBorrows ? totalBorrows : takes;
+        return 0;
+    }
+
+    function _set(address who, uint256 owes) internal {
+        (_owes[who], _index[who]) = (owes, index);
+    }
+}

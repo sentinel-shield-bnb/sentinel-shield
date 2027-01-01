@@ -9,7 +9,7 @@ import { claveDe, direccionDe, palabrasNuevas, ramaDe, secretoDeClave, secretoDe
 import { aHex } from "./nucleo/octetos.ts";
 import { firmarReto, pasaporteDe, type Firma, type Pasaporte } from "./nucleo/pasaporte.ts";
 import { firmar as firmarTx, type Transaccion } from "./nucleo/transaccion.ts";
-import { RP_ID, SITIO } from "./nucleo/contratos.ts";
+import { CUANTAS_SUYAS, RP_ID, SITIO } from "./nucleo/contratos.ts";
 
 export type Estado = "leyendo" | "ninguna" | "cerrada" | "abierta";
 const FUERA_MS = 120_000;
@@ -137,8 +137,8 @@ export function CarteraProvider({ children }: { children: React.ReactNode }) {
       async firmar(t, cuenta = 0) { const { secreto: s } = await mia(); return firmarTx(t, cuenta ? claveDe((s.rama ??= ramaDe(s)), cuenta) : s.clave); },
       async suyas() {
         const c = await espera();
-        if (c.suyas) return c.suyas;
-        // a wallet of version 1.0: it takes a second, once
+        if (c.suyas && c.suyas.length >= CUANTAS_SUYAS) return c.suyas;
+        // a wallet of before, with fewer of them or none: it takes a second, once
         await respiro();
         const { secreto: s } = await mia(), l = suyasDe((s.rama ??= ramaDe(s)));
         await cambiar(c.id, { suyas: l });

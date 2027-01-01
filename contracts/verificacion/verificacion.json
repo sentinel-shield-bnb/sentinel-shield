@@ -17,8 +17,10 @@
   "src/ShieldTrial.sol",
   "src/ShieldVault.sol",
   "src/ShieldVaultFactory.sol",
+  "src/VenusAdapter.sol",
   "src/interfaces/IMoolahLoan.sol",
-  "src/interfaces/IMoolahMin.sol"
+  "src/interfaces/IMoolahMin.sol",
+  "src/interfaces/IVenusMin.sol"
  ],
  "contratos": {
   "ShieldVaultFactory": {
@@ -28,6 +30,10 @@
   "ShieldVault": {
    "identificador": "src/ShieldVault.sol:ShieldVault",
    "bytes_despliegue": 5178
+  },
+  "VenusAdapter": {
+   "identificador": "src/VenusAdapter.sol:VenusAdapter",
+   "bytes_despliegue": 6200
   },
   "TrialDesk": {
    "identificador": "src/ShieldTrial.sol:TrialDesk",

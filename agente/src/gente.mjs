@@ -6,12 +6,14 @@ import { join } from "node:path";
 import { Agente, Aviso } from "./agente.mjs";
 import { datosFirma } from "./dueno.mjs";
 import { ACCIONES_MESA } from "./mesa.mjs";
+import { MERCADOS_VENUS, REGLAS_VENUS, esVenus } from "./venus.mjs";
 
 const MINUTO = 60_000;
-/** The shares whose loans an agent can stand behind: the ones that Lista lends USDC against. */
-export const MERCADOS = ACCIONES_MESA.map(({ simbolo, nombre, mercado, token }) => ({ simbolo, nombre, mercado, token }));
+/** What an agent can stand behind: loans of USDC against a share, on Lista, and against BNB, bitcoin or ether, on Venus. */
+export const MERCADOS = [...ACCIONES_MESA.map(({ simbolo, nombre, mercado, token }) => ({ simbolo, nombre, mercado, token })), ...MERCADOS_VENUS];
 /** The rules a loan is defended with, the usual ones: points under Lista's limit, and % of fall outside New York's hours. */
 export const REGLAS_PRESTAMO = { caida: 10, disparo: 5, objetivo: 10 };
+export const reglasPara = (mercado) => (esVenus(mercado) ? REGLAS_VENUS : REGLAS_PRESTAMO);
 /** How many people, if the owner says nothing. A small number: this is new, and it is real money. */
 const CUANTAS = 25;
 /** Money that is moving holds the other half back, for this long at most. */

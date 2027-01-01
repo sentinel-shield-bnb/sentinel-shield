@@ -5,6 +5,7 @@
 //
 //   node verificar.mjs              the factory the agent deployed (data/agente/contratos.json)
 //   node verificar.mjs 0xADDRESS    the factory, a Shield vault, or the visitors' desk with the code of its accounts
+//   node verificar.mjs venus        the contract that speaks to Venus and the factory of its vaults
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -68,6 +69,14 @@ async function objetivo() {
     }
   })();
   const pedido = process.argv[2];
+  // Venus's two: their address is the hash of their code and of what they were made with, so being there says what they are
+  const venus = leerJson(join(RAIZ, "agente", "contratos", "Venus.json"));
+  if (pedido === "venus" || [venus.moolah, venus.fabrica].some((a) => a.toLowerCase() === pedido?.toLowerCase())) {
+    const l = [["VenusAdapter", venus.moolah], ["ShieldVaultFactory", venus.fabrica]];
+    for (const [nombre, dir] of l) if ((await rpc("eth_getCode", [dir, "latest"])) === "0x") throw new Error(`${nombre} isn't on this chain yet: the enclave puts it there by itself, once, when it starts with 0.30.0`);
+    bien(`the contract that speaks to Venus, ${corta(venus.moolah)}, and the factory of its vaults, ${corta(venus.fabrica)}`);
+    return l.map(([nombre, dir]) => ({ nombre, dir, args: venus.argumentos[nombre] }));
+  }
   if (pedido && !/^0x[0-9a-fA-F]{40}$/.test(pedido)) throw new Error(`${pedido} is not an address`);
   const dir = (pedido ?? guardado.fabrica ?? "").toLowerCase();
   if (!dir) throw new Error("no factory saved in data/agente/contratos.json: give the address");

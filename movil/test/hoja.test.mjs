@@ -4,7 +4,7 @@ import { beforeEach, test } from "node:test";
 import { enCifras, enDolares, enGrupos, hojaDe, hojaDePasaporte, tokensDe } from "../src/nucleo/hoja.ts";
 import { leer } from "../src/nucleo/lectura.ts";
 import { nombreDe, olvidarFichas, valorDe } from "../src/nucleo/nodo.ts";
-import { A, E18, L, LISTA, NVIDIA } from "./sitio.mjs";
+import { A, E18, L, LISTA, NVIDIA, V } from "./sitio.mjs";
 
 const YO = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", OTRO = "0x00000000000000000000000000000000DeaDBeef", FALSA = "0x1111111111111111111111111111111111111111";
 const { USDC, BNB } = L.DINERO, P8 = 10n ** 8n, hex = (x) => "0x" + x.toString(16).padStart(64, "0"), m = (x) => x.toLowerCase();
@@ -114,4 +114,21 @@ test("several steps are read one by one, on one sheet: what goes in, what is owe
   assert.match((await hoja({ to: YO, data: L.lote(caro) })).avisos.find((a) => a.mal).t, /53% less/);
   assert.ok((await hoja({ to: YO, data: L.lote([L.aprobar(USDC.token, OTRO, E18), ...abre]) })).avisos.some((a) => a.mal && /doesn't know take money/.test(a.t)));
   assert.equal((await hoja({ to: YO, data: L.lote([...abre, { to: OTRO, data: "0x12345678" }]) })).titulo, "Something that the app doesn't know");
+});
+
+test("a loan on Venus is read as one on Lista, with its own words", async () => {
+  const [x] = V.MERCADOS, q = L.casa(x, LISTA), e = L.enUna(LISTA), casa = L.CASAS[0], VUELVE = "0x2222222222222222222222222222222222222222", r = (a, b) => L.caminosEntre({ de: a, a: b, n: E18 }).filter((y) => y.casa === casa).at(-1).r;
+  assert.deepEqual((await hoja(q.pedir(x, 15n * E18))).filas.slice(0, 2), [{ que: "You get", valor: "15 USDC", detalle: "$15.00" }, { que: "From", valor: "Venus" }]);
+  const deja = await hoja(q.dejar(x, E18 / 2n));
+  assert.deepEqual([deja.titulo, deja.filas[0].valor, deja.cara], ["Lock it at Venus", "0.5 WBNB", false]);
+  assert.equal((await hoja(q.entrar())).callada, true);
+  assert.deepEqual([(await hoja(q.retirar(x, E18, YO, 99n))).filas[0].valor, (await hoja(q.devolver(x, { partes: 7n }))).filas[0].valor], ["The WBNB", "All that you owe, in USDC"]);
+  assert.equal((await hoja(V.envolver(E18))).titulo, "BNB and its token");
+  const hay = { usdc: 0n, acciones: 0n, colateral: E18 / 20n, partes: 12n * 10n ** 24n, deuda: 12n * E18, vales: 4970630n }, base = { m: x, yo: YO, vuelve: VUELVE, hasta: 1_900_000_000, hay };
+  const h = await hoja({ to: YO, data: L.lote(e.abrir({ ...base, n: 25n * E18, c: { casa, r: r(USDC.token, x.collateral), minimo: (54n * E18) / 1000n }, pido: 12n * E18 })) }), dice = (y) => y.filas.map((f) => [f.que, f.valor].join(" · "));
+  assert.deepEqual(dice(h).slice(0, 5), ["Swap · 25 USDC", "Lock at Venus · 0.054 WBNB", "Use to borrow · The WBNB", "Borrow · 12 USDC", "Send · 12 USDC"]);
+  assert.deepEqual([h.titulo, h.cara, h.avisos.filter((a) => a.mal).map((a) => a.t)], ["Buy and borrow", true, []]);
+  const z = await hoja({ to: YO, data: L.lote(e.cerrar({ ...base, hay: { ...hay, usdc: 13n * E18 }, c: { casa, r: r(x.collateral, USDC.token), minimo: 22n * E18 } })) });
+  assert.equal(z.titulo, "Close the loan");
+  assert.match(dice(z).join("\n"), /Pay back · All that you owe, in USDC\nTake out of Venus · The WBNB\nSwap · 0\.05 WBNB\nSend · 22\.9/);
 });

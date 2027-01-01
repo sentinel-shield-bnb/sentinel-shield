@@ -52,7 +52,7 @@ Everyone can see that loan. Nobody can see whose it is, nor its Shield.
   "max_actions_per_hour": 20,
   "destinations": {
     "mode": "only",
-    "list": ["their own wallet", "the address of each of their loans, one for each of the eight shares that Lista lends USDC against", "16 sealed vaults: two for each of those loans"]
+    "list": ["their own wallet", "the address of each of their loans, one for each of the eight shares that Lista lends USDC against, and for BNB, bitcoin and ether on Venus", "22 sealed vaults: two for each of those loans"]
   },
   "budget": { "daily_usd": "300" }
 }
@@ -62,7 +62,7 @@ Everyone can see that loan. Nobody can see whose it is, nor its Shield.
 - **We can't see it either, with the code that is published.** The agent works inside [the enclave](ENCLAVE.md), the page talks to it through a channel that only that passkey opens, and all that our own console says is how many people there are. Other code could look. We can allow it, with [a transaction that everyone can see](ENCLAVE.md#what-it-doesnt-prove), and the page checks which one is running before it opens the agent.
 - **The phone checks before it signs.** The page works out the rules, their hash and the address of each vault again, and stops if the agent could pay anybody else ([`privado.js`](../web/privado.js), [`reto.js`](../web/reto.js)). To leave, it takes only the address that was typed, letter by letter.
 - **What NEAR Intents sees.** Which balance pays which address. It hides it from everyone else. The hour and the amount can still give a payment away to whoever looks at all of them, which is why amounts are round and «later» is there.
-- **It is new and small.** Up to 25 people, 100 dollars at once. [What still has to be trusted](THREAT_MODEL.md#7-residual-risks) is in R26, R27 and R28.
+- **It is new and small.** Up to 25 people, 100 dollars at once. [What still has to be trusted](THREAT_MODEL.md#7-residual-risks) is in R26 to R29.
 
 ## A loan with no name
 
@@ -83,6 +83,27 @@ The way back is one transaction too: the debt paid, the shares out of Lista and 
 | The dollars borrowed | They go to an address of NEAR Intents | Where they go from there |
 
 How much a loan is can't be hidden on Lista, which is a public contract. What can be hidden is everything that the amount says about a person: a loan that could be anybody's, next to others that could be anybody's, doesn't say what somebody owes, or what they have. [What can still be guessed](THREAT_MODEL.md#7-residual-risks) is in R28.
+
+## Loans on Venus
+
+Lista lends against shares. [Venus](https://venus.io), BNB Chain's other large lending market, lends against what most people have there: BNB, bitcoin and ether. On 1 January 2027 some 19.6 million USDC were borrowed on it. Everyone can see those loans too, and where each one breaks. Since v0.30 Shield stands behind them, and a loan against any of the three is made, hidden and saved as one against a share is.
+
+**The vaults are the same.** A vault asks a lending contract four things: what this market is, what this person owes, what the least loan is, and to take a repayment. [`VenusAdapter`](../contracts/src/VenusAdapter.sol) answers the first three with what Venus says, and passes the fourth on to it (`repayBorrowBehalf`), which Venus takes from anybody, as Lista does. It has no owner, no list and no permission over any loan, and what Venus doesn't take goes back to the vault in the same call. So a payment from a confidential balance still has two ends: that loan's debt, or its owner.
+
+**The phone can sign for them before they exist.** The adapter and its factory are deployed by a contract that gives each code its address ([CREATE2](https://eips.ethereum.org/EIPS/eip-1014)). The page, the agent and the phone know both, and a test works them out again from the code. Whoever needs them first puts them there, and that is our enclave.
+
+What is different:
+
+| | On Lista | On Venus |
+| --- | --- | --- |
+| What backs the loan | One share | BNB, BTCB or ETH |
+| What is judged | That loan alone | All the account: what it has against all that it owes |
+| When it trades | New York's hours matter: outside them the agent plans for a fall of 10% | Day and night: no fall is planned for |
+| When the agent steps in | 5 points under the limit, back to 10 | 8 points under it, back to 15 |
+| The least that is kept | 15 dollars, which is Lista's rule | 5 dollars, which is ours: less than that, and the agent pays it all |
+| Who it hides among | The radar's hundred borrowers | Fourteen of the last three hundred that borrowed USDC there |
+
+With no name on it, a loan there is one transaction more or less as long: Venus lends only to whoever asks, so the dollars touch the address of the loan for one step before they leave. [What to be careful with](THREAT_MODEL.md#7-residual-risks) is in R29.
 
 ## The flow
 

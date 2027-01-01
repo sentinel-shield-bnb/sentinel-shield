@@ -1,15 +1,15 @@
 // What a transaction does, read by the app itself from its bytes before it signs anything. The page that asks says what it
 // is for, and this doesn't take its word: if both don't match, what counts is this.
 //
-// It knows letting an exchange or Lista take a token, a swap, Lista's four moves, sending, and several of those in one
-// transaction. Anything else is «unknown», and is said to be.
+// It knows letting an exchange, Lista or Venus take a token, a swap, the moves of a loan at either of them, BNB into its token
+// and back, sending, and several of those in one transaction. Anything else is «unknown», and is said to be.
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { aHex, deTexto } from "./octetos.ts";
-import { CASAS, LISTA, ORACULOS, WBNB } from "./contratos.ts";
+import { CASAS, LISTA, ORACULOS, VENUS, VENUS_GUARDA, VENUS_PRESTA, WBNB } from "./contratos.ts";
 
 /** Some of a token, in its smallest unit. `token` null: BNB itself. `todo`: all there is, however much it comes to. */
 export type Cantidad = { token: string | null; n: bigint; todo?: boolean };
-export type Tipo = "permiso" | "envio" | "cambio" | "dejar" | "pedir" | "devolver" | "retirar" | "varias" | "desconocido";
+export type Tipo = "permiso" | "envio" | "cambio" | "dejar" | "pedir" | "devolver" | "retirar" | "usar" | "envolver" | "varias" | "desconocido";
 export type Lectura = {
   tipo: Tipo;
   /** What leaves the wallet, or what the other one may take. */
@@ -46,6 +46,14 @@ const S = {
   devolver: selector(`repay(${M},uint256,uint256,address,bytes)`),
   retirar: selector(`withdrawCollateral(${M},uint256,address,address)`),
 };
+/** The same at Venus: there it is always for whoever signs. */
+const V = {
+  dejar: selector("mint(uint256)"), usar: selector("enterMarkets(address[])"), pedir: selector("borrow(uint256)"), devolver: selector("repayBorrow(uint256)"),
+  retirar: selector("redeem(uint256)"), retirarTanto: selector("redeemUnderlying(uint256)"), aToken: selector("deposit()"), deToken: selector("withdraw(uint256)"),
+};
+const TODO = (1n << 256n) - 1n;
+/** The names of those that may be let take a token. */
+const conocido = (a: string): string | null => CASAS[a] ?? (a === LISTA ? "Lista" : a in VENUS_GUARDA || a in VENUS_PRESTA ? "Venus" : null);
 
 /** 32-byte words, one after another. */
 class Palabras {
@@ -129,21 +137,39 @@ function enLista(sel: string, cuerpo: string, yo: string): Lectura {
   return { ...base, tipo: "retirar", da: [], recibe: [{ token: accion, n: w.num(5) }], ajeno: base.ajeno || !mio(6) || !mio(7), ...(mio(7) ? {} : { para: w.dir(7) }) };
 }
 
+/** What is asked of Venus. Null if it isn't one of the moves of a loan. */
+function enVenus(a: string, sel: string, w: Palabras): Lectura | null {
+  const base = { quien: a, nombre: "Venus", ajeno: false }, guarda = VENUS_GUARDA[a], presta = VENUS_PRESTA[a];
+  if (a === VENUS) return sel === V.usar && w.n === 3 && w.num(0) === 32n && w.num(1) === 1n && w.dir(2) in VENUS_GUARDA ? { ...base, tipo: "usar", da: [], recibe: [{ token: VENUS_GUARDA[w.dir(2)]!, n: 0n, todo: true }] } : null;
+  if (w.n !== 1) return null;
+  const n = w.num(0);
+  if (guarda && sel === V.dejar) return { ...base, tipo: "dejar", da: [{ token: guarda, n }], recibe: [] };
+  // it says how much in Venus's own units, which aren't the token's
+  if (guarda && sel === V.retirar) return { ...base, tipo: "retirar", da: [], recibe: [{ token: guarda, n: 0n, todo: true }] };
+  if (guarda && sel === V.retirarTanto) return { ...base, tipo: "retirar", da: [], recibe: [{ token: guarda, n }] };
+  if (presta && sel === V.pedir) return { ...base, tipo: "pedir", da: [], recibe: [{ token: presta, n }] };
+  if (presta && sel === V.devolver) return { ...base, tipo: "devolver", da: [{ token: presta, n, todo: n === TODO }], recibe: [] };
+  return null;
+}
+
 /** Reads it. `yo`: the address that signs. It never throws: what can't be read is unknown. `sola`: whether it can be several
  * in one; those that are inside of it can't. */
 export function leer(p: Pedida, yo: string, sola = true): Lectura {
   const mi = yo.toLowerCase(), a = p.a.toLowerCase(), d = p.datos.replace(/^0x/i, "").toLowerCase();
-  const raro = (porque: string): Lectura => ({ tipo: "desconocido", da: p.valor > 0n ? [{ token: null, n: p.valor }] : [], recibe: [], quien: a, nombre: CASAS[a] ?? (a === LISTA ? "Lista" : null), ajeno: true, porque });
+  const raro = (porque: string): Lectura => ({ tipo: "desconocido", da: p.valor > 0n ? [{ token: null, n: p.valor }] : [], recibe: [], quien: a, nombre: conocido(a) ?? (a === VENUS ? "Venus" : null), ajeno: true, porque });
   if (d === "") return p.valor > 0n ? { tipo: "envio", da: [{ token: null, n: p.valor }], recibe: [], quien: a, nombre: null, ajeno: a !== mi } : raro("It sends nothing.");
   const sel = d.slice(0, 8), cuerpo = d.slice(8), w = new Palabras(cuerpo);
   if (sel.length !== 8 || !w.entero()) return raro("It can't be read.");
   try {
     if (a in CASAS) return sel === S.varias ? cambio(p, cuerpo, mi, CASAS[a]!) : raro("It isn't a swap.");
+    if (a === WBNB && sel === V.aToken && !cuerpo && p.valor > 0n) return { tipo: "envolver", da: [{ token: null, n: p.valor }], recibe: [{ token: WBNB, n: p.valor }], quien: a, nombre: "BNB", ajeno: false };
     if (p.valor > 0n) return raro("It takes BNB with it.");
+    if (a === WBNB && sel === V.deToken && w.n === 1) return { tipo: "envolver", da: [{ token: WBNB, n: w.num(0) }], recibe: [{ token: null, n: w.num(0) }], quien: a, nombre: "BNB", ajeno: false };
     if (sola && a === mi) return sel === S.ejecutar ? varias(cuerpo, mi) : raro("The app doesn't know what is asked of this address.");
     if (a === LISTA) return [S.dejar, S.pedir, S.devolver, S.retirar].includes(sel) ? enLista(sel, cuerpo, mi) : raro("It isn't one of the moves of a loan.");
+    if (a === VENUS || a in VENUS_GUARDA || a in VENUS_PRESTA) return enVenus(a, sel, w) ?? raro("It isn't one of the moves of a loan.");
     if (sel === S.permitir && w.n === 2) {
-      const quien = w.dir(0), nombre = CASAS[quien] ?? (quien === LISTA ? "Lista" : null), n = w.num(1);
+      const quien = w.dir(0), nombre = conocido(quien), n = w.num(1);
       // leaving it open for ever is what thieves ask for, and nothing here needs it
       return { tipo: "permiso", da: [{ token: a, n, todo: n >= 1n << 200n }], recibe: [], quien, nombre, ajeno: !nombre || n >= 1n << 200n };
     }

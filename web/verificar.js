@@ -150,7 +150,7 @@
     const antes = grupo('Sealed beforehand');
     const s = C.sello(L.nonce, L.strategy);
     fila(antes, s === L.seal.toLowerCase(), 'The seal commits to the rules', ['keccak256(nonce, keccak256(', el('code', {}, L.strategy), ')) is ', el('code', {}, corta(s)), ', the seal Shield published.', enPalabras(L.strategy)]);
-    const d = C.direccionVault({ fabrica: L.factory, moolah: vault.moolah, mercado: L.market, prestatario: L.borrower, dueno: L.owner, sello: L.seal, bytecode: vault.bytecode });
+    const d = C.direccionVault({ fabrica: L.factory, moolah: C.casaDe(vault, L.factory), mercado: L.market, prestatario: L.borrower, dueno: L.owner, sello: L.seal, bytecode: vault.bytecode });
     fila(antes, d === L.vault.toLowerCase(), "The vault's address comes from that seal", ['CREATE2 of the factory with the market, the borrower, the owner and the seal gives ', el('code', {}, corta(d)), '.']);
 
     const u = L.lastRescue || {};

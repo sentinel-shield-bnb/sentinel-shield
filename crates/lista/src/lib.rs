@@ -15,4 +15,5 @@ pub mod mercados;
 pub mod radar;
 pub mod registro;
 pub mod senales;
+pub mod venus;
 pub mod vigia;

@@ -342,12 +342,12 @@ async function hacer() {
     if (!g.publica) { paso(-1, U.CON === "a passkey" ? "" : U.CON); g = await W.averiguar(); }
     paso(0, "A few seconds");
     await hablar();
-    paso(1);
+    paso(1, "Up to half a minute");
     const r = await pedir({ op: "crear", credential_id: g.id, public_key: g.publica, wallet, ...(sueltos ? { suyas: sueltos } : {}) }).catch((e) => insiste(e, (x) => !!x.tarea));
     if (r.tarea && r.tarea.firma) paso(2);
     await terminar(r, {
       titulo: `These are its rules. Only ${CON} can change them.`,
-      firmada: () => paso(3, "Some ten seconds"),
+      firmada: () => paso(3, "Some fifteen seconds"),
       reglas: (f) => {
         const { vaults } = deQuienes(f.p, f.vs || [], { wallet: wallet.toLowerCase() }), max = Object.values(f.p.limits.per_transaction).map((x) => num(BigInt(x))).reduce((a, b) => Math.max(a, b));
         return [otra ? `It can send money to ${corta(wallet)}, and to ${vaults} sealed vaults that can only pay the loans of that address. To nobody else.` : cuantos ? `It can send money to this wallet, to the ${cuantos} addresses that your words keep for your loans, and to ${vaults} sealed vaults that can only pay those loans. To nobody else.` : `It can send money to this wallet, and to ${vaults} sealed vaults that can only pay your own loans. To nobody else.`, `At most ${usd(max)} at once, and ${usd(Number(f.p.budget.daily_usd))} a day.`, "The key it acts with was made inside the enclave, can't leave it, and lasts 90 days. Shield's owner can't use it, or see your money."];
@@ -411,7 +411,7 @@ function oferta() {
   if (!abierto) return null;
   if (!DEFIENDE[m.id.toLowerCase()]) return [texto(`An agent of your own can stand behind loans in USDC against ${Object.values(DEFIENDE).slice(0, -1).join(", ")} and ${Object.values(DEFIENDE).at(-1)}. This one isn't among them.`), k.propia ? null : yaTengo()];
   if (!k.propia && !U.puedeLlave()) {
-    const url = `${location.origin}${location.pathname}#a=${k.quien}`, b = boton("Copy the link to my loan", () => navigator.clipboard.writeText(url).then(() => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy the link to my loan"; }, 1600); }, () => { b.replaceWith(texto(url)); }));
+    const url = `${location.origin}${location.pathname}#a=${k.quien}&m=${m.symbol}`, b = boton("Copy the link to my loan", () => navigator.clipboard.writeText(url).then(() => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy the link to my loan"; }, 1600); }, () => { b.replaceWith(texto(url)); }));
     return [texto(`An agent of your own can do that. It takes a passkey, and this browser has none: open your loan in ${/Android/i.test(navigator.userAgent) ? "Chrome" : "Safari"} and make it there. Your wallet signs nothing.`), b];
   }
   const b = boton("Put Shield behind it", hacer);

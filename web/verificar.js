@@ -46,10 +46,10 @@
   }
 
   // the sealed text keeps its Spanish keys: this says it in words
-  function enPalabras(texto) {
+  function enPalabras(texto, venus = false) {
     try {
       const x = JSON.parse(texto);
-      return ` The rules: assume ${x.caida ? `a ${x.caida}% drop off-hours` : 'no drop'}, act ${x.disparo} points under the limit and repay down to ${x.objetivo} under it.`;
+      return ` The rules: assume ${x.caida ? `a ${x.caida}% drop ${venus ? 'at any hour, since coins never close' : 'off-hours'}` : 'no drop'}, act ${x.disparo} points under the limit and repay down to ${x.objetivo} under it.`;
     } catch (e) {
       return '';
     }
@@ -149,7 +149,7 @@
 
     const antes = grupo('Sealed beforehand');
     const s = C.sello(L.nonce, L.strategy);
-    fila(antes, s === L.seal.toLowerCase(), 'The seal commits to the rules', ['keccak256(nonce, keccak256(', el('code', {}, L.strategy), ')) is ', el('code', {}, corta(s)), ', the seal Shield published.', enPalabras(L.strategy)]);
+    fila(antes, s === L.seal.toLowerCase(), 'The seal commits to the rules', ['keccak256(nonce, keccak256(', el('code', {}, L.strategy), ')) is ', el('code', {}, corta(s)), ', the seal Shield published.', enPalabras(L.strategy, C.casaDe(vault, L.factory) !== vault.moolah)]);
     const d = C.direccionVault({ fabrica: L.factory, moolah: C.casaDe(vault, L.factory), mercado: L.market, prestatario: L.borrower, dueno: L.owner, sello: L.seal, bytecode: vault.bytecode });
     fila(antes, d === L.vault.toLowerCase(), "The vault's address comes from that seal", ['CREATE2 of the factory with the market, the borrower, the owner and the seal gives ', el('code', {}, corta(d)), '.']);
 

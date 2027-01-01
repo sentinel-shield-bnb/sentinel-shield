@@ -2,12 +2,26 @@
 
 What changed in each version of Shield.
 
+## 0.30.1 (1 Jan 2027)
+
+The first loan on Venus, with real money, and what we saw in the recording of it.
+
+- **Used on mainnet.** An hour after 0.30.0 went into the enclave, a loan of 5.01 USDC against BNB, taken with MetaMask, was paid whole by an agent made for that wallet with Face ID: 2 minutes and 4 seconds after its money was sent. [The transactions](docs/EVIDENCE.md).
+- Inside a wallet's own browser, on a phone, that wallet is the first button. It was behind «Or with a wallet that you have», and its owner looked for it for a quarter of a minute.
+- Once a wallet goes in, the page is at the top, where its loan is.
+- «Copy the link to my loan» leads to that loan, and not to the largest one that the address has.
+- Whoever makes an agent beside one loan stays at that loan. It went back to another, and offered to defend that one.
+- The page that checks a rescue says of one on Venus that its rules hold at any hour. It said «off-hours».
+- While the enclave writes an agent's rules, the page says how long it takes.
+- The app's list of packages has the right number for one of them again. Our own version had been written over it since 0.29.0.
+- The enclave goes on with 0.30.0: nothing in this version runs there.
+
 ## 0.30.0 (1 Jan 2027)
 
 Not only shares. BNB, bitcoin and ether can back a loan too, on Venus, and everything that Shield does for the others it does for these.
 
 - On the web and in the app there are two houses to choose from: **shares on Lista** and **crypto on Venus**, BNB Chain's other lending market. There somebody borrows USDC against BNB, BTCB or ETH. Buying it, locking it, borrowing, paying back and the way out are the same as always, from a wallet of one's own or with no name on it. [How it works](docs/NEAR.md#loans-on-venus).
-- The same sealed vaults stand behind them, without a letter changed. What is new is a small contract, [`VenusAdapter`](contracts/src/VenusAdapter.sol), that answers Lista's questions with what Venus says and passes the repayment on. It has no owner and keeps no money. Nobody outside has reviewed it, and [it hasn't been used on mainnet yet](docs/EVIDENCE.md).
+- The same sealed vaults stand behind them, without a letter changed. What is new is a small contract, [`VenusAdapter`](contracts/src/VenusAdapter.sol), that answers Lista's questions with what Venus says and passes the repayment on. It has no owner and keeps no money. Nobody outside has reviewed it. [Its first loan](docs/EVIDENCE.md) was an hour later.
 - The address of that contract and of its factory come out of their own code, so the phone signs for the vaults before they exist, and the first enclave that needs them puts them on BNB Chain.
 - On Venus an account is judged as a whole, all that it has against all that it owes, so that is what the agent looks at. Coins trade day and night and fall faster than shares: it steps in eight points under the limit, and not five.
 - An agent of before learns of Venus with one signature. The loans that it is looking after stay as they are. In the app it takes the next build: until then it shows what it showed.

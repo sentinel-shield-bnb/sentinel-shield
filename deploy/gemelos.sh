@@ -3,10 +3,10 @@
 # behind it, and another one with nothing. This follows both from BNB Chain and shows on the website what becomes of each.
 # It only reads: it can neither move money nor touch the loans.
 #
-#   bash /root/shield-v0.30.0/deploy/gemelos.sh 0xADDRESS   starts with the loan of that address as the one with nothing
-#   bash /root/shield-v0.30.0/deploy/gemelos.sh             how both are now
-#   bash /root/shield-v0.30.0/deploy/gemelos.sh stop        stops looking, and leaves on the website what there is
-#   bash /root/shield-v0.30.0/deploy/gemelos.sh forget      stops, and takes it off the website
+#   bash /root/shield-v0.30.1/deploy/gemelos.sh 0xADDRESS   starts with the loan of that address as the one with nothing
+#   bash /root/shield-v0.30.1/deploy/gemelos.sh             how both are now
+#   bash /root/shield-v0.30.1/deploy/gemelos.sh stop        stops looking, and leaves on the website what there is
+#   bash /root/shield-v0.30.1/deploy/gemelos.sh forget      stops, and takes it off the website
 #
 # The website shows nothing until one of the two gets within two points of the limit.
 set -euo pipefail

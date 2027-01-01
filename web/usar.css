@@ -17,6 +17,14 @@
 .usar .tienda .boton { width: auto; flex: 1 1 200px; min-height: 54px; }
 #entrar.sin-mesa .tienda { order: -1; }
 #entrar.sin-mesa > h1 { order: -2; }
+/* inside a wallet's own browser, that wallet goes first */
+#entrar.en-cartera .tienda { order: 0; }
+.en-cartera #puerta { display: flex; flex-direction: column; }
+#entrar.en-cartera #suya { order: -1; margin: 0 0 18px; padding: 0 0 18px; border-top: 0; border-bottom: 1px solid var(--raya); }
+#entrar.en-cartera #suya > summary { display: none; }
+#entrar.en-cartera #suya .par { margin-top: 0; }
+#entrar.en-cartera.sin-mesa #suya { margin: 0; padding: 0; border: 0; }
+.en-cartera .par { grid-template-columns: 1fr; }
 @media (min-width: 620px) { .tienda:has(.qr-app:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } }
 .carteras { display: grid; gap: 8px; }
 .otras { display: grid; gap: 6px; margin: 14px 0 0; padding: 0; list-style: none; }

@@ -423,7 +423,7 @@
       // with money of ours to try, the visitor's own comes after, folded; without it, the app goes first
       $('suya').hidden = acabo;
       $('suya').classList.toggle('mirar', ofrece);
-      $('suya').open = !ofrece;
+      $('suya').open = !ofrece || $('entrar').classList.contains('en-cartera');
       $('entrar').classList.toggle('sin-mesa', !hay && !acabo);
       $('b-ensayo').textContent = ofrece ? 'Or practise first' : 'Try it with a practice wallet';
     }

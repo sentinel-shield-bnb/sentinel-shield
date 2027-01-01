@@ -759,9 +759,13 @@
     await leer();
   }
 
-  /** Opens a wallet. `cuarto`: the room it is opened in; without it, the one that what it has asks for. */
-  async function entrar(cadena, titulo, cuarto = '') {
+  /** Opens a wallet. `cuarto`: the room it is opened in; without it, the one that what it has asks for. `simbolo`: the loan that
+   * is wanted, if it has it. One that is opened again stays at the loan that was on the screen. */
+  async function entrar(cadena, titulo, cuarto = '', simbolo = null) {
     cadena.quien = L.conMayusculas(cadena.quien);
+    const quiere = E.cadena && E.m && E.cadena.quien === cadena.quien ? E.m.symbol : simbolo;
+    // whoever was further down, looking for their wallet, sees what it has
+    if (!$('entrar').hidden) scrollTo(0, 0);
     cadena.titulo = titulo;
     if (window.shieldPrivado) window.shieldPrivado.soloDe(cadena.quien);
     E.cadena = cadena;
@@ -821,7 +825,7 @@
       } else {
         E.mercados = [cadena.mercado];
       }
-      const m = opciones(suyas);
+      const primera = opciones(suyas), m = (quiere && E.mercados.find((x) => x.symbol === quiere && (suyas.has(quiere) || !cadena.mira))) || primera;
       // the room is chosen once it is known what there is: nothing changes under the visitor's finger
       E.pestana = '';
       for (const c of Object.keys(CUARTOS)) { $('cuarto-' + c).hidden = true; marca($('c-' + c), false); }
@@ -885,10 +889,10 @@
   }
   $('b-ensayo').addEventListener('click', ensayar);
 
-  function mirar(a) {
+  function mirar(a, simbolo = null) {
     if (!P.esDireccion(a)) { fallo("That isn't an address of BNB Chain. It is 0x and 40 more letters and numbers."); return; }
-    history.replaceState(null, '', '#a=' + a); // what goes after the # is never sent to a server
-    entrar({ ...enBnb(a), mira: true }, 'You are looking at');
+    history.replaceState(null, '', `#a=${a}${simbolo ? `&m=${simbolo}` : ''}`); // what goes after the # is never sent to a server
+    entrar({ ...enBnb(a), mira: true }, 'You are looking at', '', simbolo);
   }
   $('f-mirar').addEventListener('submit', (e) => { e.preventDefault(); mirar($('direccion').value.trim()); });
   $('b-nuestro').addEventListener('click', () => mirar(NUESTRO));
@@ -909,6 +913,10 @@
     ] : []));
     $('entrar-t').textContent = `${hay.length ? '' : movil ? 'MetaMask has its own browser, and this page opens in it. ' : "There is no wallet in this browser. If you have MetaMask or another one, open this page where it's installed. "}To practise, you get $1,000 that isn't real, on a copy of BNB Chain.`;
     for (const b of $('carteras').children) b.classList.toggle('secundario', b.tagName === 'A' || !!W.guardada());
+    // on a phone, a page that finds a wallet is inside that wallet's own browser: that is what its owner has come with
+    const dentro = movil && hay.length > 0;
+    $('entrar').classList.toggle('en-cartera', dentro);
+    if (dentro && !$('suya').hidden) $('suya').open = true;
     pintarNueva();
   }
   async function conectar(w, callado = false) {
@@ -1134,7 +1142,7 @@
     vuelve(w);
   }, 400);
   const a = (/[#&]a=(0x[0-9a-fA-F]{40})/.exec(location.hash) || [])[1];
-  if (a) { $('direccion').value = a; mirar(a); }
+  if (a) { $('direccion').value = a; mirar(a, (/[#&]m=([A-Z]{2,12})(?:&|$)/.exec(location.hash) || [])[1] || null); }
   if (location.hash === '#practice') ensayar();
 
   /** The week of BNB, bitcoin and ether, which the site's own record of shares doesn't have: it is on the chain. */

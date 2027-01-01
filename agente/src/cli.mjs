@@ -18,6 +18,7 @@ import { guardarDepositos, leerDepositos, lineaDeposito } from "./depositos.mjs"
 import { FABRICA_VERSION, Keeper, bnbTexto, importeTexto } from "./keeper.mjs";
 import { POR_DIA, TODOS, desinvitar, enlaceInvitado, estaAbierto, invitar, leerInvitados, pedidos, porHora } from "./invitados.mjs";
 import { Garantia } from "./garantia.mjs";
+import { Gemelos, leerPar, preguntar, seguir } from "./gemelos.mjs";
 import { deAtomico } from "./politica.mjs";
 import { ErrorRecarga, Recarga, lineaRecarga } from "./recarga.mjs";
 import { comprobarPrueba, referenciaDe, reunirPrueba } from "./recibo.mjs";
@@ -173,6 +174,10 @@ Enclave (Intel TDX on Phala Cloud; the owner runs its orders from the phone, on 
   mirror --url https://<app>-8080.<node>.phala.network
                               on the server: copies the enclave's public and encrypted files to the website (every minute)
   enclave                     the enclave's own process: attestation, the owner's channel and the automatic defense
+  twins --without 0x… [--with 0x…]
+                              on the server: follows two loans against NVIDIA's share at the edge of Lista's limit, one
+                              with Shield behind it and one with nothing, and writes down for the website what becomes
+                              of each (deploy/gemelos.sh runs it). It reads BNB Chain and nothing else
   door [report]               in the enclave: how what it asks for leaves its machine, and what it tried to do otherwise.
                               With report, it asks every destination now and writes the whole routing report
   enclave-measure --url https://<app>-8080.<node>.phala.network [--expected medidas.json] [--out tee-app.json]
@@ -190,13 +195,13 @@ const COMANDOS = {
   freeze: "congelar", unfreeze: "descongelar", factory: "fabrica", copilot: "copiloto", "copilot-tee": "copiloto-tee",
   protect: "proteger", reseal: "resellar", rescue: "rescatar", prefund: "adelanto", panel: "panel", seal: "sello", unprotect: "desproteger", loans: "prestamos", mode: "modo",
   check: "revisar", watch: "vigilar", help: "ayuda", "check-signing": "comprobar-firma", "key-grant": "grant-clave", "revoke-token": "revocar-token", receipt: "recibo",
-  "enclave-measure": "enclave-medidas", "revoke-others": "revocar-otros", "take-over": "relevo", secret: "secreto", export: "exportar", import: "importar", mirror: "espejo", door: "puerta", guest: "invitado", trial: "mesa", people: "gente", "cash-out": "retirar", talk: "charla", alerts: "alertas", identity: "identidad", zec: "garantia",
+  "enclave-measure": "enclave-medidas", "revoke-others": "revocar-otros", "take-over": "relevo", secret: "secreto", export: "exportar", import: "importar", mirror: "espejo", door: "puerta", guest: "invitado", trial: "mesa", people: "gente", "cash-out": "retirar", talk: "charla", alerts: "alertas", identity: "identidad", zec: "garantia", twins: "gemelos",
 };
 const OPCIONES_EN = {
   destination: "destino", budget: "presupuesto", max: "maximo", "per-hour": "por-hora", name: "nombre", amount: "cantidad",
   from: "origen", chain: "red", to: "hacia", asset: "moneda", market: "mercado", borrower: "prestatario", drop: "caida", reason: "motivo",
   "per-day": "por-dia", "at-once": "a-la-vez", each: "cada-uno", "dry-run": "simular", owner: "dueno", trigger: "disparo", target: "objetivo", question: "pregunta", apply: "aplicar",
-  model: "modelo", lang: "idioma", refund: "reembolso", help: "ayuda", days: "dias", label: "etiqueta", out: "salida", expected: "esperadas", all: "todo", uses: "usos", close: "cerrar", keep: "guardar",
+  model: "modelo", lang: "idioma", refund: "reembolso", help: "ayuda", days: "dias", label: "etiqueta", out: "salida", expected: "esperadas", all: "todo", uses: "usos", close: "cerrar", keep: "guardar", with: "con", without: "sin", once: "unavez",
 };
 // --vaults keeps its English name (there was no Spanish one)
 
@@ -240,6 +245,9 @@ const base = {
   todo: { type: "boolean" },
   cerrar: { type: "boolean" },
   guardar: { type: "boolean" },
+  con: { type: "string" },
+  sin: { type: "string" },
+  unavez: { type: "boolean" },
   ayuda: { type: "boolean", short: "h" },
 };
 const opciones = { ...base };
@@ -386,6 +394,18 @@ export async function main(argv, { io, api, keeper, copiloto, recarga, registro,
       `The agent ${traslado.agente.agent_id.slice(0, 8)}… is here, with ${r.rescates} published rescue${r.rescates === 1 ? "" : "s"}.`,
       "Next, the agent's key: it is made in here, and your phone checks this enclave before you sign it («key-grant»).",
     );
+    return 0;
+  }
+  if (cmd === "gemelos") {
+    if (!o.sin) throw new Aviso("twins needs --without <the address of the loan that has nothing behind it>");
+    const archivo = join(rutas().web, "gemelos.json");
+    const g = new Gemelos({ pedir: preguntar(process.env.SHIELD_TWINS_RPC ?? rpcBsc()), archivo, sin: o.sin, ...(o.con ? { con: o.con } : {}), decir });
+    if (o.unavez) {
+      decir(...g.contar(await leerPar(g)));
+      return 0;
+    }
+    await seguir(g, { decir });
+    decir("It is over: the website keeps the whole of it.");
     return 0;
   }
   if (cmd === "espejo") {

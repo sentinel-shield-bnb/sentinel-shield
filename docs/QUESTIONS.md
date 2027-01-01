@@ -22,7 +22,12 @@ In part, and it works. [DeFi Saver](https://defisaver.com/features/automation) r
 | What the others can read before it pays | Each loan's trigger: its contract announces it on the chain when it is set up [3] | Nothing. Not the line, nor the money, nor that there is a Shield |
 | Afterwards | The transaction | The transaction, and the proof that the rule was there before it |
 
-We found nothing like it for the loans against stocks on Lista.
+Two projects on BNB Chain come closer:
+
+- **[Ballast](https://github.com/RaYYeR220/ballast)**, of October 2026, also looks after loans against tokenized stocks on Lista and on Venus. It pays them down before New York closes, and borrows again after it opens. Its cushion is in the open: anyone can read how much there is.
+- **[Nightkeel](https://github.com/KamyarTaher/nightkeel)**, another entry of this hackathon, pays a loan on Venus from a confidential balance on NEAR Intents too. It did it for the first time on 31 December 2026, with a loan of its author's. Its payments go to one address, always the same one for each loan, and whoever wants it runs it on a machine of their own.
+
+Shield [paid a loan from a confidential balance](EVIDENCE.md#on-mainnet) for the first time on 19 December 2026. What it adds is [an address that is used once](NEAR.md#collateral-nobody-can-see) for each payment, so that nobody can tell beforehand that a loan is defended; [an agent for each person](NEAR.md#an-agent-for-each-person), in an enclave that proves what it runs; and an app to do all of it from a phone.
 
 ## 2. Why not pay the loan down now, with that money?
 

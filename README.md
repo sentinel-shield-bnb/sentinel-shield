@@ -47,7 +47,7 @@ With no money to put in, [the practice wallet](https://shield.h10xindex.xyz/app.
 
 So Shield stands behind our own loan and those of a few people with an agent of their own: 25 at most, and 100 dollars at once, because the contracts haven't had an outside review yet.
 
-With more time: [the enclave](https://shield.h10xindex.xyz/enclave.html), whose code your browser checks against Intel's signature; [the mixnet](https://shield.h10xindex.xyz/nym.html), through which your browser can read our loan too; [how shielded ZEC gets behind a loan](https://shield.h10xindex.xyz/zec.html); [all the loans on Lista together](https://shield.h10xindex.xyz/data.html#radar); [the owner's phone](https://shield.h10xindex.xyz/panel.html), with sample data; and `cd agente && npm ci && npm test` (Node 24), 299 tests.
+With more time: [the enclave](https://shield.h10xindex.xyz/enclave.html), whose code your browser checks against Intel's signature; [the mixnet](https://shield.h10xindex.xyz/nym.html), through which your browser can read our loan too; [how shielded ZEC gets behind a loan](https://shield.h10xindex.xyz/zec.html); [all the loans on Lista together](https://shield.h10xindex.xyz/data.html#radar); [the owner's phone](https://shield.h10xindex.xyz/panel.html), with sample data; and `cd agente && npm ci && npm test` (Node 24), 306 tests.
 
 **Would it have helped?** Almost nine times in ten. Since June, 182 loans against stocks have been liquidated on Lista. [Played again](docs/PROBLEM.md#5-it-has-happened-182-times) with a reserve behind each one, 20% of the debt was enough to keep 124 of the 139 with round-the-clock prices open a week later. The fastest took 17 hours to fall from Shield's line to Lista's limit.
 

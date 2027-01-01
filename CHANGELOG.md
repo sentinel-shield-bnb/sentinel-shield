@@ -2,6 +2,15 @@
 
 What changed in each version of Shield.
 
+## 0.29.0 (1 Jan 2027)
+
+The same loan with a Shield and without one, side by side and with real money.
+
+- The home page can follow two loans against the same share at the edge of Lista's limit: the project's own, with Shield behind it, and another of ours with nothing. It says how far from the limit each one is, who paid and how long it took, and what became of the other, and draws the line of both. Each step leads to its transaction, and the browser reads both loans by itself. There is nothing to see until one of them gets there.
+- Our server writes that story down from BNB Chain with `deploy/gemelos.sh`, every 20 seconds while one of them is at the edge. It only reads: no key goes near it.
+- «Doesn't this exist already?» names the two projects that come closest, and what each of us does: [Ballast and Nightkeel](docs/QUESTIONS.md#1-doesnt-this-exist-already). It said that we had found nothing like it for loans against stocks on Lista, and Ballast was there.
+- The enclave goes on with 0.28.0: nothing in this version runs there.
+
 ## 0.28.0 (1 Jan 2027)
 
 In the app, nothing on BNB Chain says whose a loan is, or who buys a share. That is how it starts, without having to ask for it.

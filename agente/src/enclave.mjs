@@ -35,7 +35,7 @@ import { ARCHIVO_WEB, indiceWeb, traerCubierta } from "./traslado.mjs";
 const CLI = fileURLToPath(new URL("./cli.mjs", import.meta.url));
 export const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 /** Orders that make no sense from the phone: loops of this same process, and the server's own. */
-const NO_POR_CANAL = new Set(["watch", "vigilar", "enclave", "enclave-measure", "enclave-medidas", "mirror", "espejo", "export", "exportar"]);
+const NO_POR_CANAL = new Set(["watch", "vigilar", "enclave", "enclave-measure", "enclave-medidas", "mirror", "espejo", "export", "exportar", "twins", "gemelos"]);
 /** After these, the defense starts again with what they changed. */
 const REINICIAN = new Set(["secret", "secreto", "import", "importar"]);
 /** After these the reserve is another: the defense looks at it again in its next pass (`saldos.viejo`). */

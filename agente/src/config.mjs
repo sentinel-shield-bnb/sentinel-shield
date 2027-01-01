@@ -58,6 +58,8 @@ export const rutas = () => ({
 
 /** BNB Smart Chain contracts. */
 export const MOOLAH = "0x8F73b65B4caAf64FBA2aF91cC5D4a2A1318E5D8C";
+/** The exchanges where the shares trade: Uniswap v3's router and PancakeSwap v3's, which take the same call. */
+export const CASAS = { Uniswap: "0xB971eF87ede563556b2ED4b1C0b0019111Dd85d2", PancakeSwap: "0x13f4EA83D0bd40E75C8222255bc855a974568Dd4" };
 export const USDT_BSC_CONTRATO = "0x55d398326f99059fF775485246999027B3197955";
 export const CADENA_ID = 56n;
 

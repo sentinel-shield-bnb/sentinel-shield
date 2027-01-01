@@ -229,6 +229,11 @@
               </form>
               <form id="pv-sale" role="tabpanel" aria-labelledby="pt-sale" novalidate hidden>
                 <button class="boton secundario" type="button" id="b-volver" hidden></button>
+                <div class="campo" id="f-salir" hidden>
+                  <label for="salir-n">Take out</label>
+                  <input id="salir-n" class="n" inputmode="decimal" autocomplete="off" maxlength="12">
+                  <span>dollars</span>
+                </div>
                 <p class="pista" id="salir-t"></p>
                 <label class="sr" for="salir-a">To this address</label>
                 <input class="direccion" id="salir-a" placeholder="u1… on Zcash, or 0x… on BNB Chain" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">

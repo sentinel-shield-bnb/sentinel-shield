@@ -9,18 +9,19 @@ import { join } from "node:path";
 import { test } from "node:test";
 import vm from "node:vm";
 import { createAgentApi } from "@near-intents-agent-api/sdk";
-import { getAddress, toBeHex } from "ethers";
+import { AbiCoder, Interface, Wallet, getAddress, toBeHex } from "ethers";
 import * as wa from "../../web/webauthn.js";
 import { Canal as Telefono } from "../../web/canal.js";
 import { Agente } from "../src/agente.mjs";
 import { Canal, huellaDueno } from "../src/canal.mjs";
 import { main } from "../src/cli.mjs";
-import { BNB_ASSET, RP_ID, USDC_BSC, USDT_BSC, ZEC_ASSET } from "../src/config.mjs";
+import { BNB_ASSET, MONEDAS, MOOLAH, RP_ID, USDC_BSC, USDT_BSC, ZEC_ASSET } from "../src/config.mjs";
 import { Defensa } from "../src/defensa.mjs";
 import { estadoEnclave, servidorEnclave } from "../src/enclave.mjs";
 import { MERCADOS, aSolas, carpetaDe, enObras, guardarGente, paresVigilados, personas } from "../src/gente.mjs";
 import { FABRICA_VERSION, Keeper } from "../src/keeper.mjs";
 import { Personas, preguntarNodo } from "../src/personas.mjs";
+import { DELEGADO } from "../src/planes.mjs";
 import { elegirCubierta } from "../src/traslado.mjs";
 import { ApiFalsa, Autenticador, registrar, firmarEnlace } from "./falso.mjs";
 import { RegistroFalso } from "./registro-falso.mjs";
@@ -65,11 +66,11 @@ async function montar({ abierto = true, max = 3 } = {}) {
     const cred = llave.firmar(wa.opcionesDeFirma(tarea.firma.o));
     return t.pedir({ op: "firma", bloque: wa.empaquetar({ tipo: "firma", c: tarea.firma.c, credential: wa.respuestaDeFirma(cred) }) });
   };
-  const pedirAgente = (t, llave, n) => t.pedir({ op: "crear", credential_id: b64u(llave.id), public_key: b64u(llave.spki), wallet: wallet(n) });
+  const pedirAgente = (t, llave, n, suyas) => t.pedir({ op: "crear", credential_id: b64u(llave.id), public_key: b64u(llave.spki), wallet: wallet(n), ...(suyas ? { suyas } : {}) });
   /** Somebody new, with their agent made and `usdc` in its balance. */
-  const nuevo = async (n, usdc = 0) => {
+  const nuevo = async (n, usdc = 0, suyas = null) => {
     const llave = new Autenticador(), t = await abrir();
-    const r = await firmar(t, (await pedirAgente(t, llave, n)).tarea, llave);
+    const r = await firmar(t, (await pedirAgente(t, llave, n, suyas)).tarea, llave);
     const a = falsa.agentes.get(r.yo.agente);
     falsa.bolsa(a).saldoUsdc = BigInt(Math.round(usdc * 1e6)) * 10n ** 12n;
     gente.de(huella(llave)).saldo = null;
@@ -263,7 +264,7 @@ test("USDT that comes in becomes USDC inside, before anything is paid with it", 
 test("whoever leaves signs the address, and everything goes there; then nothing is left of them here", async () => {
   const m = await montar();
   try {
-    const { t, llave, bolsa, h } = await m.nuevo(1, 38);
+    const { t, llave, a, bolsa, h } = await m.nuevo(1, 38);
     const suya = "0x" + "ab".repeat(20);
     await assert.rejects(t.pedir({ op: "olvidar" }), /take it out first/);
     const antes = (await t.pedir({ op: "salir", a: suya })).tarea;
@@ -280,10 +281,23 @@ test("whoever leaves signs the address, and everything goes there; then nothing 
     assert.equal(m.falsa.retiradas.length, 0);
     // while nobody signs, a rescue could still use that money
     assert.equal(existsSync(join(carpetaDe(m.datos, h), "dinero.lock")), false);
-    await m.firmar(t, tarea, llave);
+    // part of it can go to somebody else first, who can't tell who pays them
+    const otro = "0x" + "ef".repeat(20), parte = (await t.pedir({ op: "salir", a: otro, cantidad: "12.5" })).tarea;
+    for (const cantidad of ["-3", "1e3", 12, "12.555", ""]) await assert.rejects(t.pedir({ op: "salir", a: otro, cantidad }), /isn't an amount/);
+    await m.firmar(t, parte, llave);
     await hasta(async () => (await t.pedir({ op: "estado" })).yo.salida?.estado === "hecha");
+    assert.deepEqual(((r) => [r.recipient, r.asset, r.amount])(m.falsa.retiradas.at(-1)), [otro, USDC_BSC, (12_500_000_000_000_000_000n).toString()]);
+    assert.equal(bolsa.saldoUsdc, 25_500_000_000_000_000_000n);
+    // and the next time the rules are signed that address isn't in them any more
+    a.cambioAntes = null;
+    m.reloj.t += 3600_000;
+    const resto = (await t.pedir({ op: "salir", a: suya })).tarea;
+    const van = (resto.firma.p ?? JSON.parse(resto.firma.m.payload).policy).destinations.list.map((d) => d.address);
+    assert.deepEqual([van.includes(suya), van.includes(otro)], [true, false]);
+    await m.firmar(t, resto, llave);
+    await hasta(async () => m.falsa.retiradas.at(-1).recipient === suya && (await t.pedir({ op: "estado" })).yo.salida?.estado === "hecha");
     const r = m.falsa.retiradas.at(-1);
-    assert.deepEqual([r.recipient, r.asset, r.amount], [suya, USDC_BSC, (38n * E18).toString()]);
+    assert.deepEqual([r.recipient, r.asset, r.amount], [suya, USDC_BSC, (25_500_000_000_000_000_000n).toString()]);
     assert.equal(bolsa.saldoUsdc, 0n);
     // an address with a typo is not even asked for
     const mal = await t.pedir({ op: "salir", a: "0x1234" });
@@ -523,11 +537,18 @@ test("a balance that doesn't reach pays what it has; one that fails waits and sa
     g.pon(w, 71);
     m.reloj.t += 11 * 60_000;
     await g.d.gente.vuelta();
-    const p = (await t.pedir({ op: "estado" })).yo.prestamos.find((x) => x.mercado === TSLAB);
+    const mirada = async () => (await t.pedir({ op: "estado" })).yo.prestamos.find((x) => x.mercado === TSLAB);
+    let p = await mirada();
+    assert.deepEqual([p.estado, p.fallo], ["vacio", null]); // nothing to pay with, and nothing is tried
+    // whatever they hide now counts on the next look, with no wait
+    bolsa.saldoUsdc = 9n * E18;
+    g.c.falla = "the node is away";
+    await g.d.gente.vuelta();
+    p = await mirada();
     assert.equal(p.estado, "mal");
-    assert.match(p.fallo, /insufficient_balance/);
-    assert.ok(!g.dicho.join("\n").includes("insufficient"));
-    // it is not asked for again on every pass
+    assert.match(p.fallo, /the node is away/);
+    assert.ok(!g.dicho.join("\n").includes("the node is away"));
+    // one that has failed is not tried again on every pass
     const planes = g.c.planes.length;
     await g.d.gente.vuelta();
     assert.equal(g.c.planes.length, planes);
@@ -634,11 +655,217 @@ test("the owner opens and closes the door, and is told how many there are and no
     assert.equal((await (await m.abrir()).pedir({ op: "estado" })).quedan, 0);
     // whether NEAR would take one, on mainnet, before anybody is let in: nothing is signed and nothing is left
     const antesHay = m.falsa.agentes.size, [, ensayo] = await orden("people", "check");
-    assert.match(ensayo, /would take an agent like theirs: its own key, 3 currencies and 17 addresses/);
+    assert.match(ensayo, /would take an agent like theirs: its own key, 3 currencies and 25 addresses/);
     assert.match(ensayo, /1\.5 USDC would reach a wallet as 0\.0031 BNB/);
     assert.equal(m.falsa.agentes.size, antesHay);
   } finally {
     for (const k of ["SHIELD_AGENTE_DATOS", "SHIELD_ENCLAVE"]) { if (antes[k] === undefined) delete process.env[k]; else process.env[k] = antes[k]; }
     m.cerrar();
   }
+});
+
+// ----- each loan at its own address, and what is signed once and done later
+
+/** The keys of somebody's loans, one for each share, and their addresses as the phone sends them. */
+const llavesDe = (n) => Object.fromEntries(MERCADOS.map(({ mercado }, i) => [mercado, new Wallet(toBeHex(0xa11ce000n + BigInt(n) * 100n + BigInt(i), 32))]));
+const suyasDe = (l) => Object.fromEntries(Object.entries(l).map(([k, w]) => [k, w.address]));
+const iLote = new Interface(["function executeBatch((address target,uint256 value,bytes data)[] calls)", "function transfer(address,uint256)", "function approve(address,uint256)", "error ExecuteError(uint256 index, bytes reason)", "error Error(string)"]);
+/** What the phone signs: several steps in one transaction, from an address to itself. `vuelve`: where the dollars go. */
+async function firmada(w, { vuelve = null, paga = null, nonce = 0, a = w.address, delega = DELEGADO, cadena = 56, gas = 1_500_000n } = {}) {
+  const dolares = MONEDAS.usdc.token, data = iLote.encodeFunctionData("executeBatch", [[[dolares, 0n, iLote.encodeFunctionData("approve", [MOOLAH, 15n * E18])], ...(vuelve || paga ? [[dolares, 0n, iLote.encodeFunctionData("transfer", [paga ?? vuelve, 15n * E18])]] : [])]]);
+  const auth = delega ? [await w.authorize({ address: delega, nonce: nonce + 1, chainId: cadena })] : null;
+  return w.signTransaction({ type: 4, chainId: cadena, nonce, to: a, data, value: 0n, gasLimit: gas, maxFeePerGas: 60_000_000n, maxPriorityFeePerGas: 60_000_000n, authorizationList: auth ?? [] });
+}
+/** A node that takes transactions, and says no to trying them while `no` has something. */
+function nodoDe(m) {
+  const c = { pedido: [], enviadas: [], no: null, tarda: 0 };
+  m.gente.pedirNodo = async ({ method, params }) => {
+    c.pedido.push([method, params]);
+    if (method === "eth_call") return c.no ? { error: { code: 3, message: "execution reverted", data: iLote.encodeErrorResult("ExecuteError", [1, iLote.encodeErrorResult("Error", [c.no])]) } } : { result: "0x" };
+    if (method === "eth_sendRawTransaction") { c.enviadas.push(params[0]); return { result: "0x" }; }
+    if (method === "eth_getTransactionReceipt") return { result: c.tarda-- > 0 ? null : { status: "0x1" } };
+    return { result: null };
+  };
+  return c;
+}
+
+test("each loan gets an address of its own, and the phone checks that nobody else can be paid", async () => {
+  const m = await montar();
+  try {
+    const llaves = llavesDe(1), suyas = suyasDe(llaves), llave = new Autenticador(), t = await m.abrir();
+    await assert.rejects(m.pedirAgente(t, llave, 1, { ...suyas, [TSLAB]: "0x12" }), /an address is missing/);
+    await assert.rejects(m.pedirAgente(t, llave, 1, { ...suyas, [TSLAB]: wallet(1) }), /an address of its own/);
+    const { tarea } = await m.pedirAgente(t, llave, 1, suyas);
+    const v = await ctx.shieldReto.comprobar(tarea.firma, contrato);
+    assert.equal(v.ok, true);
+    const van = tarea.firma.p.destinations.list.map((d) => d.address);
+    assert.deepEqual(van, [wallet(1), ...MERCADOS.map((x) => suyas[x.mercado]), ...tarea.firma.vs.map((x) => x.v)].map((a) => a.toLowerCase()));
+    assert.equal(van.length, 25);
+    // what a vault doesn't use goes back to the address of that loan, and never to the wallet
+    assert.ok(tarea.firma.vs.every((x) => x.prestatario === suyas[x.mercado] && x.dueno === suyas[x.mercado]));
+    const { yo } = await m.firmar(t, tarea, llave);
+    assert.deepEqual(yo.suyas, suyas);
+    assert.deepEqual(yo.prestamos.map((x) => x.de), MERCADOS.map((x) => suyas[x.mercado]));
+  } finally { m.cerrar(); }
+});
+
+test("whoever has a loan in their wallet already gets an agent that stands behind it there, and the next ones apart", async () => {
+  const m = await montar();
+  try {
+    const suyas = suyasDe(llavesDe(6)), { [TSLAB]: _, ...menos } = suyas, llave = new Autenticador(), t = await m.abrir(), { tarea } = await m.pedirAgente(t, llave, 6, menos);
+    assert.equal((await ctx.shieldReto.comprobar(tarea.firma, contrato)).ok, true);
+    assert.ok(tarea.firma.vs.every((x) => x.prestatario === (menos[x.mercado] ?? wallet(6))));
+    assert.equal(tarea.firma.p.destinations.list.length, 1 + 7 + 16);
+    const { yo } = await m.firmar(t, tarea, llave), de = (l, k) => l.prestamos.find((x) => x.mercado === k).de;
+    assert.deepEqual(yo.suyas, menos);
+    assert.equal(de(yo, TSLAB), wallet(6));
+    const r = await t.pedir({ op: "vigilar", mercado: TSLAB, si: true });
+    assert.equal(r.yo.prestamos.find((x) => x.mercado === TSLAB).vigilado, true);
+    // and of one that it doesn't look after any more, the next one can go apart, with a signature
+    await t.pedir({ op: "vigilar", mercado: TSLAB, si: false });
+    const s = await t.pedir({ op: "separar", suyas });
+    if (s.tarea.firma) await m.firmar(t, s.tarea, llave);
+    assert.equal(de((await t.pedir({ op: "estado" })).yo, TSLAB), suyas[TSLAB]);
+  } finally { m.cerrar(); }
+});
+
+test("signed once in the phone: the agent pays that address, sends it when the money is there, and stands behind the loan", async () => {
+  const m = await montar();
+  try {
+    const llaves = llavesDe(2), { t, a, wallet: w } = await m.nuevo(2, 60, suyasDe(llaves)), c = nodoDe(m), NVDAB = MERCADOS.find((x) => x.simbolo === "NVDAB").mercado, K = llaves[TSLAB];
+    // the way back of each loan is its own: two that shared one would be somebody's
+    const ida = async (mercado) => (await t.pedir({ op: "ingreso", de: "usdc", para: mercado })).yo.ingresos.at(-1);
+    const [vuelve, otra] = [await ida(TSLAB), await ida(NVDAB)];
+    assert.deepEqual([vuelve.para, otra.para], [TSLAB, NVDAB]);
+    assert.notEqual(vuelve.direccion, otra.direccion);
+    assert.equal((await ida(TSLAB)).direccion, otra.direccion); // the one there was is good still: no other is made
+    assert.equal((await t.pedir({ op: "estado" })).yo.ingresos.length, 2);
+    assert.notEqual((await t.pedir({ op: "ingreso", de: "usdc" })).yo.ingresos.at(-1).direccion, vuelve.direccion);
+
+    const hasta1 = () => new Date(m.reloj.t + 30 * 60_000).toISOString(), pide = (x) => t.pedir({ op: "plan", que: "open", mercado: TSLAB, cantidad: 30, gas: true, hasta: hasta1(), vuelve: vuelve.direccion, ...x });
+    // only what that address has signed, for itself, with the contract that is used here
+    await assert.rejects(firmada(llaves[NVDAB], { vuelve: vuelve.direccion }).then((cruda) => pide({ cruda })), /that address hasn't signed it/);
+    await assert.rejects(firmada(K, { vuelve: vuelve.direccion, a: wallet(7) }).then((cruda) => pide({ cruda })), /what an address does by itself/);
+    await assert.rejects(firmada(K, { vuelve: vuelve.direccion, delega: wallet(7) }).then((cruda) => pide({ cruda })), /isn't the one that is used here/);
+    await assert.rejects(firmada(K, { vuelve: vuelve.direccion, cadena: 1 }).then((cruda) => pide({ cruda })), /another chain/);
+    await assert.rejects(firmada(K, { vuelve: vuelve.direccion, gas: 900_000_000n }).then((cruda) => pide({ cruda })), /fee is far more/);
+    await assert.rejects(pide({ cruda: "0x1234" }), /isn't a signed transaction/);
+    // and money that would go somewhere else isn't sent: nobody could give it back to them
+    await assert.rejects(firmada(K).then((cruda) => pide({ cruda })), /isn't the address by which/);
+    await assert.rejects(firmada(K, { paga: wallet(901) }).then((cruda) => pide({ cruda })), /money would go somewhere else/);
+    await assert.rejects(firmada(K, { paga: wallet(901) }).then((cruda) => pide({ cruda, vuelve: undefined })), /money would go somewhere else/);
+    await assert.rejects(firmada(K, { vuelve: otra.direccion }).then((cruda) => pide({ cruda, vuelve: otra.direccion })), /money would go somewhere else/);
+    const cruda = await firmada(K, { vuelve: vuelve.direccion });
+    await assert.rejects(pide({ cruda, que: "gift" }), /isn't one of the things/);
+    await assert.rejects(pide({ cruda, hasta: new Date(m.reloj.t + 48 * 3600_000).toISOString() }), /until when/);
+    await assert.rejects(pide({ cruda, cantidad: 33 }), /a round amount/);
+    assert.equal(m.falsa.retiradas.length + c.pedido.length, 0);
+
+    c.tarda = 1e9;
+    await pide({ cruda });
+    await assert.rejects(pide({ cruda }), /something else going on with that loan/);
+    c.tarda = 0;
+    await hasta(async () => (await t.pedir({ op: "estado" })).yo.planes.at(-1).estado === "hecho");
+    // the gas and the dollars went to that address, and nothing to the wallet
+    assert.deepEqual(m.falsa.retiradas.map((r) => [r.asset, r.recipient]), [[BNB_ASSET, K.address.toLowerCase()], [USDC_BSC, K.address.toLowerCase()]]);
+    assert.ok(a.politica.destinations.list.some((d) => d.address === K.address.toLowerCase()) && !m.falsa.retiradas.some((r) => r.recipient === w.toLowerCase()));
+    // tried first, as the contract that it becomes with this very transaction; then sent, as it was signed
+    const [primero] = c.pedido;
+    assert.equal(primero[0], "eth_call");
+    assert.deepEqual(primero[1][2], { [K.address]: { code: `0xef0100${DELEGADO.slice(2).toLowerCase()}` } });
+    assert.deepEqual(c.enviadas, [cruda]);
+    const e = (await t.pedir({ op: "estado" })).yo, x = e.planes.at(-1);
+    assert.deepEqual([x.que, x.mercado, x.trae, x.fallo], ["open", TSLAB, "30", null]);
+    assert.match(x.tx, /^0x[0-9a-f]{64}$/);
+    assert.deepEqual(e.prestamos.filter((y) => y.vigilado).map((y) => y.mercado), [TSLAB]);
+    assert.deepEqual(e.prestamos.filter((y) => y.usada).map((y) => y.mercado), [TSLAB]);
+    // nothing of it in the log that Shield's owner reads, nor the transaction in what the page gets back
+    assert.ok(!m.dicho.join().includes(K.address) && !JSON.stringify(e).includes(cruda.slice(10, 80)));
+    // that way back is spoken for: the next time it is another one
+    assert.notEqual((await ida(TSLAB)).direccion, vuelve.direccion);
+
+    // closing it: nobody has to stand behind it any more
+    const fin = await ida(TSLAB);
+    await pide({ que: "close", cantidad: 20, gas: false, vuelve: fin.direccion, cruda: await firmada(K, { vuelve: fin.direccion, nonce: 1 }) });
+    await hasta(async () => (await t.pedir({ op: "estado" })).yo.planes.at(-1).estado === "hecho");
+    assert.ok((await t.pedir({ op: "estado" })).yo.prestamos.every((y) => !y.vigilado));
+  } finally { m.cerrar(); }
+});
+
+test("signed for later it waits for a moment that nobody chose, and can be taken back; what the chain refuses isn't sent", async () => {
+  const m = await montar();
+  try {
+    const llaves = llavesDe(3), { t, h } = await m.nuevo(3, 80, suyasDe(llaves)), c = nodoDe(m), K = llaves[TSLAB];
+    const plan = async (x = {}, f = {}) => t.pedir({ op: "plan", que: "buy", mercado: TSLAB, cantidad: 25, gas: true, cuando: "luego", hasta: new Date(m.reloj.t + 8 * 3600_000).toISOString(), cruda: await firmada(K, f), ...x });
+    const x = (await plan()).yo.planes.at(-1);
+    assert.equal(x.estado, "espera");
+    assert.ok(Date.parse(x.antes) > m.reloj.t + 5 * 3600_000);
+    await m.gente.tic();
+    assert.equal(m.falsa.retiradas.length, 0);
+    const e = (await t.pedir({ op: "plan", sin: x.id })).yo;
+    assert.deepEqual([e.planes.at(-1).estado, e.pagos.at(-1).estado], ["quitado", "quitado"]);
+    const va = () => JSON.parse(readFileSync(join(carpetaDe(m.datos, h), "planes.json"), "utf8")).at(-1);
+    // what was signed is good until its turn is used by another: once it is over, it isn't kept
+    assert.equal("cruda" in va(), false);
+    // it was left, and another one takes its place. The price has moved by the time its hour comes
+    await plan({}, { nonce: 0, gas: 1_400_000n });
+    m.reloj.t += 31 * 60_000;
+    c.no = "Too little received";
+    await m.gente.tic();
+    // at first it may only be that the node hasn't seen the money yet
+    assert.deepEqual([va().estado, c.enviadas.length, "cruda" in va()], ["espera", 0, true]);
+    m.reloj.t += 2 * 60_000;
+    await m.gente.tic();
+    const q = (await t.pedir({ op: "estado" })).yo.planes.at(-1);
+    assert.deepEqual([q.estado, q.fallo, q.paso, q.tx, c.enviadas.length], ["fallido", "Too little received", 2, null, 0]);
+    assert.equal("cruda" in va(), false);
+    // the money is at its address: the same is signed again at the price of now, and needs no more
+    c.no = null;
+    c.tarda = 1e9; // the chain is slow, and the enclave starts again halfway
+    m.gente.planes.esperaMs = 20;
+    await plan({ cantidad: 0, cuando: "ya" }, { gas: 1_300_000n });
+    await hasta(() => c.enviadas.length > 0);
+    await hasta(() => !m.gente.de(h).ocupada);
+    assert.equal(va().estado, "enviando");
+    const otra = new Personas({ datos: m.datos, api: m.api, keeper: m.keeper, ahora: () => m.reloj.t, pausaMs: 1 });
+    otra.pedirNodo = m.gente.pedirNodo;
+    c.tarda = 0;
+    m.reloj.t += 10_000;
+    await otra.tic();
+    assert.deepEqual([va().estado, "cruda" in va()], ["hecho", false]);
+    assert.ok(new Set(c.enviadas).size === 1, "the same transaction each time: it can't be done twice");
+    assert.equal(m.falsa.retiradas.length, 2);
+  } finally { m.cerrar(); }
+});
+
+test("an agent of before is given an address for each loan with one signature, and the loan it looks after stays as it is", async () => {
+  const m = await montar();
+  try {
+    const { t, llave, a, h, wallet: w } = await m.nuevo(4, 30), llaves = llavesDe(4), suyas = suyasDe(llaves);
+    await t.pedir({ op: "vigilar", mercado: TSLAB, si: true });
+    await assert.rejects(t.pedir({ op: "ingreso", de: "usdc", para: TSLAB }), /no address of its own/);
+    const antes = readFileSync(join(carpetaDe(m.datos, h), "prestamos.json"), "utf8");
+    a.cambioAntes = null;
+    const { tarea } = await t.pedir({ op: "separar", suyas });
+    assert.equal(tarea.que, "separar");
+    const v = await ctx.shieldReto.comprobar(tarea.firma, contrato);
+    assert.deepEqual([...v.fallos], []);
+    // nothing is written down until it is signed
+    assert.equal(readFileSync(join(carpetaDe(m.datos, h), "prestamos.json"), "utf8"), antes);
+    const { yo } = await m.firmar(t, tarea, llave);
+    const de = (k) => yo.prestamos.find((x) => x.mercado === k).de;
+    assert.equal(de(TSLAB), w);
+    assert.ok(MERCADOS.every((x) => x.mercado === TSLAB || de(x.mercado) === suyas[x.mercado]));
+    assert.equal(TSLAB in yo.suyas, false);
+    const van = new Set(a.politica.destinations.list.map((d) => d.address));
+    assert.ok(MERCADOS.every((x) => van.has(suyas[x.mercado].toLowerCase()) === (x.mercado !== TSLAB)) && van.has(w.toLowerCase()));
+    assert.equal(van.size, 1 + 7 + 16);
+    // and once that one is paid back, it gets its own too
+    await t.pedir({ op: "vigilar", mercado: TSLAB, si: false });
+    m.reloj.t += 3600_000;
+    const r = await t.pedir({ op: "separar", suyas });
+    if (r.tarea.firma) await m.firmar(t, r.tarea, llave);
+    assert.deepEqual((await t.pedir({ op: "estado" })).yo.suyas, suyas);
+    assert.equal((await t.pedir({ op: "separar", suyas })).tarea, null, "there is nothing left to sign");
+  } finally { m.cerrar(); }
 });

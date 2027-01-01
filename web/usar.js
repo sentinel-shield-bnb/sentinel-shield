@@ -142,8 +142,9 @@
   async function leer() {
     const { cadena: k, m } = E;
     if (!k || !m) return;
-    const q = k.quien, c = k.contratos, p = L.params(m);
-    const r = (await k.varias([
+    // a loan that has an address of its own (sinnombre.js) is asked about by another road: no node sees who wants to know
+    const aparte = E.aparte && k.propia ? E.aparte(m) : null, q = aparte ? aparte.quien : k.quien, varias = aparte ? aparte.varias : k.varias, c = k.contratos, p = L.params(m);
+    const r = (await varias([
       L.saldo(m.collateral, q), L.saldo(L.DINERO.USDC.token, q), L.saldo(L.DINERO.USDT.token, q), { to: P.MULTICALL, data: A.llamada('getEthBalance(address)', q) },
       { to: c.moolah, data: A.llamada('position(bytes32,address)', m.id, q) }, { to: c.moolah, data: A.llamada('market(bytes32)', m.id) },
       { to: c.moolah, data: A.llamada(`getPrice(${PARAMS})`, p) }, { to: c.moolah, data: A.llamada(`minLoan(${PARAMS})`, p) },
@@ -151,12 +152,13 @@
     ])).map((x) => (x.ok && x.data.length > 2 ? A.palabras(x.data) : null));
     const [acciones, usdc, usdt, bnb, pos, mk, gp, ml, on, pl] = r;
     if (!pos || !mk || !gp) throw new Error("Lista's contract does not answer about this share right now.");
-    const i = await k.varias([{ to: m.irm, data: A.llamada(`borrowRateView(${PARAMS},(uint128,uint128,uint128,uint128,uint128,uint128))`, p, mk) }]);
-    if (E.cadena !== k || E.m !== m) return; // the visitor has moved on
+    const i = await varias([{ to: m.irm, data: A.llamada(`borrowRateView(${PARAMS},(uint128,uint128,uint128,uint128,uint128,uint128))`, p, mk) }]);
+    if (E.cadena !== k || E.m !== m || (E.aparte && k.propia ? (E.aparte(m) || {}).quien : undefined) !== (aparte || {}).quien) return; // the visitor has moved on
     const tasa = i[0].ok && i[0].data.length > 2 ? num(A.palabras(i[0].data)[0]) : null;
     const deudaRaw = pos[1] ? A.deudaDe(pos[1], mk[2], mk[3]) : 0n;
     const enPrestado = Number(gp[0]) / 1e36, prestado = pl ? Number(pl[0]) / 1e8 : 1;
     E.de = {
+      quien: q,
       dinero: { USDC: usdc ? usdc[0] : 0n, USDT: usdt ? usdt[0] : 0n, BNB: bnb ? bnb[0] : 0n },
       accionesRaw: acciones ? acciones[0] : 0n, acciones: num(acciones ? acciones[0] : 0n),
       partes: pos[1], colateralRaw: pos[2], colateral: num(pos[2]), deudaRaw, deuda: num(deudaRaw),
@@ -164,6 +166,7 @@
       enPrestado, precio: enPrestado * prestado, prestado, minimo: num(ml ? ml[0] : 0n), hay: num(mk[0] > mk[2] ? mk[0] - mk[2] : 0n),
       abierta: on ? on[0] !== 0n : true, anual: tasa == null ? null : (Math.exp(tasa * 31_536_000) - 1) * 100,
     };
+    if (!aparte && E.vivos) E.vivos[pos[1] > 0n ? 'add' : 'delete'](m.id.toLowerCase());
     pintar();
   }
   /** The loan as it stands, or with some shares and some debt more. */
@@ -194,9 +197,9 @@
     if (k.propia) pintarMia();
     else if (window.shieldPrivado) window.shieldPrivado.pintar();
     // the public record
-    $('v-donde').replaceChildren(...(k.real ? ['BNB Chain, ', enlace(`https://bscscan.com/address/${k.quien}#tokentxns`, corta(k.quien))] : [`The copy in this page, ${corta(k.quien)}`]));
+    $('v-donde').replaceChildren(...(k.real ? ['BNB Chain, ', enlace(`https://bscscan.com/address/${d.quien}#tokentxns`, corta(L.conMayusculas(d.quien)))] : [`The copy in this page, ${corta(k.quien)}`]));
     // a wallet that only NEAR Intents has paid has no past to look at
-    $('f-quien').hidden = !(k.propia && V && V.anonima());
+    $('f-quien').hidden = !(k.propia && V && (d.quien !== k.quien || V.anonima()));
     if (!$('f-quien').hidden && !$('v-quien').hasChildNodes()) $('v-quien').append(tachado('NEAR Intents paid it'));
     $('v-prestamo').textContent = d.deuda ? `${dos(d.deuda)} ${m.loanSymbol} on ${cto(d.colateral)} ${m.symbol}` : d.colateral ? `Nothing owed, ${cto(d.colateral)} ${m.symbol} locked` : 'None yet';
     $('v-limite').textContent = d.deuda ? `Below ${usd(c.limite)}, now ${usd(d.precio)}` : 'Nothing to take';
@@ -693,12 +696,14 @@
     await leer();
   }
 
-  async function entrar(cadena, titulo) {
+  /** Opens a wallet. `cuarto`: the room it is opened in; without it, the one that what it has asks for. */
+  async function entrar(cadena, titulo, cuarto = '') {
     cadena.quien = L.conMayusculas(cadena.quien);
     cadena.titulo = titulo;
     if (window.shieldPrivado) window.shieldPrivado.soloDe(cadena.quien);
     E.cadena = cadena;
     E.de = E.escala = null;
+    E.vivos = new Set();
     E.escrito = E.pagaCon = E.deDonde = false; // what was written for another wallet
     $('pago').value = SUELTO;
     caida = null;
@@ -742,6 +747,7 @@
           cadena.mira ? null : mirarQuedan(cadena),
         ]);
         if (E.cadena !== cadena) return;
+        for (const x of prestamos) if (x.deuda > 0n) E.vivos.add(x.m.id.toLowerCase());
         // a loan counts in the market where it is, and the largest one of each share
         const usdDe = (x) => num(x.deuda) * (x.estado.usdPrestado || 1);
         for (const x of prestamos.sort((a, b) => usdDe(a) - usdDe(b))) { suyas.add(x.m.symbol); E.mercados = [x.m, ...E.mercados.filter((m) => m.symbol !== x.m.symbol)]; }
@@ -760,7 +766,7 @@
       if (cadena.modo) $('pago').value = abajo(Math.max(0, num(E.de.dinero.USDC - cadena.modo.queda)), 2);
       const pobre = num(E.de.dinero.USDC) + num(E.de.dinero.USDT) < 1;
       // whoever has gone into one meanwhile stays there
-      if (!E.pestana) abrir(E.de.deuda || cadena.mira ? 'defender' : E.de.acciones ? 'pedir' : E.de.colateral ? 'cerrar' : cadena.propia && pobre ? 'dinero' : 'comprar');
+      if (!E.pestana) abrir(cuarto || (E.de.deuda || cadena.mira ? 'defender' : E.de.acciones ? 'pedir' : E.de.colateral ? 'cerrar' : cadena.propia && pobre ? 'dinero' : 'comprar'));
     } catch (e) {
       if (E.cadena !== cadena) return;
       const t = L.porque(e);

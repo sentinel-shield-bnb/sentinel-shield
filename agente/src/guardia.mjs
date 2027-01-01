@@ -28,6 +28,8 @@ const REINTENTO_MS = MINUTO;
 const TURNO_MS = MINUTO;
 /** What one person's loans may ask of the keeper in a day: its gas is Shield's. */
 const RESCATES_DIA = 6;
+/** Less than this in somebody's balance pays for nothing. */
+const ALGO = 0.5;
 
 export class Guardia {
   /** @param {{defensa: import("./defensa.mjs").Defensa, datos: string, ahora?: () => number}} o */
@@ -125,6 +127,9 @@ export class Guardia {
       const m = monedaDeToken(p.prestado.token);
       if (!m) throw new Error(`the loan is in ${p.prestado.simbolo}, and the agent pays USDC`);
       if (this.defensa.modo() !== "real") { nota({ estado: "bien", error: "Shield is only practising now: it doesn't pay" }); return; }
+      // with nothing to pay with there is nothing to try, nor to wait after: the next look will find whatever they hide now
+      const { dolares } = await ag.balance();
+      if (Number(dolares.usdc) + Number(dolares.usdt) < ALGO) { nota({ estado: "vacio", error: null, fallos: 0 }); return; }
       const hoy = (e.rescates ?? []).filter((y) => t - y < DIA);
       if (hoy.length >= RESCATES_DIA) throw new Error("that is a lot of rescues for one day: pay some of the debt back yourself");
       nota({ estado: "salvando", error: null });

@@ -93,3 +93,49 @@ test("anything else isn't known, and nothing makes it fail", () => {
   assert.ok(donde > 0);
   for (const [que, i] of Object.entries({ quien: donde - 193, cuanto: donde - 129, minimo: donde - 65, primera: donde + 39, ultima: donde + via.length - 1 })) assert.notEqual(texto(cambia(i)), bien, que);
 });
+
+// ----- several steps in one transaction, at the address of a loan
+const VUELVE = "0x2222222222222222222222222222222222222222", q = L.enUna(LISTA), casa = L.CASAS[1], HASTA = 1_900_000_000;
+const c = { casa, r: camino(USDC.token, NVIDIA.collateral, casa), minimo: 2n * E18 }, venta = { casa, r: camino(NVIDIA.collateral, USDC.token, casa), minimo: 40n * E18 };
+const hay = { usdc: 35n * E18, acciones: E18, colateral: 3n * E18, partes: 9n * 10n ** 24n, deuda: 30n * E18 };
+const junta = (pasos, a = YO) => leer({ a, datos: L.lote(pasos), valor: 0n }, YO);
+
+test("the whole of a loan in one transaction: bought, locked, borrowed, and where the dollars go", () => {
+  const l = junta(q.abrir({ m: NVIDIA, yo: YO, vuelve: VUELVE, n: 30n * E18, c, hay, pido: 16n * E18, hasta: HASTA }));
+  assert.deepEqual([l.tipo, l.quien, l.ajeno], ["varias", m(YO), true]);
+  assert.deepEqual(l.pasos.map((x) => x.tipo), ["permiso", "cambio", "permiso", "dejar", "pedir"]);
+  const [, compra, , deja, pide] = l.pasos;
+  assert.deepEqual([compra.da, compra.recibe, compra.ajeno], [[{ token: m(USDC.token), n: 30n * E18 }], [{ token: m(NVIDIA.collateral), n: 2n * E18 }], false]);
+  assert.equal(deja.da[0].n, 3n * E18); // what it will buy at least, and what there was
+  assert.deepEqual([pide.recibe[0].n, pide.para], [16n * E18, VUELVE]);
+  assert.ok(l.pasos.filter((x) => x.tipo === "permiso").every((x) => !x.ajeno));
+});
+
+test("and the whole way back: paid, out, sold, and all of it in one payment", () => {
+  const l = junta(q.cerrar({ m: NVIDIA, yo: YO, vuelve: VUELVE, hay, c: venta, hasta: HASTA }));
+  assert.deepEqual(l.pasos.map((x) => x.tipo), ["permiso", "devolver", "retirar", "permiso", "cambio", "envio"]);
+  const sale = l.pasos.at(-1);
+  // the sale's minimum and what is left of what came to pay the debt with
+  assert.deepEqual([sale.quien, sale.da[0].n], [VUELVE, 40n * E18 + 35n * E18 - L.conIntereses(30n * E18)]);
+  assert.equal(l.pasos[4].da[0].n, 4n * E18);
+  for (const [pasos, tipos] of [
+    [q.comprar({ m: NVIDIA, yo: YO, n: 30n * E18, c, hasta: HASTA }), ["permiso", "cambio"]], [q.vender({ m: NVIDIA, vuelve: VUELVE, n: E18, c: venta, hasta: HASTA }), ["permiso", "cambio"]],
+    [q.pedir({ m: NVIDIA, yo: YO, vuelve: VUELVE, dejo: E18, pido: 16n * E18 }), ["permiso", "dejar", "pedir"]], [q.devolver({ m: NVIDIA, yo: YO, n: 5n * E18 }), ["permiso", "devolver"]],
+    [q.librar({ m: NVIDIA, yo: YO, hay }), ["permiso", "devolver", "retirar"]], [q.guardar({ m: NVIDIA, vuelve: VUELVE, hay }), ["envio"]],
+  ]) assert.deepEqual(junta(pasos).pasos.map((x) => x.tipo), tipos);
+  // what is bought and stays is nobody else's business; what is sold goes straight to the hidden balance
+  assert.equal(junta(q.comprar({ m: NVIDIA, yo: YO, n: 30n * E18, c, hasta: HASTA })).ajeno, false);
+  assert.equal(junta(q.vender({ m: NVIDIA, vuelve: VUELVE, n: E18, c: venta, hasta: HASTA })).pasos[1].para, VUELVE);
+});
+
+test("anything strange among the steps, and none of it is known", () => {
+  const bien = q.abrir({ m: NVIDIA, yo: YO, vuelve: VUELVE, n: 30n * E18, c, hay, pido: 16n * E18, hasta: HASTA });
+  const mal = [[...bien, { to: OTRO, data: "0x12345678" }], [{ to: YO, data: L.lote(bien) }], [], Array.from({ length: 13 }, () => bien[0]), [{ ...bien[1], value: 1n }, ...bien.slice(2)]];
+  for (const l of mal) assert.equal(junta(l).tipo, "desconocido");
+  // the same steps asked of anybody else's address
+  assert.equal(junta(bien, OTRO).tipo, "desconocido");
+  const d = L.lote(bien);
+  for (const roto of [d.slice(0, -64), d.replace("34fcd5be", "b61d27f6"), d.slice(0, 74) + "ff" + d.slice(76), d.slice(0, 10) + "f".repeat(64) + d.slice(74)]) assert.equal(leer({ a: YO, datos: roto, valor: 0n }, YO).tipo, "desconocido");
+  // and letting somebody unknown take the money, in the middle, is seen
+  assert.equal(junta([L.aprobar(USDC.token, OTRO, E18), ...bien]).pasos[0].ajeno, true);
+});

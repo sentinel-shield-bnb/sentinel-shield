@@ -6,6 +6,8 @@ import type { Valor } from "./nodo.ts";
 import { corta } from "./llaves.ts";
 
 export type Fila = { que: string; valor: string; detalle?: string; largo?: boolean };
+/** What is said of each step when there are several in one transaction. */
+type Paso = { que: string; valor: string; detalle?: string };
 export type Aviso = { t: string; mal: boolean };
 export type Hoja = { titulo: string; filas: Fila[]; avisos: Aviso[]; boton: string; nota: string;
   /** It asks for Face ID again, and not just for a tap. */
@@ -29,6 +31,9 @@ export const enGrupos = (a: string): string => a.replace(/^0x/, "0x ").replace(/
 
 export type Datos = { lectura: Lectura; valores: Map<string | null, Valor>; comision: bigint; bnb: Valor; nota?: string };
 
+/** Every token that is in it, its steps' too: what the app has to ask about. */
+export const tokensDe = (l: Lectura): (string | null)[] => [...new Set([l, ...(l.pasos ?? [])].flatMap((x) => [...x.da, ...x.recibe]).map((c) => c.token))];
+
 export function hojaDe({ lectura: l, valores, comision, bnb, nota = "" }: Datos): Hoja {
   const v = (c: Cantidad): Valor => valores.get(c.token) ?? { simbolo: "", decimales: -1, precio: null, cierta: false };
   const cuanto = (c: Cantidad, todo: string): string => { const x = v(c), s = x.simbolo || (c.token ? corta(c.token) : "BNB"); return c.todo ? `${todo} ${s}` : `${enCifras(c.n, x.decimales)} ${s}`; };
@@ -36,8 +41,46 @@ export function hojaDe({ lectura: l, valores, comision, bnb, nota = "" }: Datos)
   const avisos: Aviso[] = [], filas: Fila[] = [];
   const mal = (t: string) => avisos.push({ t, mal: true }), di = (t: string) => avisos.push({ t, mal: false });
   let titulo = "", boton = "Confirm", cara = l.ajeno;
+  /** One step of several, on one line. */
+  const paso = (x: Lectura): Paso => {
+    const da = x.da[0], recibe = x.recibe[0];
+    switch (x.tipo) {
+      case "cambio": return { que: "Swap", valor: x.da.map((c) => cuanto(c, "All the")).join(" + "), detalle: `for at least ${cuanto(recibe!, "some")}, through ${x.nombre}` };
+      case "dejar": return { que: "Lock at Lista", valor: cuanto(da!, "All the") };
+      case "pedir": return { que: "Borrow", valor: cuanto(recibe!, "Some") };
+      case "devolver": return { que: "Pay back", valor: da!.todo ? `All that you owe, in ${v(da!).simbolo || "its token"}` : cuanto(da!, "") };
+      case "retirar": return { que: "Take out of Lista", valor: cuanto(recibe!, "All the") };
+      case "envio": return { que: "Send", valor: cuanto(da!, "All the") };
+      case "permiso": return { que: "Let it take", valor: cuanto(da!, "All your"), detalle: x.nombre ?? corta(x.quien) };
+      default: return { que: "Something else", valor: x.nombre ?? corta(x.quien) };
+    }
+  };
+  /** Whether what a swap gives is worth far less than what it takes, by Lista's prices. */
+  const pierde = (x: Lectura) => {
+    const vale = (l2: Cantidad[]) => l2.reduce<bigint | null>((s, c) => { const d = centavos(c, v(c)); return s === null || d === null ? null : s + d; }, 0n), a = vale(x.da), b = vale(x.recibe);
+    if (a !== null && b !== null && a > 0n) {
+      const n = Number(((a - b) * 1000n) / a) / 10;
+      if (n >= 3) { mal(`By Lista's prices, you could get ${n.toFixed(0)}% less than what you give.`); if (n >= 8) cara = true; }
+    } else if (x.recibe[0]!.n <= 1n) { mal("It doesn't say how much you get, at least."); cara = true; }
+  };
 
   switch (l.tipo) {
+    case "varias": {
+      // letting Lista or an exchange take the exact amount of the next step says nothing that the next step doesn't
+      const pasos = l.pasos!, dicho = pasos.filter((x) => x.tipo !== "permiso" || x.ajeno), hay = (t: Lectura["tipo"]) => pasos.find((x) => x.tipo === t);
+      titulo = hay("pedir") ? (hay("cambio") ? "Buy and borrow" : "Borrow") : hay("devolver") && hay("retirar") ? "Close the loan" : hay("devolver") ? "Pay back" : hay("cambio") ? "Swap" : hay("envio") ? "Send" : "Several steps";
+      boton = "Sign it";
+      for (const x of dicho) { const p = paso(x); filas.push({ que: p.que, valor: p.valor, ...(p.detalle ? { detalle: p.detalle } : {}) }); }
+      filas.push({ que: "From", valor: enGrupos(l.quien), largo: true });
+      for (const a of new Set(pasos.flatMap((x) => (x.para ? [x.para] : x.tipo === "envio" ? [x.quien] : [])))) filas.push({ que: "What comes out goes to", valor: enGrupos(a), largo: true });
+      if (l.ajeno) { cara = true; di("The money goes to that other address. It is Shield's page that says that it is the way into your hidden balance."); }
+      const sale = pasos.find((x) => x.tipo === "cambio");
+      if (sale) pierde(sale);
+      di("All of it is done, or nothing is.");
+      if (pasos.some((x) => x.tipo === "permiso" && x.ajeno)) mal("It also lets a contract that the app doesn't know take money.");
+      if (pasos.some((x) => ["dejar", "pedir", "devolver", "retirar"].includes(x.tipo) && x.ajeno && !(x.tipo === "pedir" && x.para))) mal("This isn't one of the loans that Shield knows, or it is for somebody else.");
+      break;
+    }
     case "permiso":
       titulo = l.nombre ? `Let ${l.nombre} take your money` : "Let a contract take your money";
       filas.push(fila("It can take", l.da[0]!, "All your"), { que: "Which one", valor: l.nombre ?? enGrupos(l.quien), largo: !l.nombre });
@@ -54,12 +97,8 @@ export function hojaDe({ lectura: l, valores, comision, bnb, nota = "" }: Datos)
       titulo = "Swap";
       const da = l.da[0]!, recibe = l.recibe[0]!;
       filas.push(fila("You give", da), fila("You get, at least", recibe), { que: "Through", valor: l.nombre ?? "" });
-      const a = centavos(da, v(da)), b = centavos(recibe, v(recibe));
       if (l.ajeno) mal("What comes out goes to somebody else, not to your wallet.");
-      if (a !== null && b !== null && a > 0n) {
-        const pierde = Number(((a - b) * 1000n) / a) / 10;
-        if (pierde >= 3) { mal(`By Lista's prices, you could get ${pierde.toFixed(0)}% less than what you give.`); if (pierde >= 8) cara = true; }
-      } else if (recibe.n <= 1n) { mal("It doesn't say how much you get, at least."); cara = true; }
+      pierde(l);
       break;
     }
     case "dejar":
@@ -88,7 +127,7 @@ export function hojaDe({ lectura: l, valores, comision, bnb, nota = "" }: Datos)
   }
   // a loan with somebody else in it, or a market that takes its prices from who knows where
   if (l.ajeno && ["dejar", "pedir", "devolver", "retirar"].includes(l.tipo)) mal("This isn't one of the loans that Shield knows, or it is for somebody else.");
-  for (const c of [...l.da, ...l.recibe]) if (c.token && !v(c).cierta) { mal(`The app can't tell which token ${corta(c.token)} is. Anybody can give a token the name they like.`); cara = true; }
+  for (const c of [l, ...(l.pasos ?? [])].flatMap((x) => [...x.da, ...x.recibe]).filter((c, i, t) => t.findIndex((y) => y.token === c.token) === i)) if (c.token && !v(c).cierta) { mal(`The app can't tell which token ${corta(c.token)} is. Anybody can give a token the name they like.`); cara = true; }
   const f = centavos({ token: null, n: comision }, bnb);
   filas.push({ que: "Network fee, at most", valor: f === null ? `${enCifras(comision, 18)} BNB` : enDolares(f) });
   return { titulo, filas, avisos, boton, cara, nota, callada: !l.ajeno && l.tipo === "permiso" };

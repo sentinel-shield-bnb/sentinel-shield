@@ -2,11 +2,14 @@
 // (web/cartera.js) also owns an agent on NEAR Intents. They sign its rules with it, and the key the agent acts with is
 // made in here and never leaves. With an agent of their own:
 //
-//   - their money comes into a confidential balance, and goes from there to their wallet when they say, in a round
-//     amount and at another moment. So the wallet that borrows has no past: nothing on BNB Chain says whose it is.
+//   - their money comes into a confidential balance, and goes from there to where they say, in a round amount and at
+//     another moment. So whatever borrows has no past: nothing on BNB Chain says whose it is.
+//   - each loan lives at an address of its own, which comes out of their wallet and which nothing ties to it or to their
+//     other loans. What is done there is signed once in their phone, and the agent sends it when the money is there
+//     (planes.mjs). The wallets of before have a single address for all of it.
 //   - what stays in that balance stands behind their loans, as the owner's reserve does behind the owner's (guardia.mjs).
 //
-// By the rules each of them signs, the agent can pay that wallet, the sealed vaults of its loans, and nobody else. So
+// By the rules each of them signs, the agent can pay those addresses, the sealed vaults of their loans, and nobody else. So
 // whoever runs Shield can't touch that money, and can't see it either: this runs in the enclave, each person reaches it
 // through the encrypted channel with that same passkey (canal.mjs), and all that the owner's orders say is how many
 // people there are. NEAR Intents does see which balance pays which wallet. Everybody else doesn't.
@@ -24,6 +27,7 @@ import { actualizarDeposito, guardarDepositos, leerDepositos, terminado } from "
 import { empaquetar, leerRegistro } from "./dueno.mjs";
 import { AgenteDe, MERCADOS, REGLAS_PRESTAMO, aSolas, carpetaDe, enObras, fichaDe, guardar, leer, leerGente, personas, quedanSitios } from "./gente.mjs";
 import { Keeper } from "./keeper.mjs";
+import { Planes, QUE, hashDe, leerFirmada, nombrePlan, revisarPasos } from "./planes.mjs";
 import { aAtomico, conGas, construirPolitica, deAtomico } from "./politica.mjs";
 import { carpetaPuerta, nodoPublico } from "./puerta.mjs";
 import { Recarga } from "./recarga.mjs";
@@ -58,6 +62,12 @@ const SALDO_MS = 10_000;
 /** Whoever has been here a moment ago is waiting for their money: it is looked for more often. */
 const ATENTA_MS = 15 * MINUTO;
 const EN_CURSO = ["PROCESSING", "QUEUED"];
+/** Addresses to send money to that one person may ask for in a day: each loan's money comes back by one of its own. */
+const INGRESOS_DIA = 30;
+/** How long something signed may wait for its moment, and how many at the same time. */
+const PLAN_MAX_MS = 12 * HORA;
+const PLANES_A_LA_VEZ = 4;
+const acabado = (x) => ["hecho", "fallido", "quitado"].includes(x.estado);
 /** What somebody's wallet may ask BNB Chain from in here, so that its node sees an exit of the mixnet and not them. */
 const DEL_NODO = new Set(["eth_call", "eth_estimateGas", "eth_gasPrice", "eth_getCode", "eth_getTransactionCount", "eth_getTransactionReceipt", "eth_sendRawTransaction"]);
 /** How much of it: each person in a minute, everybody at the same time and in line, one answer, and all of them in a
@@ -142,9 +152,10 @@ class SalidaDe extends Retirada {
   }
 }
 
-/** The first rules of an agent: to pay `wallet` and the sealed vaults, in dollars, with a little BNB for the gas. */
-export const reglasDe = ({ wallet, vaults }) =>
-  conGas(construirPolitica({ destinos: [wallet, ...vaults], presupuestoDiarioUsd: REGLAS.alDia, maximoPorPago: REGLAS.alVez, accionesPorHora: REGLAS.porHora, monedas: ["usdc", "usdt"] }), { tope: aAtomico(REGLAS.bnb, 18) });
+/** The first rules of an agent: to pay `wallet`, the address of each loan and the sealed vaults, in dollars, with a little
+ * BNB for the gas. */
+export const reglasDe = ({ wallet, suyas = [], vaults }) =>
+  conGas(construirPolitica({ destinos: [wallet, ...suyas, ...vaults], presupuestoDiarioUsd: REGLAS.alDia, maximoPorPago: REGLAS.alVez, accionesPorHora: REGLAS.porHora, monedas: ["usdc", "usdt"] }), { tope: aAtomico(REGLAS.bnb, 18) });
 
 /**
  * Whether NEAR would take an agent like these: it is asked for one, whose owner is a passkey made up on the spot that
@@ -154,7 +165,7 @@ export async function ensayarAgente({ api, recarga = new Recarga({ datos: "" }) 
   const alguien = () => `0x${randomBytes(20).toString("hex")}`;
   const { publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const owner = { type: "passkey", credential_id: randomBytes(16).toString("base64url"), public_key: publicKey.export({ format: "der", type: "spki" }).toString("base64url"), rp_id: RP_ID, origin: ORIGEN };
-  const policy = reglasDe({ wallet: alguien(), vaults: Array.from({ length: MERCADOS.length * POR_MERCADO }, alguien) });
+  const policy = reglasDe({ wallet: alguien(), suyas: MERCADOS.map(alguien), vaults: Array.from({ length: MERCADOS.length * POR_MERCADO }, alguien) });
   const grant = { label: "shield-defensa", credential: { type: "public_key", jwk: createWorkloadKey("Ed25519").publicJwk }, expires_at: new Date(Date.now() + 90 * DIA).toISOString() };
   const pide = await api.generateIntent({ type: "agent_create", name: "Shield (a check, never signed)", owner, policy, grant });
   verifyAgentCreateIntent(pide, { grant });
@@ -169,6 +180,7 @@ export class Personas {
     // a public node, always: one of the owner's own would tie each wallet to the account that asks
     this.pedirNodo = pedirNodo ?? ((cuerpo) => preguntarNodo(carpetaPuerta() ? nodoPublico(datos) : rpcBsc(), cuerpo));
     Object.assign(this, { enVuelo: 0, fila: [], traido: [] });
+    this.planes = new Planes({ ahora, pausaMs: Math.min(pausaMs, 2000), preguntar: (method, params) => this.enFila({ jsonrpc: "2.0", id: 1, method, params }) });
     this.vivas = new Map();
     this.haciendo = new Map();
     this.intentos = [];
@@ -226,6 +238,8 @@ export class Personas {
       case "ingreso": await this.ingresar(this.quien(p), m); break;
       case "mandar": await this.mandar(this.quien(p), m); break;
       case "quitar": this.quitar(this.quien(p), m); break;
+      case "plan": await this.planear(this.quien(p), m); break;
+      case "separar": await this.separar(this.quien(p), m); break;
       case "vigilar": this.vigilar(this.quien(p), m); break;
       case "salir": await this.salir(this.quien(p), m); break;
       case "olvidar": await this.olvidar(this.quien(p), sesion); break;
@@ -255,19 +269,20 @@ export class Personas {
     if (p.saldo && pagos !== p.rescates) p.saldo = { ...p.saldo, visto: 0 };
     p.rescates = pagos;
     await this.saldo(p).catch((e) => { p.fallo ??= describirError(e); });
-    const f = fichaDe(this.datos, p.h), g = this.leer(p, "guardia.json", {}), si = new Set(this.leer(p, "vigila.json", []));
+    const f = fichaDe(this.datos, p.h), g = this.leer(p, "guardia.json", {}), si = new Set(this.leer(p, "vigila.json", [])), usadas = new Set(this.leer(p, "usadas.json", []));
     const s = leerSalida(p.carpeta);
     return {
       ...base,
       yo: {
-        agente: f.agente, wallet: f.wallet, desde: f.creada, hasta: this.leer(p, "clave-grant.json", {}).caduca ?? null, reglas: { alVez: Number(REGLAS.alVez), alDia: Number(REGLAS.alDia), ...REGLAS_PRESTAMO },
+        agente: f.agente, wallet: f.wallet, suyas: f.suyas ?? null, desde: f.creada, hasta: this.leer(p, "clave-grant.json", {}).caduca ?? null, reglas: { alVez: Number(REGLAS.alVez), alDia: Number(REGLAS.alDia), ...REGLAS_PRESTAMO },
         saldo: p.saldo,
         ingresos: leerDepositos(join(p.carpeta, "depositos.json")).filter((d) => !(terminado(d) && this.ahora() - Date.parse(d.terminado) > DIA)).slice(-6)
-          .map((d) => ({ de: d.moneda, red: d.red, direccion: d.direccion, minimo: d.minimo, caduca: d.caduca, estado: d.estado, visto: d.visto ?? null, llego: d.abonado ?? null, cuando: d.terminado ?? null })),
-        pagos: this.leer(p, "pagos.json", []).slice(-6).map((x) => ({ id: x.id, cantidad: x.cantidad, estado: x.estado, antes: x.antes ?? null, tx: x.tx ?? null, fallo: x.fallo ?? null, cuando: x.hecho ?? null })),
+          .map((d) => ({ de: d.moneda, red: d.red, direccion: d.direccion, minimo: d.minimo, caduca: d.caduca, estado: d.estado, visto: d.visto ?? null, llego: d.abonado ?? null, cuando: d.terminado ?? null, para: d.para ?? null })),
+        pagos: this.leer(p, "pagos.json", []).slice(-6).map((x) => ({ id: x.id, cantidad: x.cantidad, estado: x.estado, antes: x.antes ?? null, tx: x.tx ?? null, fallo: x.fallo ?? null, cuando: x.hecho ?? null, a: x.a ?? null })),
+        planes: this.leer(p, "planes.json", []).slice(-8).map((x) => ({ id: x.id, que: x.que, mercado: x.mercado, trae: x.trae ?? null, pago: x.pago ?? null, estado: x.estado, antes: x.antes ?? null, hasta: x.hasta, tx: x.enviada ? x.hash : null, fallo: x.fallo ?? null, paso: x.paso ?? null, pedido: x.pedido, cuando: x.hecho ?? null })),
         prestamos: this.leer(p, "prestamos.json", []).map((x) => {
           const e = g.prestamos?.[x.mercado] ?? {}, gastadas = (x.gastados ?? []).length + (x.revelado ? 1 : 0);
-          return { simbolo: x.simbolo.split("/")[0], mercado: x.mercado, vigilado: si.has(x.mercado), mirado: e.mirado ?? null, ltv: e.ltv ?? null, estado: e.estado ?? null, fallo: e.error ?? null, rescates: gastadas, quedan: 1 + (x.reserva ?? []).length - (x.revelado ? 1 : 0) };
+          return { simbolo: x.simbolo.split("/")[0], mercado: x.mercado, de: x.prestatario, usada: usadas.has(x.mercado), vigilado: si.has(x.mercado), mirado: e.mirado ?? null, ltv: e.ltv ?? null, estado: e.estado ?? null, fallo: e.error ?? null, rescates: gastadas, quedan: 1 + (x.reserva ?? []).length - (x.revelado ? 1 : 0) };
         }),
         rescates: rescates.map(({ receipt, ...y }) => ({ ...y, probado: Boolean(receipt) })),
         salida: s && s.estado !== "firmando" && !(s.estado === "cerrada" && this.ahora() - Date.parse(s.movida ?? s.creada) > DIA)
@@ -306,10 +321,10 @@ export class Personas {
     if (otra) { otra.tarea.dejar("begun again"); await otra.fin; }
     if (this.conoce(h)) throw new Aviso("this passkey has its agent already: open your wallet again");
     this.intentos.push(t0);
-    const carpeta = carpetaDe(this.datos, h), wallet = getAddress(m.wallet.toLowerCase()), creada = new Date(t0).toISOString();
+    const carpeta = carpetaDe(this.datos, h), wallet = getAddress(m.wallet.toLowerCase()), creada = new Date(t0).toISOString(), suyas = m.suyas ? this.suyasDe(m.suyas, wallet, true) : null, ficha = { huella: h, wallet, ...(suyas ? { suyas } : {}), creada };
     rmSync(carpeta, { recursive: true, force: true });
     mkdirSync(carpeta, { recursive: true, mode: 0o700 });
-    guardar(join(carpeta, "persona.json"), { huella: h, wallet, creada, estado: "firmando" });
+    guardar(join(carpeta, "persona.json"), { ...ficha, estado: "firmando" });
     guardar(join(carpeta, "dueno.json"), dueno);
     sesion.tarea?.dejar("begun again");
     const tarea = (sesion.tarea = new Tarea("crear"));
@@ -317,17 +332,13 @@ export class Personas {
     const fin = this.seguir(tarea, async () => {
       const d = new Defensa({ agente: ag, keeper: this.keeper(), datos: carpeta, web: null, ahora: this.ahora });
       const prestamos = [];
-      for (const { simbolo, mercado } of MERCADOS) {
-        // each with rules a step away from the usual ones, that anybody can read here
-        const [primera, ...reserva] = await d.sellarVaults({ mercado, pr: wallet, du: wallet, base: REGLAS_PRESTAMO, n: POR_MERCADO });
-        prestamos.push({ mercado, prestatario: wallet, dueno: wallet, ...primera, base: REGLAS_PRESTAMO, reserva: reserva.map((v) => ({ ...v, estado: "armado" })), gastados: [], moneda: "usdc", simbolo: `${simbolo}/USDC`, estado: "armado", desde: creada });
-      }
+      for (const { mercado } of MERCADOS) prestamos.push(await this.sellar(d, mercado, suyas?.[mercado] ?? wallet, creada));
       guardar(join(carpeta, "prestamos.json"), prestamos);
       const todas = prestamos.flatMap((x) => [x, ...x.reserva].map((v) => Defensa.paraFirmar(x, v)));
-      const a = await ag.crear({ politica: reglasDe({ wallet, vaults: todas.map((v) => v.v) }), nombre: "Shield", conClave: true, vaults: todas });
+      const a = await ag.crear({ politica: reglasDe({ wallet, suyas: Object.values(suyas ?? {}), vaults: todas.map((v) => v.v) }), nombre: "Shield", conClave: true, vaults: todas });
       // until NEAR has them in force everywhere, it may refuse what comes next
       await ag.reglasEnVigor().catch(() => {});
-      guardar(join(carpeta, "persona.json"), { huella: h, wallet, agente: a.agent_id, creada, estado: "activa" });
+      guardar(join(carpeta, "persona.json"), { ...ficha, agente: a.agent_id, estado: "activa" });
       sesion.huella = h;
       this.decir(`people with an agent of their own: ${personas(this.datos).length}`);
     }).finally(() => {
@@ -338,6 +349,57 @@ export class Personas {
     // whoever goes away halfway leaves nothing behind: NEAR's request is good for some minutes
     setTimeout(() => tarea.dejar("nobody signed it"), 10 * MINUTO).unref();
     await tarea.parada(50_000);
+  }
+
+  /** A loan to come, at that address, with its vaults: each with rules a step away from the usual ones, that anybody can
+   * read here. What a vault doesn't use goes back to the same address, so it ties it to nothing. */
+  async sellar(d, mercado, de, desde) {
+    const [primera, ...reserva] = await d.sellarVaults({ mercado, pr: de, du: de, base: REGLAS_PRESTAMO, n: POR_MERCADO }), { simbolo } = MERCADOS.find((x) => x.mercado === mercado);
+    return { mercado, prestatario: de, dueno: de, ...primera, base: REGLAS_PRESTAMO, reserva: reserva.map((v) => ({ ...v, estado: "armado" })), gastados: [], moneda: "usdc", simbolo: `${simbolo}/USDC`, estado: "armado", desde };
+  }
+
+  /** The address that somebody gives each loan: one for every share that can be defended, and no two the same. With `menos`
+   * some can be left out, those of the loans that their wallet has already: the agent stands behind them where they are. */
+  suyasDe(x, wallet, menos = false) {
+    const l = MERCADOS.map(({ mercado }) => [mercado, x?.[mercado]]).filter(([, a]) => !menos || a !== undefined);
+    if (l.some(([, a]) => typeof a !== "string" || !DIRECCION.test(a) || /^0x0{40}$/.test(a))) throw new Aviso("an address is missing for some of the loans");
+    const todas = [wallet, ...l.map(([, a]) => a)].map((a) => getAddress(a.toLowerCase()));
+    if (new Set(todas).size !== todas.length) throw new Aviso("each loan needs an address of its own");
+    return Object.fromEntries(l.map(([mercado], i) => [mercado, todas[i + 1]]));
+  }
+
+  /** For an agent of before each loan had its own address. Those that it doesn't stand behind now get one, with one
+   * signature; the rest go on as they are until they are paid back. */
+  async separar(p, m) {
+    const ficha = fichaDe(this.datos, p.h), todas = this.suyasDe(m.suyas, ficha.wallet), ruta = join(p.carpeta, "prestamos.json"), si = new Set(this.leer(p, "vigila.json", []));
+    const toca = this.leer(p, "prestamos.json", []).filter((x) => x.prestatario === ficha.wallet && !si.has(x.mercado)).map((x) => x.mercado);
+    if (!toca.length) return;
+    await this.otraTarea(p);
+    const tarea = (p.tarea = new Tarea("separar")), ag = new AgenteDe({ api: this.api(), datos: p.carpeta, tarea });
+    tarea.hecha = this.seguir(tarea, async () => {
+      const d = new Defensa({ agente: ag, keeper: this.keeper(), datos: p.carpeta, web: null, ahora: this.ahora }), desde = new Date(this.ahora()).toISOString(), nuevos = [];
+      for (const mercado of toca) nuevos.push(await this.sellar(d, mercado, todas[mercado], desde));
+      const con = (l) => l.map((x) => nuevos.find((y) => y.mercado === x.mercado) ?? x), suyas = { ...ficha.suyas, ...Object.fromEntries(toca.map((k) => [k, todas[k]])) };
+      const queda = con(this.leer(p, "prestamos.json", [])), vaults = queda.flatMap((x) => [x, ...x.reserva].map((v) => Defensa.paraFirmar(x, v))), { policy } = await ag.politicaActual();
+      ag.nuevas = { suyas: Object.values(suyas), prestamos: nuevos };
+      const { destinations } = reglasDe({ wallet: ficha.wallet, suyas: Object.values(suyas), vaults: vaults.map((v) => v.v) });
+      await ag.firmarPolitica({ ...policy, destinations });
+      await aSolas(p.carpeta, async () => {
+        guardar(ruta, con(leer(ruta, [])));
+        guardar(join(p.carpeta, "persona.json"), { ...fichaDe(this.datos, p.h), suyas });
+      });
+      await ag.reglasEnVigor().catch(() => {});
+    });
+    setTimeout(() => tarea.dejar("nobody signed it"), 10 * MINUTO).unref();
+    await tarea.parada(50_000);
+  }
+
+  /** Before something else that they have to sign: what nobody has signed yet gives way to it. */
+  async otraTarea(p) {
+    if (!p.tarea || p.tarea.fin) return;
+    if (!p.tarea.pide) throw new Aviso("your agent is still at the last thing you asked for: give it a moment");
+    p.tarea.dejar("begun again");
+    await p.tarea.hecha;
   }
 
   /** Full, and somebody new is at the door: an agent that never had any money, and whose addresses are no longer good for
@@ -362,16 +424,26 @@ export class Personas {
   }
 
   // ----- money that comes in
-  /** An address to send money to: USDC or USDT on BNB Chain, or ZEC, which arrives as USDC. The same one while it is good. */
+  /** An address to send money to: USDC or USDT on BNB Chain, or ZEC, which arrives as USDC. The same one while it is good.
+   * With `para`, the one that the money of that loan comes back by: two loans that used the same one would be somebody's. */
   async ingresar(p, m) {
-    const de = String(m.de ?? "usdc").toLowerCase(), t = this.ahora();
+    const de = String(m.de ?? "usdc").toLowerCase(), t = this.ahora(), para = m.para ? this.suyo(p, m.para).mercado : null;
     if (!["usdc", "usdt", "zec"].includes(de)) throw new Aviso("USDC, USDT or ZEC");
-    const ruta = join(p.carpeta, "depositos.json"), hechos = leerDepositos(ruta);
-    if (hechos.some((d) => d.moneda.toLowerCase() === de && d.estado === "PENDING_DEPOSIT" && !d.visto && Date.parse(d.caduca) - t > 2 * HORA)) return;
-    if (hechos.filter((d) => t - Date.parse(d.creado) < DIA).length >= 12) throw new Aviso("that is a lot of addresses for a day. Use one of those you have");
+    const ruta = join(p.carpeta, "depositos.json"), hechos = leerDepositos(ruta), prometidos = new Set(this.leer(p, "planes.json", []).filter((x) => x.estado !== "quitado").map((x) => x.vuelve));
+    if (hechos.some((d) => d.moneda.toLowerCase() === de && (d.para ?? null) === para && d.estado === "PENDING_DEPOSIT" && !d.visto && !prometidos.has(d.direccion) && Date.parse(d.caduca) - t > (para ? PLAN_MAX_MS + HORA : 2 * HORA))) return;
+    if (hechos.filter((d) => t - Date.parse(d.creado) < DIA).length >= INGRESOS_DIA) throw new Aviso("that is a lot of addresses for a day. Use one of those you have");
     // USDT comes in as it is, and is changed inside (cuadrar)
-    await p.ag.deposito({ origen: de, destino: de === "usdt" ? "usdt" : "usdc" });
+    const { nota } = await p.ag.deposito({ origen: de, destino: de === "usdt" ? "usdt" : "usdc" });
+    if (para) guardarDepositos(ruta, leerDepositos(ruta).map((d) => (d.id === nota.id ? { ...d, para } : d)));
     p.depositos = 0;
+  }
+
+  /** The loan of that market, if it has an address of its own. */
+  suyo(p, mercado) {
+    const x = this.leer(p, "prestamos.json", []).find((y) => y.mercado === mercado);
+    if (!x) throw new Aviso("your agent knows nothing of that share");
+    if (x.prestatario === fichaDe(this.datos, p.h).wallet) throw new Aviso("that loan has no address of its own");
+    return x;
   }
 
   /** What NEAR says of the money that is on its way. Returns whether some has arrived. */
@@ -388,21 +460,97 @@ export class Personas {
     return llego;
   }
 
-  // ----- money that goes to their wallet
-  async mandar(p, m) {
-    const n = Number(m.cantidad), t = this.ahora();
+  // ----- money that goes to their wallet, or to the address of a loan
+  /** `a`: the market of that loan. Without it, to the wallet. Returns what has been noted down. */
+  async mandar(p, m, { mover = true } = {}) {
+    const a = m.a ? this.suyo(p, m.a).prestatario : null, n = Number(m.cantidad), t = this.ahora();
     if (!Number.isInteger(n / PASO) || n < PASO) throw new Aviso(`a round amount: ${PASO}, ${2 * PASO}, ${3 * PASO}… dollars. Those are the ones that look like anybody's`);
     if (n > PAGO_MAXIMO) throw new Aviso(`at most ${PAGO_MAXIMO} dollars at once: the rules you signed let ${REGLAS.alVez} through, with NEAR's fee inside`);
     const pagos = this.leer(p, "pagos.json", []), vivos = pagos.filter((x) => !["hecho", "fallido", "quitado"].includes(x.estado));
     if (vivos.length >= PAGOS_A_LA_VEZ) throw new Aviso("there are three on their way already");
     const { usdc, usdt } = await this.saldo(p, { yaMismo: true }), hay = Number(usdc) + Number(usdt) - vivos.reduce((s, x) => s + pide(Number(x.cantidad)) + (x.gas ? Number(PARA_GAS) : 0), 0);
     if (pide(n) + (m.gas ? Number(PARA_GAS) : 0) > hay) throw new Aviso(`there is less than that in your private balance: ${Math.max(0, Math.floor(hay * 100) / 100)} dollars${m.gas ? `, and ${PARA_GAS} of them become BNB for the gas` : ""}`);
-    const luego = m.cuando === "luego";
-    guardar(join(p.carpeta, "pagos.json"), [...pagos, {
-      id: randomBytes(9).toString("base64url"), cantidad: String(n), gas: m.gas === true, estado: "espera", pedido: new Date(t).toISOString(),
-      cuando: new Date(luego ? t + LUEGO.min + this.azar(0, LUEGO.max - LUEGO.min) : t).toISOString(), ...(luego ? { antes: new Date(t + LUEGO.max).toISOString() } : {}),
-    }].slice(-40));
+    const luego = m.cuando === "luego", x = {
+      id: randomBytes(9).toString("base64url"), cantidad: String(n), gas: m.gas === true, ...(a ? { a } : {}), estado: "espera", pedido: new Date(t).toISOString(), ...this.cuando(luego, t),
+    };
+    guardar(join(p.carpeta, "pagos.json"), [...pagos, x].slice(-40));
+    if (!luego && mover) this.mover(p);
+    return x;
+  }
+
+  /** When something is done: now, or at a moment that nobody chose. */
+  cuando(luego, t) {
+    return { cuando: new Date(luego ? t + LUEGO.min + this.azar(0, LUEGO.max - LUEGO.min) : t).toISOString(), ...(luego ? { antes: new Date(t + LUEGO.max).toISOString() } : {}) };
+  }
+
+  /**
+   * Something signed beforehand at the address of a loan (planes.mjs), to send when the money is there. `cantidad`: the
+   * dollars that go there first, from the confidential balance, with `gas` if it has none yet; 0 if it needs nothing.
+   * `vuelve`: the address by which its money comes back. `sin`: one that hasn't begun is forgotten.
+   */
+  async planear(p, m) {
+    const ruta = join(p.carpeta, "planes.json"), lista = this.leer(p, "planes.json", []), t = this.ahora();
+    if (m.sin) {
+      const x = lista.find((y) => y.id === m.sin), pagos = this.leer(p, "pagos.json", []), y = x?.pago && pagos.find((z) => z.id === x.pago);
+      if (!x || x.estado !== "espera" || x.enviada) throw new Aviso("that one is on its way already");
+      if (y && y.estado === "espera" && !y.ops) { y.estado = "quitado"; guardar(join(p.carpeta, "pagos.json"), pagos); } else if (y && !acabado(y)) throw new Aviso("its money is on its way already");
+      x.estado = "quitado";
+      delete x.cruda;
+      return guardar(ruta, lista);
+    }
+    const x = this.suyo(p, m.mercado), hasta = Date.parse(m.hasta), luego = m.cuando === "luego";
+    if (!(m.que in QUE)) throw new Aviso("that isn't one of the things that are done here");
+    const f = leerFirmada(m.cruda, { de: x.prestatario, cadena: BigInt(process.env.SHIELD_CADENA ?? 56) });
+    if (!(hasta > t + MINUTO) || hasta > t + PLAN_MAX_MS) throw new Aviso("it has to say until when it is good, and not for more than some hours");
+    if (lista.some((y) => y.mercado === x.mercado && !acabado(y))) throw new Aviso("there is something else going on with that loan: it ends first");
+    if (lista.filter((y) => !acabado(y)).length >= PLANES_A_LA_VEZ) throw new Aviso("there are several things on their way already: let them end");
+    const vuelve = m.vuelve ? leerDepositos(join(p.carpeta, "depositos.json")).find((d) => d.direccion === m.vuelve && d.para === x.mercado) : null;
+    // the page says where it comes back to, and it is looked at here, with all the rest: money that went anywhere else would
+    // be lost to them
+    const paga = revisarPasos(f.data, { de: x.prestatario, mercado: x.mercado, token: MERCADOS.find((y) => y.mercado === x.mercado).token, vuelve: vuelve?.direccion });
+    if (m.vuelve && !(vuelve && paga)) throw new Aviso("that isn't the address by which the money of this loan comes back");
+    const pago = Number(m.cantidad) > 0 ? await this.mandar(p, { cantidad: m.cantidad, gas: m.gas, cuando: m.cuando, a: x.mercado }, { mover: false }) : null;
+    guardar(ruta, [...this.leer(p, "planes.json", []).filter((y) => y.estado !== "quitado"), {
+      id: nombrePlan(m.cruda), que: m.que, mercado: x.mercado, de: x.prestatario, cruda: m.cruda, hash: hashDe(m.cruda), ...(vuelve ? { vuelve: vuelve.direccion } : {}), ...(pago ? { pago: pago.id, trae: pago.cantidad, cuando: pago.cuando, ...(pago.antes ? { antes: pago.antes } : {}) } : this.cuando(luego, t)),
+      estado: "espera", pedido: new Date(t).toISOString(), hasta: new Date(hasta).toISOString(),
+    }].slice(-30));
+    // the page only asks the chain about the addresses that have been used
+    guardar(join(p.carpeta, "usadas.json"), [...new Set([...this.leer(p, "usadas.json", []), x.mercado])]);
     if (!luego) this.mover(p);
+  }
+
+  /** What was left signed, once its money is at its address. Whoever borrows has their agent behind it from then on. */
+  async seguirPlanes(p) {
+    const ruta = join(p.carpeta, "planes.json"), lista = () => leer(ruta, []);
+    for (const { id } of lista().filter((x) => this.tocaPlan(p, x, this.ahora()))) {
+      const x = lista().find((y) => y.id === id), anotar = () => guardar(ruta, lista().map((z) => (z.id === id ? x : z)));
+      if (!x || acabado(x)) continue;
+      const y = x.pago && this.leer(p, "pagos.json", []).find((z) => z.id === x.pago);
+      if (x.pago && y?.estado !== "hecho") {
+        if (!y || acabado(y)) { Object.assign(x, { estado: "fallido", fallo: y?.fallo ?? "its money never left" }); delete x.cruda; anotar(); }
+        continue;
+      }
+      try {
+        Object.assign(x, await this.planes.avanzar(x, { pagado: y ? Date.parse(y.hecho) : null, anotar }));
+      } catch (e) {
+        Object.assign(x, { fallo: describirError(e), tras: this.ahora() + 10_000 });
+      }
+      if (x.estado === "hecho") {
+        if (QUE[x.que] !== null) this.vigilar(p, { mercado: x.mercado, si: QUE[x.que] });
+        p.depositos = 0; // its money is on its way back
+      }
+      // once it is over nobody keeps what was signed: it could still be sent
+      if (acabado(x)) delete x.cruda;
+      anotar();
+    }
+  }
+
+  /** Whether it is the moment of something signed: its money has got there, or has ended badly. */
+  tocaPlan(p, x, t) {
+    if (acabado(x) || Date.parse(x.cuando) > t || x.tras > t) return false;
+    if (!x.pago) return true;
+    const y = this.leer(p, "pagos.json", []).find((z) => z.id === x.pago);
+    return !y || acabado(y);
   }
 
   /** Takes back one that has not begun. */
@@ -452,7 +600,7 @@ export class Personas {
 
   /** The BNB for the wallet's first transactions, and then the money. */
   async pagar(p, x, anota) {
-    const en = { x, anota }, { wallet } = fichaDe(this.datos, p.h), { agent_id } = p.ag.agente(), as = p.ag.asistente(), usdc = moneda("usdc");
+    const en = { x, anota }, wallet = x.a ?? fichaDe(this.datos, p.h).wallet, { agent_id } = p.ag.agente(), as = p.ag.asistente(), usdc = moneda("usdc");
     if (x.gas) {
       const amount = aAtomico(PARA_GAS, 18).toString();
       if (!x.ops?.cambio) {
@@ -509,12 +657,14 @@ export class Personas {
       anota();
       p.saldo = null;
     }
+    await this.seguirPlanes(p);
   }
 
   /** Whether something of somebody's has to move now. */
   toca(p, t) {
     if (p.ocupada) return false;
     if (this.leer(p, "pagos.json", []).some((x) => ["espera", "enviando"].includes(x.estado) && Date.parse(x.cuando) <= t && !(x.tras > t))) return true;
+    if (this.leer(p, "planes.json", []).some((x) => this.tocaPlan(p, x, t))) return true;
     const llega = leerDepositos(join(p.carpeta, "depositos.json")).some((d) => !terminado(d)) || Number(p.saldo?.usdt ?? 0) >= POR_CUADRAR;
     return llega && t - p.depositos > (t - p.visto < ATENTA_MS ? 10_000 : 10 * MINUTO);
   }
@@ -578,11 +728,8 @@ export class Personas {
    * that was cut halfway goes on by itself, to where it was going, unless they leave it (`dejar`). And one that nobody has
    * signed, because the phone closed it or the page was loaded again, gives way to what they ask for now. */
   async salir(p, m) {
-    if (p.tarea && !p.tarea.fin) {
-      if (!p.tarea.pide) throw new Aviso("your agent is still at the last thing you asked for: give it a moment");
-      p.tarea.dejar("begun again");
-      await p.tarea.hecha;
-    }
+    if (m.cantidad !== undefined && !(typeof m.cantidad === "string" && /^\d{1,6}(\.\d{1,2})?$/.test(m.cantidad))) throw new Aviso("that isn't an amount");
+    await this.otraTarea(p);
     const tarea = (p.tarea = new Tarea("salir"));
     const ag = new AgenteDe({ api: this.api(), datos: p.carpeta, tarea });
     const r = new SalidaDe({ ag, datos: p.carpeta, decir: () => {} });
@@ -602,7 +749,7 @@ export class Personas {
     await this.seguirIngresos(p);
     const s = await this.saldo(p, { yaMismo: true });
     if (Number(s.usdc) + Number(s.usdt) >= 1) throw new Aviso("there is money in your private balance: take it out first");
-    if (p.ocupada || this.leer(p, "pagos.json", []).some((x) => ["espera", "enviando"].includes(x.estado)) || leerDepositos(join(p.carpeta, "depositos.json")).some((d) => !terminado(d) && (d.visto || d.estado !== "PENDING_DEPOSIT"))) throw new Aviso("some money is still on its way");
+    if (p.ocupada || this.leer(p, "pagos.json", []).some((x) => ["espera", "enviando"].includes(x.estado)) || this.leer(p, "planes.json", []).some((x) => !acabado(x)) || leerDepositos(join(p.carpeta, "depositos.json")).some((d) => !terminado(d) && (d.visto || d.estado !== "PENDING_DEPOSIT"))) throw new Aviso("some money is still on its way");
     await this.borrar(p);
     sesion.huella = null;
   }

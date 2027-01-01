@@ -39,7 +39,7 @@ Where a loan is expensive, paying early is worth more, and Shield is worth less.
 
 Whoever wants your shares at a discount. The loan is public, so a reserve in the open says all the rest: how much you have, how far you can hold and when it runs out. The loans without one are the ones to wait for, and for the others there is a price to reach.
 
-It also tells everybody else how much money you keep, for ever, next to the address that borrowed. With [an agent of your own](NEAR.md#an-agent-for-each-person) nobody can tell whose the loan is either.
+It also tells everybody else how much money you keep, for ever, next to the address that borrowed. In the app nobody can tell [whose the loan is](NEAR.md#a-loan-with-no-name) either, or which others are yours. How much it is and where it breaks can't be hidden: on Lista that is public.
 
 And hidden, it does something for those who have none: any loan on Lista might have one.
 
@@ -67,7 +67,7 @@ While that lasts nothing leaves the reserve, and Shield tries again every minute
 ## 7. What could you do with my money?
 
 - **Switch the machine off.** Your loan would have no guard until it was on again. Your money would stay where it is.
-- **Not take it.** Your agent may pay your own wallet and the vaults of your loans, and nobody else. Your passkey signed that, and it is NEAR Intents that holds the agent to it, not us. [Try to break it](https://shield.h10xindex.xyz/near.html).
+- **Not take it.** Your agent may pay your own wallet, your loans' addresses and their vaults, and nobody else. What you sign for later it can send or not: it can't change it. Your passkey signed that, and it is NEAR Intents that holds the agent to it, not us. [Try to break it](https://shield.h10xindex.xyz/near.html).
 - **Look, if we changed the code.** Our server's key can allow another version of [the enclave](ENCLAVE.md#what-it-doesnt-prove), with a transaction that everyone can see. It couldn't pay anybody else either, but it could read what you have. Your browser checks which code is running each time it opens your agent.
 
 NEAR Intents' own operators can read a reserve. Confidential Intents decides who gets access, and it isn't cryptography.

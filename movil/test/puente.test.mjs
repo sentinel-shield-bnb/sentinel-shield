@@ -1,5 +1,6 @@
 // What the page can ask of the app, and what it can't.
 import assert from "node:assert/strict";
+import { L } from "./sitio.mjs";
 import { test } from "node:test";
 import { adonde, delSitio, entender, respuesta, suceso } from "../src/nucleo/puente.ts";
 
@@ -18,10 +19,15 @@ test("only Shield's own pages are inside, and only they are listened to", () => 
 
 test("a transaction comes with all its numbers, or it doesn't come", () => {
   const r = m({ op: "firmar", tx: TX, nota: "Buy\u202e a share\n" });
-  assert.deepEqual(r, { id: 7, op: "firmar", nota: "Buy  a share", tx: { cadena: 56, nonce: 5n, precioGas: 50_000_000n, gas: 210_000n, a: TX.a, valor: 0n, datos: "0x1234abcd" } });
+  assert.deepEqual(r, { id: 7, op: "firmar", nota: "Buy  a share", cuenta: 0, tx: { cadena: 56, nonce: 5n, precioGas: 50_000_000n, gas: 210_000n, a: TX.a, valor: 0n, datos: "0x1234abcd" } });
   const mal = [{ a: "0x12" }, { a: TX.a.replace("8F73", "8f73") }, { datos: "0x123" }, { datos: "hola" }, { datos: "0x" + "00".repeat(10_001) }, { nonce: 5 }, { nonce: "-1" }, { gas: "1e9" }, { gas: "40000000" }, { valor: "" }, { precioGas: "9".repeat(79) },
     { gas: "5000000", precioGas: "5000000000" }]; // 0.025 BNB of fees: nobody would want that
   for (const x of mal) assert.throws(() => m({ op: "firmar", tx: { ...TX, ...x } }), (e) => e.id === 7, JSON.stringify(x));
+  // from the address of a loan, that acts as the one contract that the app hands addresses over to
+  const suya = m({ op: "firmar", cuenta: 3, tx: { ...TX, delega: L.DELEGADO } });
+  assert.deepEqual([suya.cuenta, suya.tx.delega], [3, L.DELEGADO.toLowerCase()]);
+  for (const cuenta of [-1, 9, 1.5, "1", null]) assert.throws(() => m({ op: "firmar", tx: TX, cuenta }), /no such address/);
+  for (const delega of [TX.a, "0x", 1, {}]) assert.throws(() => m({ op: "firmar", tx: { ...TX, delega } }), /doesn't know/);
   assert.throws(() => m({ op: "firmar" }));
 });
 

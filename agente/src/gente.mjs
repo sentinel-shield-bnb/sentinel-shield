@@ -26,7 +26,8 @@ export function guardar(ruta, valor) {
 
 const raiz = (datos) => join(datos, "personas");
 export const carpetaDe = (datos, h) => join(raiz(datos), h);
-/** Who somebody is, by their passkey: {huella, wallet, agente, creada, estado}, or null. */
+/** Who somebody is, by their passkey: {huella, wallet, suyas, agente, creada, estado}, or null. `suyas`: the address of each
+ * of their loans, by its market; agents of before 0.28 have none, and borrow from the wallet. */
 export const fichaDe = (datos, h) => (HUELLA.test(String(h)) ? leer(join(carpetaDe(datos, h), "persona.json"), null) : null);
 const todas = (datos) => (existsSync(raiz(datos)) ? readdirSync(raiz(datos)) : []).filter((h) => HUELLA.test(h));
 /** Everybody who has an agent here. */
@@ -74,6 +75,8 @@ export class AgenteDe extends Agente {
   constructor({ tarea = null, ...o }) {
     super({ tee: true, io: { decir: () => {}, preguntar: async (t) => (tarea ? tarea.pedir({ pregunta: String(t).trim() }) : "no") }, ...o });
     this.tarea = tarea;
+    /** What is being signed now and isn't written down yet: {suyas: [address], prestamos}. */
+    this.nuevas = null;
   }
 
   pedirFirma(generado, lineas, extra) {
@@ -82,13 +85,14 @@ export class AgenteDe extends Agente {
   }
 
   /**
-   * Whatever is being changed in its rules, they never let it pay anybody but its owner's wallet, the vaults of their
-   * loans and, if they are leaving, the address that they are leaving to. The page works out each vault again.
+   * Whatever is being changed in its rules, they never let it pay anybody but its owner's wallet, the addresses of their
+   * loans, the vaults of those and, if they are leaving, the address that they are leaving to. The page works out each vault
+   * again.
    */
   async firmarPolitica(politica, extra = [], vaults = [], enlace = {}) {
-    const { wallet } = leer(this.ruta("persona.json"), {}), prestamos = leer(this.ruta("prestamos.json"), []);
+    const { wallet, suyas: direcciones = {} } = leer(this.ruta("persona.json"), {}), prestamos = [...leer(this.ruta("prestamos.json"), []), ...(this.nuevas?.prestamos ?? [])];
     const suyas = prestamos.flatMap((x) => [x, ...(x.reserva ?? []), ...(x.gastados ?? [])].map((v) => ({ v: v.vault, mercado: x.mercado, prestatario: x.prestatario, dueno: x.dueno, nonce: v.nonce, reglas: v.estrategia, fabrica: v.fabrica })));
-    const si = new Set([wallet, ...suyas.map((x) => x.v)].map((a) => String(a).toLowerCase())), { sal } = enlace;
+    const si = new Set([wallet, ...Object.values(direcciones), ...(this.nuevas?.suyas ?? []), ...suyas.map((x) => x.v)].map((a) => String(a).toLowerCase())), { sal } = enlace;
     const list = politica.destinations.list.filter((d) => si.has(d.address.toLowerCase()) || (sal && d.chain === sal.chain && d.address === sal.address)), hay = new Set(list.map((d) => d.address.toLowerCase()));
     return super.firmarPolitica({ ...politica, destinations: { mode: "only", list } }, extra, suyas.filter((x) => hay.has(x.v.toLowerCase())), enlace);
   }

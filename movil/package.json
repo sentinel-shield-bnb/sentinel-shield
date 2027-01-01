@@ -9,7 +9,7 @@
     "start": "expo start",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.mjs",
-    "bundle": "expo export --platform all --output-dir dist"
+    "bundle": "expo export --platform ios --platform android --output-dir dist"
   },
   "dependencies": {
     "@noble/curves": "2.4.0",

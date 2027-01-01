@@ -15,6 +15,9 @@ export type Cartera = {
   /** Whether the system itself asks for Face ID before giving its key. */
   cara: boolean;
   creada: number;
+  /** The addresses of its loans, one for each share (nucleo/llaves.ts). Written down so that nobody waits for them to be
+   * worked out; the wallets of version 1.0 don't have them yet. */
+  suyas?: string[];
 };
 export type Lista = { v: 1; elegida: string | null; carteras: Cartera[] };
 

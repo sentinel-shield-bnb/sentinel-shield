@@ -2,6 +2,23 @@
 
 What changed in each version of Shield.
 
+## 0.28.0 (1 Jan 2027)
+
+In the app, nothing on BNB Chain says whose a loan is, or who buys a share. That is how it starts, without having to ask for it.
+
+- One signature opens a loan with no name on it. Each loan lives at an address of its own, that comes out of the same twelve words and that nothing on BNB Chain ties to the wallet, or to the other loans. Buying the share, locking it, borrowing and sending the dollars back to the hidden balance is a single transaction: all of it is done, or nothing is. So is the way back: the debt paid, the shares out and sold, and the money hidden again. [How it works](docs/NEAR.md#a-loan-with-no-name).
+- The phone can be off. The agent keeps what was signed, pays that address from the confidential balance and sends it through the Nym mixnet, now or at a random moment of the next six hours. It reads every step first, and takes nothing that would send money to anybody else. It can't change a letter of it, and it forgets it once it is over.
+- The app reads each of those transactions by itself, and shows all of its steps on one sheet before signing. It also signs for the address of a loan only what that address does by itself, and only with the contract that is used for it, `Simple7702Account`, by the authors of ERC-4337.
+- The wallet says how much is hidden, how much is in sight of everybody with no name on it, and how much is in sight with yours. Each loan says what everybody sees of it, and what nobody does.
+- Swap buys and sells with no name on it too. Everything can still be done from the wallet, in sight: it is one tap away, and it says so.
+- Anybody can be paid from the hidden balance, with all of it or a part: they can't tell who paid them. Until now it could only leave whole.
+- Nothing is bought there while both exchanges ask 4.5% more for a share than what Lista says it is worth, as it happened with Google's on 28 December. The app says so.
+- Receive starts with the hidden balance, from an exchange or as shielded ZEC, and the wallet's own address comes after it.
+- Whoever had an agent before gives each loan an address of its own with one signature. The loans that it is looking after stay where they are until they are paid back. A new agent, made by somebody who already has a loan in their wallet, stands behind that one too.
+- What this doesn't hide is written down ([R28](docs/THREAT_MODEL.md#7-residual-risks)): on Lista, how much a loan is and where it breaks are always public.
+- For whoever has the app of before, or uses a browser, everything stays as it was.
+- GitHub runs the contracts' tests again. With 0.27.0 our number had been written over that of one of Hardhat's packages, which happened to be the same, and it couldn't be installed.
+
 ## 0.27.0 (1 Jan 2027)
 
 What its owner found in the app after using it with real money on an iPhone for two days, and the website around it.

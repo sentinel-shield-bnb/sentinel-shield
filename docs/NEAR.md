@@ -33,7 +33,7 @@ Hiding what defends a loan leaves something else in the open: whose loan it is. 
 1. **In.** They send USDC or USDT from an exchange, or shielded ZEC, to an address of NEAR Intents. It waits in their agent's confidential balance.
 2. **To the wallet.** The agent sends part of it to the wallet that will borrow, with the BNB it needs for the gas. The amount is round, and it goes now or at a random moment in the next six hours. That wallet has never been used, and all that BNB Chain shows of its past is a payment of NEAR Intents'.
 3. **Behind the loan.** With that money they buy a tokenized share and borrow against it on Lista. What stayed in the balance defends the loan, as our reserve defends ours: same rules, same kind of vault, same proof.
-4. **Out.** Back to the balance, and from there to any address, one of Zcash included.
+4. **Out.** Back to the balance, and from there to any address, one of Zcash included. All of it or a part: whoever is paid like this can't tell who paid them.
 
 Everyone can see that loan. Nobody can see whose it is, nor its Shield.
 
@@ -52,17 +52,37 @@ Everyone can see that loan. Nobody can see whose it is, nor its Shield.
   "max_actions_per_hour": 20,
   "destinations": {
     "mode": "only",
-    "list": ["their own wallet", "16 sealed vaults: two for each of the eight shares that Lista lends USDC against"]
+    "list": ["their own wallet", "the address of each of their loans, one for each of the eight shares that Lista lends USDC against", "16 sealed vaults: two for each of those loans"]
   },
   "budget": { "daily_usd": "300" }
 }
 ```
 
-- **We can't touch it.** The agent can pay its owner's wallet and the vaults of its owner's loans. We run it and we aren't on that list.
+- **We can't touch it.** The agent can pay its owner's wallet, the addresses of its owner's loans and their vaults. We run it and we aren't on that list.
 - **We can't see it either, with the code that is published.** The agent works inside [the enclave](ENCLAVE.md), the page talks to it through a channel that only that passkey opens, and all that our own console says is how many people there are. Other code could look. We can allow it, with [a transaction that everyone can see](ENCLAVE.md#what-it-doesnt-prove), and the page checks which one is running before it opens the agent.
 - **The phone checks before it signs.** The page works out the rules, their hash and the address of each vault again, and stops if the agent could pay anybody else ([`privado.js`](../web/privado.js), [`reto.js`](../web/reto.js)). To leave, it takes only the address that was typed, letter by letter.
-- **What NEAR Intents sees.** Which balance pays which wallet. It hides it from everyone else. The hour and the amount can still give a payment away to whoever looks at all of them, which is why amounts are round and «later» is there.
-- **It is new and small.** Up to 25 people, 100 dollars at once. [What still has to be trusted](THREAT_MODEL.md#7-residual-risks) is in R26 and R27.
+- **What NEAR Intents sees.** Which balance pays which address. It hides it from everyone else. The hour and the amount can still give a payment away to whoever looks at all of them, which is why amounts are round and «later» is there.
+- **It is new and small.** Up to 25 people, 100 dollars at once. [What still has to be trusted](THREAT_MODEL.md#7-residual-risks) is in R26, R27 and R28.
+
+## A loan with no name
+
+In [the app for phones](https://shield.h10xindex.xyz/get) the wallet isn't even in the middle, since v0.28. What somebody has is in one of three places: **hidden**, in their confidential balance; **with no name on it**, where everybody sees it and nobody knows whose it is; or **in sight**, in the wallet.
+
+Each loan lives at an address of its own. It comes out of the same twelve words as the wallet, and nothing on BNB Chain ties it to the wallet, or to their other loans. It takes one signature:
+
+1. **The phone writes one transaction and signs it.** It has all of the steps: buy the share, lock it at Lista, borrow, and send the dollars straight to a one-time address of NEAR Intents that leads back to the hidden balance. All of it is done, or nothing is. That is what [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702) is for: the address acts as [`Simple7702Account`](https://github.com/eth-infinitism/account-abstraction/releases/tag/v0.8.0), by the authors of ERC-4337, which does what the address itself orders and nobody else. The app reads every step by itself, and shows them before it signs.
+2. **The agent reads it too, and pays.** It takes nothing that would send money anywhere but to that address and to their own balance. Then NEAR Intents sends that address a round amount of dollars, and a little BNB the first time, and the agent sends the transaction through [the mixnet](NYM.md): now, or at a random moment of the next six hours, with the phone off. It can't change a letter of it, since it would no longer be signed.
+3. **From then on it defends that loan,** with what is hidden.
+
+The way back is one transaction too: the debt paid, the shares out of Lista and sold, and one payment to the hidden balance, by another one-time address. And so is only buying a share, selling it, borrowing more or paying a part ([`sinnombre.js`](../web/sinnombre.js), [`planes.mjs`](../agente/src/planes.mjs)).
+
+| | Everybody sees | Nobody sees |
+| --- | --- | --- |
+| The money that goes in | NEAR Intents pays a round amount to an address with no history | Whose it is |
+| The loan | How much it is, and the price where it breaks | That it is theirs, which others are, and what stands behind it |
+| The dollars borrowed | They go to an address of NEAR Intents | Where they go from there |
+
+How much a loan is can't be hidden on Lista, which is a public contract. What can be hidden is everything that the amount says about a person: a loan that could be anybody's, next to others that could be anybody's, doesn't say what somebody owes, or what they have. [What can still be guessed](THREAT_MODEL.md#7-residual-risks) is in R28.
 
 ## The flow
 
@@ -175,7 +195,7 @@ Shield uses NEAR's official [Agent API](https://docs.near-intents.org/integratio
 | Paying a vault from the confidential balance | `withdraw`, with an idempotency key and the decision's hash | Each rescue |
 | Trying to pay a stranger | The same `withdraw`, with the same key | Each time a visitor talks the AI into it, or presses the button |
 | Making an agent for somebody else, and changing its rules when they leave | `generateIntent` with their passkey as the owner and a key of the enclave as the first grant, `submitIntent` | Once, and once more for each address they leave to |
-| Filling their balance, sending money to their wallet, and its gas | `deposit`; `swap` of some dollars into BNB; `withdraw`, to the wallet they signed | When they ask, or at the moment that was drawn |
+| Filling their balance, sending money to their wallet or to the address of a loan, its gas, and bringing it back | `deposit`, a new address for each way back; `swap` of some dollars into BNB; `withdraw`, to the addresses they signed | When they ask, or at the moment that was drawn |
 | The receipt and its place in the log | `getReceipt`, `getOperationProof` | After each payment |
 
 The way out uses it too: the reserve [leaves as shielded ZEC](ZEC.md#the-way-back), with the change made inside the confidential balance.

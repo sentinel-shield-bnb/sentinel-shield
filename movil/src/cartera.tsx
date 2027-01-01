@@ -5,7 +5,7 @@ import { AppState } from "react-native";
 import { getRandomBytes } from "expo-crypto";
 import { mirarCara } from "./ayudas";
 import { borrarSecreto, guardarLista, guardarSecreto, leerLista, leerSecreto, type Cartera, type Lista } from "./guardado";
-import { direccionDe, palabrasNuevas, secretoDeClave, secretoDePalabras, type Secreto } from "./nucleo/llaves.ts";
+import { claveDe, direccionDe, palabrasNuevas, ramaDe, secretoDeClave, secretoDePalabras, suyasDe, type Secreto } from "./nucleo/llaves.ts";
 import { aHex } from "./nucleo/octetos.ts";
 import { firmarReto, pasaporteDe, type Firma, type Pasaporte } from "./nucleo/pasaporte.ts";
 import { firmar as firmarTx, type Transaccion } from "./nucleo/transaccion.ts";
@@ -28,7 +28,10 @@ type Contexto = {
   nombrar: (id: string, nombre: string) => Promise<void>; anotarApuntada: (id: string) => Promise<void>;
   /** The secret, to be seen by its owner: it always asks for Face ID. */
   secreto: (id: string, para: string) => Promise<Secreto>;
-  firmar: (t: Transaccion) => Promise<{ cruda: string; hash: string }>;
+  /** `cuenta`: 0, the wallet's own; from 1 on, the address of each loan. */
+  firmar: (t: Transaccion, cuenta?: number) => Promise<{ cruda: string; hash: string }>;
+  /** The addresses of the loans of the wallet that is open. */
+  suyas: () => Promise<string[]>;
   firmarReto: (reto: Uint8Array) => Promise<Firma>;
   /** Waits until the wallet is open, if it isn't. */
   espera: () => Promise<Cartera>;
@@ -44,13 +47,13 @@ export function CarteraProvider({ children }: { children: React.ReactNode }) {
   const [estado, setEstado] = useState<Estado>("leyendo");
   const [lista, setLista] = useState<Lista>({ v: 1, elegida: null, carteras: [] });
   const viva = useRef(lista);
-  const llave = useRef<{ id: string; clave: string; pasaporte: Pasaporte | null } | null>(null);
+  const llave = useRef<{ id: string; secreto: Secreto; pasaporte: Pasaporte | null } | null>(null);
   const esperan = useRef<((c: Cartera) => void)[]>([]);
   const actual = lista.carteras.find((c) => c.id === lista.elegida) ?? null;
 
   const poner = useCallback(async (l: Lista) => { viva.current = l; setLista(l); await guardarLista(l); }, []);
-  const abierta = useCallback((id: string, clave: string) => {
-    llave.current = { id, clave, pasaporte: null };
+  const abierta = useCallback((id: string, secreto: Secreto) => {
+    llave.current = { id, secreto, pasaporte: null };
     setEstado("abierta");
     const c = viva.current.carteras.find((x) => x.id === id);
     if (c) for (const f of esperan.current.splice(0)) f(c);
@@ -73,9 +76,9 @@ export function CarteraProvider({ children }: { children: React.ReactNode }) {
     const direccion = direccionDe(s.clave), l = viva.current, ya = l.carteras.find((c) => c.direccion === direccion);
     const id = ya?.id ?? aHex(getRandomBytes(8)), p = pasaporteDe(s.clave);
     const cara = await guardarSecreto(id, s);
-    const c: Cartera = { ...(ya ?? { nombre: enNombre(nombre, l.carteras.length), apuntada: false, creada: Date.now() }), id, direccion, cara, conPalabras: !!s.palabras, pasaporte: { id: p.id, publica: p.publica } };
+    const c: Cartera = { ...(ya ?? { nombre: enNombre(nombre, l.carteras.length), apuntada: false, creada: Date.now() }), id, direccion, cara, conPalabras: !!s.palabras, pasaporte: { id: p.id, publica: p.publica }, suyas: suyasDe(ramaDe(s)) };
     await poner({ v: 1, elegida: id, carteras: ya ? l.carteras.map((x) => (x.id === id ? c : x)) : [...l.carteras, c] });
-    abierta(id, s.clave);
+    abierta(id, s);
     return c;
   }, [abierta, poner]);
 
@@ -90,7 +93,7 @@ export function CarteraProvider({ children }: { children: React.ReactNode }) {
   const abrir = useCallback(async () => {
     const l = viva.current, c = l.carteras.find((x) => x.id === l.elegida);
     if (!c) return;
-    if (llave.current?.id !== c.id) abierta(c.id, (await leer(c, "Open your wallet")).clave);
+    if (llave.current?.id !== c.id) abierta(c.id, await leer(c, "Open your wallet"));
     else setEstado("abierta");
   }, [abierta, leer]);
 
@@ -116,7 +119,7 @@ export function CarteraProvider({ children }: { children: React.ReactNode }) {
         if (!c || id === viva.current.elegida) return;
         const s = await leer(c, `Open ${c.nombre}`);
         await poner({ ...viva.current, elegida: id });
-        abierta(id, s.clave);
+        abierta(id, s);
       },
       async quitar(id) {
         await borrarSecreto(id);
@@ -131,8 +134,17 @@ export function CarteraProvider({ children }: { children: React.ReactNode }) {
         if (!c) throw new Error("that wallet isn't here");
         return leer(c, para);
       },
-      async firmar(t) { return firmarTx(t, (await mia()).clave); },
-      async firmarReto(reto) { const k = await mia(); k.pasaporte ??= pasaporteDe(k.clave); return firmarReto({ pasaporte: k.pasaporte, reto, rpId: RP_ID, origen: SITIO }); },
+      async firmar(t, cuenta = 0) { const { secreto: s } = await mia(); return firmarTx(t, cuenta ? claveDe((s.rama ??= ramaDe(s)), cuenta) : s.clave); },
+      async suyas() {
+        const c = await espera();
+        if (c.suyas) return c.suyas;
+        // a wallet of version 1.0: it takes a second, once
+        await respiro();
+        const { secreto: s } = await mia(), l = suyasDe((s.rama ??= ramaDe(s)));
+        await cambiar(c.id, { suyas: l });
+        return l;
+      },
+      async firmarReto(reto) { const k = await mia(); k.pasaporte ??= pasaporteDe(k.secreto.clave); return firmarReto({ pasaporte: k.pasaporte, reto, rpId: RP_ID, origen: SITIO }); },
     };
   }, [abierta, abrir, actual, cerrar, espera, estado, leer, lista, meter, poner]);
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;

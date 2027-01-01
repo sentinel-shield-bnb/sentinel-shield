@@ -91,5 +91,5 @@
   }
 
   // the app for phones (movil/): its rooms go over the dapp's, once all of it is here
-  if (document.documentElement && document.documentElement.dataset.movil && document.getElementById('app')) document.addEventListener('DOMContentLoaded', () => { const g = document.createElement('script'); g.src = 'movil.js'; document.head.append(g); });
+  if (document.documentElement && document.documentElement.dataset.movil && document.getElementById('app')) document.addEventListener('DOMContentLoaded', () => { for (const s of ['sinnombre.js', 'movil.js']) { const g = document.createElement('script'); g.src = s; g.async = false; document.head.append(g); } });
 })();

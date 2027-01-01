@@ -67,6 +67,71 @@ test("the exchanges: the way each currency takes, the price asked for and the sw
   for (const a of [...L.CASAS.flatMap((k) => [k.precios, k.router]), ...Object.values(L.DINERO).map((d) => d.token)]) assert.equal(getAddress(a), a, "checksummed");
 });
 
+// what is signed at the address of a loan, each word of it as the contracts read it
+const iLote = new Interface(["function executeBatch((address target,uint256 value,bytes data)[] calls)"]);
+const iTodo = new Interface([
+  `function supplyCollateral(${P} market,uint256 assets,address onBehalf,bytes data)`, `function borrow(${P} market,uint256 assets,uint256 shares,address onBehalf,address receiver)`,
+  `function repay(${P} market,uint256 assets,uint256 shares,address onBehalf,bytes data)`, `function withdrawCollateral(${P} market,uint256 assets,address onBehalf,address receiver)`,
+  "function approve(address spender,uint256 amount)", "function transfer(address to,uint256 amount)",
+  "function multicall(uint256 deadline,bytes[] data) payable returns (bytes[])", "function exactInput((bytes path,address recipient,uint256 amountIn,uint256 amountOutMinimum)) payable returns (uint256)",
+]);
+/** Each step, read back: [to, name, {its arguments}]. */
+const leidos = (pasos) => Array.from(iLote.decodeFunctionData("executeBatch", L.lote(pasos)).calls).map(({ target, value, data }) => {
+  assert.equal(value, 0n);
+  const x = iTodo.parseTransaction({ data });
+  if (x.name !== "multicall") return [target, x.name, x.args.toObject()];
+  assert.equal(x.args.data.length, 1);
+  return [target, "swap", { hasta: x.args.deadline, ...iTodo.decodeFunctionData("exactInput", x.args.data[0])[0].toObject() }];
+});
+
+test("several steps in one transaction: as ethers writes it, whatever there is in each", () => {
+  const pasos = [{ to: m.loan, data: "0x1234567890" }, { to: MOOLAH, data: "0x" + "ab".repeat(64), value: 7n }, { to: YO, data: "0x" }];
+  assert.equal(L.lote(pasos), iLote.encodeFunctionData("executeBatch", [pasos.map((x) => [x.to, x.value ?? 0n, x.data])]));
+  assert.equal(L.lote([]), iLote.encodeFunctionData("executeBatch", [[]]));
+  assert.equal(getAddress(L.DELEGADO), L.DELEGADO);
+});
+
+test("a loan at its own address: its dollars go straight to where they are hidden, and the way back is one payment", () => {
+  const q = L.enUna(MOOLAH), vuelve = "0x1111111111111111111111111111111111111111", [casa] = L.CASAS, r = L.ruta({ casa, accion: m.collateral, comision: 500, con: "USDC" }), v = L.ruta({ casa, accion: m.collateral, comision: 500, con: "USDC", vender: true }), hasta = 1_800_000_000;
+  const nada = { usdc: 0n, acciones: 0n, colateral: 0n, partes: 0n, deuda: 0n }, x = { m, yo: YO, vuelve, hasta };
+  const token = getAddress(m.collateral), cambio = (path, recipient, amountIn, amountOutMinimum) => ({ hasta: BigInt(hasta), path, recipient, amountIn, amountOutMinimum }), permiso = (spender, amount) => ({ spender, amount });
+  const quien = (l, k) => l.find((y) => y[1] === k)[2];
+  // opening: what is locked is the least that the swap gives, with what there was; and what is borrowed never touches the address
+  const abre = leidos(q.abrir({ ...x, n: 45n * E18, pido: 25n * E18, hay: { ...nada, acciones: 2n }, c: { casa, r, minimo: 300n } }));
+  assert.deepEqual(abre.map((y) => `${y[0] === token ? "share" : y[0] === m.loan ? "USDC" : y[0] === MOOLAH ? "Lista" : "exchange"} ${y[1]}`), ["USDC approve", "exchange swap", "share approve", "Lista supplyCollateral", "Lista borrow"]);
+  assert.deepEqual(abre[0][2], permiso(casa.router, 45n * E18));
+  assert.deepEqual(abre[1][2], cambio(r, YO, 45n * E18, 300n));
+  assert.deepEqual(abre[2][2], permiso(MOOLAH, 302n));
+  assert.deepEqual([quien(abre, "supplyCollateral").assets, quien(abre, "supplyCollateral").onBehalf], [302n, YO]);
+  assert.deepEqual([quien(abre, "borrow").assets, quien(abre, "borrow").shares, quien(abre, "borrow").onBehalf, quien(abre, "borrow").receiver], [25n * E18, 0n, YO, vuelve]);
+  // more of it, with nothing new to lock
+  assert.deepEqual(leidos(q.pedir({ ...x, dejo: 0n, pido: E18 })).map((y) => y[1]), ["borrow"]);
+  // closing: the whole debt by its shares, all the collateral, and one payment of what is sure to be there
+  const hay = { usdc: 30n * E18, acciones: 4n, colateral: 396n, partes: 777n, deuda: 25n * E18 }, paga = L.conIntereses(25n * E18), cierra = leidos(q.cerrar({ ...x, hay, c: { casa, r: v, minimo: 40n * E18 } }));
+  assert.ok(paga > 25n * E18 && paga < 25n * E18 + E18 / 10n);
+  assert.deepEqual(cierra.map((y) => y[1]), ["approve", "repay", "withdrawCollateral", "approve", "swap", "transfer"]);
+  assert.deepEqual(cierra[0][2], permiso(MOOLAH, paga));
+  assert.deepEqual([quien(cierra, "repay").assets, quien(cierra, "repay").shares, quien(cierra, "repay").onBehalf], [0n, 777n, YO]);
+  assert.deepEqual([quien(cierra, "withdrawCollateral").assets, quien(cierra, "withdrawCollateral").receiver], [396n, YO]);
+  assert.deepEqual(cierra[3][2], permiso(casa.router, 400n));
+  assert.deepEqual(cierra[4][2], cambio(v, YO, 400n, 40n * E18));
+  assert.deepEqual(cierra[5][2], { to: vuelve, amount: 70n * E18 - paga });
+  assert.equal(cierra.filter((y) => JSON.stringify(Object.values(y[2]), (_, z) => (typeof z === "bigint" ? `${z}` : z)).includes(vuelve)).length, 1, "that address takes one payment and no more");
+  // selling what isn't locked, keeping the shares, a part back and what was left there
+  assert.deepEqual(leidos(q.cerrar({ ...x, hay: { ...nada, acciones: 9n }, c: { casa, r: v, minimo: 5n } })).map((y) => [y[1], y[2].amount ?? y[2].amountIn]), [["approve", 9n], ["swap", 9n], ["transfer", 5n]]);
+  assert.deepEqual(leidos(q.librar({ ...x, hay })).map((y) => y[1]), ["approve", "repay", "withdrawCollateral"]);
+  assert.deepEqual(leidos(q.devolver({ ...x, n: 5n * E18 })).map((y) => [y[1], y[2].amount ?? y[2].assets]), [["approve", 5n * E18], ["repay", 5n * E18]]);
+  assert.deepEqual(leidos(q.guardar({ ...x, hay: { ...nada, usdc: 3n } })), [[m.loan, "transfer", { to: vuelve, amount: 3n }]]);
+});
+
+test("each share has the same number for ever: it is what finds somebody's loan from their words", () => {
+  const l = ["0x2c5ae93255b92d59b25cafc9d735eb4c7f45bf5701b4eb71513aa6f1bb4d1a45", "0x0f0b5f3b7b57e54b0cc23cff602a83ae1eb6080a0c6d7fb58e9523888b0fc17a", "0x7a65955ee178e358a5a28b5485be9d58ea6b2f8f3f211f961b8ce8fbf7d9728d", "0xb2417cd4f8b62a1a06f43efc0ec7f6c4c6cbe8db65b55717c066b29c96524006", "0x9986fc26a854d69991a695fadf6e6f93e49a39ea7d9528c7b12caf7a5da523da", "0x3af25f66f76bd1024a1d5165bef8a49c30d7c6ef1a2292821551a3adf998e387", "0xadaf17b1970910e49b5c0ec75fcea3ecd52e97de4ca90531b41e4c4cbaf60ba1", "0xe52b068bb5b6225de1800b434bdd465246faea79352000acad88bdff312eab95"];
+  assert.deepEqual(l.map(L.numeroDe), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(Object.values(L.DEFIENDE).slice(0, 8), ["Tesla", "NVIDIA", "Google", "Meta", "S&P 500", "Nasdaq 100", "Circle", "SpaceX"]);
+  assert.equal(L.numeroDe(l[1].toUpperCase().replace("0X", "0x")), 2);
+  assert.equal(L.numeroDe("0x00"), 0);
+});
+
 test("the gas that a transaction is signed with: some to spare, and what there is when there is little", () => {
   const precio = 50_000_000n, g = (gas, hay) => L.gasQueCabe({ precio, gas, hay });
   assert.deepEqual({ ...g(100_000n, E18) }, { precioGas: 55_000_000n, gas: 130_000n });

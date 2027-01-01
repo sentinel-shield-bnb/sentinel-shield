@@ -16,6 +16,12 @@ export const CASAS: Record<string, string> = {
 };
 /** Lista's lending contract. */
 export const LISTA = "0x8f73b65b4caaf64fba2af91cc5d4a2a1318e5d8c";
+/** What an address acts as to do several things in one transaction, in order and all or none of them (EIP-7702):
+ * Simple7702Account, by the people of ERC-4337. Only the address itself can order it anything. The app hands an address over
+ * to this one and to no other. */
+export const DELEGADO = "0x4cd241e8d1510e30b2076397afc7508ae59c66c9";
+/** How many loans have an address of their own. Each share keeps its number for ever (web/lista.js). */
+export const CUANTAS_SUYAS = 8;
 /** What Lista asks for a token's price in dollars: it answers for the tokens that Lista knows, and for no other. */
 export const ORACULO = "0xf3afd82a4071f272f403dc176916141f44e6c750";
 /** Where Lista's markets of shares take their price from. A market with another one could be anybody's, made to take what is

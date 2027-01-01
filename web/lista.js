@@ -30,7 +30,8 @@
   const aprobar = (token, quien, n) => ({ to: token, data: A.llamada('approve(address,uint256)', quien, n) });
   const lista = (moolah) => ({
     dejar: (m, n, de) => ({ to: moolah, data: A.llamada(`supplyCollateral(${P},uint256,address,bytes)`, params(m), n, de, 256n) + A.palabra(0n) }),
-    pedir: (m, n, de) => ({ to: moolah, data: A.llamada(`borrow(${P},uint256,uint256,address,address)`, params(m), n, 0n, de, de) }),
+    /** `para`: who gets the dollars, if it isn't the one who owes them. */
+    pedir: (m, n, de, para = de) => ({ to: moolah, data: A.llamada(`borrow(${P},uint256,uint256,address,address)`, params(m), n, 0n, de, para) }),
     /** `partes`: with the debt shares instead of an amount, nothing is left owing. */
     devolver: (m, { n = 0n, partes = 0n }, de) => ({ to: moolah, data: A.llamada(`repay(${P},uint256,uint256,address,bytes)`, params(m), n, partes, de, 288n) + A.palabra(0n) }),
     retirar: (m, n, de) => ({ to: moolah, data: A.llamada(`withdrawCollateral(${P},uint256,address,address)`, params(m), n, de, de) }),
@@ -90,6 +91,47 @@
     return { to: casa.router, value: valor, data: '0x' + A.selector('multicall(uint256,bytes[])') + A.palabra(BigInt(hasta)) + A.palabra(64n) + A.palabra(BigInt(partes.length)) + lugares + cuerpos.join('') };
   }
 
+  // ----- several steps in one transaction, at the address of a loan (sinnombre.js)
+  /** What that address acts as to do them in order, or none of them (EIP-7702): Simple7702Account, by the people of ERC-4337. */
+  const DELEGADO = '0x4Cd241E8d1510e30b2076397afc7508Ae59C66c9';
+  function lote(pasos) {
+    const cuerpos = pasos.map(({ to, data, value = 0n }) => A.palabra(to) + A.palabra(value) + A.palabra(96n) + octetos(data));
+    let sitio = 32n * BigInt(pasos.length);
+    const lugares = cuerpos.map((c) => { const x = A.palabra(sitio); sitio += BigInt(c.length / 2); return x; }).join('');
+    return '0x' + A.selector('executeBatch((address,uint256,bytes)[])') + A.palabra(32n) + A.palabra(BigInt(pasos.length)) + lugares + cuerpos.join('');
+  }
+  /** What a debt may have grown to by the time it is paid: what is let go of it. What isn't taken stays at the address. */
+  const conIntereses = (deuda) => (deuda * 1002n) / 1000n + 1n;
+  /**
+   * Everything that is done at the address of a loan, `yo`. Its dollars never stay there: they go straight to `vuelve`, an
+   * address of NEAR Intents' that is only for that, and from there to the confidential balance. `c`: how it is swapped
+   * ({casa, r, minimo}). `hay`: what the address has: {usdc, acciones, colateral, partes, deuda}.
+   */
+  const enUna = (moolah) => {
+    const q = lista(moolah);
+    return {
+      comprar: ({ m, yo, n, c, hasta }) => [aprobar(m.loan, c.casa.router, n), cambiar({ ...c, n, quien: yo, hasta })],
+      /** Against the shares that are there, `dejo` of them. */
+      pedir: ({ m, yo, vuelve, dejo, pido }) => [...(dejo ? [aprobar(m.collateral, moolah, dejo), q.dejar(m, dejo, yo)] : []), q.pedir(m, pido, yo, vuelve)],
+      /** Buys with `n`, locks the least that it will get and whatever there was, and borrows. */
+      abrir(x) { return [...this.comprar(x), ...this.pedir({ ...x, dejo: x.c.minimo + x.hay.acciones })]; },
+      vender: ({ m, vuelve, n, c, hasta }) => [aprobar(m.collateral, c.casa.router, n), cambiar({ ...c, n, quien: vuelve, hasta })],
+      /** Part of the debt, or all of it: then the shares come out of Lista too. */
+      devolver: ({ m, yo, n }) => [aprobar(m.loan, moolah, n), q.devolver(m, { n }, yo)],
+      librar: ({ m, yo, hay }) => [...(hay.partes ? [aprobar(m.loan, moolah, conIntereses(hay.deuda)), q.devolver(m, { partes: hay.partes }, yo)] : []), ...(hay.colateral ? [q.retirar(m, hay.colateral, yo)] : [])],
+      /** The whole way back: the debt paid, the shares out and sold, and the dollars where they came from. All of them in one
+       * payment, which is what that address takes: so it is what the sale will give at least, and some cents stay. */
+      cerrar(x) {
+        const { m, yo, vuelve, hay, c, hasta } = x, n = hay.colateral + hay.acciones;
+        return [...this.librar(x), aprobar(m.collateral, c.casa.router, n), cambiar({ ...c, n, quien: yo, hasta }), enviar(m.loan, vuelve, c.minimo + hay.usdc - (hay.partes ? conIntereses(hay.deuda) : 0n))];
+      },
+      guardar: ({ m, vuelve, hay }) => [enviar(m.loan, vuelve, hay.usdc)],
+    };
+  };
+  const enviar = (token, a, n) => ({ to: token, data: A.llamada('transfer(address,uint256)', a, n) });
+  /** The gas that each is signed with: some more than what it takes (docs/NEAR.md). What isn't used is given back. */
+  const GAS_DE = { buy: 750_000n, borrow: 950_000n, open: 1_400_000n, sell: 900_000n, repay: 550_000n, close: 1_500_000n, free: 800_000n, back: 200_000n };
+
   /**
    * The gas a transaction is signed with: a third more than what it is worked out to take, at a price a little over the
    * node's. BNB Chain wants all of it to be there beforehand, and gives back what isn't used. Whoever has little left can
@@ -121,7 +163,8 @@
   /**
    * Lista's markets that an agent can stand behind, the enclave's (agente/src/mesa.mjs): each share's, in USDC. They are also
    * the ones where somebody has put money to lend: of some hundred shares that Lista takes, most have a market and nobody
-   * who lends in it.
+   * who lends in it. The place of each is the number of the address where its loan lives (movil/src/nucleo/llaves.ts): a
+   * new one goes at the end, and none ever moves.
    */
   const DEFIENDE = {
     '0x2c5ae93255b92d59b25cafc9d735eb4c7f45bf5701b4eb71513aa6f1bb4d1a45': 'Tesla', '0x0f0b5f3b7b57e54b0cc23cff602a83ae1eb6080a0c6d7fb58e9523888b0fc17a': 'NVIDIA',
@@ -130,6 +173,8 @@
     '0xadaf17b1970910e49b5c0ec75fcea3ecd52e97de4ca90531b41e4c4cbaf60ba1': 'Circle', '0xe52b068bb5b6225de1800b434bdd465246faea79352000acad88bdff312eab95': 'SpaceX',
   };
   const defiende = (m) => !!m && String(m.id).toLowerCase() in DEFIENDE;
+  /** The number of its address, from 1 on. */
+  const numeroDe = (id) => Object.keys(DEFIENDE).indexOf(String(id).toLowerCase()) + 1;
   /** What to ask Lista to know how much is left to lend in each, and what it answers, in dollars. Null if it doesn't say. */
   const loQueQueda = (moolah, l) => l.map((m) => ({ to: moolah, data: A.llamada('market(bytes32)', m.id) }));
   const queda = (x) => { const w = x && x.ok && x.data.length > 2 ? A.palabras(x.data) : null; return w ? numero(w[0] > w[2] ? w[0] - w[2] : 0n) : null; };
@@ -177,5 +222,5 @@
     return m ? `The contract says no: ${m[1].trim()}.` : t.slice(0, 200) || 'It did not work, and nobody says why.';
   }
 
-  global.shieldLista = { CASAS, DINERO, params, aprobar, lista, ruta, cuanto, caminos, caminosEntre, distancia, mejor, cambiar, gasQueCabe, conMayusculas, saldo, permiso, numero, atomico, mercados, DEFIENDE, defiende, loQueQueda, queda, POCO, cuentas, porque };
+  global.shieldLista = { DELEGADO, GAS_DE, lote, enUna, enviar, conIntereses, numeroDe, CASAS, DINERO, params, aprobar, lista, ruta, cuanto, caminos, caminosEntre, distancia, mejor, cambiar, gasQueCabe, conMayusculas, saldo, permiso, numero, atomico, mercados, DEFIENDE, defiende, loQueQueda, queda, POCO, cuentas, porque };
 })(typeof window !== 'undefined' ? window : globalThis);

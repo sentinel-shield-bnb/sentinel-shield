@@ -176,7 +176,9 @@ export class ApiFalsa {
         if (!h["idempotency-key"]) return err(400, "validation_failed", "request", "idempotency");
         const base = c.origin_asset === USDC_BASE;
         const zec = c.origin_asset === ZEC_ASSET;
-        const op = { id: this.id("op"), tipo: "deposit", status: "PENDING_DEPOSIT", agente: a.id, t: new Date().toISOString(), detalles: { action: "deposit", deposit_address: zec ? "t1KdMAE4XFqpQto2LdLpHssXJ3WoVvMxqka" : "0x" + "d".repeat(40), min_amount: zec ? "2000000" : base ? "1000000" : "1000000000000000000", expires_at: new Date(Date.now() + 3 * 86_400_000).toISOString(), refund_to: "x" } };
+        // each request has its own address, as NEAR's do
+        const cual = (this.direcciones = (this.direcciones ?? -1) + 1), suya = "0x" + (cual ? cual.toString(16).padStart(40, "d") : "d".repeat(40));
+        const op = { id: this.id("op"), tipo: "deposit", status: "PENDING_DEPOSIT", agente: a.id, t: new Date().toISOString(), detalles: { action: "deposit", deposit_address: zec ? "t1KdMAE4XFqpQto2LdLpHssXJ3WoVvMxqka" : suya, min_amount: zec ? "2000000" : base ? "1000000" : "1000000000000000000", expires_at: new Date(Date.now() + 3 * 86_400_000).toISOString(), refund_to: "x" } };
         this.ops.set(op.id, op);
         return { status: 202, cuerpo: this.estado(op) };
       }

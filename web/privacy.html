@@ -44,10 +44,11 @@
   <section>
     <h2>In BNB Chain</h2>
     <p>Whatever a wallet signs is public for ever: what it swaps, what it borrows, and what it sends. To read your balances and send what you sign, the app and the website ask public nodes of BNB Chain, run by others, who can see an address and the network address that asks. With an agent of your own, those questions can go through Shield's enclave and the Nym mixnet instead.</p>
+    <p>In the app each loan has an address of its own, that nothing on BNB Chain ties to your wallet. Everybody can see how much that loan is, and nobody can see that it is yours. All that the app asks about those addresses, and all that it sends from them, goes through the enclave and the mixnet.</p>
   </section>
   <section>
     <h2>In your agent</h2>
-    <p>If you make one, it lives in <a href="enclave.html">an enclave</a>: a sealed machine that proves which code it runs. There it keeps your wallet's address, the public half of your passkey, the addresses that money came in by, its payments and how your loans are, because it needs them to defend you. What you and it say to each other is encrypted for that machine. With the published code, we can't read any of it: all that we see is how many people have an agent.</p>
+    <p>If you make one, it lives in <a href="enclave.html">an enclave</a>: a sealed machine that proves which code it runs. There it keeps your wallet's address and those of your loans, the public half of your passkey, the addresses that money came in by, its payments and how your loans are, because it needs them to defend you. What you sign for later waits there too, and is erased once it is done. What you and it say to each other is encrypted for that machine. With the published code, we can't read any of it: all that we see is how many people have an agent.</p>
     <p>NEAR Intents holds the private balance. It knows how much there is and where it pays, and hides it from everybody else. You can erase everything about you from the enclave once your money is out, in «Take out».</p>
   </section>
   <section>

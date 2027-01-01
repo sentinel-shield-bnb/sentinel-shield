@@ -84,8 +84,8 @@
 
   <section id="use">
     <h2>Then use it yourself</h2>
-    <p class="intro">The same, with your own money, from an app for iPhone and Android. It makes you a wallet or opens the one you have, and its key never leaves the phone. Put money in, borrow against a tokenized stock on Lista, and put a Shield behind it. All of it on mainnet. On a computer, MetaMask does too.</p>
-    <p class="intro" data-gente="si" hidden>That wallet can have an agent of its own. The money comes in through NEAR Intents, from an exchange or as shielded ZEC, and nothing on BNB Chain says that the loan is yours. What stays hidden defends it. A loan you have already, taken with MetaMask or any other wallet, can have one too, and that wallet signs nothing.</p>
+    <p class="intro">The same, with your own money, from an app for iPhone and Android. It makes you a wallet or opens the one you have, and its key never leaves the phone. All of it on mainnet. On a computer, MetaMask does too.</p>
+    <p class="intro" data-gente="si" hidden>In the app everything starts hidden. Your money goes in through NEAR Intents, from an exchange or as shielded ZEC. One signature buys a stock, borrows against it on Lista and hides the dollars again, at an address made for that loan: everybody can see it, and nobody can tell that it's yours. What stays hidden defends it. A loan you have already, taken with MetaMask or any other wallet, can have a Shield too, and that wallet signs nothing.</p>
     <p class="botones-y"><a class="boton" href="app.html#get" data-wallet="largo">Get the app</a><a class="boton secundario" href="app.html#practice">Practise with $1,000 that isn't real</a></p>
   </section>
 
@@ -132,7 +132,7 @@
     <div class="pistas-d">
       <details id="near" open>
         <summary><h3>NEAR Intents, Confidential DeFi</h3></summary>
-        <p>Collateral that nobody can see. What backs a loan on Lista is public; here, part of it waits in a confidential balance, in dollars or in ZEC, and pays the debt before anyone can take the shares. The owner's passkey signs the only addresses it may pay: sealed vaults of their own loan. Each payment carries the hash of its decision, and NEAR's public log proves both after the rescue. <span data-gente="si" hidden>Whoever makes a wallet here can have an agent like ours, and then nobody can see whose their loan is either.</span></p>
+        <p>Collateral that nobody can see. What backs a loan on Lista is public; here, part of it waits in a confidential balance, in dollars or in ZEC, and pays the debt before anyone can take the shares. The owner's passkey signs the only addresses it may pay: sealed vaults of their own loan. Each payment carries the hash of its decision, and NEAR's public log proves both after the rescue. <span data-gente="si" hidden>In the app everybody has an agent like ours, and <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/NEAR.md#a-loan-with-no-name">a loan has no name on it</a>: nobody can tell whose it is either.</span></p>
         <dl class="criterios">
           <div><dt>Originality</dt><dd><a href="verificar.html#vault=0xCE71baAa73DAB0a5Bb49775cF340372Bd29c17f9">A payment</a> to an address that has no code and no history until it saves a loan. And <a href="near.html">an AI anybody can fool</a>, with a key that still can't pay a thief.</dd></div>
           <div><dt>Real-world applicability</dt><dd>For whoever borrows against stocks and sleeps at night. Six in ten of Lista's liquidations of those loans <a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/PROBLEM.md#4-with-stocks-at-any-hour">came with New York closed</a>. We played <a href="./#study">the 182 loans since June</a> again: with 20% of the debt hidden in reserve, almost nine in ten would still be open. Hidden, because a reserve in the open says how far you can hold.</dd></div>
@@ -156,7 +156,7 @@
         <summary><h3>Nym</h3></summary>
         <p>The agent has no network of its own. What it asks for leaves through the mixnet, to ten services and no other, and the enclave's attestation measures that.</p>
         <dl class="criterios">
-          <div><dt>Network-flow coverage</dt><dd><a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/NYM.md#1-outbound-flows">Every request</a>. The agent's container has no other road.</dd></div>
+          <div><dt>Network-flow coverage</dt><dd><a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/NYM.md#1-outbound-flows">Every request</a>. The agent's container has no other road. And each loan that people take out in the app: every question about it, and every transaction.</dd></div>
           <div><dt>Routing report</dt><dd><a href="https://github.com/sentinel-shield-bnb/sentinel-shield/blob/main/docs/NYM.md#routing-report">Its four parts</a>, written by the agent itself.</dd></div>
           <div><dt>End to end on BNB Chain</dt><dd><a href="verificar.html#vault=0xaE4F0a4917e573904d211F22cf8a4D0CC2Bc95BC">A rescue on Christmas Day</a>, from the first read to the repayment. And <a href="nym.html">your browser can ask the same way</a>.</dd></div>
           <div><dt>Use of the BNB stack</dt><dd>Lista Lending, stocks and stablecoins of BNB Chain, its public nodes, verified contracts and <a href="enclave.html">an ERC-8004 ID</a>.</dd></div>
@@ -183,7 +183,7 @@
       <li><strong>On mainnet, with real money</strong><span>The loan, its reserve, every rescue on the list, the button, the AI and the orders it gives, the top-ups in ZEC and the way back.<span data-mesa="si" hidden> And the loans that visitors take out with our money, with Shield behind them.</span> The contracts are verified on BscScan.</span></li>
       <li><strong>Played in your browser</strong><span>The night of «Crash», and the practice wallet. The contracts are the real ones; the price, the exchange and NEAR's payment aren't.</span></li>
       <li><strong>Sample data</strong><span>The owner's panel you can open from here.</span></li>
-      <li><strong>New, and small</strong><span>An agent of their own for each person, with their own money: 25 people at most, and $100 at once.</span></li>
+      <li><strong>New, and small</strong><span>The app, with its loans that have no name on them, and an agent of their own for each person: 25 people at most, and $100 at once.</span></li>
       <li><strong>Not done</strong><span>An external review of the contracts. It comes before more people, or more money.</span></li>
     </ul>
   </section>
@@ -193,6 +193,7 @@
     <ul class="lineas grandes">
       <li>NEAR Intents' operators can read the reserve. It is hidden from everyone else.</li>
       <li>A deposit and a payment that are close in time and size can be matched.</li>
+      <li>How much a loan is, and where it breaks, can't be hidden on Lista. Whose it is can.</li>
       <li>If a price jumps past the limit in a single update, nobody can act in time. That is why Shield pays before the fall.</li>
       <li>Phala, or we, can switch the enclave off. The loan would lose its guard, and the money would stay where it is.</li>
       <li>We can allow other code in it, with a transaction that everyone can see. It couldn't send the money anywhere else, but it could read what there is.</li>

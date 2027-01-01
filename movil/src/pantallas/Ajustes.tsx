@@ -5,14 +5,15 @@ import * as Clipboard from "expo-clipboard";
 import { cancelado, pregunta, queDice, vibra } from "../ayudas";
 import { useCartera } from "../cartera";
 import type { Cartera } from "../guardado";
-import { corta } from "../nucleo/llaves.ts";
+import { CUANTAS_SUYAS } from "../nucleo/contratos.ts";
+import { claveDe, corta, direccionDe, ramaDe } from "../nucleo/llaves.ts";
 import { enGrupos } from "../nucleo/hoja.ts";
 import { Boton, Cuidado, estilo, Linea, Pantalla, Pista, Tarjeta } from "../piezas";
 import { color, hueco } from "../tema";
 
 export function Ajustes({ version, atras, palabras, otra }: { version: string; atras: () => void; palabras: (c: Cartera) => void; otra: () => void }) {
   const { lista, actual, elegir, quitar, nombrar, secreto, cerrar } = useCartera();
-  const [nombre, setNombre] = useState<string | null>(null), [clave, setClave] = useState<string | null>(null), [copiado, setCopiado] = useState(""), [mal, setMal] = useState("");
+  const [nombre, setNombre] = useState<string | null>(null), [claves, setClaves] = useState<string[] | null>(null), [copiado, setCopiado] = useState(""), [mal, setMal] = useState("");
   if (!actual) return null;
   const haz = async (f: () => Promise<unknown>) => { setMal(""); try { await f(); } catch (e) { if (!cancelado(e)) { vibra.mal(); setMal(queDice(e)); } } };
   const copiar = (que: string, texto: string) => void Clipboard.setStringAsync(texto).then(() => { vibra.bien(); setCopiado(que); setTimeout(() => setCopiado(""), 1800); }).catch(() => undefined);
@@ -46,20 +47,31 @@ export function Ajustes({ version, atras, palabras, otra }: { version: string; a
       <Text style={propio.titulo}>Keep it safe</Text>
       <Tarjeta style={propio.lista}>
         {actual.conPalabras ? <Linea primera icono="palabras" dice="Its 12 words" detalle={actual.apuntada ? "Written down" : "Not written down yet. Without them, losing the phone is losing the wallet"} alTocar={() => palabras(actual)} /> : null}
-        <Linea primera={!actual.conPalabras} icono="llave" dice="Its private key" detalle="To open it in another app" alTocar={() => haz(async () => setClave(clave ? null : (await secreto(actual.id, "Show the private key")).clave))} />
+        <Linea primera={!actual.conPalabras} icono="llave" dice="Its private key" detalle="To open it in another app" alTocar={() => haz(async () => {
+          if (claves) { setClaves(null); return; }
+          const s = await secreto(actual.id, "Show the private key");
+          // with its words, any wallet finds the addresses of its loans. Without them, nothing but these keys does
+          setClaves([s.clave, ...(s.palabras ? [] : Array.from({ length: CUANTAS_SUYAS }, (_, i) => claveDe(ramaDe(s), i + 1)))]);
+        })} />
         <Linea icono="candado" dice="Lock it now" detalle="It locks by itself after two minutes away" alTocar={() => { cerrar(); atras(); }} />
       </Tarjeta>
-      {clave ? (
+      {claves ? (
         <Tarjeta style={{ marginTop: hueco.m, gap: hueco.m }}>
           <Cuidado mal>Whoever has it has your money. Paste it only into another wallet of yours.</Cuidado>
-          <Text style={estilo.mono} selectable>{clave}</Text>
-          <Boton dice={copiado === "clave" ? "Copied" : "Copy it"} clase="gris" icono="copiar" alTocar={() => copiar("clave", clave)} />
+          {claves.map((clave, i) => (
+            <View key={clave} style={{ gap: hueco.s }}>
+              {i ? <Text style={estilo.pista}>Loan {i}, {corta(direccionDe(clave))}</Text> : null}
+              <Text style={estilo.mono} selectable>{clave}</Text>
+              <Boton dice={copiado === clave ? "Copied" : "Copy it"} clase="gris" icono="copiar" alTocar={() => copiar(clave, clave)} />
+            </View>
+          ))}
+          <Pista>{actual.conPalabras ? `The loans that have no name live in the next accounts of the same words: other wallets show them as their accounts 2 to ${CUANTAS_SUYAS + 1}. Only opening them there, all together, would tie them to you.` : "The first one is the wallet's. Each of the others opens the address of one of its loans."}</Pista>
         </Tarjeta>
       ) : null}
 
       <Text style={propio.titulo}>Wallets in this phone</Text>
       <Tarjeta style={propio.lista}>
-        {lista.carteras.map((c, i) => <Linea key={c.id} primera={!i} icono={c.id === actual.id ? "bien" : "wallet"} dice={c.nombre} detalle={corta(c.direccion)} {...(c.id === actual.id ? { valor: "Open" } : { alTocar: () => haz(async () => { await elegir(c.id); setClave(null); atras(); }) })} />)}
+        {lista.carteras.map((c, i) => <Linea key={c.id} primera={!i} icono={c.id === actual.id ? "bien" : "wallet"} dice={c.nombre} detalle={corta(c.direccion)} {...(c.id === actual.id ? { valor: "Open" } : { alTocar: () => haz(async () => { await elegir(c.id); setClaves(null); atras(); }) })} />)}
         <Linea icono="mas" dice="Another wallet" alTocar={otra} />
       </Tarjeta>
 

@@ -30,11 +30,11 @@ What a dishonest visitor could try is to trade against the account, moving the e
 
 ## Other people's money
 
-Since v0.23 up to 25 people can have [an agent of their own](NEAR.md#an-agent-for-each-person) in our enclave. No new contract holds anything: their money is in their wallet, in a NEAR Intents balance whose rules they signed, or in a vault like ours for the seconds of a rescue.
+Since v0.23 up to 25 people can have [an agent of their own](NEAR.md#an-agent-for-each-person) in our enclave. No new contract holds anything: their money is in their wallet, at the address of one of their loans, in a NEAR Intents balance whose rules they signed, or in a vault like ours for the seconds of a rescue. Since v0.28 the address of a loan acts as `Simple7702Account`, by the authors of ERC-4337, to do several steps at once. It takes orders from its own key and from nobody else.
 
 | Who | What they could do with it |
 | --- | --- |
-| Whoever runs Shield (us) | Turn the enclave off, and then their balance waits until it is on again. Not move the money: their agent pays their wallet and their vaults, and nobody else |
+| Whoever runs Shield (us) | Turn the enclave off, and then their balance waits until it is on again. Not move the money: their agent pays their wallet, the addresses of their loans and their vaults, and nobody else |
 | Whoever took the agent's key out of the enclave | The same payments, at a bad moment, and swaps at a bad price, up to 300 dollars a day. None of it to themselves |
 | Whoever has their phone, unlocked, and Face ID | Everything, as with any wallet |
 

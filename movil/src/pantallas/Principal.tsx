@@ -11,7 +11,7 @@ import { useCartera } from "../cartera";
 import type { Cartera } from "../guardado";
 import { Marca } from "../iconos";
 import { SITIO } from "../nucleo/contratos.ts";
-import { hojaDe, hojaDePasaporte, type Hoja } from "../nucleo/hoja.ts";
+import { hojaDe, hojaDePasaporte, tokensDe, type Hoja } from "../nucleo/hoja.ts";
 import { leer } from "../nucleo/lectura.ts";
 import { valorDe, type Valor } from "../nucleo/nodo.ts";
 import { retoDeSesion } from "../nucleo/pasaporte.ts";
@@ -30,7 +30,7 @@ const INICIO = `${SITIO}/app.html`;
 class No extends Error { constructor() { super("You cancelled it. Nothing happened."); this.name = "NotAllowedError"; } }
 
 export function Principal({ version, ajustes, palabras }: { version: string; ajustes: () => void; palabras: (c: Cartera) => void }) {
-  const m = useSafeAreaInsets(), { espera, firmar, firmarReto, lista, actual, estado } = useCartera();
+  const m = useSafeAreaInsets(), { espera, firmar, firmarReto, suyas, lista, actual, estado } = useCartera();
   const web = useRef<Web>(null), donde = useRef(INICIO), puedeAtras = useRef(false), deApp = useRef(false);
   const [falla, setFalla] = useState<string | null>(null), [lista1, setLista1] = useState(false), [vez, setVez] = useState(0);
   const [hoja, setHoja] = useState<{ h: Hoja; ok: (si: boolean) => void } | null>(null), hayHoja = useRef(false);
@@ -52,15 +52,18 @@ export function Principal({ version, ajustes, palabras }: { version: string; aju
     switch (x.op) {
       case "hola": {
         const c = await espera();
-        return { version, plataforma: Platform.OS, margen: { arriba: m.top, abajo: m.bottom }, cuantas: lista.carteras.length, cartera: { id: c.pasaporte.id, publica: c.pasaporte.publica, direccion: c.direccion, nombre: c.nombre, conPalabras: c.conPalabras, apuntada: c.apuntada } };
+        return { version, plataforma: Platform.OS, margen: { arriba: m.top, abajo: m.bottom }, cuantas: lista.carteras.length, cartera: { id: c.pasaporte.id, publica: c.pasaporte.publica, direccion: c.direccion, nombre: c.nombre, conPalabras: c.conPalabras, apuntada: c.apuntada, suyas: await suyas() } };
       }
       case "firmar": {
-        const c = await espera(), t = x.tx, lectura = leer({ a: t.a, datos: t.datos, valor: t.valor }, c.direccion), valores = new Map<string | null, Valor>();
-        const [bnb] = await Promise.all([valorDe(null), ...[...new Set([...lectura.da, ...lectura.recibe].map((y) => y.token))].map(async (y) => { valores.set(y, await valorDe(y)); })]);
+        const c = await espera(), t = x.tx, de = x.cuenta ? (await suyas())[x.cuenta - 1]! : c.direccion, valores = new Map<string | null, Valor>();
+        // to hand an address over is only for what it does by itself
+        if (t.delega && t.a.toLowerCase() !== de.toLowerCase()) throw new Error("the app doesn't know what that would do");
+        const lectura = leer({ a: t.a, datos: t.datos, valor: t.valor }, de);
+        const [bnb] = await Promise.all([valorDe(null), ...tokensDe(lectura).map(async (y) => { valores.set(y, await valorDe(y)); })]);
         await permiso(hojaDe({ lectura, valores, comision: t.gas * t.precioGas, bnb, nota: x.nota }));
         // the wallet may have been closed, or another one opened, while the sheet was there
         if ((await espera()).id !== c.id) throw new No();
-        return firmar(t);
+        return firmar(t, x.cuenta);
       }
       case "sesion": {
         const reto = retoDeSesion(x.mensaje);
@@ -77,7 +80,7 @@ export function Principal({ version, ajustes, palabras }: { version: string; aju
       case "salir": await Linking.openURL(x.url); return true;
       case "fuera": BackHandler.exitApp(); return true;
     }
-  }, [ajustes, espera, firmar, firmarReto, lista.carteras.length, m.bottom, m.top, palabras, permiso, version]);
+  }, [ajustes, espera, firmar, firmarReto, lista.carteras.length, m.bottom, m.top, palabras, permiso, suyas, version]);
 
   const alLlegar = useCallback((e: WebViewMessageEvent) => {
     if (!delSitio(e.nativeEvent.url) || !delSitio(donde.current)) return;

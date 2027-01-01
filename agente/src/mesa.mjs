@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSyn
 import { join } from "node:path";
 import { Contract, Interface, Wallet, getAddress, solidityPacked } from "ethers";
 import { Aviso, describirError } from "./agente.mjs";
-import { MONEDAS, monedaDeToken } from "./config.mjs";
+import { CASAS, MONEDAS, monedaDeToken } from "./config.mjs";
 import { RESTO_RESERVA } from "./invitados.mjs";
 import { GAS_RESCATE, MESA, motivo as porque } from "./keeper.mjs";
 import { aAtomico, deAtomico } from "./politica.mjs";
@@ -22,8 +22,6 @@ import { aAtomico, deAtomico } from "./politica.mjs";
 const HORA = 3600_000;
 const DIA = 24 * HORA;
 
-/** The exchanges where the desk buys and sells: Uniswap v3's router and PancakeSwap v3's, which take the same call. */
-const CASAS = { Uniswap: "0xB971eF87ede563556b2ED4b1C0b0019111Dd85d2", PancakeSwap: "0x13f4EA83D0bd40E75C8222255bc855a974568Dd4" };
 /**
  * What visitors choose from, in the desk's order: the shares that Lista lends USDC against today, which is not all it
  * lists. Each one is bought with USDT in the pool of `casa` with that fee (`tramo`), the one that gives most for this

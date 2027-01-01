@@ -1,6 +1,6 @@
 # Shield for iPhone and Android
 
-A wallet of BNB Chain with Shield inside: buy and swap tokenized shares, borrow against them on Lista, and put an agent with hidden money behind the loan. It is for one's own money: the trial with ours is only on [the website](https://shield.h10xindex.xyz).
+A wallet of BNB Chain with Shield inside, where everything starts hidden: buy tokenized shares and borrow against them on Lista with no name on it, with an agent and its hidden money behind the loan. It is for one's own money: the trial with ours is only on [the website](https://shield.h10xindex.xyz).
 
 **The key is in the phone and the page never gets it.** The four rooms (Wallet, Lend, Swap and Shield) are Shield's site, shown inside (`../web/movil.js`). When something has to be signed the page asks for it, and the app:
 
@@ -12,9 +12,12 @@ A wallet of BNB Chain with Shield inside: buy and swap tokenized shares, borrow 
 
 Only letting Uniswap, PancakeSwap or Lista take the exact amount that is about to be used isn't shown: by itself it moves nothing.
 
+**Each loan has its own address,** out of the same words, and [nothing ties it to the wallet](../docs/NEAR.md#a-loan-with-no-name). What is done there is one transaction with several steps: the app reads each of them, shows them all on the same sheet, and signs it with the key of that address, once. To do them in order or not at all the address acts as one contract (EIP-7702), and the app hands it over to that one and to no other.
+
 | | |
 |---|---|
 | The key | 12 words made in the phone, that can be seen again until they have been written down and later behind Face ID, or 12 or 24 words or a private key brought from another wallet. `m/44'/60'/0'/0/0`, as MetaMask and Trust Wallet |
+| The loans' | `m/44'/60'/0'/0/1` to `8`, one for each share and always the same one: other wallets show them as the accounts 2 to 9 of those words. For a wallet brought by its key, they come out of that key, and the app shows them in Settings |
 | Where it is | the system's keychain, only on that phone, behind Face ID or a finger |
 | The agent's owner | a passkey that comes out of the wallet's key, so the same words bring the agent back (`src/nucleo/pasaporte.ts`) |
 | Cryptography | `@noble/curves`, `@noble/hashes`, `@scure/bip32`, `@scure/bip39` |

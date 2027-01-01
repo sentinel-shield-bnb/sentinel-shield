@@ -1,14 +1,15 @@
 // What a transaction does, read by the app itself from its bytes before it signs anything. The page that asks says what it
 // is for, and this doesn't take its word: if both don't match, what counts is this.
 //
-// It knows letting an exchange or Lista take a token, a swap, Lista's four moves, and sending. Anything else is «unknown», and is said to be.
+// It knows letting an exchange or Lista take a token, a swap, Lista's four moves, sending, and several of those in one
+// transaction. Anything else is «unknown», and is said to be.
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { aHex, deTexto } from "./octetos.ts";
 import { CASAS, LISTA, ORACULOS, WBNB } from "./contratos.ts";
 
 /** Some of a token, in its smallest unit. `token` null: BNB itself. `todo`: all there is, however much it comes to. */
 export type Cantidad = { token: string | null; n: bigint; todo?: boolean };
-export type Tipo = "permiso" | "envio" | "cambio" | "dejar" | "pedir" | "devolver" | "retirar" | "desconocido";
+export type Tipo = "permiso" | "envio" | "cambio" | "dejar" | "pedir" | "devolver" | "retirar" | "varias" | "desconocido";
 export type Lectura = {
   tipo: Tipo;
   /** What leaves the wallet, or what the other one may take. */
@@ -19,6 +20,10 @@ export type Lectura = {
   quien: string;
   /** Its name, if the app knows it. */
   nombre: string | null;
+  /** Who gets what it gives, if it isn't the one who signs. */
+  para?: string;
+  /** For «varias»: each of them, in order. */
+  pasos?: Lectura[];
   /** What nobody but its owner should be able to do without noticing: money for others, or a contract that isn't known. */
   ajeno: boolean;
   /** For «desconocido»: why it isn't known. */
@@ -35,6 +40,7 @@ const S = {
   varias: selector("multicall(uint256,bytes[])"),
   cambiar: selector("exactInput((bytes,address,uint256,uint256))"),
   desenvolver: selector("unwrapWETH9(uint256,address)"),
+  ejecutar: selector("executeBatch((address,uint256,bytes)[])"),
   dejar: selector(`supplyCollateral(${M},uint256,address,bytes)`),
   pedir: selector(`borrow(${M},uint256,uint256,address,address)`),
   devolver: selector(`repay(${M},uint256,uint256,address,bytes)`),
@@ -90,7 +96,26 @@ function cambio(p: Pedida, cuerpo: string, yo: string, nombre: string): Lectura 
     sale = null;
     al = u.num(0);
   }
-  return { tipo: "cambio", da: [{ token: conBnb ? null : de, n: n0 }], recibe: [{ token: sale, n: al }], quien: p.a.toLowerCase(), nombre, ajeno: destino !== yo };
+  return { tipo: "cambio", da: [{ token: conBnb ? null : de, n: n0 }], recibe: [{ token: sale, n: al }], quien: p.a.toLowerCase(), nombre, ajeno: destino !== yo, ...(destino !== yo ? { para: destino } : {}) };
+}
+
+/** Several in one transaction: an address that acts as the contract that does them in order, or none of them. */
+function varias(cuerpo: string, yo: string): Lectura {
+  const w = new Palabras(cuerpo);
+  if (w.num(0) !== 32n) throw new Error("a strange list");
+  const l = new Palabras(cuerpo.slice(64)), n = Number(l.num(0));
+  if (n < 1 || n > 12) throw new Error("a list with too many things");
+  const pasos: Lectura[] = [];
+  for (let i = 0; i < n; i++) {
+    const de = l.num(1 + i);
+    if (de % 32n || de > BigInt(cuerpo.length)) throw new Error("a strange offset");
+    const x = new Palabras(cuerpo.slice(128 + 2 * Number(de)));
+    if (x.num(2) !== 96n) throw new Error("a strange step");
+    pasos.push(leer({ a: x.dir(0), valor: x.num(1), datos: x.octetos(x.num(2)) }, yo, false));
+  }
+  const raro = pasos.find((x) => x.tipo === "desconocido");
+  if (raro) throw new Error(raro.porque ?? "one of its steps isn't known");
+  return { tipo: "varias", da: [], recibe: [], quien: yo, nombre: null, pasos, ajeno: pasos.some((x) => x.ajeno) };
 }
 
 function enLista(sel: string, cuerpo: string, yo: string): Lectura {
@@ -99,13 +124,14 @@ function enLista(sel: string, cuerpo: string, yo: string): Lectura {
   const mio = (i: number) => w.dir(i) === yo;
   const sinMas = (i: number) => { if (w.octetos(w.num(i)) !== "") throw new Error("it calls something else on the way"); };
   if (sel === S.dejar) { sinMas(7); return { ...base, tipo: "dejar", da: [{ token: accion, n: w.num(5) }], recibe: [], ajeno: base.ajeno || !mio(6) }; }
-  if (sel === S.pedir) return { ...base, tipo: "pedir", da: [], recibe: [{ token: prestan, n: w.num(5), todo: w.num(5) === 0n }], ajeno: base.ajeno || !mio(7) || !mio(8) };
+  if (sel === S.pedir) return { ...base, tipo: "pedir", da: [], recibe: [{ token: prestan, n: w.num(5), todo: w.num(5) === 0n }], ajeno: base.ajeno || !mio(7) || !mio(8), ...(mio(8) ? {} : { para: w.dir(8) }) };
   if (sel === S.devolver) { sinMas(8); return { ...base, tipo: "devolver", da: [{ token: prestan, n: w.num(5), todo: w.num(5) === 0n }], recibe: [], ajeno: base.ajeno || !mio(7) }; }
-  return { ...base, tipo: "retirar", da: [], recibe: [{ token: accion, n: w.num(5) }], ajeno: base.ajeno || !mio(6) || !mio(7) };
+  return { ...base, tipo: "retirar", da: [], recibe: [{ token: accion, n: w.num(5) }], ajeno: base.ajeno || !mio(6) || !mio(7), ...(mio(7) ? {} : { para: w.dir(7) }) };
 }
 
-/** Reads it. `yo`: the address that signs. It never throws: what can't be read is unknown. */
-export function leer(p: Pedida, yo: string): Lectura {
+/** Reads it. `yo`: the address that signs. It never throws: what can't be read is unknown. `sola`: whether it can be several
+ * in one; those that are inside of it can't. */
+export function leer(p: Pedida, yo: string, sola = true): Lectura {
   const mi = yo.toLowerCase(), a = p.a.toLowerCase(), d = p.datos.replace(/^0x/i, "").toLowerCase();
   const raro = (porque: string): Lectura => ({ tipo: "desconocido", da: p.valor > 0n ? [{ token: null, n: p.valor }] : [], recibe: [], quien: a, nombre: CASAS[a] ?? (a === LISTA ? "Lista" : null), ajeno: true, porque });
   if (d === "") return p.valor > 0n ? { tipo: "envio", da: [{ token: null, n: p.valor }], recibe: [], quien: a, nombre: null, ajeno: a !== mi } : raro("It sends nothing.");
@@ -114,6 +140,7 @@ export function leer(p: Pedida, yo: string): Lectura {
   try {
     if (a in CASAS) return sel === S.varias ? cambio(p, cuerpo, mi, CASAS[a]!) : raro("It isn't a swap.");
     if (p.valor > 0n) return raro("It takes BNB with it.");
+    if (sola && a === mi) return sel === S.ejecutar ? varias(cuerpo, mi) : raro("The app doesn't know what is asked of this address.");
     if (a === LISTA) return [S.dejar, S.pedir, S.devolver, S.retirar].includes(sel) ? enLista(sel, cuerpo, mi) : raro("It isn't one of the moves of a loan.");
     if (sel === S.permitir && w.n === 2) {
       const quien = w.dir(0), nombre = CASAS[quien] ?? (quien === LISTA ? "Lista" : null), n = w.num(1);

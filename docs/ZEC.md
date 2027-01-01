@@ -87,7 +87,7 @@ Use a new address for it, and not the day after a rescue.
 
 ## A loan that doesn't say whose it is
 
-Since v0.23 the same road is open to others. Whoever makes a wallet in [the app](https://shield.h10xindex.xyz/app) can make [an agent of their own](NEAR.md#an-agent-for-each-person), and fill it from a shielded balance: «ZEC» gives a one-time address and its QR code. The ZEC lands as USDC in a confidential balance, part of it goes on to the wallet that borrows, at another moment and in a round amount, and the rest stays behind the loan. On the way out, the address can be a shielded one again.
+Since v0.23 the same road is open to others. Whoever makes a wallet in [the app](https://shield.h10xindex.xyz/app) can make [an agent of their own](NEAR.md#an-agent-for-each-person), and fill it from a shielded balance: «ZEC» gives a one-time address and its QR code. The ZEC lands as USDC in a confidential balance, part of it goes on to the wallet that borrows, at another moment and in a round amount, and the rest stays behind the loan. On the way out, the address can be a shielded one again. In the app for phones each loan has [an address of its own](NEAR.md#a-loan-with-no-name), and the dollars that it lends go back to the confidential balance: from there they can leave as shielded ZEC.
 
 So shielded ZEC goes in at one end, a loan against Tesla stands on BNB Chain in the middle, and shielded ZEC comes out at the other. Zcash hides who sent it, NEAR Intents hides where it went, and BNB Chain shows a loan of nobody's.
 

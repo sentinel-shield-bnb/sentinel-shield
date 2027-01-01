@@ -69,7 +69,7 @@
 .mirar .dos-botones { grid-template-columns: 1fr auto; align-items: center; gap: 18px; }
 
 #f-ocultar { margin: 0 0 18px; }
-#f-ocultar .campo { margin-top: 0; }
+#f-ocultar .campo, #f-salir { margin-top: 0; }
 #pv-entrando { margin: 4px 0 16px; font-size: 18px; }
 #pv-fuera > summary { display: none; }
 #pv-fuera.mirar > summary { display: list-item; }

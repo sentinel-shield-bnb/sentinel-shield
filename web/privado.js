@@ -119,7 +119,7 @@ function saber(r) {
     escondido = null;
   } else pintar();
   // a payment that has got here, or a rescue, have changed what BNB Chain says too
-  const hechos = (x) => (x ? x.pagos.filter((y) => y.estado === "hecho").length + x.rescates.length : 0);
+  const hechos = (x) => (x ? x.pagos.filter((y) => y.estado === "hecho").length + x.rescates.length + (x.planes || []).filter((y) => y.cuando).length : 0);
   if (hechos(yo) > hechos(JSON.parse(antes)) && !E.ocupado) U.leer().catch(() => {});
   else if (E.de) U.pintar();
 }
@@ -238,21 +238,31 @@ async function seguir() {
     await pedir({ op: "estado" }).catch(() => {}); // if the session has ended, the page says so by itself
   }
 }
+/** What was signed and hasn't ended (sinnombre.js). */
+const enMarcha = () => (yo && yo.planes ? yo.planes.filter((x) => x.estado === "espera" || x.estado === "enviando") : []);
 const pendientes = () => (yo ? yo.pagos.filter((x) => x.estado === "enviando" || (x.estado === "espera" && !x.antes)) : []);
 const enCamino = () => (yo ? yo.ingresos.filter((d) => d.estado === "PENDING_DEPOSIT" || d.estado === "PROCESSING") : []);
 const saliendo = () => !!(yo && yo.salida && yo.salida.estado !== "hecha");
-const moviendo = () => !!yo && (pendientes().length > 0 || saliendo() || yo.moviendo || (panel === "entra" && E.pestana === "dinero" && enCamino().length > 0) || yo.prestamos.some((x) => x.estado === "salvando"));
+const moviendo = () => !!yo && (pendientes().length > 0 || enMarcha().some((x) => !x.antes) || saliendo() || yo.moviendo || (panel === "entra" && E.pestana === "dinero" && enCamino().length > 0) || yo.prestamos.some((x) => x.estado === "salvando"));
+/** How much is hidden. */
 const tengo = () => (yo && yo.saldo ? Number(yo.saldo.usdc) + Number(yo.saldo.usdt) : 0);
 
 // ----- making it, and everything that is signed
 const pasos = (t, i, que = "") => { $("pv-pasos").replaceChildren(...t.map((x, k) => el("li", { class: k < i ? "si" : k === i ? "ahora" : null }, el("strong", {}, x), el("span", {}, k === i ? que : "")))); pintar(); };
 
-/** What the page itself asks of some rules, besides what reto.js works out: who they let the agent pay. */
+/** The addresses of the loans, as the phone itself gives them (puente.js): {market: address}. Null for a wallet that has none. */
+function suyas() {
+  const l = window.shieldMovil && window.shieldMovil.cartera && window.shieldMovil.cartera.suyas;
+  return l ? Object.fromEntries(Object.keys(DEFIENDE).map((id, i) => [id, l[i]]).filter(([, a]) => a)) : null;
+}
+/** What the page itself asks of some rules, besides what reto.js works out: who they let the agent pay. Each vault has to be
+ * for a loan of that wallet, or for the one of its share at the address that it has, and give back to it. */
 function deQuienes(p, vs, { wallet, salida = null }) {
-  const suyos = new Set([wallet, ...vs.filter((x) => x.prestatario.toLowerCase() === wallet && x.dueno.toLowerCase() === wallet).map((x) => x.v)].map((a) => a.toLowerCase()));
+  const de = suyas() || {}, mio = (x) => x.prestatario.toLowerCase() === x.dueno.toLowerCase() && [wallet, String(de[x.mercado.toLowerCase()]).toLowerCase()].includes(x.prestatario.toLowerCase());
+  const suyos = new Set([wallet, ...Object.values(de), ...vs.filter(mio).map((x) => x.v)].map((a) => a.toLowerCase()));
   const l = p.destinations.mode === "only" ? p.destinations.list : [{}];
   const otros = l.filter((d) => !(d.action === "withdraw" && (suyos.has(String(d.address).toLowerCase()) || (salida && String(d.address).toLowerCase() === salida.toLowerCase()))));
-  return { otros, vaults: suyos.size - 1, bien: p.confidential === true && p.actions.every((a) => ["withdraw", "swap"].includes(a)) };
+  return { otros, vaults: vs.filter(mio).length, bien: p.confidential === true && p.actions.every((a) => ["withdraw", "swap"].includes(a)) };
 }
 
 /** Shows a request of NEAR's in plain words, once this page has checked it, and signs it if they say so. */
@@ -314,6 +324,8 @@ async function hacer() {
   if (ocupado) return;
   const k = E.cadena, wallet = k.quien, otra = ajena(), detras = E.pestana === "defender" && E.de.deuda > 0 && E.m.id;
   let g = otra ? llaveDe(wallet) : W.guardada();
+  // each loan at the address that the phone keeps for it, but for those that the wallet has now: they stay where they are
+  const sueltos = suyas() && !otra ? Object.fromEntries(Object.entries(suyas()).filter(([id]) => !E.vivos.has(id))) : null, cuantos = sueltos ? Object.keys(sueltos).length : 0;
   // what comes before, for who has it to do: the passkey that will own it, or one look more at the wallet's
   const antes = otra ? "A passkey that owns it" : !(g && g.publica) ? "Ask your passkey who it is" : null;
   const paso = (i, que) => pasos(antes ? [antes, ...PASOS] : PASOS, antes ? i + 1 : i, que);
@@ -331,14 +343,14 @@ async function hacer() {
     paso(0, "A few seconds");
     await hablar();
     paso(1);
-    const r = await pedir({ op: "crear", credential_id: g.id, public_key: g.publica, wallet }).catch((e) => insiste(e, (x) => !!x.tarea));
+    const r = await pedir({ op: "crear", credential_id: g.id, public_key: g.publica, wallet, ...(sueltos ? { suyas: sueltos } : {}) }).catch((e) => insiste(e, (x) => !!x.tarea));
     if (r.tarea && r.tarea.firma) paso(2);
     await terminar(r, {
       titulo: `These are its rules. Only ${CON} can change them.`,
       firmada: () => paso(3, "Some ten seconds"),
       reglas: (f) => {
         const { vaults } = deQuienes(f.p, f.vs || [], { wallet: wallet.toLowerCase() }), max = Object.values(f.p.limits.per_transaction).map((x) => num(BigInt(x))).reduce((a, b) => Math.max(a, b));
-        return [otra ? `It can send money to ${corta(wallet)}, and to ${vaults} sealed vaults that can only pay the loans of that address. To nobody else.` : `It can send money to this wallet, and to ${vaults} sealed vaults that can only pay your own loans. To nobody else.`, `At most ${usd(max)} at once, and ${usd(Number(f.p.budget.daily_usd))} a day.`, "The key it acts with was made inside the enclave, can't leave it, and lasts 90 days. Shield's owner can't use it, or see your money."];
+        return [otra ? `It can send money to ${corta(wallet)}, and to ${vaults} sealed vaults that can only pay the loans of that address. To nobody else.` : cuantos ? `It can send money to this wallet, to the ${cuantos} addresses that your words keep for your loans, and to ${vaults} sealed vaults that can only pay those loans. To nobody else.` : `It can send money to this wallet, and to ${vaults} sealed vaults that can only pay your own loans. To nobody else.`, `At most ${usd(max)} at once, and ${usd(Number(f.p.budget.daily_usd))} a day.`, "The key it acts with was made inside the enclave, can't leave it, and lasts 90 days. Shield's owner can't use it, or see your money."];
       },
       revisar: (f) => {
         const q = deQuienes(f.p, f.vs || [], { wallet: wallet.toLowerCase() });
@@ -356,7 +368,7 @@ async function hacer() {
     // Lista has several markets for some shares: from now on, the ones that the agent can defend
     ocupado = haciendo = false;
     if (E.cadena !== k) return;
-    await U.entrar(k, k.titulo);
+    await U.entrar(k, k.titulo, "dinero");
     U.abrir("dinero");
     await ir("entra");
   } catch (e) {
@@ -367,6 +379,22 @@ async function hacer() {
     // it was asked for beside the loan, and nothing of another wallet's agent stays in its money
     if (detras && !suyo()) { if (E.cadena === k) U.abrir("defender"); U.fallo(dice(e)); } else fallo(dice(e));
   } finally { ocupado = haciendo = false; $("b-agente").disabled = false; pintar(); }
+}
+/** Gives each loan an address of its own, to an agent of before they had one: one signature. The loans that it is standing
+ * behind now stay where they are until they are paid back. */
+async function separar() {
+  if (ocupado) return;
+  ocupado = true;
+  fallo("");
+  pintar();
+  try {
+    const wallet = de.toLowerCase();
+    await terminar(await pedir({ op: "separar", suyas: suyas() }).catch((e) => insiste(e, (r) => !!r.tarea)), {
+      titulo: "From now on, each loan at an address of its own.",
+      reglas: (f) => { const { vaults } = deQuienes(f.p, f.vs || [], { wallet }); return [`It can send money to this wallet, to the addresses that your words keep for your loans, and to ${vaults} sealed vaults that can only pay those loans. To nobody else.`, "How much at once and in a day stays as it was."]; },
+      revisar: (f) => { const q = deQuienes(f.p, f.vs || [], { wallet }); return !q.bien || q.otros.length ? "These rules would let the agent do more than it should." : null; },
+    });
+  } catch (e) { fallo(dice(e)); throw e; } finally { ocupado = false; pintar(); }
 }
 /** Beside a loan that nobody defends: what whoever is looking at it can do. Null if it is nothing. */
 function oferta() {
@@ -405,7 +433,7 @@ async function ir(p) {
   pintar();
 }
 /** The address that is good now for that kind of money. */
-const suya = (que) => yo && yo.ingresos.findLast((d) => d.de === DE[que] && d.estado === "PENDING_DEPOSIT" && !d.visto && Date.parse(d.caduca) - Date.now() > 30 * 60_000);
+const suya = (que) => yo && yo.ingresos.findLast((d) => d.de === DE[que] && !d.para && d.estado === "PENDING_DEPOSIT" && !d.visto && Date.parse(d.caduca) - Date.now() > 30 * 60_000);
 async function direccion(que) {
   entra = que;
   if (!yo || suya(que) || ocupado) return pintar();
@@ -421,7 +449,7 @@ const cuesta = (n) => n * 1.02 + 0.05;
 const pide = (n) => cuesta(n) + (conGas() ? 1.5 : 0);
 /** The payments that haven't gone out yet, and what is left once they do. */
 const vivos = () => (yo ? yo.pagos.filter((x) => x.estado === "espera" || x.estado === "enviando") : []);
-const libre = () => { const l = vivos(); return Math.max(0, tengo() - l.reduce((s, x) => s + cuesta(Number(x.cantidad)), 0) - (l.length && conGas() ? 1.5 : 0)); };
+const libre = () => { const l = vivos(); return Math.max(0, tengo() - l.reduce((s, x) => s + cuesta(Number(x.cantidad)) + (x.a ? 1.5 : 0), 0) - (l.some((x) => !x.a) && conGas() ? 1.5 : 0)); };
 /** What is suggested to send: round, and leaving something behind to defend the loan with. */
 function propuesta() {
   const s = libre();
@@ -429,7 +457,7 @@ function propuesta() {
   while (tope >= 5 && pide(tope) > s) tope -= 5;
   return Math.max(0, tope < 5 ? 0 : Math.min(tope, Math.max(5, Math.floor((s * 0.78) / 5) * 5)));
 }
-const conGas = () => !E.de || E.de.dinero.BNB < POCO_BNB;
+const conGas = () => !enWallet() || E.de.dinero.BNB < POCO_BNB;
 /** Why `v` dollars can't go to the wallet now, or null if they can. */
 function pega(v) {
   const s = libre(), va = vivos().length > 0;
@@ -495,23 +523,37 @@ async function mandar(e) {
   try { await enviarse({ cantidad, cuando, gas: conGas() }); eligio = false; } catch (x) { fallo(dice(x)); } finally { ocupado = false; pintar(); }
 }
 
+/** How much of it goes out, all of it unless somebody writes something else: {n, todo}, or {mal}, what is wrong with it. */
+let parte = false;
+function cuantoSale() {
+  const s = Math.floor(tengo() * 100) / 100, n = parte ? Number($("salir-n").value.replace(/,(?=\d{3}\b)/g, "").replace(",", ".")) : s;
+  return !(n >= 1) ? { mal: "At least a dollar." } : n > s ? { mal: `There are ${usd(s)} hidden.` } : { n, todo: n === s };
+}
 function pintarSale() {
-  const s = tengo(), d = E.de, enWallet = deLaWallet(), resta = d && (d.deuda > 0 || d.colateral > 0 || d.acciones > 0);
-  $("b-volver").hidden = !(enWallet >= 1) || !!resta || ajena();
-  $("b-volver").textContent = `First, bring the ${usd(enWallet)} back`;
+  const s = tengo(), d = E.de, suelto = deLaWallet(), resta = d && (d.deuda > 0 || d.colateral > 0 || d.acciones > 0), c = cuantoSale();
+  // what it defends: the loan that is on the screen, or those that have an address of their own
+  const debe = resta || (!!window.shieldSinNombre && window.shieldSinNombre.conAlgo().some((x) => x.deuda > 0));
+  // in the app for phones, what is in the wallet is hidden from its first screen
+  $("b-volver").hidden = !(suelto >= 1) || !!resta || ajena() || !!E.alAbrir;
+  $("b-volver").textContent = `First, bring the ${usd(suelto)} back`;
   $("b-volver").disabled = ocupado || E.ocupado;
   const pend = saliendo();
   $("salir-t").textContent = pend ? `${dos(Number(yo.salida.cantidad))} ${yo.salida.moneda} on their way to ${corta(yo.salida.a)}.`
-    : s < 1 ? (ajena() ? "There is nothing to take out." : resta ? "First pay your loan back, take your shares out and sell them, in «Pay back»." : enWallet >= 1 ? "" : "There is nothing to take out.")
-      : `${resta ? "Your loan would be left with nothing behind it. " : ""}To a new address of yours, or to a shielded one of Zcash (u1…), and nothing ties it to this wallet.`;
-  $("salir-a").hidden = pend || s < 1;
+    : s < 1 ? (ajena() ? "There is nothing to take out." : resta ? "First pay your loan back, take your shares out and sell them, in «Pay back»." : !$("b-volver").hidden ? "" : "There is nothing to take out.")
+      : c.mal || `${debe ? `Your loan would be left with ${c.todo ? "nothing" : usd(s - c.n)} behind it. ` : ""}To a new address of yours, to somebody else's, or to a shielded one of Zcash (u1…). Whoever gets it can't tell who paid, and nothing ties it to this wallet.`;
+  $("salir-t").classList.toggle("alta", !pend && s >= 1 && !!c.mal);
+  $("f-salir").hidden = $("salir-a").hidden = pend || s < 1;
+  if (!parte && document.activeElement !== $("salir-n")) $("salir-n").value = dos(Math.floor(s * 100) / 100);
   $("b-salida").hidden = !pend && s < 1;
-  $("b-salida").textContent = pend ? "Go on with it" : `Take the ${usd(s)} out`;
-  $("b-salida").disabled = ocupado || (pend && yo.moviendo);
+  $("b-salida").textContent = pend ? "Go on with it" : c.mal || c.todo ? `Take the ${usd(s)} out` : `Send ${usd(c.n)}`;
+  $("b-salida").disabled = ocupado || (pend ? yo.moviendo : s >= 1 && !!c.mal);
   $("pv-olvidar").hidden = pend || s >= 1 || (resta && !ajena()) || pendientes().length > 0;
 }
 async function olvidar() {
   if (ocupado) return;
+  // what is at the addresses of its loans is found through it
+  const queda = window.shieldSinNombre ? window.shieldSinNombre.conAlgo() : [];
+  if (queda.length) return fallo(`There is still something at the address that you have for ${queda.map((x) => U.nombre(x.m)).join(" and ")}. Bring it back first.`);
   ocupado = true;
   fallo("");
   try { await pedir({ op: "olvidar" }); canal = null; desviar(false); vuelta++; mostrados.clear(); } catch (e) { fallo(dice(e)); } finally { ocupado = false; pintar(); }
@@ -519,7 +561,8 @@ async function olvidar() {
 async function salir(e) {
   e.preventDefault();
   if (ocupado) return;
-  const a = saliendo() ? yo.salida.a : $("salir-a").value.trim(), wallet = de.toLowerCase();
+  const a = saliendo() ? yo.salida.a : $("salir-a").value.trim(), wallet = de.toLowerCase(), c = saliendo() ? { todo: true } : cuantoSale();
+  if (c.mal) return fallo(c.mal);
   if (!a) return fallo("Where to? An address of BNB Chain (0x…), or of Zcash (u1…).");
   if (a.toLowerCase() === wallet) return fallo("That is this wallet. To send it here, use «To this wallet».");
   ocupado = true;
@@ -527,15 +570,16 @@ async function salir(e) {
   pintar();
   try {
     const cuanto = tengo();
-    await terminar(await pedir({ op: "salir", a }).catch((e) => insiste(e, (r) => !!r.tarea)).catch((x) => sinFirmar(x, a)), {
+    await terminar(await pedir({ op: "salir", a, ...(c.todo ? {} : { cantidad: c.n.toFixed(2) }) }).catch((e) => insiste(e, (r) => !!r.tarea)).catch((x) => sinFirmar(x, a)), {
       titulo: "Your agent will be able to pay one more address: this one.", escritas: [a.toLowerCase()],
-      reglas: () => [`${a}, on ${/^0x/i.test(a) ? "BNB Chain" : "Zcash"}.`, `Then it sends all of it there: ${usd(cuanto)}, less NEAR's fee.`],
+      reglas: () => [`${a}, on ${/^0x/i.test(a) ? "BNB Chain" : "Zcash"}.`, c.todo ? `Then it sends all of it there: ${usd(cuanto)}, less NEAR's fee.` : `Then it sends ${usd(c.n)} there, less NEAR's fee, and the rest stays hidden.`],
       revisar: (f) => {
         const q = deQuienes(f.p || JSON.parse(f.m.payload).policy, f.vs || [], { wallet, salida: a });
         return !q.bien || q.otros.length ? "These rules would let the agent pay somebody else too." : null;
       },
     });
     $("salir-a").value = "";
+    parte = false;
   } catch (x) { fallo(dice(x)); } finally { ocupado = false; pintar(); }
 }
 /** They asked for it before and didn't sign: an enclave of before 0.25.2 keeps that for some minutes, and it can be signed now. */
@@ -546,15 +590,17 @@ async function sinFirmar(x, a) {
   if (a1 && a1.toLowerCase() !== a.toLowerCase()) throw new Error(`What you asked for before, to ${corta(a1)}, is still waiting to be signed. It is forgotten in some minutes: ask for this one then.`);
   return r;
 }
+/** What there is in the wallet itself. Null while the screen has one of its loans, which live at addresses of their own. */
+const enWallet = () => (E.de && (!E.de.quien || !E.cadena || E.de.quien.toLowerCase() === E.cadena.quien.toLowerCase()) ? E.de : null);
 /** The dollars of the wallet, whichever they are. */
-const deLaWallet = () => (E.de ? num(E.de.dinero.USDC) + num(E.de.dinero.USDT) : 0);
+const deLaWallet = () => (enWallet() ? num(E.de.dinero.USDC) + num(E.de.dinero.USDT) : 0);
 /** What fits in the private balance: its rules let a hundred dollars through at once, and it is new. */
 const CABEN = 100;
 const cabe = () => Math.max(0, Math.floor(Math.min(deLaWallet(), CABEN - tengo()) * 100 + 1e-6) / 100);
 /** Money of the wallet, to the private balance: `n` dollars of it, or all. The wallet signs it here, to an address of NEAR's
  * that is only this agent's. */
 async function esconder(n = Infinity) {
-  if (ocupado || E.ocupado) return;
+  if (ocupado || E.ocupado || !enWallet()) return;
   const pasos = [];
   let falta = n;
   try {
@@ -606,9 +652,9 @@ function pintar() {
   $("pv-nym").checked = quiere();
   $("pv-nym").parentElement.hidden = !suya; // another wallet asks and signs by its own road
   $("pv-saldo").textContent = yo.saldo ? usd(tengo()) : "…";
-  const d = E.de, listo = d ? num(d.dinero.USDC) + num(d.dinero.USDT) : 0;
+  const d = E.de, listo = deLaWallet();
   // with what the wallet has already, or straight from here
-  $("b-comprar-ya").hidden = !(d && suya && (listo >= 5 || (propuesta() && !vivos().length)) && !d.deuda && !d.colateral && !d.acciones);
+  $("b-comprar-ya").hidden = !(d && suya && !suyas() && (listo >= 5 || (propuesta() && !vivos().length)) && !d.deuda && !d.colateral && !d.acciones);
   $("b-comprar-ya").textContent = listo >= 5 ? `Buy a share with your ${usd(listo)}` : "Buy a share with it";
   const fin = yo.hasta && Date.parse(yo.hasta) - Date.now() < 30 * 86_400_000 ? ` Your agent's key ends on ${new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric" }).format(new Date(yo.hasta))}: take your money out before that day.` : "";
   $("pv-que").textContent = (tengo() >= 1 ? "Nobody can see it. What stays in it stands behind your loan." : "Nobody can see what you put here.") + fin;
@@ -663,7 +709,7 @@ function pintarMovimientos() {
       t: d.estado === "SUCCESS" ? `${d.llego ? dos(Number(d.llego)) : "The"} ${d.de === "USDT" ? "USDT" : "USDC"} came in${d.de === "ZEC" ? ", from ZEC" : ""}` : d.estado === "REFUNDED" ? `${d.de} that came back` : `${d.de} on its way in`, q: d.cuando ? hora(d.cuando) : "A minute more", c: d.estado === "SUCCESS" ? "si" : "ahora", o: cuando(d.cuando || d.visto),
     })),
     ...yo.pagos.filter((x) => x.estado !== "quitado").map((x) => ({
-      t: `${x.cantidad} USDC to this wallet`, c: x.estado === "hecho" ? "si" : x.estado === "fallido" ? "" : "ahora", o: cuando(x.cuando),
+      t: `${x.cantidad} USDC to ${x.a ? "a loan of yours" : "this wallet"}`, c: x.estado === "hecho" ? "si" : x.estado === "fallido" ? "" : "ahora", o: cuando(x.cuando),
       q: x.estado === "hecho" ? (x.tx ? enlace(`https://bscscan.com/tx/${x.tx}`, "It is here") : "It is here") : x.estado === "fallido" ? `Not sent: ${x.fallo}` : x.estado === "enviando" ? (x.fallo ? `Trying again: ${x.fallo}` : "On its way") : x.antes
         ? el("span", {}, `Some time before ${hora(x.antes)}. `, (() => { const b = el("button", { class: "enlace", type: "button" }, "Take it back"); b.onclick = () => pedir({ op: "quitar", id: x.id }).catch((e) => fallo(dice(e))); return b; })()) : "On its way",
     })),
@@ -679,7 +725,8 @@ function pintarMovimientos() {
 // ----- behind the loan
 const parrafo = (...x) => el("p", { class: "pista" }, ...x);
 const boton = (t, f, clase = "boton") => { const b = el("button", { type: "button", class: clase }, t); b.addEventListener("click", f); return b; };
-const deEsta = () => yo && E.m && yo.prestamos.find((x) => x.mercado.toLowerCase() === E.m.id.toLowerCase());
+/** The agent's side of the loan that is on the screen, if it is at the address that it stands behind. */
+const deEsta = () => { const x = yo && E.m && yo.prestamos.find((y) => y.mercado.toLowerCase() === E.m.id.toLowerCase()); return x && (!x.de || !E.de || !E.de.quien || x.de.toLowerCase() === E.de.quien.toLowerCase()) ? x : null; };
 const defendida = () => { const x = deEsta(); return !!(x && x.vigilado); };
 async function vigilar(si) {
   U.fallo("");
@@ -693,6 +740,7 @@ function aguanta() {
 }
 function defensa(caja) {
   const d = E.de, x = deEsta(), c = U.cuentas(), u = E.m.loanSymbol;
+  if (!x && DEFIENDE[E.m.id.toLowerCase()]) return caja.replaceChildren(parrafo("Your agent stands behind the loans that have an address of their own. This one is the wallet's, in sight of everybody: pay it back, and open it again with no name on it."));
   if (!x) return caja.replaceChildren(parrafo(`Your agent can't stand behind this one: it pays USDC, and only for ${yo.prestamos.map((y) => y.simbolo.replace(/B$/, "")).join(", ")}.`));
   const ultima = yo.rescates.filter((y) => y.market.toLowerCase() === x.mercado.toLowerCase()).at(-1);
   if (!d.deuda) return caja.replaceChildren(ultima ? salvada(ultima) : parrafo("There is nothing to defend yet. Borrow first."));
@@ -741,6 +789,7 @@ $("pv-copiar").addEventListener("click", () => U.copiar($("pv-copiar"), $("pv-di
 $("pv-manda").addEventListener("submit", mandar);
 $("pv-manda").addEventListener("input", (e) => { if (e.target.id === "mando") eligio = true; pintarManda(); });
 $("pv-sale").addEventListener("submit", salir);
+$("salir-n").addEventListener("input", () => { parte = true; pintar(); });
 $("b-volver").addEventListener("click", volver);
 $("f-ocultar").addEventListener("submit", (e) => { e.preventDefault(); if ($("b-ocultar").disabled) return; escribio = false; esconder(Number($("oculto-n").value.replace(/,(?=\d{3}\b)/g, "").replace(",", "."))); });
 $("oculto-n").addEventListener("input", () => { escribio = true; pintarOcultar(); });
@@ -753,6 +802,10 @@ $("b-comprar-ya").addEventListener("click", () => U.abrir("comprar", true));
 $("b-fuera").addEventListener("click", () => { U.abrir("dinero", true); ir("sale"); });
 
 window.shieldPrivado = {
+  /** For what is done at the address of each loan (sinnombre.js). */
+  yo: () => yo, suyas, separar, enMarcha, pedir, seguir, insiste, camino, libre, cuesta, dice,
+  /** Whether the agent is doing something that has to end first. */
+  ocupado: () => ocupado,
   abrir, cerrar, pintar, defensa, defendida, comprobada, volver,
   hay: suyo, abierto: () => abierto, oculto: tengo,
   haciendo: () => haciendo, oferta, yaTengo,
@@ -768,7 +821,7 @@ window.shieldPrivado = {
   /** Whether the agent stands behind the loan of that market. */
   vigila: (mercado) => !!yo && yo.prestamos.some((x) => x.mercado.toLowerCase() === mercado.toLowerCase() && x.vigilado),
   /** What is on its way to the wallet, said; null if nothing is. */
-  viene: () => { const x = vivos()[0]; return x ? (x.antes ? `${x.cantidad} USDC come here some time before ${hora(x.antes)}.` : `${x.cantidad} USDC are on their way here.`) : null; },
+  viene: () => { const x = vivos().find((y) => !y.a); return x ? (x.antes ? `${x.cantidad} USDC come here some time before ${hora(x.antes)}.` : `${x.cantidad} USDC are on their way here.`) : null; },
   antes: (v) => [`Your agent brings ${v} USDC to this wallet first${conGas() ? ", with a little BNB for the gas" : ""}: a minute or two, with this page open. `, queda(v)],
   /** Whether nothing on BNB Chain says whose the wallet is: its money came from NEAR Intents. */
   anonima: () => !!yo && yo.pagos.some((x) => x.estado === "hecho"),
@@ -778,6 +831,8 @@ window.shieldPrivado = {
   propone: (m) => 0.9 * (Number(m.lltv) / 1e18 - 0.06) - 0.05,
   /** Where the loan breaks with what is hidden behind it. */
   limite: () => aguanta().limite,
+  /** Whether what was hidden from this phone a moment ago is still on its way in. */
+  entrando: () => !!escondido || (!!yo && yo.ingresos.some((d) => d.estado === "PROCESSING" || (d.visto && d.estado === "PENDING_DEPOSIT"))),
   ir: (p, cuando) => {
     U.abrir("dinero");
     if (cuando) $("pv-manda").querySelector(`[value=${cuando}]`).checked = true;

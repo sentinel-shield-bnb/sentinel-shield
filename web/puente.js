@@ -40,6 +40,8 @@
 
   M.lista = pedir('hola').then((h) => {
     M.cartera = h.cartera;
+    // the addresses of its loans, one for each share (lista.js): the app of before doesn't have them
+    if (!Array.isArray(M.cartera.suyas) || !M.cartera.suyas.length) M.cartera.suyas = null;
     M.version = h.version;
     raiz.style.setProperty('--m-arriba', `${Number(h.margen.arriba) || 0}px`);
     raiz.style.setProperty('--m-abajo', `${Number(h.margen.abajo) || 0}px`);

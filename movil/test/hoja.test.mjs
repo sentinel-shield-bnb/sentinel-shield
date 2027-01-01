@@ -1,7 +1,7 @@
 // The sheet that is seen before signing: what it says, when it isn't shown, and when it asks for Face ID again.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { enCifras, enDolares, enGrupos, hojaDe, hojaDePasaporte } from "../src/nucleo/hoja.ts";
+import { enCifras, enDolares, enGrupos, hojaDe, hojaDePasaporte, tokensDe } from "../src/nucleo/hoja.ts";
 import { leer } from "../src/nucleo/lectura.ts";
 import { nombreDe, olvidarFichas, valorDe } from "../src/nucleo/nodo.ts";
 import { A, E18, L, LISTA, NVIDIA } from "./sitio.mjs";
@@ -22,7 +22,7 @@ const nodo = async (url, cuerpo) => {
 beforeEach(() => { olvidarFichas(); preguntas = 0; });
 async function hoja(t, mas = {}) {
   const lectura = leer({ a: t.to, datos: t.data ?? "0x", valor: t.value ?? 0n }, YO), valores = new Map();
-  for (const c of [...lectura.da, ...lectura.recibe]) valores.set(c.token, await valorDe(c.token, nodo));
+  for (const t of tokensDe(lectura)) valores.set(t, await valorDe(t, nodo));
   return hojaDe({ lectura, valores, comision: 10n ** 13n, bnb: await valorDe(null, nodo), ...mas });
 }
 const fila = (h, que) => h.filas.find((f) => f.que === que), casa = L.CASAS[1];
@@ -94,4 +94,24 @@ test("figures as people read them", () => {
   assert.equal(enGrupos(m(OTRO)), "0x 0000 0000 0000 0000 0000 0000 0000 0000 dead beef");
   assert.equal(nombreDe("4e56444142".padEnd(64, "0")), "NVDAB");
   assert.equal(nombreDe("20".padStart(64, "0") + "ff".repeat(32) + "00".repeat(32)), "");
+});
+
+test("several steps are read one by one, on one sheet: what goes in, what is owed and where the dollars go", async () => {
+  const q = L.enUna(LISTA), VUELVE = "0x2222222222222222222222222222222222222222", casa = L.CASAS[0], r = (a, b) => L.caminosEntre({ de: a, a: b, n: E18 }).filter((x) => x.casa === casa).at(-1).r;
+  const hay = { usdc: 35n * E18, acciones: 0n, colateral: E18 / 4n, partes: 9n * 10n ** 24n, deuda: 16n * E18 }, base = { m: NVIDIA, yo: YO, vuelve: VUELVE, hasta: 1_900_000_000, hay };
+  const abre = q.abrir({ ...base, n: 30n * E18, c: { casa, r: r(USDC.token, NVIDIA.collateral), minimo: (21n * E18) / 100n }, pido: 16n * E18 });
+  const h = await hoja({ to: YO, data: L.lote(abre) }), dice = (x) => x.filas.map((f) => [f.que, f.valor, f.detalle ?? ""].join(" · "));
+  assert.equal(h.titulo, "Buy and borrow");
+  assert.deepEqual(dice(h).slice(0, 5), ["Swap · 30 USDC · for at least 0.21 NVDAB, through Uniswap", "Lock at Lista · 0.21 NVDAB · ", "Borrow · 16 USDC · ", `From · ${enGrupos(m(YO))} · `, `What comes out goes to · ${enGrupos(VUELVE)} · `]);
+  // money that goes to another address takes a face, and nothing in it is alarming
+  assert.deepEqual([h.cara, h.callada, h.avisos.filter((a) => a.mal)], [true, false, []]);
+  const cierra = q.cerrar({ ...base, c: { casa, r: r(NVIDIA.collateral, USDC.token), minimo: 34n * E18 } });
+  const z = await hoja({ to: YO, data: L.lote(cierra) });
+  assert.equal(z.titulo, "Close the loan");
+  assert.match(dice(z).join("\n"), /Pay back · All that you owe, in USDC[\s\S]*Take out of Lista · 0\.25 NVDAB[\s\S]*Swap · 0\.25 NVDAB · for at least 34 USDC[\s\S]*Send · 52\.9/);
+  // a bad price is said here too, and a contract that nobody knows
+  const caro = q.comprar({ ...base, n: 30n * E18, c: { casa, r: r(USDC.token, NVIDIA.collateral), minimo: E18 / 10n } });
+  assert.match((await hoja({ to: YO, data: L.lote(caro) })).avisos.find((a) => a.mal).t, /53% less/);
+  assert.ok((await hoja({ to: YO, data: L.lote([L.aprobar(USDC.token, OTRO, E18), ...abre]) })).avisos.some((a) => a.mal && /doesn't know take money/.test(a.t)));
+  assert.equal((await hoja({ to: YO, data: L.lote([...abre, { to: OTRO, data: "0x12345678" }]) })).titulo, "Something that the app doesn't know");
 });

@@ -1,15 +1,16 @@
 // What the page may ask of the app, and nothing else. The page is Shield's site, shown inside the app; it never gets a key:
 // it asks for a signature, and the app reads by itself what it would be signing. Each thing that comes is looked at here
 // before anything is done with it.
-import { CADENA, SITIO } from "./contratos.ts";
+import { CADENA, CUANTAS_SUYAS, DELEGADO, SITIO } from "./contratos.ts";
 import { deB64u } from "./octetos.ts";
 import { esDireccion } from "./llaves.ts";
 import type { Transaccion } from "./transaccion.ts";
 
 export type Mensaje = { id: number } & (
   | { op: "hola" }
-  /** A transaction. `nota` is what the page says that it is for. */
-  | { op: "firmar"; tx: Transaccion; nota: string }
+  /** A transaction. `nota` is what the page says that it is for. `cuenta`: 0, the wallet's own; from 1 on, the address of a
+   * loan (llaves.ts). */
+  | { op: "firmar"; tx: Transaccion; nota: string; cuenta: number }
   /** The private line with the enclave: the text whose hash the wallet's passkey signs (pasaporte.ts). */
   | { op: "sesion"; mensaje: string }
   /** Any other signature of that passkey, such as the rules of an agent. */
@@ -42,7 +43,15 @@ function transaccion(t: unknown): Transaccion {
   const tx: Transaccion = { cadena: CADENA, nonce: numero(x.nonce), precioGas: numero(x.precioGas), gas: numero(x.gas), a: x.a, valor: numero(x.valor), datos: x.datos };
   if (tx.nonce > 1n << 53n || tx.gas > 30_000_000n) throw new Error("its numbers make no sense");
   if (tx.gas * tx.precioGas > TOPE_GAS) throw new Error("the fee is far more than it should be");
-  return tx;
+  if (x.delega === undefined || x.delega === null) return tx;
+  // whoever an address is handed over to can do anything with it: there is only one, and the app knows which
+  if (typeof x.delega !== "string" || x.delega.toLowerCase() !== DELEGADO) throw new Error("it would hand the address over to a contract that the app doesn't know");
+  return { ...tx, delega: DELEGADO };
+}
+function deCuenta(x: unknown): number {
+  if (x === undefined) return 0;
+  if (!Number.isInteger(x) || (x as number) < 0 || (x as number) > CUANTAS_SUYAS) throw new Error("there is no such address in this wallet");
+  return x as number;
 }
 
 /** A message of the page as it comes. Null if it isn't for the app; throws, with its id, if it is and is wrong. */
@@ -55,7 +64,7 @@ export function entender(crudo: unknown): Mensaje | null {
   try {
     switch (m.op) {
       case "hola": case "escanear": case "ajustes": case "respaldo": case "fuera": return { id, op: m.op };
-      case "firmar": return { id, op: "firmar", tx: transaccion(m.tx), nota: texto(m.nota, 120) };
+      case "firmar": return { id, op: "firmar", tx: transaccion(m.tx), nota: texto(m.nota, 120), cuenta: deCuenta(m.cuenta) };
       case "sesion": return { id, op: "sesion", mensaje: typeof m.mensaje === "string" ? m.mensaje.slice(0, 600) : "" };
       case "pasaporte": {
         const reto = deB64u(typeof m.reto === "string" ? m.reto : "");

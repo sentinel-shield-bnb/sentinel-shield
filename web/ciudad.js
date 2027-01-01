@@ -1,14 +1,16 @@
 // The city at night: the week a share has had, one building per stretch, whose roof is the price and whose
 // windows are lit if New York was trading then. Over it, the line below which a loan can be liquidated. On the
-// front page it is our own loan (vivo.js); in the app, the visitor's (usar.js).
+// front page it is one to play with (inicio.js); in the visit and in the app, the visitor's (visita.js, usar.js).
 (function () {
   'use strict';
   const SEMANA = 7 * 86_400_000;
   const dos = (x) => x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const suerte = (i, j) => { const x = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return x - Math.floor(x); };
 
-  /** `raya`: the label of the line. `quieta`: the drawing keeps its scale while the line moves. */
-  window.shieldCiudad = ({ lienzo, raya, quieta = false }) => {
+  /**
+   * `raya`: the label of the line, and `dice` what it says. `quieta`: the drawing keeps its scale while the line moves.
+   * `aire`: how much sky there is over the highest roof. */
+  window.shieldCiudad = ({ lienzo, raya, quieta = false, aire = 1.05, dice = (l) => `Liquidated below $${dos(l)}` }) => {
     const g = lienzo.getContext('2d');
     const d = { precios: [], ahora: null, limite: null, tras: null };
     let serie = []; // one per building: [price, whether New York was trading]
@@ -41,7 +43,7 @@
       const p = serie.map((x) => x[0]);
       if (d.tras) p.push(...d.tras); // what a practice fall adds to the week
       else if (d.ahora) p[p.length - 1] = d.ahora;
-      const tope = Math.max(...p) * 1.05, suelo = (quieta ? Math.min(...p.slice(0, serie.length)) * 0.5 : Math.min(d.limite || Infinity, Math.min(...p) * 0.8)) * 0.93;
+      const tope = Math.max(...p) * aire, suelo = (quieta ? Math.min(...p.slice(0, serie.length)) * 0.5 : Math.min(d.limite || Infinity, Math.min(...p) * 0.8)) * 0.93;
       const y = (v) => ((tope - v) / (tope - suelo)) * alto;
       const b = ancho / p.length, hueco = b > 9 ? 1.5 : 1;
       p.forEach((v, i) => {
@@ -68,7 +70,7 @@
       const trazo = (color, grosor, guion) => { g.beginPath(); g.moveTo(0, h); g.lineTo(ancho, h); g.setLineDash(guion); g.lineWidth = grosor; g.strokeStyle = color; g.stroke(); g.setLineDash([]); };
       trazo('rgba(6,8,7,0.85)', 6, []);
       trazo('#f2937f', 2.5, [7, 5]);
-      raya.textContent = `Liquidated below $${dos(d.limite)}`;
+      raya.textContent = dice(d.limite);
       raya.style.top = `${h - 16}px`;
     }
 

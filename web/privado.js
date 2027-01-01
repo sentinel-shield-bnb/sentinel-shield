@@ -19,7 +19,7 @@ const POCO_BNB = 6n * 10n ** 14n;
 const CON = U.CON === "a passkey" ? "your passkey" : U.CON;
 const DE = { usdc: "USDC", usdt: "USDT", zec: "ZEC" };
 
-let canal = null, yo = null, abierto = false, enclave = null, contrato = null;
+let canal = null, yo = null, abierto = false, sabido = false, enclave = null, contrato = null;
 /** Whose this session is, if it is anybody's yet: the wallet that opened it. */
 let de = null;
 let panel = "entra", entra = "usdc", ocupado = false, eligio = false;
@@ -36,7 +36,7 @@ const { DEFIENDE } = L;
 /** Whether the agent that is open is that of the wallet that is open. */
 const suyo = () => !!(yo && de && E.cadena && de.toLowerCase() === E.cadena.quien.toLowerCase());
 /** Whether the wallet that is open was made somewhere else, or is only being looked at. Its agent has a passkey of its own. */
-const ajena = () => !!(E.cadena && E.cadena.real && !E.cadena.propia && !E.cadena.modo);
+const ajena = () => !!(E.cadena && E.cadena.real && !E.cadena.propia);
 const LLAVES = "shield.agentes";
 /** Those passkeys, by the address whose loans they stand behind: {address: {id, publica, agente}}. None of it is secret. */
 const llaves = () => { try { return JSON.parse(localStorage.getItem(LLAVES)) || {}; } catch { return {}; } };
@@ -129,7 +129,9 @@ async function preguntar() {
     const r = await fetch("tee-app.json", { cache: "no-store" }), o = r.ok ? String((await r.json()).origen).replace(/\/+$/, "") : "";
     if (/^https:\/\/[a-z0-9.-]+\.phala\.network$/.test(o)) abierto = (await (await fetch(`${o}/people`, { cache: "no-store" })).json()).open === true;
   } catch { abierto = false; }
+  sabido = true;
   pintar();
+  if (E.paseo && E.de) { U.pintarLlaves(); U.pintarPapel(); }
 }
 
 const dice = (e) => {
@@ -635,7 +637,7 @@ function si(cambia, id, hacerlo) {
 }
 function pintar() {
   const k = E.cadena, hay = suyo(), suya = !!(k && k.propia), mia = suya || hay || (ajena() && haciendo);
-  // one that has an agent and has come in by another door (prestado.js), or that may have one: this browser doesn't know
+  // one that has an agent and has come in by another door, or that may have one: this browser doesn't know
   const g = suya && !hay && !canal && !ocupado && !sinEllo && W.guardada();
   if (g && g.agente !== false) sinEllo = g.agente ? "This wallet has an agent." : QUIZA;
   $("privado").hidden = !mia || !(hay || abierto || sinEllo || ocupado);
@@ -814,8 +816,12 @@ window.shieldPrivado = {
   /** Whether the agent is doing something that has to end first. */
   ocupado: () => ocupado,
   abrir, cerrar, pintar, defensa, defendida, comprobada, volver,
-  hay: suyo, abierto: () => abierto, oculto: tengo,
+  hay: suyo, abierto: () => abierto, lleno: () => sabido && !abierto, oculto: tengo,
   haciendo: () => haciendo, oferta, yaTengo,
+  /** Puts the agent behind the loan that is on the screen. */
+  /** Whether it can stand behind the loan that is on the screen: one that is at an address it knows, or will with one signature. */
+  alcanza: () => !!deEsta() || !conoce(E.m),
+  ponerse: () => (deEsta() && !deEsta().vigilado ? vigilar(true) : null),
   /** What could be hidden of the wallet that is open. */
   cabe,
   /** Another wallet comes in: what was open of somebody else's is closed. */

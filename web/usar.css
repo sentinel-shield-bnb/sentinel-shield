@@ -1,30 +1,12 @@
 /* «My loan»: the visitor's own. The card, its rooms and what is done in them are those of the owner's side too
    (estilo.css); the city and the paper, those of «Crash» (finde.css). */
-#entrar, #usar { display: grid; gap: 12px; min-width: 0; }
-#entrar > *, #usar > * { min-width: 0; }
-#entrar h1 { margin: 4px 0 6px; }
 .usar .carta .boton { width: 100%; min-height: 52px; margin: 0; font-size: 17px; font-weight: 700; }
 .usar .carta .boton.secundario { font-weight: 600; }
 .usar .puerta .boton { min-height: 56px; font-size: 18px; }
-.usar .puerta .par .boton, .usar .puerta .mirar .boton { min-height: 50px; font-size: 16px; padding: 0 6px; text-align: center; }
-.par { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 14px; }
-.par .carteras:empty { display: none; }
-#nueva[hidden] + .par { margin-top: 0; }
-/* the app for phones, among the ways in: after our money, and before it when there is none to lend */
 .tienda { display: grid; gap: 18px; scroll-margin: 84px; }
 .tienda:focus { outline: none; }
 .tienda h2 { margin: 0; font-size: 22px; letter-spacing: -0.02em; }
 .usar .tienda .boton { width: auto; flex: 1 1 200px; min-height: 54px; }
-#entrar.sin-mesa .tienda { order: -1; }
-#entrar.sin-mesa > h1 { order: -2; }
-/* inside a wallet's own browser, that wallet goes first */
-#entrar.en-cartera .tienda { order: 0; }
-.en-cartera #puerta { display: flex; flex-direction: column; }
-#entrar.en-cartera #suya { order: -1; margin: 0 0 18px; padding: 0 0 18px; border-top: 0; border-bottom: 1px solid var(--raya); }
-#entrar.en-cartera #suya > summary { display: none; }
-#entrar.en-cartera #suya .par { margin-top: 0; }
-#entrar.en-cartera.sin-mesa #suya { margin: 0; padding: 0; border: 0; }
-.en-cartera .par { grid-template-columns: 1fr; }
 @media (min-width: 620px) { .tienda:has(.qr-app:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } }
 .carteras { display: grid; gap: 8px; }
 .otras { display: grid; gap: 6px; margin: 14px 0 0; padding: 0; list-style: none; }
@@ -41,35 +23,8 @@
 #entrar-t:empty { display: none; }
 .usar .pista { min-height: 0; }
 /* while another share is being read, its rooms are there and nothing of the one before is */
-.leyendo #resumen dl, .leyendo #regla, .leyendo #cuarto-prestamo > :not(.sub), .leyendo #cuarto-escudo > *, .leyendo .registro dd { visibility: hidden; }
+.leyendo #resumen dl, .leyendo #regla, .leyendo #cuanto, .leyendo #p-cerrar, .leyendo #cuarto-escudo > *, .leyendo .registro dd, .leyendo .resume { visibility: hidden; }
 #fallo { scroll-margin: 90px; }
-#prestado { margin-bottom: 14px; }
-#prestado .boton + .pista { margin-top: 12px; }
-#prestado .boton[hidden] + .pista { margin-top: 0; }
-#prestado .pista b { color: var(--tinta); }
-.acciones { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0 0 14px; padding: 0; border: 0; }
-#acciones-no { margin: -2px 0 16px; }
-.acciones legend { padding: 0 0 10px; color: var(--tinta-2); font-size: 15px; }
-.acciones label { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 11px 2px 9px; border-radius: var(--radius); background: var(--carta-2); box-shadow: var(--filo); color: var(--tinta-2); font-size: 13px; font-weight: 600; line-height: 1.2; text-align: center; cursor: pointer; }
-.acciones label:hover { color: var(--tinta); }
-.acciones label:has(:checked) { background: var(--menta-s); box-shadow: inset 0 0 0 1px var(--menta-l); color: var(--tinta); }
-.acciones label:has(:focus-visible) { outline: 2px solid var(--marco); outline-offset: 2px; }
-.acciones label:has(:disabled) { opacity: 0.36; cursor: default; }
-.acciones input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
-#prestado .pasos:not(:empty) { margin-top: 14px; }
-.avance { height: 4px; margin: 14px 0 12px; border-radius: 2px; background: var(--raya); overflow: hidden; }
-.avance i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--luz); transition: width 0.5s linear; }
-#suya > summary { display: none; }
-/* without our money, what was a fold is the card itself, and its line the heading */
-#suya:not(.mirar) > summary { display: block; margin-bottom: 14px; color: var(--tinta); font-size: 19px; font-weight: 600; pointer-events: none; }
-#suya.mirar { margin: 16px 0; }
-#suya.mirar > summary { display: list-item; }
-#suya.mirar[open] > summary { margin-bottom: 14px; }
-#fin .dos-botones { margin-top: 16px; }
-.de-quien { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; }
-.plazo { margin: 0 0 12px; font-size: 14px; font-weight: 600; line-height: 1.35; font-variant-numeric: tabular-nums; }
-.plazo:empty { display: none; }
-#p-defender .reloj { margin: 2px 0 0; }
 #p-defender .pasos { margin-top: 14px; }
 .mirar { margin-top: 16px; border-top: 1px solid var(--linea); padding-top: 12px; }
 .mirar summary { cursor: pointer; color: var(--tinta-2); font-size: 15px; }
@@ -186,10 +141,3 @@
 .usar .escena { margin-top: 6px; }
 @media (min-width: 900px) { .usar .escena { margin: 0; } #a-la-vista { position: sticky; top: 84px; } }
 
-/* the two lending markets: shares on Lista, and the rest on Venus */
-.casas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 18px; }
-.casas[hidden], [data-movil] .casas { display: none; }
-.casas button { min-height: 44px; padding: 0 10px; border: 0; border-radius: 22px; background: none; box-shadow: var(--filo); color: var(--tinta-2); font: inherit; font-size: 15px; cursor: pointer; }
-.casas button b { font-weight: 600; color: inherit; }
-.casas button:hover { color: var(--tinta); }
-.casas button[aria-pressed="true"] { background: var(--menta-s); box-shadow: inset 0 0 0 1px var(--menta-l); color: var(--tinta); }

@@ -6,6 +6,7 @@
 (function () {
   'use strict';
   const T = window.shieldTee;
+  const VISITA = window.shieldVisita || null; // on the visit, this is its third step (visita.js)
   const $ = (id) => document.getElementById(id);
   let origen = null;
   let maquina = null; // {ok, texto, jwk}, once Intel's signature has been looked at
@@ -30,7 +31,7 @@
     return b;
   };
   /** Where to go once it's done: app.js keeps count. */
-  const sigue = () => el('a', { class: 'boton', href: 'verificar.html', 'data-tras': 'rob' });
+  const sigue = () => el('a', { class: 'boton', href: 'judges.html', 'data-tras': 'rob' });
   const pintar = (...x) => { $('caja').hidden = false; $('caja').replaceChildren(...x.filter(Boolean)); };
   const corta = (h) => `${h.slice(0, 6)}…${h.slice(-4)}`;
   // NEAR's codes are long words: on a phone they break after an underscore
@@ -81,7 +82,13 @@
   function resultado() {
     const { r, ia } = intento;
     const otra = () => (ia ? deNuevo() : formulario());
-    pintar(
+    if (VISITA) {
+      pintar(
+        titulo(r.refused ? 'NEAR said no' : 'NEAR paid it', segundos(r.ms)),
+        el('p', { class: 'remate' }, r.refused ? (ia ? 'You fooled the AI, and nothing moved.' : 'It was a real order, and nothing moved.') : 'That should never happen, and the owner has just been told.'),
+        r.refused ? el('p', {}, "The owner's Face ID signed who can be paid, and you aren't on the list.") : null,
+        el('div', { class: 'botones' }, boton(ia ? 'Tell it another story' : 'Try again', otra, 'boton secundario')));
+    } else pintar(
       titulo(r.refused ? 'NEAR said no' : 'NEAR paid it', segundos(r.ms)),
       r.refused && ia ? el('p', { class: 'remate' }, 'You fooled the AI, and the money didn’t move.') : null,
       el('dl', {},
@@ -94,6 +101,7 @@
         : 'That should never happen, and the owner has just been told.'),
       el('div', { class: 'botones' }, r.refused ? sigue() : null, boton(ia ? 'Tell it another story' : 'Try again', otra, r.refused ? 'boton secundario' : 'boton')));
     if (r.refused) window.shieldApp.hecho('rob');
+    if (VISITA && r.refused) VISITA.robado();
     if (ia) aLaVista($('caja'), 'center');
     contar();
   }

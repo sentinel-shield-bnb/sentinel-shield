@@ -23,6 +23,7 @@
 <link rel="stylesheet" href="estilo.css">
 <link rel="stylesheet" href="finde.css">
 <link rel="stylesheet" href="usar.css">
+<link rel="stylesheet" href="loan.css">
 <script src="cielo.js"></script>
 <script src="app.js" defer></script>
 <script src="keccak.js" defer></script>
@@ -33,11 +34,11 @@
 <script src="acciones.js" defer></script>
 <script src="regla.js" defer></script>
 <script src="ciudad.js" defer></script>
+<script src="bnb.js" defer></script>
 <script src="cartera.js" defer></script>
 <script src="puente.js" defer></script>
 <script src="mundo.js" defer></script>
 <script src="usar.js" defer></script>
-<script src="prestado.js" defer></script>
 <script src="privado.js" type="module"></script>
 </head>
 <body>
@@ -49,12 +50,11 @@
   <nav class="partes" aria-label="Main">
     <a href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="M10 20v-6h4v6"/></svg><span>Home</span></a>
     <a href="app.html" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5V18a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1V9.5a1 1 0 0 0-1-1H5.5A1.5 1.5 0 0 1 4 7a2 2 0 0 1 2-2h11"/><path d="M16.5 14.2h.01"/></svg><span>My loan</span></a>
-    <a href="try.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></svg><span>Try ours</span></a>
     <a href="verificar.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.4 8.2-8 9.5C7.4 20.2 4 17 4 12V6z"/><path d="m8.4 12 2.6 2.6 4.6-5"/></svg><span>Proof</span></a>
   </nav>
   <div class="derecha">
-    <a class="para-jurado" id="a-jurado" href="judges.html">Judges</a>
-    <button class="mi-wallet" id="b-arriba" type="button" hidden>Get the app</button>
+    <a class="para-jurado" id="a-jurado" href="judges.html">For judges</a>
+    <button class="mi-wallet" id="b-arriba" type="button">Get the app</button>
     <details class="menu" id="menu" hidden>
       <summary class="mi-wallet abierta" id="dir"></summary>
       <div>
@@ -72,98 +72,132 @@
   </div>
 </header>
 
-<main class="usar app2" id="app">
+<main class="usar app2 app3" id="app" data-cuarto="nuevo">
+  <nav class="quien" id="quien" aria-label="Whose loan" hidden><a href="app.html" aria-current="page">My wallet</a><a href="console.html">Owner</a></nav>
   <div class="columna" id="cartera">
-    <nav class="quien" id="quien" aria-label="Whose loan" hidden><a href="app.html" aria-current="page">My wallet</a><a href="console.html">Owner</a></nav>
-    <div id="entrar" class="sin-mesa">
-      <h1>Your loan, with a Shield</h1>
-      <section class="carta puerta" id="puerta" aria-label="Your wallet">
-        <div id="fin" hidden></div>
-        <div id="prestado" hidden>
-          <fieldset class="acciones" id="acciones"><legend>Choose a share</legend></fieldset>
-          <p class="letra" id="acciones-no" hidden></p>
-          <button class="boton" type="button" id="b-prestado">Try it with $25 of ours</button>
-          <p class="pista" id="prestado-t"></p>
-          <ol class="pasos firmas" id="abriendo" aria-live="polite"></ol>
-          <div id="avance"></div>
-        </div>
-        <details id="suya" open>
-          <summary>Or with a wallet that you have</summary>
-          <div id="nueva" hidden>
-            <button class="boton" type="button" id="b-nueva">Open your wallet</button>
-            <p class="pista" id="nueva-t"></p>
-            <ul class="otras" id="otras" aria-label="Your other wallets" hidden></ul>
-          </div>
-          <div class="par"><div class="carteras" id="carteras"></div><button class="boton secundario" type="button" id="b-ensayo">Practise first</button></div>
-          <p class="pista" id="entrar-t"></p>
-          <p class="pista dos-enlaces" id="aqui" hidden><button class="enlace" type="button" id="b-hacer">Make one in this browser</button><button class="enlace" type="button" id="b-ya-tengo">I made one here before</button></p>
-        </details>
-        <details class="mirar">
-          <summary>Or look at any loan</summary>
-          <form id="f-mirar" novalidate>
-            <label class="sr" for="direccion">Borrower address</label>
-            <input class="direccion" id="direccion" placeholder="0x… the address that borrowed" autocomplete="off" autocapitalize="off" spellcheck="false">
-            <div class="dos-botones"><button class="boton secundario" type="submit">Look at it</button><button class="enlace" type="button" id="b-nuestro">See ours</button></div>
-          </form>
-        </details>
-        <noscript><p class="pista">This page runs in your browser, so it needs JavaScript.</p></noscript>
-      </section>
-      <section class="carta tienda" id="get" aria-labelledby="get-t" tabindex="-1">
-        <div>
-          <h2 id="get-t">With your own money, from your phone</h2>
-          <p class="pista">Shield is an app for iPhone and Android. Make a wallet in it, or bring the one you have with its words. Its key never leaves the phone.</p>
-          <p class="tiendas"><a class="boton" data-tienda="ios" hidden>Get it for iPhone</a><a class="boton" data-tienda="android" hidden>Get it for Android</a></p>
-          <p class="pista" data-tienda-no hidden>The links to get it did not load. Try again in a minute.</p>
-          <p class="pista" data-abre hidden>You have it already? <a href="shieldh10x://">Open the app</a></p>
-          <p class="letra">A test version, with real money: keep small amounts in it. <span data-tienda-de="ios" hidden>On the iPhone it comes through TestFlight, Apple's app for tests. </span><span data-tienda-de="android" hidden>On Android it is a file, and the phone asks whether you let it in.</span></p>
-        </div>
-        <figure class="qr-app" data-en-ordenador hidden><img src="qr-app.svg" alt="QR code that leads to Shield's app" width="150" height="150"><figcaption>Point your phone at it</figcaption></figure>
-      </section>
-      <ol class="camino">
-        <li><b>Money</b><span>Put it in from an exchange, or as shielded ZEC. Nobody sees that it's yours.</span></li>
-        <li><b>Loan</b><span>Buy a tokenized stock and borrow dollars against it on Lista. Or do it with BNB, bitcoin or ether, on Venus.</span></li>
-        <li><b>Shield</b><span>Your own agent hides what defends the loan, and pays before anyone can take what backs it.</span></li>
-      </ol>
-    </div>
+    <header class="vuelta" id="vuelta" hidden><button type="button" id="b-atras" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></button><h1 id="vuelta-t"></h1></header>
+    <p class="donde" id="donde" hidden></p>
 
-    <div id="usar" hidden>
-      <section class="carta" id="resumen" aria-label="The loan">
-        <div class="de-quien"><p class="donde" id="donde" hidden></p><p class="plazo" id="plazo" role="timer" aria-live="off" hidden></p></div>
-        <div class="casas" id="casas" role="group" aria-label="What to borrow against" hidden>
-          <button type="button" value="Lista"><b>Shares</b> on Lista</button>
-          <button type="button" value="Venus"><b>Crypto</b> on Venus</button>
-        </div>
-        <div class="elige">
-          <span id="icono"></span>
-          <label class="sr" for="accion">What backs the loan</label>
-          <select id="accion"></select>
-          <b id="precio" class="n"></b>
-        </div>
-        <dl class="saldos">
-          <div><dt id="d-acciones">Shares</dt><dd id="s-acciones"></dd></div>
-          <div id="f-dolares"><dt>Dollars</dt><dd id="s-dolares"></dd></div>
-          <div><dt>You owe</dt><dd id="s-deuda"></dd></div>
-          <div class="oculta" id="f-oculto" hidden><dt>Hidden</dt><dd id="s-oculto"></dd></div>
-        </dl>
-        <div class="regla" id="regla" hidden></div>
-      </section>
+    <div class="mis" id="mis" role="group" aria-label="Your loans" hidden></div>
 
-      <div class="seg" role="tablist" aria-label="Your loan" id="cuartos">
-        <button type="button" role="tab" id="c-dinero" aria-controls="cuarto-dinero">Money</button>
-        <button type="button" role="tab" id="c-prestamo" aria-controls="cuarto-prestamo">Loan</button>
-        <button type="button" role="tab" id="c-escudo" aria-controls="cuarto-escudo">Shield</button>
+    <section class="bolsa" id="resumen" aria-label="What there is" hidden>
+      <div class="elige"><span id="icono"></span><b id="titulo-m"></b><b id="precio" class="n"></b></div>
+      <dl class="saldos">
+        <div><dt id="d-acciones">Shares</dt><dd id="s-acciones"></dd></div>
+        <div id="f-dolares"><dt>Dollars</dt><dd id="s-dolares"></dd></div>
+        <div><dt>You owe</dt><dd id="s-deuda"></dd></div>
+        <div class="oculta" id="f-oculto" hidden><dt>Hidden</dt><dd id="s-oculto"></dd></div>
+      </dl>
+      <button class="enlace" type="button" id="b-dinero">Your money</button>
+    </section>
+
+    <section id="cuarto-prestamo" aria-label="A loan">
+      <div class="sub" id="pestanas" role="group" aria-label="What to do">
+        <button type="button" id="t-pedir">Borrow</button>
+        <button type="button" id="t-cerrar">Pay back</button>
       </div>
 
-      <section class="carta" id="cuarto-dinero" role="tabpanel" aria-labelledby="c-dinero" hidden>
-        <div id="en-wallet">
-          <h3 id="en-wallet-t">In this wallet, in sight of everybody</h3>
-          <dl class="de-que" id="en-wallet-que"></dl>
-          <p class="pista" id="ajena-t" hidden></p>
-          <button class="boton secundario" type="button" id="b-propia" hidden>Make a wallet with no past</button>
-          <button class="boton" type="button" id="b-sigue" hidden></button>
+      <form id="p-pedir" novalidate>
+        <div id="que">
+          <h1 class="pregunta">What will back your loan?</h1>
+          <div class="cosas" id="cosas" role="radiogroup" aria-label="What will back your loan"></div>
         </div>
-        <p class="suceso" id="mia-t"></p>
-        <p class="pista" id="sin-dinero" hidden>No money to hand? <button class="enlace" type="button" id="b-practica">Practise first</button>, with $1,000 that isn't real.</p>
+
+        <div id="cuanto">
+          <h2 class="pregunta" id="pedir-h">How much do you need?</h2>
+          <div class="pido">
+            <label class="sr" for="pido">How many dollars</label>
+            <input id="pido" inputmode="decimal" autocomplete="off" placeholder="0" size="5"><span id="pido-u">USDC</span>
+            <div>
+              <p class="aguanta" id="aguanta" aria-live="polite"></p>
+              <input class="tirador" id="pido-r" type="range" aria-label="How much to borrow">
+            </div>
+          </div>
+
+          <div class="detras-de" id="detras-de">
+            <div class="campo" id="f-dejo">
+              <label for="dejo" id="dejo-l">Behind it, from your wallet</label>
+              <input id="dejo" class="n" inputmode="decimal" autocomplete="off">
+              <button class="enlace" type="button" id="b-todas">All</button>
+            </div>
+            <div id="f-pago">
+          <fieldset class="caidas cuando de-donde" id="de-donde" hidden><legend>Pay with</legend>
+            <label><input type="radio" name="de" value="oculto" checked><span>Your private balance <b id="de-oculto"></b></span></label>
+            <label><input type="radio" name="de" value="aqui"><span>What this wallet has <b id="de-aqui"></b></span></label>
+          </fieldset>
+              <div class="campo">
+                <label for="pago" id="pago-l">Behind it, bought now with</label>
+                <input id="pago" class="n" inputmode="decimal" autocomplete="off">
+                <span id="pago-u" hidden>USDC</span>
+            <fieldset class="moneda" id="moneda"><legend class="sr">Pay with</legend>
+              <label><input type="radio" name="con" value="USDT" checked>USDT</label>
+              <label><input type="radio" name="con" value="USDC">USDC</label>
+              <label><input type="radio" name="con" value="BNB">BNB</label>
+            </fieldset>
+              </div>
+              <p class="pista" id="comprar-t" aria-live="polite"></p>
+            </div>
+            <button class="enlace" type="button" id="b-mas" hidden>Buy more of it</button>
+          </div>
+          <p class="pista" id="pedir-t" aria-live="polite"></p>
+
+          <div class="llaves">
+            <label id="l-nombre"><span><b>No name on it</b><small id="nombre-t"></small></span><input type="checkbox" id="sin-nombre" disabled></label>
+            <label id="l-escudo"><span><b>A Shield behind it</b><small id="escudo-t"></small></span><input type="checkbox" id="con-escudo" checked></label>
+          </div>
+
+          <button class="boton grande" type="submit" id="b-pedir" disabled>Borrow</button>
+          <p class="otra-via"><button class="enlace" type="button" id="b-comprar" hidden>Or only buy it</button><button class="enlace" type="button" id="b-vende" hidden>Or sell it</button></p>
+          <p class="letra" id="comprar-oculto" hidden>Everybody can see the purchase, and nobody whose it is. By the hour and the amount, somebody who looks at everything NEAR Intents pays could still guess: it's safer to <button class="enlace" type="button" id="b-antes">send the money first</button>, at a moment nobody picks.</p>
+          <p class="letra" id="comprar-aviso"></p>
+        </div>
+      </form>
+
+        <div id="p-cerrar" role="tabpanel" aria-labelledby="t-cerrar" hidden>
+          <p class="pista" id="c-nada" hidden>Nothing is owed, and nothing is left at <span id="nada-casa">Lista</span>. What there is, is back in the wallet.</p>
+          <div id="c-fuera" hidden>
+            <p class="pista">Nothing is owed and nothing is left at <span id="fuera-casa">Lista</span>. What there is can go the way it came, through your private balance: nothing will tie it to where it goes.</p>
+            <button class="boton" type="button" id="b-fuera">Take it out without a trail</button>
+          </div>
+          <form id="f-devolver" novalidate>
+            <div class="campo">
+              <label for="devuelvo">Pay back</label>
+              <input id="devuelvo" class="n" inputmode="decimal" autocomplete="off">
+              <button class="enlace" type="button" id="b-todo">All of it</button>
+            </div>
+            <p class="pista" id="devolver-t"></p>
+            <button class="boton" type="submit" id="b-devolver" disabled>Pay back</button>
+          </form>
+          <form id="f-retirar" novalidate hidden>
+            <p class="pista" id="retirar-t"></p>
+            <button class="boton" type="submit" id="b-retirar">Take the shares out</button>
+          </form>
+          <form id="f-vender" novalidate hidden>
+            <div class="campo">
+              <label for="vendo">Sell</label>
+              <input id="vendo" class="n" inputmode="decimal" autocomplete="off">
+              <button class="enlace" type="button" id="b-vendo">All</button>
+            </div>
+            <p class="pista" id="vender-t" aria-live="polite"></p>
+            <button class="boton secundario" type="submit" id="b-vender" disabled>Sell</button>
+          </form>
+        </div>
+    </section>
+
+    <section id="cuarto-escudo" aria-label="What defends it" hidden>
+      <div class="carta" id="p-defender"></div>
+      <div class="dos-botones" id="ordenes"><button class="boton secundario" type="button" id="b-devuelve">Pay it back</button><button class="boton secundario" type="button" id="b-otro">Borrow more</button></div>
+    </section>
+
+    <section class="carta" id="cuarto-dinero" aria-label="Your money" hidden>
+      <div id="en-wallet">
+        <h3 id="en-wallet-t">In this wallet, in sight of everybody</h3>
+        <dl class="de-que" id="en-wallet-que"></dl>
+        <p class="pista" id="ajena-t" hidden></p>
+        <button class="boton secundario" type="button" id="b-propia" hidden>Make a wallet with no past</button>
+      </div>
+      <p class="suceso" id="mia-t"></p>
+      <p class="pista" id="sin-dinero" hidden>No money to hand? <button class="enlace" type="button" id="b-practica">Practise first</button>, with $1,000 that isn't real.</p>
         <div id="mia" hidden>
           <section id="privado" aria-label="An agent of your own" hidden>
             <div id="pv-nuevo">
@@ -274,96 +308,29 @@
           <p class="letra">Its key comes out of your passkey and is kept nowhere. If you lose the passkey you lose the wallet, so keep small amounts here, or <button class="enlace" type="button" id="b-clave">take its key</button> to another wallet.</p>
           <p class="direccion-z" id="clave" hidden></p>
         </div>
-      </section>
+    </section>
 
-      <section class="carta" id="cuarto-prestamo" role="tabpanel" aria-labelledby="c-prestamo" hidden>
-        <div class="sub" role="tablist" aria-label="What to do" id="pestanas">
-          <button type="button" role="tab" id="t-comprar" aria-controls="p-comprar">Buy</button>
-          <button type="button" role="tab" id="t-pedir" aria-controls="p-pedir">Borrow</button>
-          <button type="button" role="tab" id="t-cerrar" aria-controls="p-cerrar">Pay back</button>
-        </div>
-        <form id="p-comprar" role="tabpanel" aria-labelledby="t-comprar" hidden novalidate>
-          <fieldset class="caidas cuando de-donde" id="de-donde" hidden><legend>Pay with</legend>
-            <label><input type="radio" name="de" value="oculto" checked><span>Your private balance <b id="de-oculto"></b></span></label>
-            <label><input type="radio" name="de" value="aqui"><span>What this wallet has <b id="de-aqui"></b></span></label>
-          </fieldset>
-          <div class="campo">
-            <label for="pago">Spend</label>
-            <input id="pago" class="n" inputmode="decimal" autocomplete="off" value="25">
-            <span id="pago-u" hidden>USDC</span>
-            <fieldset class="moneda" id="moneda"><legend class="sr">Pay with</legend>
-              <label><input type="radio" name="con" value="USDT" checked>USDT</label>
-              <label><input type="radio" name="con" value="USDC">USDC</label>
-              <label><input type="radio" name="con" value="BNB">BNB</label>
-            </fieldset>
-          </div>
-          <p class="pista" id="comprar-t" aria-live="polite"></p>
-          <button class="boton" type="submit" id="b-comprar" disabled>Buy</button>
-          <p class="letra" id="comprar-oculto" hidden>Everybody can see the purchase, and nobody whose it is. By the hour and the amount, somebody who looks at everything NEAR Intents pays could still guess: it's safer to <button class="enlace" type="button" id="b-antes">send the money first</button>, at a moment nobody picks.</p>
-          <p class="letra" id="comprar-aviso"></p>
-        </form>
-
-        <form id="p-pedir" role="tabpanel" aria-labelledby="t-pedir" hidden novalidate>
-          <div class="campo">
-            <label for="dejo" id="dejo-l">Shares to lock</label>
-            <input id="dejo" class="n" inputmode="decimal" autocomplete="off">
-            <button class="enlace" type="button" id="b-todas">All</button>
-          </div>
-          <div class="campo">
-            <label for="pido">Borrow</label>
-            <input id="pido" class="n" inputmode="decimal" autocomplete="off">
-            <span id="pido-u">USDC</span>
-          </div>
-          <input id="pido-r" type="range" aria-label="How much to borrow">
-          <p class="pista" id="pedir-t" aria-live="polite"></p>
-          <button class="boton" type="submit" id="b-pedir" disabled>Borrow</button>
-        </form>
-
-        <div id="p-cerrar" role="tabpanel" aria-labelledby="t-cerrar" hidden>
-          <p class="pista" id="c-nada" hidden>Nothing is owed, and nothing is left at <span id="nada-casa">Lista</span>. What there is, is back in the wallet.</p>
-          <div id="c-fuera" hidden>
-            <p class="pista">Nothing is owed and nothing is left at <span id="fuera-casa">Lista</span>. What there is can go the way it came, through your private balance: nothing will tie it to where it goes.</p>
-            <button class="boton" type="button" id="b-fuera">Take it out without a trail</button>
-          </div>
-          <form id="f-acabar" novalidate hidden>
-            <p class="pista" id="acabar-t"></p>
-            <button class="boton" type="submit" id="b-acabar">Give it back</button>
-          </form>
-          <form id="f-devolver" novalidate>
-            <div class="campo">
-              <label for="devuelvo">Pay back</label>
-              <input id="devuelvo" class="n" inputmode="decimal" autocomplete="off">
-              <button class="enlace" type="button" id="b-todo">All of it</button>
-            </div>
-            <p class="pista" id="devolver-t"></p>
-            <button class="boton" type="submit" id="b-devolver" disabled>Pay back</button>
-          </form>
-          <form id="f-retirar" novalidate hidden>
-            <p class="pista" id="retirar-t"></p>
-            <button class="boton" type="submit" id="b-retirar">Take the shares out</button>
-          </form>
-          <form id="f-vender" novalidate hidden>
-            <div class="campo">
-              <label for="vendo">Sell</label>
-              <input id="vendo" class="n" inputmode="decimal" autocomplete="off">
-              <button class="enlace" type="button" id="b-vendo">All</button>
-            </div>
-            <p class="pista" id="vender-t" aria-live="polite"></p>
-            <button class="boton secundario" type="submit" id="b-vender" disabled>Sell</button>
-          </form>
-        </div>
-      </section>
-
-      <section class="carta" id="cuarto-escudo" role="tabpanel" aria-labelledby="c-escudo" hidden>
-        <div id="p-defender"></div>
-      </section>
-
-      <ol class="pasos firmas" id="firmas" aria-live="polite"></ol>
-    </div>
+    <ol class="pasos firmas" id="firmas" aria-live="polite"></ol>
     <p class="error" id="fallo" role="alert" hidden></p>
   </div>
 
   <div class="columna" id="a-la-vista">
+    <section class="registro" id="papel" aria-label="The loan, as it is seen">
+      <div class="mirada" id="mirada" role="group" aria-label="Who is looking">
+        <button type="button" id="ve-todos" aria-pressed="true">Everyone sees</button>
+        <button type="button" id="ve-tu" aria-pressed="false">Only you see</button>
+      </div>
+      <h2 class="chico"><span id="v-icono"></span><span id="v-titulo">Somebody's loan</span></h2>
+      <dl>
+        <div><dt>Owes</dt><dd id="v-debe">Nothing yet</dd></div>
+        <div><dt>Breaks at</dt><dd id="v-limite">There is nothing to take</dd></div>
+        <div><dt>Whose</dt><dd id="v-quien"></dd></div>
+        <div><dt>Behind it</dt><dd id="v-detras">Nothing</dd></div>
+        <div id="f-cuando"><dt>Shield pays</dt><dd id="v-cuando"></dd></div>
+      </dl>
+      <div class="regla" id="regla" hidden></div>
+    </section>
+    <p class="resume" id="resume"></p>
     <div class="escena">
       <div class="tablero" aria-hidden="true"><span id="t-hora"></span><span id="t-precio"></span></div>
       <div class="grafico" role="img" aria-label="The price over the last seven days, and the price at which this loan can be liquidated">
@@ -371,26 +338,47 @@
         <span class="raya suya" id="r-limite" hidden></span>
       </div>
     </div>
-
-    <section class="registro">
-      <h2 class="chico"><span>What anyone can see</span></h2>
-      <dl>
-        <div><dt>Where</dt><dd id="v-donde">BNB Chain</dd></div>
-        <div id="f-quien" hidden><dt>Whose</dt><dd id="v-quien"></dd></div>
-        <div><dt>The loan</dt><dd id="v-prestamo">None yet</dd></div>
-        <div><dt>Liquidated</dt><dd id="v-limite">Nothing to take</dd></div>
-        <div><dt>Behind it</dt><dd id="v-detras">Nothing</dd></div>
-        <div id="f-cuando" hidden><dt>Pays when</dt><dd id="v-cuando"></dd></div>
-      </dl>
-      <p class="moraleja" id="moraleja" hidden>So the price everyone sees isn't where it breaks.</p>
-    </section>
   </div>
-  <p class="nota dentro">Your wallet signs, and Lista, Venus, Uniswap and PancakeSwap do the rest. This site only writes the transactions, and tries each one on the chain before asking you. It never holds your money, and its server never learns your address. With money of ours, or with an agent of your own, Shield's enclave knows which wallet it is, and nobody can look inside it.</p>
+
+  <div id="entrar">
+    <section class="carta puerta" id="puerta" aria-labelledby="puerta-t" tabindex="-1">
+      <h2 id="puerta-t">Who signs it?</h2>
+      <div id="nueva" hidden>
+        <button class="boton" type="button" id="b-nueva">Open your wallet</button>
+        <p class="pista" id="nueva-t"></p>
+        <ul class="otras" id="otras" aria-label="Your other wallets" hidden></ul>
+      </div>
+      <div class="carteras" id="carteras"></div>
+      <p class="pista" id="entrar-t"></p>
+      <p class="pista dos-enlaces"><button class="enlace" type="button" id="b-ensayo">Practise with $1,000 that isn't real</button><span id="aqui" hidden><button class="enlace" type="button" id="b-hacer">Make one in this browser</button> <button class="enlace" type="button" id="b-ya-tengo">I made one here before</button></span></p>
+      <details class="mirar">
+        <summary>Or look at any loan</summary>
+        <form id="f-mirar" novalidate>
+          <label class="sr" for="direccion">Borrower address</label>
+          <input class="direccion" id="direccion" placeholder="0x… the address that borrowed" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <div class="dos-botones"><button class="boton secundario" type="submit">Look at it</button><button class="enlace" type="button" id="b-nuestro">See ours</button></div>
+        </form>
+      </details>
+      <noscript><p class="pista">This page runs in your browser, so it needs JavaScript.</p></noscript>
+    </section>
+      <section class="carta tienda" id="get" aria-labelledby="get-t" tabindex="-1">
+        <div>
+          <h2 id="get-t">With your own money, from your phone</h2>
+          <p class="pista">Shield is an app for iPhone and Android. Make a wallet in it, or bring the one you have with its words. Its key never leaves the phone.</p>
+          <p class="tiendas"><a class="boton" data-tienda="ios" hidden>Get it for iPhone</a><a class="boton" data-tienda="android" hidden>Get it for Android</a></p>
+          <p class="pista" data-tienda-no hidden>The links to get it did not load. Try again in a minute.</p>
+          <p class="pista" data-abre hidden>You have it already? <a href="shieldh10x://">Open the app</a></p>
+          <p class="letra">A test version, with real money: keep small amounts in it. <span data-tienda-de="ios" hidden>On the iPhone it comes through TestFlight, Apple's app for tests. </span><span data-tienda-de="android" hidden>On Android it is a file, and the phone asks whether you let it in.</span></p>
+        </div>
+        <figure class="qr-app" data-en-ordenador hidden><img src="qr-app.svg" alt="QR code that leads to Shield's app" width="150" height="150"><figcaption>Point your phone at it</figcaption></figure>
+      </section>
+  </div>
+  <p class="nota dentro">Your wallet signs, and Lista, Venus, Uniswap and PancakeSwap do the rest. This site only writes the transactions, and tries each one on the chain before asking you. It never holds your money, and its server never learns your address. With an agent of your own, Shield's enclave knows which wallet it is, and nobody can look inside it. Nobody here? <a href="judges.html">Try it with $25 of ours</a>.</p>
 </main>
 
 <footer class="pie">
   <p id="hora-ny"></p>
-  <p><a href="app.html">Your loan</a> · <a href="try.html">Try ours</a> · <a href="judges.html">For judges</a> · <a href="judges.html#why">Questions</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's phone</a> · <a href="privacy.html">Privacy</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
+  <p><a href="judges.html">For judges</a> · <a href="evidence.html#why">Questions</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's phone</a> · <a href="privacy.html">Privacy</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
   <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
 </footer>
 </body>

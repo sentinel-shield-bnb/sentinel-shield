@@ -83,15 +83,7 @@ input[type="range"]::-moz-range-thumb { width: 22px; height: 34px; background: v
 
 .portada .tramo { padding: clamp(64px, 10vw, 120px) var(--borde) 0; }
 .tramo > p { max-width: 58ch; margin: 14px 0 0; color: var(--tinta-2); }
-.tramo > .tira { margin-top: 20px; }
-.recibos { display: grid; gap: 14px; margin-top: 26px; }
-.recibos .papel { display: flex; flex-direction: column; max-width: none; }
-.recibos .enlaces { margin-top: auto; padding-top: 18px; }
 .tramo .papel .boton { margin: 0; }
-.piezas { margin: 26px 0 0; padding: 0; list-style: none; }
-.piezas li { display: grid; gap: 2px; padding: 15px 0; border-top: 1px solid var(--linea); }
-.piezas b { font-size: 19px; letter-spacing: -0.01em; }
-.piezas span { color: var(--tinta-2); }
 @media (min-width: 860px) {
   .portada .prueba { grid-template-columns: minmax(350px, 5fr) 8fr; grid-template-areas: "titulo titulo" "cartera escena" "cartera registro"; grid-template-rows: auto auto 1fr; column-gap: clamp(24px, 3vw, 48px); row-gap: 24px; padding-top: 14px; align-items: start; }
   .portada h1 { font-size: clamp(42px, 4.95vw, 68px); white-space: nowrap; }
@@ -106,9 +98,19 @@ input[type="range"]::-moz-range-thumb { width: 22px; height: 34px; background: v
   .tablero { padding: 10px 18px; font-size: 26px; }
   .raya { padding-left: 18px; }
   .raya.mia { padding-left: 8px; padding-right: 18px; }
-  .recibos { grid-template-columns: 1fr 1fr; }
-  .piezas li { grid-template-columns: 250px 1fr; gap: 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .raya, .tachado { transition: none; }
 }
+
+/* who is looking at a loan: everybody, or its owner (the front page and «My loan») */
+.mirada { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 0 14px; padding: 4px; border-radius: 13px; background: #d6e0d9; }
+.mirada button { min-height: 44px; border: 0; border-radius: 10px; background: none; color: #33443a; font-size: 16px; font-weight: 650; cursor: pointer; }
+.mirada button[aria-pressed="true"] { background: var(--ink); color: var(--papel); }
+.mirada button:last-child[aria-pressed="true"] { color: var(--luz); }
+/* the bar, and what is under it */
+.barra { position: relative; display: block; min-height: 1.45em; color: transparent; user-select: none; transition: color 0.2s; }
+.barra::after { content: ""; position: absolute; inset: 1px 0; background: #000; transform-origin: right; transition: transform 0.35s ease-in-out; }
+:is(.abierto, .mio) .barra { color: inherit; user-select: auto; }
+:is(.abierto, .mio) .barra::after { transform: scaleX(0); }
+@media (prefers-reduced-motion: reduce) { .barra, .barra::after { transition: none; } }

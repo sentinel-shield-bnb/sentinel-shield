@@ -147,7 +147,7 @@
 
   // Lend
   const vLend = seccion('lend', cabeza(), el('div', { class: 'm-carta m-puede', id: 'm-puede' }), el('div', { id: 'm-prestamos' }),
-    titulo('Borrow against', el('span', {}, 'Last 7 days')), el('div', { class: 'm-dos-modos', id: 'm-casas', role: 'group', 'aria-label': 'What to borrow against', hidden: '' }), el('div', { class: 'm-rejilla', id: 'm-acciones' }), el('div', { class: 'm-mas' }));
+    titulo('What will back your loan?', el('span', {}, 'Last 7 days')), el('div', { class: 'm-rejilla', id: 'm-acciones' }), el('div', { class: 'm-mas' }));
 
   // Swap
   const vSwap = seccion('swap', cabeza(), el('div', { class: 'm-dos-modos', id: 'm-swap-modo', role: 'group', 'aria-label': 'From where', hidden: '' }), el('div', { id: 'm-swap-sin', hidden: '' }),
@@ -173,7 +173,7 @@
     el('div', { class: 'm-lado' }, el('label', { for: 'm-envio' }, 'How much'), el('div', {}, el('input', { id: 'm-envio', class: 'n', inputmode: 'decimal', autocomplete: 'off', placeholder: '0', maxlength: 18 }), el('span', { id: 'm-envio-que' })), el('p', {}, el('span', { id: 'm-envio-v' }), el('span', { id: 'm-envio-s' }))),
     el('div', { class: 'm-lado m-aquien' }, el('label', { for: 'm-a' }, 'To'), el('div', {}, el('input', { id: 'm-a', class: 'direccion', placeholder: '0x… on BNB Chain', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' }), boton({ class: 'm-redondo', 'aria-label': 'Scan a QR code' }, () => M.pedir('escanear').then((x) => { if (x) { $('m-a').value = x; pintarEnvio(); } }).catch(() => {}), svg('camara')))),
     el('p', { class: 'pista', id: 'm-envio-t', 'aria-live': 'polite' }), el('button', { class: 'boton', type: 'submit', id: 'm-b-enviar', disabled: '' }, 'Send')));
-  const vAccion = seccion('accion', cabecera('', el('span', { class: 'm-redondo vacio' })), el('div', { class: 'm-valor', id: 'm-valor' }), el('div', { id: 'm-sin' }));
+  const vAccion = seccion('accion', cabecera('', el('span', { class: 'm-redondo vacio' })), el('div', { class: 'm-valor', id: 'm-valor' }), el('div', { id: 'm-sin' }), el('div', { class: 'app3 m-papel', id: 'm-papel', hidden: '' }));
   const vPrivado = seccion('privado', cabecera('Hidden'), el('p', { class: 'm-nota arriba', id: 'm-privado-t' }));
 
   const PESTANAS = { wallet: 'Wallet', lend: 'Lend', swap: 'Swap', shield: 'Shield' };
@@ -259,7 +259,11 @@
   E.alAbrir = (cuarto) => {
     if (entrando || !vista || !esMia()) return;
     const a = cuarto === 'dinero' ? 'privado' : cuarto === 'prestamo' ? 'accion' : 'shield';
-    if (vista !== a) ir(a);
+    if (vista === a) return;
+    if (a !== 'shield') return ir(a);
+    // to the loan that has just been signed, once it is known here too
+    const esta = E.m && { s: E.m.symbol, sin: SN.modo() };
+    refrescar(true).finally(() => { if (esta) cual = esta; if (vista !== 'shield') ir('shield'); });
   };
   /**
    * Its agent, if it has one: the enclave says. It takes some seconds, so it is asked once the wallet is on the screen and
@@ -300,8 +304,7 @@
     viendo = s;
     const m = mercados().find((x) => x.symbol === s);
     aLaVista = enVista || !M.cartera.suyas || !L.defiende(m) || !SN.suya(m);
-    if (m && m.casa) casa = m.casa;
-    if (F.s !== s) Object.assign(F, { s, que: '', pone: null, pide: null, luego: false, dice: '', mal: '' });
+    if (F.s !== s) Object.assign(F, { s, que: '', pone: null, pide: null, mano: null, luego: false, dice: '', mal: '' });
     SN.modo(!aLaVista);
     if (!leida(s)) $('app').classList.add('leyendo');
     ir('accion');
@@ -344,10 +347,11 @@
   function pintar() {
     if (!vista) return;
     for (const x of document.querySelectorAll('.m-suyo')) x.textContent = M.cartera.nombre;
+    if (vista !== 'accion') papel();
     if (vista === 'wallet') pintarWallet();
     if (vista === 'lend') {
-      pintarPuede(); pintarPrestamos(); pintarCasas(); pintarRejilla('m-acciones', (s) => verAccion(s), lasQuePrestan().filter((s) => deVenus(s) === (casa === 'Venus')));
-      $('m-acciones').nextElementSibling.replaceChildren(el('p', { class: 'm-nota' }, casa === 'Venus' ? 'Loans of USDC against BNB, bitcoin or ether, on Venus. They trade day and night, so Shield steps in earlier than with shares.' : 'These are the shares that somebody lends against on Lista today. Many more can be bought in Swap, from your wallet.', E.venus || SN.suya(VN.MERCADOS[0]) ? '' : ' With the next version of this app, you can also borrow against BNB, bitcoin and ether, on Venus.'));
+      pintarPuede(); pintarPrestamos(); pintarRejilla('m-acciones', (s) => verAccion(s), lasQuePrestan(), true);
+      $('m-acciones').nextElementSibling.replaceChildren(el('p', { class: 'm-nota' }, `What somebody lends against today: shares, on Lista${lasQuePrestan().some(deVenus) ? '; and BNB, bitcoin and ether, on Venus' : ''}. Many more shares can be bought in Swap.`, E.venus || SN.suya(VN.MERCADOS[0]) ? '' : ' With the next version of this app, you can also borrow against BNB, bitcoin and ether, on Venus.'));
     }
     if (vista === 'swap') {
       pintarModo();
@@ -357,7 +361,7 @@
     }
     if (vista === 'monedas') pintarMonedas();
     if (vista === 'enviar') pintarEnvio();
-    if (vista === 'accion') pintarAccion();
+    if (vista === 'accion') { pintarAccion(); papel(); }
     if (vista === 'shield') pintarShield();
     if (vista === 'privado') $('m-privado-t').textContent = V() && V().hay() ? '' : 'Money that isn’t tied to you. It waits where nobody sees it, and pays your loan if what backs it falls too far.';
   }
@@ -401,17 +405,7 @@
       : [el('p', { class: 'm-vacia' }, T ? 'Nothing yet. Receive some USDC or USDT, and a little BNB for the fees.' : '…')]));
     actividad('m-monedas-h', 12);
   }
-  /** Which of the two houses is on the screen: shares, on Lista, or the rest, on Venus. */
-  let casa = 'Lista';
   const deVenus = (s) => { const m = mercados().find((x) => x.symbol === s); return !!m && !!m.casa; };
-  function pintarCasas() {
-    const c = $('m-casas'), hay = lasQuePrestan().some(deVenus);
-    if (!hay) casa = 'Lista';
-    c.hidden = !hay;
-    if (c.dataset.clave === `${hay} ${casa}`) return;
-    c.dataset.clave = `${hay} ${casa}`;
-    c.replaceChildren(...[['Lista', 'Shares', 'lend'], ['Venus', 'Crypto', 'swap']].map(([x, t]) => { const b = boton({ class: 'm-cual' }, () => { casa = x; pintar(); }, el('b', {}, t), ` on ${x}`); b.toggleAttribute('data-aqui', casa === x); b.setAttribute('aria-pressed', casa === x); return b; }));
-  }
   /** What could be borrowed with the shares that are in the wallet: with room to spare, not up to Lista's limit. */
   function pintarPuede() {
     if (SN.puede() || (M.cartera.suyas && V() && V().abierto() && !buscando)) {
@@ -460,20 +454,21 @@
   }
 
   // the shares, each with its week
-  const PRIMERAS = ['WBNB', 'BTCB', 'ETH', 'NVDAB', 'AAPLB', 'MSFTB', 'GOOGLB', 'AMZNB', 'METAB', 'TSLAB', 'SPCXB', 'CRCLB', 'SPYB', 'QQQB', 'GLDB'];
+  const PRIMERAS = ['NVDAB', 'WBNB', 'BTCB', 'TSLAB', 'ETH', 'AAPLB', 'GOOGLB', 'MSFTB', 'AMZNB', 'METAB', 'SPCXB', 'CRCLB', 'SPYB', 'QQQB', 'GLDB'];
   let todas = false;
   const lugar = (s) => { const i = PRIMERAS.indexOf(s); return i < 0 ? (E.series.has(s) ? 50 : 99) : i; };
   /** Those that somebody lends against today: in Lend there are no others. */
   const lasQuePrestan = () => mercados().filter(U.presta).map((m) => m.symbol).sort((a, b) => lugar(a) - lugar(b));
   const lasAcciones = () => mercados().filter((m) => !m.casa).map((m) => m.symbol).sort((a, b) => lugar(a) - lugar(b) || nombre(a).localeCompare(nombre(b)));
   const valeAccion = (s) => precio(s) || (E.series.get(s) ? E.series.get(s).at(-1)[1] : 0);
-  function pintarRejilla(en, alTocar, l = lasAcciones()) {
+  /** `presta`: with who lends against each, and how much. */
+  function pintarRejilla(en, alTocar, l = lasAcciones(), presta = false) {
     const ve = todas ? l : l.filter((s) => lugar(s) < 99), caja2 = $(en), firma = JSON.stringify([ve, T ? 1 : 0, ve.map((s) => Math.round(valeAccion(s) * 100))]);
     if (caja2.dataset.firma === firma) return;
     caja2.dataset.firma = firma;
     caja2.replaceChildren(...(ve.length ? ve.map((s) => {
       const serie = E.series.get(s), x = cambio(serie);
-      return boton({ class: 'm-carta m-accion', 'aria-label': `${nombre(s)}, ${usd(valeAccion(s))}` }, () => alTocar(s), el('span', { class: 'm-quien' }, icono(s), el('span', {}, el('b', {}, nombre(s)), el('small', {}, letras(s)))), linea(serie), el('span', { class: 'm-precio' }, el('b', {}, valeAccion(s) ? usd(valeAccion(s)) : '…'), x === null ? null : porciento(x)));
+      return boton({ class: 'm-carta m-accion', 'aria-label': `${nombre(s)}, ${usd(valeAccion(s))}` }, () => alTocar(s), el('span', { class: 'm-quien' }, icono(s), el('span', {}, el('b', {}, nombre(s)), el('small', {}, letras(s) === nombre(s) ? '\u00a0' : letras(s)))), linea(serie), el('span', { class: 'm-precio' }, el('b', {}, valeAccion(s) ? usd(valeAccion(s)) : '…'), x === null ? null : porciento(x)), presta ? el('small', { class: 'm-presta' }, (({ casa, lltv }) => `${casa || 'Lista'}, up to ${(Number(lltv) / 1e16).toFixed(0)}%`)(mercados().find((m) => m.symbol === s))) : null);
     }) : [el('p', { class: 'm-vacia' }, E.radar ? '…' : 'The list of shares did not load. Try again in a minute.')]));
     const mas = caja2.nextElementSibling, quedan = l.length - ve.length;
     mas.replaceChildren(...(quedan > 0 || todas ? [boton({ class: 'boton secundario' }, () => { todas = !todas; delete $('m-acciones2').dataset.firma; pintar(); }, todas ? 'Show fewer' : `Show ${quedan} more`)] : []));
@@ -493,7 +488,7 @@
   }
 
   // ----- a loan with no name: what there is at its address, and a form for each thing that can be done there
-  const F = { s: '', que: '', pone: null, pide: null, luego: false, dice: '', mal: '' };
+  const F = { s: '', que: '', pone: null, pide: null, mano: null, luego: false, dice: '', mal: '' };
   const PASO = SN.PASO, redondo = (x) => Math.floor(x / PASO + 1e-9) * PASO, arribaDe = (x) => Math.max(0, Math.ceil(x / PASO - 1e-9) * PASO);
   /** What the agent lets a loan reach without paying at once, as a part of what the shares are worth. */
   const topeDe = (m) => (m.casa ? 0.98 * (Number(m.lltv) / 1e18 - 0.09) : 0.9 * (Number(m.lltv) / 1e18 - 0.06)) - 0.01;
@@ -508,14 +503,13 @@
     return r;
   }
   const ver = (ojo, t) => { const e = el('dd', {}); e.append(...[].concat(t)); return [el('dt', {}, svg(ojo ? 'ojo' : 'candado'), ojo ? 'Everybody sees' : 'Nobody sees'), e]; };
-  const cuandoSi = (al) => { const f = el('div', { class: 'm-dos-modos', role: 'group', 'aria-label': 'When' }, [[false, 'Now'], [true, 'Later, at a random hour']].map(([x, t]) => { const b = boton({ class: 'm-cual' }, () => { F.luego = x; al(); }, x ? svg('reloj') : null, t); b.toggleAttribute('data-aqui', F.luego === x); b.setAttribute('aria-pressed', F.luego === x); return b; })); return f; };
   const PORQUE_LUEGO = 'Somebody who watches all that goes in and out of NEAR Intents could still guess by the hour. At a random one of the next six, the hour says nothing, and the amount is as round as anybody’s. You sign now, and your agent does it with your phone off.';
   /** Signs it, and says how it goes under its own button. */
   async function hacerSin(que, o) {
     if (document.activeElement) document.activeElement.blur();
     Object.assign(F, { mal: '', dice: 'One moment' });
     pintar();
-    try { await SN.hacer(que, { ...o, luego: F.luego, dice: (t) => { F.dice = t; const e = $('m-sin-dice'); if (e) e.textContent = t ? `${t}…` : 'Look at it, and sign it'; } }); Object.assign(F, { que: '', pone: null, pide: null }); } catch (e) { F.mal = e.name === 'NotAllowedError' ? 'You didn’t sign it, and nothing happened.' : L.porque(e); }
+    try { await SN.hacer(que, { ...o, luego: F.luego, dice: (t) => { F.dice = t; const e = $('m-sin-dice'); if (e) e.textContent = t ? `${t}…` : 'Look at it, and sign it'; } }); Object.assign(F, { que: '', pone: null, pide: null, mano: null }); } catch (e) { F.mal = e.name === 'NotAllowedError' ? 'You didn’t sign it, and nothing happened.' : L.porque(e); }
     F.dice = '';
     pintar();
     refrescar(true);
@@ -523,7 +517,7 @@
   /** The button of each form, with what it is doing under it. */
   const firma = (t, mal, al) => [el('p', { class: `pista ${mal ? 'alta' : ''}`, id: 'm-sin-dice', 'aria-live': 'polite' }, F.dice ? `${F.dice}…` : mal || F.mal || ''), (() => { const b = boton({ class: 'boton' }, al, F.dice ? 'One moment' : t); b.disabled = !!mal || !!F.dice; return b; })()];
   const otras = (...l) => { const x = l.filter(Boolean); return x.length ? el('p', { class: 'm-otras' }, x.map(([t, f]) => boton({ class: 'enlace' }, f, t))) : null; };
-  const aOtra = (que) => () => { Object.assign(F, { que, pone: null, pide: null, mal: '' }); pintar(); };
+  const aOtra = (que) => () => { Object.assign(F, { que, pone: null, pide: null, mano: null, mal: '' }); pintar(); };
   const enVista = () => ['From my wallet, in sight', () => verAccion(viendo, undefined, true)];
   /** What is left hidden, and how far down a loan like that holds with it: Lista keeps no loan under its minimum. */
   function aguanta({ deuda, acciones, oculto: o, d, m }) {
@@ -531,55 +525,85 @@
     return { limite: deuda / (acciones * l), real: (deuda - paga) / (acciones * l), todo: paga >= deuda };
   }
 
-  function formAbrir(d, m, caja2) {
+  /** The loan that is being written, for the paper under the form: {acciones, deuda, oculto, real}. */
+  let borrador = null;
+  /** One thing that is chosen or not, with what it means. */
+  const llave = (t, sub, si, al, fija = false) => { const x = el('input', { type: 'checkbox', checked: si ? '' : null, disabled: fija ? '' : null, class: fija ? 'fija' : null }); x.addEventListener('change', () => al(x.checked)); return el('label', {}, el('span', {}, el('b', {}, t), el('small', {}, sub)), x); };
+  const llaves = (...x) => el('div', { class: 'llaves' }, ...x.filter(Boolean));
+  const sinNombreSi = () => llave('No name on it', 'At an address of its own. Nobody can tell it is yours.', true, () => verAccion(viendo, undefined, true));
+  const masTarde = () => llave('Later, at a random hour', F.luego ? PORQUE_LUEGO : 'So not even the hour says anything.', F.luego, (x) => { F.luego = x; pintar(); });
+  /** The question, its answer in big and how far the price would have to fall. */
+  const cuantoPides = (t, ...x) => [el('h2', { class: 'pregunta' }, t), el('div', { class: 'pido' }, ...x)];
+  const seRompe = (en, m, limite, precio1) => { const cae = Math.max(0, (1 - limite / precio1) * 100); en.replaceChildren(`It breaks if ${U.enFrase(m)} falls `, el('b', { class: cae < 10 ? 'alta' : null }, `${cae.toFixed(cae < 10 ? 1 : 0)}%`), `, to ${usd(limite)}`); };
+  /** In whole dollars, when they fit: they look like anybody's. */
+  const entera = (x, min, max) => { const r = Math.round(x); return r >= min && r <= max ? r : Math.max(min, Math.min(max, x)); };
+
+  function formAbrir(d, m) {
     const s = m.symbol, sinGas = d.dinero.BNB < 3n * 10n ** 14n ? 1.5 : 0, libre = V().libre(), yaHay = num(d.dinero.USDC), suelto = d.acciones * d.precio;
     const caben = Math.max(0, Math.min(SN.MAXIMO, redondo((libre - sinGas - 0.05) / 1.02))), valor = (p) => (p + yaHay) * 0.985 + suelto, minimo = arribaDe((menor(m) / topeDe(m) - suelto) / 0.985 - yaHay), solo = F.que === 'buy';
     // what was left there some other time goes first
     const piso = solo ? (yaHay >= PASO ? 0 : PASO) : minimo;
     if (caben < piso) return [el('h2', {}, solo ? `Buy ${nombre(s)}` : `Borrow against ${nombre(s)}`), parr(libre < 1 ? 'It starts from your hidden balance, and there is nothing in it yet.' : `There are ${usd(libre)} hidden.`, ` It takes some ${usd(Math.ceil(V().cuesta(piso) + sinGas + 1))}: ${m.casa ? 'a loan here is of at least' : 'Lista lends from'} ${dos(d.minimo)} dollars, and ${esCosa(m, 'what backs it has', 'the shares have')} to be worth more than that.`), boton({ class: 'boton' }, () => esconder(), 'Hide some money'), otras(!solo && libre >= 8 && [`Only buy ${esCosa(m, 'it', 'the share')}`, aOtra('buy')], enVista())];
-    if (F.pone === null || F.pone < piso || F.pone > caben) F.pone = yaHay >= PASO ? piso : Math.max(piso, Math.min(caben, redondo(libre * 0.8)));
-    const tope = () => Math.min(valor(F.pone) * topeDe(m), d.hay), sugerido = () => Math.max(menor(m), Math.min(tope(), valor(F.pone) * V().propone(m)));
-    if (!solo && (F.pide === null || F.pide > tope())) F.pide = sugerido();
-    const pone = el('output', { class: 'n' }), pide = el('output', { class: 'n' }), dl = el('dl', { class: 'm-ve' }), t = el('p', { class: 'pista' }), b = firma('', '', () => hacerSin(solo ? 'buy' : 'open', { trae: F.pone, pide: solo ? 0 : F.pide }));
-    let rango = null;
-    const pinta = () => {
-      pone.textContent = `$${F.pone}`;
-      const acc = valor(F.pone) / d.precio, queda = libre - (F.pone ? V().cuesta(F.pone) + sinGas : 0);
-      if (solo) {
-        dl.replaceChildren(...ver(true, `Some address bought ${cto(acc)} ${letras(s)}`), ...ver(false, 'That it is yours'));
-        t.textContent = `${sinGas ? 'Some $1.50 become BNB for the fees. ' : ''}${usd(Math.max(0, queda))} stay hidden.`;
+    const queda = () => Math.max(0, libre - (F.pone ? V().cuesta(F.pone) + sinGas : 0)), gas = sinGas ? ' Some $1.50 become BNB for the fees.' : '';
+    if (solo) {
+      if (F.pone === null || F.pone < piso || F.pone > caben) F.pone = yaHay >= PASO ? piso : Math.max(piso, Math.min(caben, redondo(libre * 0.8)));
+      const pone = el('output', { class: 'n' }), dl = el('dl', { class: 'm-ve' }), t = parr(), b = firma('', '', () => hacerSin('buy', { trae: F.pone, pide: 0 })), pinta = () => {
+        pone.textContent = `$${F.pone}`;
+        dl.replaceChildren(...ver(true, `Some address bought ${cto(valor(F.pone) / d.precio)} ${letras(s)}`), ...ver(false, 'That it is yours'));
+        t.textContent = `${gas.trim()}${gas ? ' ' : ''}${usd(queda())} stay hidden.`;
         b[1].textContent = F.dice ? 'One moment' : `Buy ${nombre(s)} with $${dos(F.pone + yaHay).replace('.00', '')}`;
-        return;
-      }
-      pide.textContent = `${dos(F.pide)} USDC`;
-      const a = aguanta({ deuda: F.pide, acciones: acc, oculto: queda + F.pide, d, m });
-      dl.replaceChildren(...ver(true, [`A loan of ${dos(F.pide)} USDC that breaks at `, el('b', {}, usd(a.limite))]), ...ver(false, ['That it is yours, or the ', el('b', {}, usd(queda + F.pide)), ` behind it. ${a.todo ? 'They could pay all of it' : `With them it holds down to ${usd(a.real)}`}`]));
-      t.textContent = `The ${dos(F.pide)} USDC go to your hidden balance, to use them from there.${sinGas ? ' Some $1.50 become BNB for the fees.' : ''}${d.anual > 0.05 ? ` ${U.lugar(m)} charges ${d.anual.toFixed(1)}% a year today.` : ''}`;
-      b[1].textContent = F.dice ? 'One moment' : `Borrow ${dos(F.pide)} USDC`;
+      };
+      pinta();
+      return [el('h2', {}, `Buy ${nombre(s)}, with no name on it`), el('label', { class: 'cifra' }, el('span', {}, yaHay >= 0.5 ? 'You add' : 'You put in'), pone), caben > piso ? deslizador({ min: piso, max: caben, paso: PASO, v: F.pone, etiqueta: 'Dollars that you put in', al: (x) => { F.pone = x; pinta(); } }) : null,
+        el('p', { class: 'm-de' }, `Of the ${usd(libre)} that are hidden${yaHay >= 0.5 ? `, to the ${dos(yaHay)} USDC that are at its address` : ''}`), dl, llaves(masTarde()), F.luego ? null : t, ...b, otras(['Borrow against it too', aOtra('')], enVista())];
+    }
+    const min = menor(m), max = Math.max(min, Math.floor(Math.min(valor(caben) * topeDe(m), d.hay) * 100) / 100), entre = (x) => Math.max(piso, Math.min(caben, x));
+    // what it takes, at least; and with the room that an agent likes, which is what goes behind it unless its owner says otherwise
+    const justo = () => entre(arribaDe((F.pide / topeDe(m) - suelto) / 0.985 - yaHay)), holgado = () => entre(arribaDe((F.pide / V().propone(m) - suelto) / 0.985 - yaHay));
+    if (F.pide === null || F.pide > max || F.pide < min) F.pide = entera(valor(yaHay >= PASO ? piso : Math.max(piso, redondo(caben * 0.8))) * V().propone(m), min, max);
+    const ajusta = () => { F.pone = F.mano ? Math.max(Math.min(F.mano, caben), justo()) : holgado(); };
+    const pide = el('output', { class: 'n' }), pone = el('output', { class: 'n' }), g = el('p', { class: 'aguanta', 'aria-live': 'polite' }), t = el('p', { class: 'pista' }), b = firma('', '', () => hacerSin('open', { trae: F.pone, pide: F.pide }));
+    const paso = (mas) => { const x = boton({ class: 'm-redondo', 'aria-label': mas ? 'More behind it' : 'Less behind it' }, () => { F.mano = Math.max(justo(), Math.min(caben, F.pone + (mas ? PASO : -PASO))) || null; ajusta(); pinta(); }, mas ? '+' : '−'); return x; }, menos = paso(false), mas = paso(true);
+    const pinta = () => {
+      const acc = valor(F.pone) / d.precio, o = queda() + F.pide, a = aguanta({ deuda: F.pide, acciones: acc, oculto: o, d, m });
+      pide.textContent = dos(F.pide).replace('.00', '');
+      pone.textContent = `$${F.pone}`;
+      menos.disabled = F.pone <= justo();
+      mas.disabled = F.pone >= caben;
+      seRompe(g, m, a.limite, d.precio);
+      t.textContent = `The dollars go to your hidden balance.${gas} ${U.lugar(m)} lends them${d.anual > 0.05 ? `, at ${d.anual.toFixed(1)}% a year today` : ''}.`;
+      b[1].textContent = F.dice ? 'One moment' : `Borrow ${dos(F.pide).replace('.00', '')} USDC`;
+      borrador = { acciones: acc, deuda: F.pide, oculto: o, real: a.todo ? null : a.real };
+      papel();
     };
-    const r1 = deslizador({ min: piso, max: caben, paso: PASO, v: F.pone, etiqueta: 'Dollars that you put in', al: (x) => { F.pone = x; if (!solo) { F.pide = sugerido(); const n = suRango(); rango.replaceWith(n); rango = n; } pinta(); } });
-    const suRango = () => deslizador({ min: menor(m), max: tope().toFixed(2), paso: 0.01, v: F.pide.toFixed(2), etiqueta: 'Dollars that you borrow', al: (x) => { F.pide = x; pinta(); } });
-    if (!solo) rango = suRango();
+    ajusta();
+    b[1].classList.add('grande');
+    const r = deslizador({ min, max, paso: 0.01, v: F.pide.toFixed(2), etiqueta: 'Dollars that you borrow', al: (x) => { F.pide = entera(x, min, max); ajusta(); pinta(); } });
+    r.className = 'tirador';
     pinta();
-    return [el('h2', {}, solo ? `Buy ${nombre(s)}, with no name on it` : `Borrow against ${nombre(s)}, with no name on it`),
-      el('label', { class: 'cifra' }, el('span', {}, yaHay >= 0.5 ? 'You add' : 'You put in'), pone), caben > piso ? r1 : null, el('p', { class: 'm-de' }, `Of the ${usd(libre)} that are hidden${yaHay >= 0.5 ? `, to the ${dos(yaHay)} USDC that are at its address` : ''}`),
-      ...(solo ? [] : [el('label', { class: 'cifra' }, el('span', {}, 'You borrow'), pide), rango]),
-      dl, cuandoSi(pintar), F.luego ? parr(PORQUE_LUEGO) : t, ...b, otras(solo ? ['Borrow against it too', aOtra('')] : [`Only buy ${esCosa(m, 'it', 'the share')}`, aOtra('buy')], enVista())];
+    return [...cuantoPides('How much do you need?', pide, el('span', {}, 'USDC'), el('div', {}, g, r)),
+      el('div', { class: 'm-detras' }, el('span', {}, el('b', {}, `${yaHay >= 0.5 || suelto >= 1 ? 'More' : nombre(s)} behind it`), el('small', {}, `Bought with the ${usd(libre)} that are hidden`)), menos, pone, mas),
+      llaves(sinNombreSi(), llave('A Shield behind it', 'Your agent, with what stays hidden. Nobody can see that either.', true, () => {}, true), masTarde()), F.luego ? null : t, ...b, otras([`Only buy ${esCosa(m, 'it', 'the share')}`, aOtra('buy')])];
   }
   /** Borrowing against the shares that are there, or more of it. */
   function formPedir(d, m) {
     const acc = d.acciones + d.colateral, min = d.deuda ? 1 : menor(m), tope = Math.min(acc * d.precio * topeDe(m) - d.deuda, d.hay), libre = V().libre();
     if (tope < min) return [el('h2', {}, d.deuda ? 'Borrow more' : `Borrow against ${esCosa(m, 'it', 'them')}`), parr(d.deuda ? `That is all that ${esCosa(m, 'this', 'these shares')} can take with your agent behind ${esCosa(m, 'it', 'them')}.` : `${esCosa(m, 'It is', 'They are')} worth ${usd(acc * d.precio)}, and it takes some ${usd(menor(m) / topeDe(m))}: ${m.casa ? 'a loan here is of at least' : 'Lista lends from'} ${dos(d.minimo)} dollars.`), otras(['Back', aOtra('')])];
-    if (F.pide === null || F.pide > tope || F.pide < min) F.pide = Math.max(min, Math.min(tope, d.deuda ? tope / 2 : acc * d.precio * V().propone(m)));
-    const pide = el('output', { class: 'n' }), dl = el('dl', { class: 'm-ve' }), b = firma('', '', () => hacerSin('borrow', { pide: F.pide }));
+    if (F.pide === null || F.pide > tope || F.pide < min) F.pide = entera(d.deuda ? tope / 2 : acc * d.precio * V().propone(m), min, tope);
+    const pide = el('output', { class: 'n' }), g = el('p', { class: 'aguanta', 'aria-live': 'polite' }), b = firma('', '', () => hacerSin('borrow', { pide: F.pide }));
     const pinta = () => {
       const a = aguanta({ deuda: d.deuda + F.pide, acciones: acc, oculto: libre + F.pide, d, m });
-      pide.textContent = `${dos(F.pide)} USDC`;
-      dl.replaceChildren(...ver(true, [`That it breaks at `, el('b', {}, usd(a.limite))]), ...ver(false, ['That it is yours, or the ', el('b', {}, usd(libre + F.pide)), ' behind it']));
-      b[1].textContent = F.dice ? 'One moment' : `Borrow ${dos(F.pide)} USDC${d.deuda ? ' more' : ''}`;
+      pide.textContent = dos(F.pide).replace('.00', '');
+      seRompe(g, m, a.limite, d.precio);
+      b[1].textContent = F.dice ? 'One moment' : `Borrow ${dos(F.pide).replace('.00', '')} USDC${d.deuda ? ' more' : ''}`;
+      borrador = { acciones: d.acciones, deuda: F.pide, oculto: libre + F.pide, real: a.todo ? null : a.real };
+      papel();
     };
+    const r = deslizador({ min, max: tope.toFixed(2), paso: 0.01, v: F.pide.toFixed(2), etiqueta: 'Dollars that you borrow', al: (x) => { F.pide = entera(x, min, tope); pinta(); } });
+    r.className = 'tirador';
+    b[1].classList.add('grande');
     pinta();
-    return [el('h2', {}, d.deuda ? 'Borrow more' : `Borrow against ${esCosa(m, 'it', 'them')}`), el('label', { class: 'cifra' }, el('span', {}, 'You borrow'), pide), deslizador({ min, max: tope.toFixed(2), paso: 0.01, v: F.pide.toFixed(2), etiqueta: 'Dollars that you borrow', al: (x) => { F.pide = x; pinta(); } }), dl, cuandoSi(pintar), F.luego ? parr(PORQUE_LUEGO) : null, ...b, otras(['Back', aOtra('')])];
+    return [...cuantoPides(d.deuda ? 'How much more?' : 'How much do you need?', pide, el('span', {}, 'USDC'), el('div', {}, g, r)), llaves(masTarde()), ...b, otras(['Back', aOtra('')])];
   }
   function formPagar(d, m) {
     const max = Math.min(redondo(d.deuda - d.minimo + num(d.dinero.USDC)), redondo((V().libre() - 0.05) / 1.02), SN.MAXIMO);
@@ -587,15 +611,15 @@
     if (F.pone === null || F.pone < PASO || F.pone > max) F.pone = PASO;
     const n = el('output', { class: 'n' }), t = parr(), b = firma('', '', () => hacerSin('repay', { trae: F.pone })), pinta = () => { n.textContent = `$${F.pone}`; t.textContent = `From your hidden balance. You would still owe ${dos(d.deuda - F.pone)} USDC.`; b[1].textContent = F.dice ? 'One moment' : `Pay back ${F.pone} USDC`; };
     pinta();
-    return [el('h2', {}, 'Pay part of it back'), el('label', { class: 'cifra' }, el('span', {}, 'You pay'), n), deslizador({ min: PASO, max, paso: PASO, v: F.pone, etiqueta: 'Dollars that you pay back', al: (x) => { F.pone = x; pinta(); } }), t, cuandoSi(pintar), ...b, otras(['Back', aOtra('')])];
+    return [el('h2', {}, 'Pay part of it back'), el('label', { class: 'cifra' }, el('span', {}, 'You pay'), n), deslizador({ min: PASO, max, paso: PASO, v: F.pone, etiqueta: 'Dollars that you pay back', al: (x) => { F.pone = x; pinta(); } }), t, llaves(masTarde()), ...b, otras(['Back', aOtra('')])];
   }
   /** All of it: the debt paid and what backed it sold, or kept. */
   function formCerrar(d, m) {
     const guarda = F.que === 'free', trae = SN.paraPagar(d), cuesta = trae ? V().cuesta(trae) : 0, faltan = cuesta - V().libre(), acc = d.acciones + d.colateral, vale2 = acc * d.precio;
     return [el('h2', {}, d.deuda ? 'Close it' : `Sell ${esCosa(m, 'it', 'them')}`),
       parr(d.deuda ? [trae ? `Your agent brings ${trae} USDC from the hidden balance. Then, in one transaction, the debt is paid` : 'In one transaction, the debt is paid', guarda ? esCosa(m, ` and the ${cosa(m)} comes out of Venus. It stays at its address, with no name on it.`, ' and the shares come out of Lista. They stay at their address, with no name on them.') : `, the ${cosa(m)} ${esCosa(m, 'is', 'are')} sold for some ${usd(vale2)}, and all of it goes back where nobody sees it.`] : `Some ${usd(vale2)}, straight to your hidden balance.`),
-      d.deuda ? (() => { const c = el('input', { type: 'checkbox', ...(guarda ? { checked: '' } : {}) }); c.addEventListener('change', aOtra(guarda ? 'close' : 'free')); return el('label', { class: 'm-casilla' }, c, `Keep the ${cosa(m)}`); })() : null,
-      cuandoSi(pintar), F.luego ? parr(PORQUE_LUEGO) : null, ...firma(d.deuda ? 'Close it' : `Sell ${cto(acc)} ${letras(m.symbol)}`, faltan > 0.01 ? `It takes ${usd(cuesta)} hidden, and there are ${usd(V().libre())}.` : '', () => hacerSin(guarda ? 'free' : d.deuda ? 'close' : 'sell', { trae })),
+      llaves(d.deuda ? llave(`Keep the ${cosa(m)}`, esCosa(m, 'It isn’t sold, and stays where it is.', 'They aren’t sold, and stay at that address.'), guarda, aOtra(guarda ? 'close' : 'free')) : null, masTarde()),
+      ...firma(d.deuda ? 'Close it' : `Sell ${cto(acc)} ${letras(m.symbol)}`, faltan > 0.01 ? `It takes ${usd(cuesta)} hidden, and there are ${usd(V().libre())}.` : '', () => hacerSin(guarda ? 'free' : d.deuda ? 'close' : 'sell', { trae })),
       faltan > 0.01 ? boton({ class: 'boton secundario' }, () => esconder(), 'Hide some money') : null, otras(['Back', aOtra('')])];
   }
 
@@ -619,11 +643,23 @@
       x.estado === 'fallido' ? boton({ class: 'boton' }, () => { SN.leido(x.id); Object.assign(F, { que: '', pone: null, pide: null, mal: '' }); mirarEn(true).then(pintar, pintar); pintar(); }, 'Go on') : null, F.mal ? aviso(F.mal) : null];
   }
   let firmaSin = '';
+  /** The paper (usar.js), where it belongs: under the form of a loan with no name, or back in the dapp's own room. */
+  function papel() {
+    const m = mercados().find((x) => x.symbol === viendo), aparte = vista === 'accion' && !aLaVista, hay = aparte && m && !SN.falta(m) && leida(viendo) && E.cadena && (borrador || E.de.deuda > 0), x = aparte ? $('m-papel') : $('a-la-vista');
+    if ($('papel').parentNode !== x) x.prepend($('papel'), $('resume'));
+    $('m-papel').hidden = !hay;
+    E.borrador = hay ? borrador : null;
+    if (hay) U.pintarPapel();
+  }
   function pintarSin() {
     const caja2 = $('m-sin'), m = mercados().find((x) => x.symbol === viendo);
     // of a loan that the agent looks after in the wallet there is nothing else to be done but to pay it back
     caja2.hidden = aLaVista && !(M.cartera.suyas && m && L.defiende(m) && SN.suya(m) && V() && (V().hay() ? SN.falta(m) !== 'vigilado' : V().abierto()));
-    if (caja2.hidden || !m) { firmaSin = ''; caja2.replaceChildren(); return; }
+    // in the form of the wallet itself, it is one of its switches; where there is a loan in sight already, a door to the other
+    const llave2 = !caja2.hidden && aLaVista && !!m && leida(viendo) && !E.de.deuda && !E.de.colateral;
+    if (!!E.alNombre !== llave2) { E.alNombre = llave2 ? () => verAccion(viendo) : null; if (E.de && E.pestana === 'pedir') U.pintarLlaves(); }
+    if (llave2) caja2.hidden = true;
+    if (caja2.hidden || !m) { firmaSin = ''; borrador = null; caja2.replaceChildren(); return; }
     if (aLaVista) {
       // an agent stands behind one loan of each share: the one that is at the address that was signed
       const y = SN.ficha(m), solo = !!y && !!y.de && y.de.toLowerCase() !== mia().toLowerCase(), clave = `vista ${viendo} ${solo}`;
@@ -635,6 +671,7 @@
     const clave = JSON.stringify([viendo, falta, plan, d && [d.acciones, d.colateral, Math.round(d.deuda * 1e4), String(d.dinero.USDC), Math.round(d.precio * 100)], F.que, F.luego, !!F.dice, F.mal, V() && Math.round(V().libre() * 100), !!buscando, V() && V().ocupado()]);
     if (clave === firmaSin) return;
     firmaSin = clave;
+    borrador = null;
     const pone = (...l) => caja2.replaceChildren(el('div', { class: 'm-carta m-form' }, ...l.flat().filter(Boolean)));
     if (falta === 'agente') {
       if (buscando) return pone(parr('Opening your agent…'));
@@ -657,7 +694,7 @@
     }
     const c = U.cuentas(), a = d.deuda ? aguanta({ deuda: d.deuda, acciones: d.colateral, oculto: oculto(), d, m }) : null, guardia = SN.ficha(m), va = guardia.vigilado;
     pone(el('h2', {}, d.deuda ? `You owe ${dos(d.deuda)} USDC` : `${cto(acc)} ${letras(viendo)}, with no name on ${esCosa(m, 'it', 'them')}`), el('p', { class: 'm-de' }, d.deuda ? `on ${cto(d.colateral)} ${letras(viendo)}, worth ${usd(c.valor)}` : `Worth ${usd(acc * d.precio)}`),
-      ...(d.deuda ? [...barraDe(c), el('dl', { class: 'm-ve' }, ...ver(true, ['That it breaks at ', el('b', {}, usd(a.limite))]), ...ver(false, va && oculto() >= 1 ? ['That it is yours, or the ', el('b', {}, usd(oculto())), ` behind it. ${a.todo ? 'They could pay all of it' : `With them it holds down to ${usd(a.real)}`}`] : 'That it is yours')),
+      ...(d.deuda ? [...barraDe(c), va && oculto() >= 1 ? parr(a.todo ? 'What you have hidden could pay all of it.' : ['With what you have hidden, it holds down to ', el('b', {}, usd(a.real)), '.']) : null,
         !va ? boton({ class: 'boton' }, () => V().pedir({ op: 'vigilar', mercado: m.id.toLowerCase(), si: true }).then(pintar, (e) => U.fallo(L.porque(e))), 'Put Shield behind it') : oculto() < 1 ? boton({ class: 'boton' }, () => esconder(), 'Hide some money behind it') : null] : []),
       el('div', { class: 'm-dos-botones' }, boton({ class: d.deuda ? 'boton secundario' : 'boton' }, aOtra('borrow'), d.deuda ? 'Borrow more' : 'Borrow'), boton({ class: 'boton secundario' }, aOtra('close'), d.deuda ? 'Close it' : 'Sell')),
       F.mal ? aviso(F.mal) : null, otras(d.deuda && ['Pay part of it back', aOtra('repay')], suelto >= 1 && [`Hide the ${dos(suelto)} USDC that are left there`, () => hacerSin('back', {})]));

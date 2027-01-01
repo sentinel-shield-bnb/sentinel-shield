@@ -2,6 +2,19 @@
 
 What changed in each version of Shield.
 
+## 0.31.0 (1 Jan 2027)
+
+The same Shield, easier to understand. The website and the app's screens, built again around the loan. Nothing changes in the contracts or in the agent.
+
+- **The front page is something to touch.** Drag the price down until a loan breaks, and see the line move away from it. It is an example over NVIDIA's real week, and it says so. Under it is that loan on paper, with a switch: what everyone sees, with black bars, and what only its owner does.
+- **[The visit](https://shield.h10xindex.xyz/judges.html) is four steps, one on each screen:** borrow, take it too far, rob us and check it. It is one real loan from beginning to end, with our money, and the last step checks the visitor's own rescue. «Try ours» was four pages with a door each, and the guide was a fifth. If somebody is at the desk already, the same steps run on a copy of BNB Chain, and the page says so.
+- **A loan is two questions:** what backs it, and how much you need. Shares and crypto are in one list, and who lends, Lista or Venus, is in the small letters. Before connecting anything one sees what the loan would be, where it breaks and what everyone could tell about it. Buying, locking and borrowing are one button, and Shield behind it is a switch.
+- The loan is on paper everywhere, seen as everyone does or as only its owner does. The rooms «Money», «Loan» and «Shield» are gone: paying back, borrowing more and the money are a button each, and whoever has several loans goes from one to another.
+- **The same in the app, without a new build.** Say how much you need, and what goes behind it is worked out: one can still put more or less. «No name on it» is a switch in the same form, and there is one list of what backs a loan.
+- What each track asks for, the questions and what we don't claim are on [a page of their own](https://shield.h10xindex.xyz/evidence.html).
+- In the app, a loan in sight no longer offers a Shield that its agent can't give it: that one stands behind the loans with no name.
+- The enclave goes on with 0.30.0: nothing in this version runs there.
+
 ## 0.30.1 (1 Jan 2027)
 
 The first loan on Venus, with real money, and what we saw in the recording of it.

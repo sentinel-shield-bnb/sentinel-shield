@@ -52,7 +52,7 @@ And hidden, it does something for those who have none: any loan on Lista might h
 
 Not with one wallet, on Lista. It takes that price from two feeds, one of them Chainlink's, and they can't be more than 2 % apart. We read it from its contracts on 28 December 2026 [4]. The $36.4 million of loans that somebody [brought down in August](PROBLEM.md#2-and-a-price-can-be-pushed) were on another market, whose price was an average of the last 15 minutes.
 
-What happens on Lista is simpler. The price falls while you are asleep: of its 224 liquidations against stocks between June and December, [six in ten came with New York closed](PROBLEM.md#4-with-stocks-at-any-hour).
+What happens on Lista is simpler. The price falls while you are asleep: of its 224 liquidations against stocks between June and December, [six in ten came outside New York's regular hours](PROBLEM.md#4-with-stocks-at-any-hour).
 
 ## 5. Has it saved a loan from a real fall?
 

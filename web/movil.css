@@ -229,11 +229,13 @@
 [data-movil]:is([data-vista="accion"], [data-vista="shield"], [data-vista="privado"]) main.usar { display: block; }
 [data-movil][data-sinprestamo][data-vista="shield"] main.usar { display: none; }
 [data-movil] .usar .columna { max-width: none; }
-[data-movil] .usar .nota.dentro, [data-movil] #quien, [data-movil] #entrar h1, [data-movil] #suya, [data-movil] .escena, [data-vista="accion"] #resumen .elige { display: none; }
+/* the page's own way about, that here is the app's */
+[data-movil] :is(#quien, #vuelta, #donde, #mis, #ordenes, #b-dinero, .escena, .usar .nota.dentro) { display: none; }
 [data-movil] .usar .carta { margin: 0; padding: 16px; border-radius: 22px; background: var(--carta); box-shadow: var(--filo); }
 [data-movil] .usar .carta .boton { min-height: 54px; border-radius: 16px; font-size: 17px; font-weight: 600; }
-[data-movil] :is(#cuartos, #entrar) { display: none; }
-[data-movil]:not([data-vista="shield"]) #a-la-vista { display: none; }
+[data-movil] #entrar, [data-movil][data-vista="privado"] #a-la-vista { display: none; }
+[data-movil] .app3 #pestanas { display: flex; }
+[data-movil] .app3 #pestanas button[aria-pressed="true"] { background: var(--menta-s); box-shadow: inset 0 0 0 1px var(--menta-l); color: var(--tinta); }
 /* a share: the card with what there is and what is owed, without the price that is over it already */
 [data-movil]:not([data-vista="accion"]) #resumen { display: none; }
 /* what is hidden: only the agent */
@@ -241,8 +243,9 @@
 [data-vista="privado"] #cuarto-dinero #mia { margin: 0; padding: 0; border: 0; }
 [data-vista="privado"] #privado .suceso { font-size: 22px; letter-spacing: -0.02em; }
 [data-vista="shield"] .registro { margin-top: 12px; }
-[data-movil] .registro { border-radius: 22px; }
-[data-movil] .sub button { border-radius: 99px; }
+[data-movil] .app3 .registro { border-radius: 22px; }
+.m-papel .registro { margin-top: 4px; background: var(--papel); color: var(--ink); }
+.m-papel .resume { margin: 12px 6px 0; }
 @media (max-width: 375px) { [data-movil] #resumen dd { font-size: 16px; } }
 
 /* a loan with no name: what there is at its address, and a form for each thing that can be done there */
@@ -255,6 +258,23 @@
 .m-form .cifra { display: flex; align-items: baseline; justify-content: space-between; margin: 20px 0 2px; color: var(--tinta-2); font-size: 15px; }
 .m-form .cifra output { color: var(--tinta); font-size: 30px; font-weight: 600; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
 .m-form input[type="range"] { width: 100%; margin: 4px 0 2px; }
+.m-form .pregunta { margin: 0 0 10px; font-size: 25px; }
+.m-form .pido > output { color: var(--luz); font: 900 clamp(56px, 17vw, 76px)/1 var(--tablero); letter-spacing: -0.03em; }
+.m-form .aguanta { margin-top: 10px; font-size: 17px; }
+.m-form input.tirador { height: 52px; margin: 0; }
+.m-detras { display: grid; grid-template-columns: minmax(0, 1fr) 44px minmax(50px, auto) 44px; align-items: center; gap: 8px; margin: 10px 0 0; }
+.m-detras b { display: block; font-size: 17px; font-weight: 600; line-height: 1.3; }
+.m-detras small { display: block; color: var(--tinta-2); font-size: 14px; line-height: 1.35; }
+.m-detras output { font-size: 21px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.m-detras .m-redondo { font-size: 23px; font-weight: 500; line-height: 1; }
+.m-detras .m-redondo:disabled { opacity: 0.35; }
+.m-form .llaves { margin: 16px 0 0; }
+.m-form .llaves label { padding: 13px 0; }
+.m-form .llaves b { font-size: 17px; font-weight: 600; }
+.m-form .llaves small { font-size: 14px; }
+.llaves .fija:disabled { opacity: 1; }
+.m-form .boton.grande { min-height: 58px; font-size: 18px; font-weight: 700; }
+.m-presta { color: var(--tinta-2); font-size: 12.5px; line-height: 1.3; }
 .m-form .m-de { margin: 2px 0 0; color: var(--tinta-2); font-size: 14px; }
 .m-form .boton { width: 100%; min-height: 54px; margin-top: 16px; border-radius: 16px; font-size: 17px; font-weight: 600; }
 .m-form .boton + .boton { margin-top: 10px; }
@@ -267,13 +287,10 @@
 .m-ve dd { margin: -9px 0 0 23px; font-size: 16px; line-height: 1.42; }
 .m-ve dd b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .m-dos-modos { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
-#m-casas { margin-bottom: 14px; }
 #m-swap-modo { margin: 0 0 14px; }
 .m-dos-modos .m-cual { flex: 1 0 auto; justify-content: center; padding: 0 13px; font-size: 15px; }
 .m-dos-modos .m-cual svg { width: 17px; height: 17px; }
 .m-otras { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 22px; margin: 14px 0 0; }
 .m-otras .enlace { min-height: 44px; font-size: 15px; }
-.m-casilla { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 8px 0 0; font-size: 16px; }
-.m-casilla input { width: 22px; height: 22px; margin: 0; accent-color: #66df9c; }
 .m-form .pasos { margin: 16px 0 0; }
 #m-sin > .m-aviso { margin: 0 0 12px; }

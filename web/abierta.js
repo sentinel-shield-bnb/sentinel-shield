@@ -1,4 +1,4 @@
-// What is open right now for a visitor: real money of ours to borrow (prestado.js), and an agent of their own
+// What is open right now for a visitor: real money of ours to borrow (mesa.js), and an agent of their own
 // (privado.js). The pages that lead to either say that it is there; if the enclave says otherwise, or doesn't answer,
 // they show what is written for that instead.
 (function () {

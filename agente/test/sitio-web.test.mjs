@@ -92,25 +92,27 @@ test("the copy keeps BNB Chain's addresses and market, and signs for a chain tha
   assert.ok(!/"clave|private/i.test(leer("mundo.json")));
 });
 
-test("the four steps: what is done stays on the tab, and the next one is what is left", () => {
-  const guardado = new Map(), enlaces = [{ dataset: { tras: "rob" } }], texto = { textContent: "" };
-  const clase = () => ({ puestas: new Set(), toggle(c, si) { si ? this.puestas.add(c) : this.puestas.delete(c); } });
-  const pasos = ["crash", "save", "rob", "check"].map((paso) => ({ dataset: { paso }, classList: clase() }));
+test("the visit's four steps: what is done stays on the tab, and a page that does one of them leads to what is left", () => {
+  const guardado = new Map(), enlaces = [{ dataset: { tras: "rob" } }, { dataset: { tras: "crash" } }];
   const window = { addEventListener() {} };
-  const document = { querySelectorAll: (q) => ({ "[data-paso]": pasos, "[data-tras]": enlaces })[q] ?? [], querySelector: () => null, getElementById: (id) => (id === "cuantas" ? texto : null) };
+  const document = { querySelectorAll: (q) => ({ "[data-tras]": enlaces })[q] ?? [], querySelector: () => null, getElementById: () => null };
   const sessionStorage = { getItem: (k) => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, v) };
   const location = { hash: `#${"c".repeat(22)}` };
   new Function("window", "document", "sessionStorage", "location", leer("app.js"))(window, document, sessionStorage, location);
-  const { hecho, hechos, codigo } = window.shieldApp;
+  const { hecho, hechos, codigo } = window.shieldApp, [rob, crash] = enlaces;
   assert.equal(codigo(), "c".repeat(22), "a judge's link can lead to any page");
-  assert.deepEqual([hechos(), enlaces[0].hidden, texto.textContent], [[], true, ""]);
+  assert.deepEqual([hechos(), rob.hidden, crash.hidden], [[], true, true]);
+  hecho("crash");
+  assert.deepEqual([crash.hidden, crash.href, crash.textContent], [false, "judges.html#borrow", "Now with real money"], "the crash is a page of its own, and the visit starts from the first");
   hecho("rob");
-  assert.deepEqual([enlaces[0].hidden, enlaces[0].href, enlaces[0].textContent, texto.textContent], [false, "verificar.html", "Next: check our word", "1 of 4 done."]);
+  assert.deepEqual([rob.hidden, rob.href, rob.textContent], [false, "judges.html#check", "Go on with the visit"]);
   hecho("check");
-  assert.equal(enlaces[0].href, "crash.html", "what was skipped comes round again");
-  for (const p of ["crash", "save", "save"]) hecho(p);
-  assert.deepEqual([enlaces[0].href, enlaces[0].textContent, texto.textContent], ["app.html", "Now with a loan of your own", "You have tried everything, and the loan is still standing."]);
-  assert.ok(pasos.every((p) => p.classList.puestas.has("hecho")));
+  assert.equal(rob.href, "judges.html#borrow", "what was skipped comes round again");
+  for (const p of ["borrow", "save", "save"]) hecho(p);
+  assert.deepEqual([rob.href, rob.textContent], ["app.html", "Now with a loan of your own"]);
+  // and the visit has a place for each
+  const visita = leer("visita.js"), cual = Function(`return ${/const CUAL = (\{[^}]*\})/.exec(visita)[1]}`)();
+  for (const p of ["borrow", "danger", "rob", "check"]) assert.ok(cual[p] && leer("judges.html").includes(`id="paso-${cual[p]}"`), p);
 });
 
 /** app.js in a browser of that kind, with the links that the server has: what is shown of the ways to the app. */
@@ -186,7 +188,7 @@ test("every page loads only this site's files, and links to pages and sections t
       if (ancla && !/^(?:(?:vault|a)=|practice$)/.test(ancla)) assert.ok(ids[destino].has(ancla), `${p}: ${href}`);
     }
   }
-  for (const [, f] of (leer("estilo.css") + leer("finde.css") + leer("usar.css")).replace(/url\("data:[^"]*"\)/g, "").matchAll(/url\(([^)]+)\)/g)) assert.ok(existsSync(new URL(f, WEB)), f);
+  for (const [, f] of (readdirSync(WEB).filter((x) => x.endsWith(".css")).map(leer).join("")).replace(/url\("data:[^"]*"\)/g, "").matchAll(/url\(([^)]+)\)/g)) assert.ok(existsSync(new URL(f, WEB)), f);
 });
 
 test("the documents link to files and sections that exist, and so do the pages that lead to them", () => {
@@ -210,12 +212,10 @@ test("the documents link to files and sections that exist, and so do the pages t
 });
 
 test("each script finds the elements it asks its page for", () => {
-  // what only one of the pages of a script has, and the script looks for before using it
-  const aveces = { "try.html": ["mercado", "tira"] };
-  for (const [pagina, js] of [["index.html", "vivo.js"], ["try.html", "vivo.js"], ["crash.html", "finde.js"], ["live.html", "live.js"], ["near.html", "robo.js"], ["app.html", "usar.js"], ["data.html", "datos.js"], ["data.html", "radar.js"], ["verificar.html", "verificar.js"], ["zec.html", "zec.js"], ["panel.html", "panel.js"], ["enclave.html", "enclave.js"], ["nym.html", "nym.js"], ["console.html", "console.js"], ["dueno.html", "dueno.js"]]) {
+  for (const [pagina, js] of [["index.html", "inicio.js"], ["judges.html", "visita.js"], ["crash.html", "finde.js"], ["live.html", "live.js"], ["near.html", "robo.js"], ["app.html", "usar.js"], ["data.html", "datos.js"], ["data.html", "radar.js"], ["verificar.html", "verificar.js"], ["zec.html", "zec.js"], ["panel.html", "panel.js"], ["enclave.html", "enclave.js"], ["nym.html", "nym.js"], ["console.html", "console.js"], ["dueno.html", "dueno.js"]]) {
     const html = leer(pagina), codigo = leer(js);
     assert.ok(html.includes(`src="${js}"`), `${pagina} loads ${js}`);
-    for (const [, id] of codigo.matchAll(/\$\(['"]([\w-]+)['"]\)/g)) assert.ok(html.includes(`id="${id}"`) || aveces[pagina]?.includes(id), `${js} asks ${pagina} for #${id}`);
+    for (const [, id] of codigo.matchAll(/\$\(['"]([\w-]+)['"]\)/g)) assert.ok(html.includes(`id="${id}"`), `${js} asks ${pagina} for #${id}`);
   }
 });
 

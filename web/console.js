@@ -690,7 +690,7 @@ function pintarVisitas(e, x) {
     x && (links.length || b) && { t: "How they are doing", s: "Every rescue that somebody else has launched", b: ["See", orden("How the guests are doing", "guest")] },
   ]);
 }
-/** The desk that lends visitors real money (prestado.js): its contract, whether it takes people, and how they do. */
+/** The desk that lends visitors real money (mesa.js): its contract, whether it takes people, and how they do. */
 function lineasMesa(m) {
   if (!m) return [{ t: "The visitors' desk", va: false, s: "A contract of yours lends each visitor 25 USDC for half an hour, one at a time, to try all of it. It can only come back to you", b: ["Make it", orden("Make the visitors' desk", "trial", "deploy")] }];
   const poco = m.abierta && m.acciones.some((a) => a.vaults < 3), basta = m.basta ?? 26, hay = m.dinero == null ? null : importe(m.dinero, "USDC"), llega = m.dinero == null || m.dinero >= basta - 1;

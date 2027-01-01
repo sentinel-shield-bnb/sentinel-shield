@@ -51,7 +51,7 @@ What a fall does to a loan in the NVDAB/USDC market (read on-chain with `shield 
 | --- | --- | --- |
 | LTV 65 %, 10 points of margin | LTV 75 %: liquidatable | LTV 78.3 %: liquidated, and the borrower pays an 8.11 % incentive on the liquidated amount |
 
-It isn't a problem of weekends, but it is one of nights. **Six in ten of Lista's liquidations came while New York was closed.** By its calendar, as [the radar](https://shield.h10xindex.xyz/data.html#radar) counts them:
+It isn't a problem of weekends, but it is one of nights. **Six in ten of Lista's liquidations came outside New York's regular hours.** By its calendar, as [the radar](https://shield.h10xindex.xyz/data.html#radar) counts them:
 
 | When | Liquidations |
 | --- | --- |

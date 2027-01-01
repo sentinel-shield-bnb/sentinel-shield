@@ -1,0 +1,156 @@
+/* «My loan» (app.html): two questions, and then the loan, on paper. The cards and what is done in them are usar.css's */
+.app3 { padding-top: 10px; }
+.app3 .pregunta { margin: 0 0 14px; font: 700 clamp(25px, 6.6vw, 30px)/1.08 var(--display); letter-spacing: -0.03em; }
+.app3 .columna { gap: 16px; }
+.app3 #cuarto-prestamo, .app3 #cuarto-escudo { min-width: 0; }
+.app3 #pestanas { display: none; }
+.vuelta { display: flex; align-items: center; gap: 12px; }
+.vuelta h1 { font-size: clamp(27px, 7vw, 34px); }
+.vuelta button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--carta-2); cursor: pointer; }
+.vuelta button:hover { box-shadow: inset 0 0 0 1px var(--menta-l); }
+.vuelta svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.app3 > .columna > .donde { margin: 0; color: var(--luz); font-size: 15.5px; font-weight: 600; line-height: 1.35; }
+.app3 > .quien { grid-column: 1 / -1; }
+
+/* the loans that there are */
+.mis { display: flex; flex-wrap: wrap; gap: 8px; }
+.mis button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 15px 0 7px; border: 0; border-radius: 99px; background: var(--carta); box-shadow: var(--filo); color: var(--tinta-2); font-size: 15.5px; font-weight: 600; cursor: pointer; }
+.mis button:not(:has(.accion)) { padding-left: 15px; }
+.mis button:hover { color: var(--tinta); }
+.mis button[aria-pressed="true"] { background: var(--menta-s); box-shadow: inset 0 0 0 1px var(--menta-l); color: var(--tinta); }
+.mis .accion { width: 30px; height: 30px; border-radius: 99px; }
+
+/* what there is, in one line */
+.app3 .bolsa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 0 0 14px; border-bottom: 1px solid var(--linea); }
+.bolsa .elige { display: none; }
+.app3 .bolsa .saldos { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.app3 .bolsa .saldos dt { font-size: 13px; color: var(--tinta-2); }
+.app3 .bolsa .saldos dd { margin: 0; font: 650 16.5px/1.25 var(--font); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.bolsa > .enlace { min-height: 44px; font-size: 15.5px; }
+
+/* 1. what backs it */
+.cosas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cosas button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 92px; padding: 10px 3px 9px; border: 0; border-radius: 14px; background: var(--carta); box-shadow: var(--filo); font-size: 13.5px; font-weight: 600; line-height: 1.15; text-align: center; cursor: pointer; }
+.cosas button:hover { box-shadow: inset 0 0 0 1px var(--menta-l); }
+.cosas button[aria-checked="true"] { background: #15291f; box-shadow: inset 0 0 0 2px var(--luz); }
+.cosas .accion { width: 38px; height: 38px; border-radius: 11px; font-size: 14px; }
+.cosas .accion.moneda { border-radius: 50%; font-size: 19px; }
+.cosas:empty::before { content: "Reading today's loans…"; grid-column: 1 / -1; padding: 30px 0; color: var(--tinta-2); }
+
+/* 2. how much */
+#que:not([hidden]) + #cuanto { margin-top: 32px; }
+.pido { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.pido > input { width: 3ch; min-width: 0; flex: 0 1 auto; max-width: 78%; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--luz); font: 900 clamp(58px, 17vw, 80px)/1 var(--tablero); letter-spacing: -0.03em; }
+.pido > input:focus { outline: none; border-bottom-color: var(--menta-l); }
+.pido > input:disabled { color: var(--tinta-3); opacity: 1; }
+.pido > span { font-size: 19px; font-weight: 600; }
+.pido > div { flex: 1 0 100%; min-width: 0; }
+.aguanta { min-height: 1.45em; margin: 12px 0 0; font-size: 18px; font-weight: 600; line-height: 1.4; }
+.aguanta b { font-weight: 700; }
+input.tirador { appearance: none; width: 100%; height: 56px; margin: 0; background: none; cursor: grab; }
+input.tirador:focus-visible { outline: none; }
+input.tirador::-webkit-slider-runnable-track { height: 14px; border-radius: 7px; background: linear-gradient(90deg, #66df9c, #f2937f); }
+input.tirador::-webkit-slider-thumb { appearance: none; width: 50px; height: 50px; margin-top: -18px; border: 6px solid var(--cielo); border-radius: 50%; background: var(--tinta); box-shadow: 0 0 0 2px var(--tinta); }
+input.tirador::-moz-range-track { height: 14px; border-radius: 7px; background: linear-gradient(90deg, #66df9c, #f2937f); }
+input.tirador::-moz-range-thumb { width: 38px; height: 38px; border: 6px solid var(--cielo); border-radius: 50%; background: var(--tinta); box-shadow: 0 0 0 2px var(--tinta); }
+input.tirador:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--tinta), 0 0 0 6px var(--marco); }
+input.tirador:disabled { opacity: 0.35; cursor: default; }
+.detras-de { display: grid; gap: 12px; margin: 10px 0 0; }
+.detras-de > * { min-width: 0; }
+.detras-de .campo { flex-wrap: wrap; margin: 0; padding-bottom: 9px; }
+.detras-de .campo > label { flex: 1 0 100%; }
+.detras-de .campo > input { text-align: left; font-size: 25px; }
+.detras-de .pista { margin: 9px 0 0; }
+.detras-de > .enlace { justify-self: start; min-height: 40px; font-size: 15.5px; }
+.app3 .pista { font-size: 15.5px; line-height: 1.45; }
+.app3 #pedir-t { margin: 12px 0 0; }
+.app3 #pedir-t:empty { display: none; }
+.llaves { margin: 18px 0 20px; border-top: 1px solid var(--linea); }
+.llaves label { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--linea); cursor: pointer; }
+.llaves b { display: block; font-size: 18px; font-weight: 650; line-height: 1.3; }
+.llaves small { display: block; color: var(--tinta-2); font-size: 15px; line-height: 1.4; }
+.llaves input { appearance: none; flex: none; width: 30px; height: 30px; margin: 0; border-radius: 8px; background: var(--hondo); box-shadow: inset 0 0 0 1.5px var(--tinta-3); cursor: pointer; }
+.llaves input:checked { background: var(--luz) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23060807' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4 8-9'/%3E%3C/svg%3E") center / 24px no-repeat; box-shadow: none; }
+.llaves input:disabled { opacity: 0.55; cursor: default; }
+.llaves label:has(:disabled) { cursor: default; }
+.app3 .boton.grande { width: 100%; min-height: 60px; margin: 0; border-radius: 14px; font-size: 19px; font-weight: 700; }
+.app3 .otra-via { display: flex; justify-content: center; gap: 22px; margin: 4px 0 0; }
+.app3 .otra-via:not(:has(> :not([hidden]))) { display: none; }
+.app3 .otra-via .enlace { min-height: 44px; color: var(--tinta-2); font-size: 15.5px; font-weight: 500; }
+
+/* the loan: what defends it, and what can be done */
+.app3 #ordenes { grid-template-columns: 1fr 1fr; margin-top: 12px; }
+.app3 #ordenes .boton:disabled { opacity: 0.5; }
+.pido > input::placeholder { color: var(--tinta-3); opacity: 1; }
+/* on a phone, the address of an open wallet takes the place of the judges' button */
+@media (max-width: 480px) { body:has(.con-wallet) #a-jurado { display: none; } }
+/* each room by itself */
+.app3[data-cuarto="dinero"] :is(.mis, .bolsa), .app3:is([data-cuarto="cerrar"], [data-cuarto="mas"]) .mis { display: none; }
+.app3 .firma .reglas li { padding: 0; border: 0; }
+.app3 #ordenes .boton { width: 100%; min-height: 56px; margin: 0; border-radius: 14px; font-weight: 700; }
+.app3 #p-defender { scroll-margin-top: 90px; }
+.app3 #p-cerrar { padding: 16px; border-radius: 16px; background: var(--carta); box-shadow: var(--filo); }
+.app3 #p-cerrar .boton { width: 100%; min-height: 52px; margin: 0; font-weight: 700; }
+.app3 #firmas { margin: 2px 2px 0; }
+.app3 #firmas:empty { display: none; }
+
+/* the loan on paper, for everybody or for its owner */
+.app3 .registro { position: relative; padding: 12px 14px 8px; border-radius: 18px; transition: background 0.35s, color 0.35s; }
+.app3 .registro h2 { display: flex; align-items: center; justify-content: flex-start; gap: 11px; margin: 0 0 10px; padding: 0 4px; font: 700 23px/1.15 var(--display); letter-spacing: -0.025em; }
+.app3 .registro h2 #v-icono { display: flex; }
+.app3 .registro h2 .accion { width: 36px; height: 36px; }
+.app3 .registro dl { gap: 0; padding: 0 4px; }
+.app3 .registro dl > div { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 48px; padding: 7px 0; border-top: 1px solid var(--papel-l); transition: border-color 0.35s; }
+.app3 .registro dt { font-size: 15.5px; }
+.app3 .registro dd { font-size: 16.5px; font-weight: 650; line-height: 1.35; }
+.app3 .registro .regla { margin: 14px 4px 10px; }
+.app3 .registro:not(.mio) .regla { display: none; }
+.app3 .registro.mio { background: #12211a; color: var(--tinta); }
+.app3 .registro.mio dt { color: var(--tinta-2); }
+.app3 .registro.mio dl > div { border-color: #2a3b32; }
+.app3 .registro.mio .mirada { background: #0a120e; }
+.app3 .registro.mio .mirada button { color: var(--tinta-2); }
+.app3 .registro.mio .mirada button[aria-pressed="true"] { background: var(--luz); color: var(--ink); }
+.resume { min-height: 2.5em; margin: 2px 4px 0; font: 650 20px/1.26 var(--display); letter-spacing: -0.015em; text-wrap: balance; }
+.resume:empty { display: none; }
+.app3 .escena { margin: 0 calc(-1 * var(--borde)); }
+.app3 .grafico { height: 190px; }
+
+/* who signs */
+#entrar { display: grid; gap: 14px; scroll-margin: 84px; }
+#entrar > * { min-width: 0; }
+.app3 #entrar .carta { border-radius: 18px; }
+#entrar.mirala .puerta { box-shadow: inset 0 0 0 2px var(--luz); }
+#entrar .puerta { transition: box-shadow 0.4s; }
+#puerta:focus { outline: none; }
+#entrar h2 { margin: 0 0 14px; font-size: 23px; letter-spacing: -0.02em; }
+#puerta .carteras:not(:empty) + .pista { margin-top: 12px; }
+#nueva:not([hidden]) + .carteras:not(:empty) { margin-top: 14px; }
+#puerta .dos-enlaces { margin-top: 14px; }
+#puerta .dos-enlaces span { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+#puerta .dos-enlaces .enlace { min-height: 36px; text-align: left; }
+
+/* on a phone, the loan that there is comes before what can be done with it */
+@media (max-width: 899px) {
+  .app3:is([data-cuarto="loan"]) { display: flex; flex-direction: column; }
+  .app3[data-cuarto="loan"] > .columna { display: contents; }
+  .app3[data-cuarto="loan"] #quien { order: -4; } .app3[data-cuarto="loan"] .donde { order: -3; } .app3[data-cuarto="loan"] .mis { order: -2; } .app3[data-cuarto="loan"] .registro { order: -1; } .app3[data-cuarto="loan"] .resume { order: -1; }
+  .app3[data-cuarto="loan"] .bolsa { order: 2; border: 0; padding: 0; } .app3[data-cuarto="loan"] .escena { order: 3; } .app3[data-cuarto="loan"] #entrar, .app3[data-cuarto="loan"] .nota { order: 4; }
+  .app3[data-cuarto="dinero"] #a-la-vista, .app3[data-cuarto="cerrar"] .escena { display: none; }
+}
+@media (min-width: 900px) {
+  .app3 { grid-template-columns: minmax(400px, 1.12fr) minmax(0, 1fr); gap: 30px clamp(36px, 5vw, 76px); max-width: 1240px; padding-top: 26px; }
+  .cosas { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+  .cosas button { min-height: 104px; font-size: 15px; }
+  .cosas .accion { width: 42px; height: 42px; }
+  .app3 .escena { margin: 0; border-radius: 16px; overflow: hidden; }
+  .app3 .grafico { height: 210px; }
+  .app3 .registro { padding: 16px 18px 12px; }
+  .app3 .registro dl > div { grid-template-columns: 124px minmax(0, 1fr); }
+
+  .pido > input { font-size: 76px; }
+  .aguanta { margin: 0; }
+  #a-la-vista { position: sticky; top: 84px; }
+  #entrar { grid-column: 1 / -1; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: clamp(20px, 5vw, 76px); align-items: start; }
+}
+@media (prefers-reduced-motion: reduce) { .app3 .registro, .app3 .registro dl > div { transition: none; } }

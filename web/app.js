@@ -1,38 +1,30 @@
-// What the pages of the app share: which of the four things the visitor has already done to the loan, kept
-// on this tab only; where to go next; and the code of a judge's link, which any page can bring.
+// What the pages share: which of the visit's four steps have been taken, kept on this tab only; where to go next from a page
+// that does one of them on its own; and the code of a judge's link, which any page can bring.
 (function () {
   'use strict';
-  const PASOS = { crash: ['crash.html', 'crash the market'], save: ['live.html', 'save it yourself'], rob: ['near.html', 'rob the reserve'], check: ['verificar.html', 'check our word'] };
+  const PASOS = { borrow: 'judges.html#borrow', save: 'judges.html#danger', rob: 'judges.html#rob', check: 'judges.html#check' };
   const ORDEN = Object.keys(PASOS);
   const leer = (k) => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
   const guardar = (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) { /* private browsing: it just isn't remembered */ } };
-  const hechos = () => (leer('shield.hechos') || '').split(',').filter((x) => ORDEN.includes(x));
+  // the crash is not one of the four: it has a page of its own
+  const hechos = () => (leer('shield.hechos') || '').split(',').filter((x) => x === 'crash' || ORDEN.includes(x));
 
-  /** The next of the four that is still to be done, after `paso`; or back to the loan. */
+  /** The step of the visit that is still to be done, after `paso`; or a loan of one's own. */
   function siguiente(paso) {
     const h = hechos(), i = ORDEN.indexOf(paso);
-    const q = [...ORDEN.slice(i + 1), ...ORDEN.slice(0, i)].find((p) => !h.includes(p));
-    return q ? { href: PASOS[q][0], texto: `Next: ${PASOS[q][1]}` } : { href: 'app.html', texto: 'Now with a loan of your own' };
+    const q = [...ORDEN.slice(i + 1), ...ORDEN.slice(0, i + 1)].find((p) => !h.includes(p));
+    return q ? { href: PASOS[q], texto: h.some((p) => ORDEN.includes(p)) ? 'Go on with the visit' : 'Now with real money' } : { href: 'app.html', texto: 'Now with a loan of your own' };
   }
   function marcar() {
     const h = hechos();
-    for (const a of document.querySelectorAll('[data-paso]')) a.classList.toggle('hecho', h.includes(a.dataset.paso));
     for (const a of document.querySelectorAll('[data-tras]')) {
       const s = siguiente(a.dataset.tras);
       a.href = s.href;
       a.textContent = s.texto;
       a.hidden = !h.includes(a.dataset.tras);
     }
-    const n = document.getElementById('cuantas'), todo = h.length === ORDEN.length;
-    if (n) n.textContent = todo ? 'You have tried everything, and the loan is still standing.' : h.length ? `${h.length} of 4 done.` : '';
-    if (n) n.hidden = !h.length;
-    // and whoever has done the four finds the page of the challenges changed
-    if (todo && document.getElementById('reto-t')) {
-      document.getElementById('reto-t').textContent = 'You did your worst.';
-      document.getElementById('reto-l').textContent = 'You crashed its market, saved it, tried to rob it and checked our word. It is still standing.';
-    }
   }
-  /** One of the four is done. */
+  /** One of them is done. */
   function hecho(paso) {
     const h = hechos();
     if (!h.includes(paso)) guardar('shield.hechos', [...h, paso].join(','));
@@ -42,8 +34,6 @@
   // a link with a code can lead to any page; the one with the button finds it here
   const codigo = (/^#(?:code=)?([A-Za-z0-9_-]{22})$/.exec(location.hash) || [])[1];
   if (codigo) guardar('shield.codigo', codigo);
-  const conCodigo = document.getElementById('con-codigo');
-  if (conCodigo) conCodigo.hidden = !leer('shield.codigo');
 
   // a link can lead to a part that is folded
   const abrir = () => {

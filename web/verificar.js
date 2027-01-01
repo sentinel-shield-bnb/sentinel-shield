@@ -180,6 +180,7 @@
       : `Verified. All ${bien} checks passed in this browser.`;
     veredicto.className = 'veredicto ' + (mal ? 'no' : sin ? '' : 'si');
     if (!mal && !sin && window.shieldApp) window.shieldApp.hecho('check');
+    return { bien, mal, sin };
   }
 
   const usd = (x) => Number(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -202,7 +203,7 @@
   async function main() {
     clearTimeout(esperando);
     const datos = (n) => fetch(`datos/${n}?t=${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    // our own loan's rescues, and those of the loans that visitors make with our money (prestado.js)
+    // our own loan's rescues, and those of the loans that visitors make with our money (mesa.js)
     const [d, t, v] = await Promise.all([datos('defensa.json'), datos('trials.json'), fetch('shieldvault.json').then((r) => r.json())]);
     const loans = ((d && d.loans) || []).slice().reverse(); // the latest rescue first
     const suyo = mia();
@@ -239,6 +240,9 @@
       $('resultado').replaceChildren(el('p', { class: 'error' }, `This rescue's data is not complete, so it cannot be checked (${e.message}).`));
     }
   }
+  // the visit has a place of its own for it (visita.js)
+  window.shieldVerificar = { comprobar };
+  if (!$('rescates')) return;
   window.addEventListener('hashchange', main);
   main();
 })();

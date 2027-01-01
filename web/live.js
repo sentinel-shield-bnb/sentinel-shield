@@ -106,7 +106,7 @@
         el('div', {}, el('dt', {}, 'Sealed address'), el('dd', {}, enlace(`https://bscscan.com/address/${run.vault}`, `${run.vault.slice(0, 8)}…${run.vault.slice(-6)}`))),
         run.paymentTx ? el('div', {}, el('dt', {}, 'Payment'), el('dd', {}, tx(run.paymentTx, 'on BscScan'))) : null,
         el('div', {}, el('dt', {}, 'Rescue'), el('dd', {}, tx(run.rescueTx, 'on BscScan')))),
-      el('div', { class: 'botones' }, el('a', { class: 'boton', href: 'near.html', 'data-tras': 'save' }), falta),
+      el('div', { class: 'botones' }, el('a', { class: 'boton', href: 'judges.html', 'data-tras': 'save' }), falta),
       letra('The proof has the sealed rules, NEAR’s receipt and the order you gave. It takes a minute or two to get here.'));
     app.hecho('save');
     pintarPasos(run);

@@ -118,12 +118,33 @@
     return m ? BigInt(m[1]) * 10n ** BigInt(dec) + BigInt(((m[2] || '') + '0'.repeat(dec)).slice(0, dec) || '0') : null;
   }
 
-  /** What Lista lends against, one market per share: the one in USDC, which is where the money is. */
+  /**
+   * Lista's markets that an agent can stand behind, the enclave's (agente/src/mesa.mjs): each share's, in USDC. They are also
+   * the ones where somebody has put money to lend: of some hundred shares that Lista takes, most have a market and nobody
+   * who lends in it.
+   */
+  const DEFIENDE = {
+    '0x2c5ae93255b92d59b25cafc9d735eb4c7f45bf5701b4eb71513aa6f1bb4d1a45': 'Tesla', '0x0f0b5f3b7b57e54b0cc23cff602a83ae1eb6080a0c6d7fb58e9523888b0fc17a': 'NVIDIA',
+    '0x7a65955ee178e358a5a28b5485be9d58ea6b2f8f3f211f961b8ce8fbf7d9728d': 'Google', '0xb2417cd4f8b62a1a06f43efc0ec7f6c4c6cbe8db65b55717c066b29c96524006': 'Meta',
+    '0x9986fc26a854d69991a695fadf6e6f93e49a39ea7d9528c7b12caf7a5da523da': 'S&P 500', '0x3af25f66f76bd1024a1d5165bef8a49c30d7c6ef1a2292821551a3adf998e387': 'Nasdaq 100',
+    '0xadaf17b1970910e49b5c0ec75fcea3ecd52e97de4ca90531b41e4c4cbaf60ba1': 'Circle', '0xe52b068bb5b6225de1800b434bdd465246faea79352000acad88bdff312eab95': 'SpaceX',
+  };
+  const defiende = (m) => !!m && String(m.id).toLowerCase() in DEFIENDE;
+  /** What to ask Lista to know how much is left to lend in each, and what it answers, in dollars. Null if it doesn't say. */
+  const loQueQueda = (moolah, l) => l.map((m) => ({ to: moolah, data: A.llamada('market(bytes32)', m.id) }));
+  const queda = (x) => { const w = x && x.ok && x.data.length > 2 ? A.palabras(x.data) : null; return w ? numero(w[0] > w[2] ? w[0] - w[2] : 0n) : null; };
+  /** Under this, in dollars, nobody new can borrow: Lista lends from 15. */
+  const POCO = 16;
+
+  /** What Lista lends against, one market per share: the one that an agent can defend, or the one in USDC, which is where
+   * the money is. */
   function mercados(radar) {
     const de = new Map();
     for (const m of (radar && radar.markets) || []) {
       if (!['USDC', 'USDT'].includes(m.loanSymbol) || m.decCollateral !== 18 || m.decLoan !== 18) continue;
       const y = de.get(m.symbol);
+      if (defiende(y)) continue;
+      if (defiende(m)) { de.set(m.symbol, m); continue; }
       if (!y || Number(m.borrowedUsd) > Number(y.borrowedUsd) || (Number(m.borrowedUsd) === Number(y.borrowedUsd) && m.loanSymbol === 'USDC')) de.set(m.symbol, m);
     }
     return [...de.values()].sort((a, b) => Number(b.borrowedUsd) - Number(a.borrowedUsd) || a.symbol.localeCompare(b.symbol));
@@ -156,5 +177,5 @@
     return m ? `The contract says no: ${m[1].trim()}.` : t.slice(0, 200) || 'It did not work, and nobody says why.';
   }
 
-  global.shieldLista = { CASAS, DINERO, params, aprobar, lista, ruta, cuanto, caminos, caminosEntre, distancia, mejor, cambiar, gasQueCabe, conMayusculas, saldo, permiso, numero, atomico, mercados, cuentas, porque };
+  global.shieldLista = { CASAS, DINERO, params, aprobar, lista, ruta, cuanto, caminos, caminosEntre, distancia, mejor, cambiar, gasQueCabe, conMayusculas, saldo, permiso, numero, atomico, mercados, DEFIENDE, defiende, loQueQueda, queda, POCO, cuentas, porque };
 })(typeof window !== 'undefined' ? window : globalThis);

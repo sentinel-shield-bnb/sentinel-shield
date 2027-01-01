@@ -2,6 +2,20 @@
 
 What changed in each version of Shield.
 
+## 0.27.0 (1 Jan 2027)
+
+What its owner found in the app after using it with real money on an iPhone for two days, and the website around it.
+
+- The website leads to the app. The button at the top says «Get the app», and its section shows each phone its own way to it, TestFlight or the APK, and a computer both, with a code for the phone's camera. Who has the app opens it from there. Before, the button made a wallet in the browser, which on a computer could neither be made nor brought.
+- The trial with our money asks for nothing at all: no wallet, no passkey, nothing to install. It is the first thing at the door while there is a place.
+- Only what can be done is offered. Lista lends USDC against eight of the shares today; against the others, like Apple, nobody lends, and the app found it out at the last step. Now the page asks Lista how much is left in each market, and offers those eight.
+- Whoever sells a share is paid in USDC, which is what Lista lends and what an agent can hide. It used to be whichever paid a cent more, so a deposit in USDC could come back as USDT and «USDC» read 0.
+- Each share has its own screen from the first moment. While BNB Chain answered, the figures of the one seen before stayed in sight.
+- Hiding money takes one tap: how much, and «Hide it». An agent with nothing hidden says that it has nothing to pay with; it used to say that it was watching, and no more.
+- The twelve words can be seen again while they are being checked, and a screenshot of them isn't blocked any more: the app says what it means at that moment.
+- New pages: [/get](https://shield.h10xindex.xyz/get), which leads to the app, and [/privacy](https://shield.h10xindex.xyz/privacy), what the app and the website keep (nothing about their visitors) and whom they ask.
+- The enclave goes on with 0.25.2: nothing in this version runs there.
+
 ## 0.26.0 (30 Dec 2026)
 
 - Shield is an app for iPhone and Android too (`movil/`). It makes a wallet with twelve words, or opens one that you have, with its words or its key, and it is for your own money: four rooms, Wallet, Lend, Swap and Shield. The trial with our money stays on the website.

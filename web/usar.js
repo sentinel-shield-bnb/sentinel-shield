@@ -47,7 +47,7 @@
   const privado = () => (E.cadena && E.cadena.real && !E.cadena.modo && window.shieldPrivado && window.shieldPrivado.hay() ? window.shieldPrivado : null);
   /** The same, of a wallet made here: that one has no past, so what comes to it from its agent doesn't say whose it is. */
   const secreto = () => (E.cadena && E.cadena.propia ? privado() : null);
-  const E = { cadena: null, m: null, de: null, mercados: [], prestamos: [], radar: null, series: new Map(), pestana: '', ocupado: false, comprar: true };
+  const E = { cadena: null, m: null, de: null, mercados: [], prestamos: [], radar: null, quedan: new Map(), series: new Map(), pestana: '', ocupado: false, comprar: true };
   const ciudad = window.shieldCiudad({ lienzo: $('ciudad'), raya: $('r-limite'), quieta: true });
   const nombre = (m = E.m) => window.shieldNombre(m.symbol);
   /** The same inside a sentence: «if NVIDIA falls», «if the S&P 500 falls». */
@@ -173,6 +173,7 @@
   const usables = () => E.cadena && !E.cadena.mira;
   function pintar() {
     const d = E.de, m = E.m, c = cuentas(), k = E.cadena;
+    $('app').classList.remove('leyendo');
     $('precio').textContent = usd(d.precio);
     $('s-acciones').textContent = cto((k.mira ? 0 : d.acciones) + d.colateral);
     $('f-dolares').hidden = !!k.mira;
@@ -371,7 +372,7 @@
     if (!c.casa) return [{ t: `Swap ${que}`, propio: async () => (await k.mundo.cambiar({ vende: entra, compra: sale, n, sale: c.sale })).hash }];
     const antes = entra === D.token && D.nativo ? [] : await permitir(entra, c.casa.router, n, `Let ${c.casa.nombre} take ${que}`);
     return [...antes, {
-      t: `Swap them for ${vender ? con : `${nombre()} shares`}`,
+      t: vender ? `Sell ${cto(num(n))} ${nombre()} for ${con}` : `Buy ${nombre()} with ${que}`,
       tx: async () => {
         const x = await cotizar({ con, n, vender, casa: c.casa });
         if (!x) throw new Error('Too little received');
@@ -390,6 +391,7 @@
   function pintarPedido() {
     const d = E.de;
     if (!tocado) { $('dejo').value = d.acciones ? abajo(d.acciones, 6) : ''; }
+    $('dejo').parentNode.hidden = !d.acciones && d.colateral > 0; // all of them are at Lista already
     $('pido-u').textContent = E.m.loanSymbol;
     limites(!tocado);
   }
@@ -402,19 +404,21 @@
     const cabe = tope >= min && tope > 0;
     r.disabled = $('pido').disabled = !cabe;
     r.min = min.toFixed(2); r.max = Math.max(min, tope).toFixed(2); r.step = '0.01';
-    if (propon) $('pido').value = cabe ? abajo(Math.max(min + 0.01, Math.min(tope, (con.valor * (E.cadena.modo ? E.cadena.modo.propone : privado() ? privado().propone(E.m) : PROPONE[E.cadena.real])) / d.prestado - d.deuda)), 2) : '';
+    if (propon) $('pido').value = cabe && !(d.deuda && !acciones) ? abajo(Math.max(min + 0.01, Math.min(tope, (con.valor * (E.cadena.modo ? E.cadena.modo.propone : privado() ? privado().propone(E.m) : PROPONE[E.cadena.real])) / d.prestado - d.deuda)), 2) : '';
     const { deuda } = pedido(), nuevo = cuentas(acciones, deuda);
     r.value = deuda;
     r.style.setProperty('--lleno', `${Math.max(0, Math.min(100, ((deuda - min) / Math.max(0.01, tope - min)) * 100))}%`);
-    b.textContent = deuda ? `Borrow ${dos(deuda)} ${E.m.loanSymbol}` : acciones ? `Lock ${cto(acciones)} shares more` : 'Borrow';
+    b.textContent = deuda ? `Borrow ${dos(deuda)} ${E.m.loanSymbol}${d.deuda ? ' more' : ''}` : acciones && d.deuda ? `Lock ${cto(acciones)} shares more` : d.deuda ? 'Borrow more' : 'Borrow';
     b.disabled = E.ocupado || !(deuda || (acciones && d.deuda)) || !d.abierta || (!!deuda && (deuda > tope + 0.005 || d.deuda + deuda < d.minimo)) || acciones > d.acciones + 1e-9;
     if (!d.abierta) t.textContent = `Lista has ${enFrase()} switched off right now, so nobody can borrow against it.`;
+    else if (!d.colateral && d.hay < d.minimo) t.textContent = `Nobody lends against ${enFrase()} on Lista right now. Today they do against ${E.mercados.filter(presta).map(nombre).join(', ').replace(/, ([^,]*)$/, ' and $1')}.`;
     else if (!d.acciones && !d.colateral) t.textContent = `You have no ${nombre()} shares yet. Buy some first.`;
     else if (acciones > d.acciones + 1e-9) t.textContent = `You have ${cto(d.acciones)} shares.`;
     else if (!cabe) t.textContent = d.hay < d.minimo ? `Lista has nothing left to lend against ${enFrase()} right now.` : d.deuda ? "That's all these shares can take." : `Lista lends from ${dos(d.minimo)} ${E.m.loanSymbol}, and lets you borrow up to ${con.lltv.toFixed(0)}% of what the shares are worth. You need about ${usd((d.minimo * d.prestado) / (con.lltv / 100))} of them, and these are ${usd(con.valor)}.`;
     else if (deuda && d.deuda + deuda < d.minimo) t.textContent = `Lista lends from ${dos(d.minimo)} ${E.m.loanSymbol}.`;
     else if (deuda > tope + 0.005) t.textContent = `Up to ${dos(tope)} ${E.m.loanSymbol}.${E.cadena.modo ? ` Any closer to Lista's limit, and it could sell the shares before Shield has time to pay.` : ''}`;
     else if (!nuevo.limite) t.textContent = `Up to ${dos(tope)} ${E.m.loanSymbol}.`;
+    else if (!deuda && !acciones && d.deuda) t.textContent = `You owe ${dos(d.deuda)} ${E.m.loanSymbol}. You could borrow up to ${dos(tope)} more, and your loan would break sooner.`;
     else t.replaceChildren('They can take your shares if ', enFrase(), ' falls ', el('b', { class: nuevo.caida < 10 ? 'alta' : null }, `${nuevo.caida.toFixed(1)}%`), `, to ${usd(nuevo.limite)}. Everyone will see that price.${d.anual == null || d.anual < 0.05 ? '' : ` Lista charges ${d.anual.toFixed(1)}% a year today.`}`);
     dibujar();
   }
@@ -447,7 +451,8 @@
   }
   const arriba = (x) => (Math.ceil(x * 100 - 1e-9) / 100).toFixed(2);
   const enVenta = () => { const n = campo('vendo'); return n && num(n) >= E.de.acciones - 1e-6 ? E.de.accionesRaw : n; };
-  const porVender = () => (E.cadena.real && !privado() ? 'USDT' : 'USDC');
+  /** Shares are always sold for USDC, which is what these loans are in. */
+  const porVender = () => 'USDC';
   async function tasar(sigue) {
     const n = enVenta(), t = $('vender-t'), b = $('b-vender');
     b.disabled = true;
@@ -526,7 +531,7 @@
     try {
       if (E.cadena.modo) return await firmar(E.cadena.modo.pedir(n, x.deudaRaw), () => abrir('defender'));
       const pasos = [];
-      if (n) pasos.push(...await permitir(m.collateral, E.cadena.contratos.moolah, n, `Let Lista take ${cto(num(n))} shares`), { t: 'Lock them at Lista', tx: () => q().dejar(m, n, yo) });
+      if (n) pasos.push(...await permitir(m.collateral, E.cadena.contratos.moolah, n, `Let Lista take ${cto(num(n))} shares`), { t: `Lock ${cto(num(n))} ${nombre()} at Lista`, tx: () => q().dejar(m, n, yo) });
       if (x.deudaRaw) pasos.push({ t: `Borrow ${dos(x.deuda)} ${m.loanSymbol}`, tx: () => q().pedir(m, x.deudaRaw, yo) });
       await firmar(pasos, () => abrir('defender'));
     } catch (y) { fallo(L.porque(y)); }
@@ -542,7 +547,7 @@
         { t: todo ? 'Pay all of it back' : `Pay back ${dos(num(n))} ${m.loanSymbol}`, tx: () => q().devolver(m, todo ? { partes: d.partes } : { n }, E.cadena.quien) }]);
     } catch (x) { fallo(L.porque(x)); }
   });
-  $('f-retirar').addEventListener('submit', (e) => { e.preventDefault(); const n = E.de.colateralRaw; firmar([{ t: `Take ${cto(num(n))} shares out`, tx: () => q().retirar(E.m, n, E.cadena.quien) }]); });
+  $('f-retirar').addEventListener('submit', (e) => { e.preventDefault(); const n = E.de.colateralRaw; firmar([{ t: `Take ${cto(num(n))} ${nombre()} out of Lista`, tx: () => q().retirar(E.m, n, E.cadena.quien) }]); });
   $('f-vender').addEventListener('submit', async (e) => {
     e.preventDefault();
     const n = enVenta();
@@ -656,14 +661,21 @@
   }
 
   // ----- coming in and leaving
-  /** The shares to choose from: the visitor's first. */
+  /** Whether somebody lends against that share today: of a hundred that Lista takes, a handful. While it isn't known how much
+   * is left in each, the ones that usually have it. */
+  const presta = (m) => !E.cadena || !E.cadena.real || !!E.cadena.modo || (L.defiende(m) && !(E.quedan.get(m.id) < L.POCO));
+  const mirarQuedan = async (k) => {
+    const l = L.mercados(E.radar).filter(L.defiende), r = await k.varias(L.loQueQueda(P.LISTA.moolah, l)).catch(() => []);
+    l.forEach((m, i) => { const x = L.queda(r[i]); if (x !== null) E.quedan.set(m.id, x); });
+  };
+  /** The shares to choose from: the visitor's first, and then those that one can borrow against. */
   function opciones(suyas) {
     const s = $('accion'), op = (m) => el('option', { value: m.symbol }, nombre(m));
-    const mias = E.mercados.filter((m) => suyas.has(m.symbol)), resto = E.mercados.filter((m) => !suyas.has(m.symbol));
+    const mias = E.mercados.filter((m) => suyas.has(m.symbol)), otras = E.mercados.filter((m) => !suyas.has(m.symbol)), hay = otras.filter(presta), resto = hay.length || mias.length ? hay : otras;
     const lugar = (m) => (PRIMERAS.indexOf(m.symbol) + 1 || 99);
     resto.sort((a, b) => lugar(a) - lugar(b) || nombre(a).localeCompare(nombre(b)));
     if (E.cadena.mira) s.replaceChildren(...(mias.length ? mias : resto.slice(0, 1)).map(op));
-    else if (mias.length && resto.length) s.replaceChildren(el('optgroup', { label: 'Yours' }, mias.map(op)), el('optgroup', { label: 'All' }, resto.map(op)));
+    else if (mias.length && resto.length) s.replaceChildren(el('optgroup', { label: 'Yours' }, mias.map(op)), el('optgroup', { label: 'To borrow against' }, resto.map(op)));
     else s.replaceChildren(...[...mias, ...resto].map(op));
     s.disabled = s.options.length < 2;
     return mias[0] || resto[0];
@@ -672,6 +684,7 @@
     E.m = E.mercados.find((m) => m.symbol === simbolo);
     E.de = null;
     tocado = false;
+    $('app').classList.add('leyendo'); // until BNB Chain says how this one is, nothing of the last one is in sight
     $('accion').value = simbolo;
     $('icono').replaceChildren(window.shieldAccion(simbolo));
     $('precio').textContent = '';
@@ -726,6 +739,7 @@
         const [prestamos, saldos] = await Promise.all([
           P.leer({ quien: cadena.quien, mercados: E.radar.markets, pedir: (params) => rpc('eth_call', params) }),
           cadena.mira ? [] : cadena.varias(E.mercados.map((m) => L.saldo(m.collateral, cadena.quien))),
+          cadena.mira ? null : mirarQuedan(cadena),
         ]);
         if (E.cadena !== cadena) return;
         // a loan counts in the market where it is, and the largest one of each share
@@ -822,10 +836,8 @@
       el('a', { class: 'boton', href: `https://link.metamask.io/dapp/${aqui}` }, 'Open in MetaMask'),
       /Android/i.test(navigator.userAgent) ? el('a', { class: 'boton secundario', href: `https://link.trustwallet.com/open_url?coin_id=20000714&url=${encodeURIComponent(`https://${aqui}`)}` }, 'Open in Trust Wallet') : '',
     ] : []));
-    // the browsers inside other apps, and at times those that aren't Apple's on an iPhone, can't make a wallet
-    const otro = movil && !hay.length && hayPasaporte === false ? `Open this page in ${/Android/i.test(navigator.userAgent) ? 'Chrome' : 'Safari'} to make a wallet with ${CON}. ` : '';
-    $('entrar-t').textContent = `${otro}${hay.length || (!movil && hayPasaporte) ? '' : movil ? 'MetaMask has its own browser, and this page opens in it. ' : "There is no wallet in this browser. If you have MetaMask or another one, open this page where it's installed. "}To practise, you get $1,000 that isn't real, on a copy of BNB Chain.`;
-    for (const b of $('carteras').querySelectorAll('a')) b.classList.toggle('secundario', !!hayPasaporte);
+    $('entrar-t').textContent = `${hay.length ? '' : movil ? 'MetaMask has its own browser, and this page opens in it. ' : "There is no wallet in this browser. If you have MetaMask or another one, open this page where it's installed. "}To practise, you get $1,000 that isn't real, on a copy of BNB Chain.`;
+    for (const b of $('carteras').children) b.classList.toggle('secundario', b.tagName === 'A' || !!W.guardada());
     pintarNueva();
   }
   async function conectar(w, callado = false) {
@@ -859,8 +871,6 @@
   const CON = /iPhone/.test(navigator.userAgent) ? 'Face ID' : /Android/i.test(navigator.userAgent) ? 'your fingerprint' : /Mac/.test(navigator.platform || '') ? 'Touch ID' : /Win/.test(navigator.platform || '') ? 'Windows Hello' : 'a passkey';
   /** Whether this browser can make one: null until it says. */
   let hayPasaporte = null;
-  /** Whoever has a wallet here, and wants to make another one. */
-  let otraMas = false;
   /** Another of the wallets that this browser knows: its name and its address, and a way to take it off the list. */
   function otra(x) {
     const suyo = x.nombre || 'Shield wallet', abre = el('button', { type: 'button' }, el('b', {}, suyo), el('span', {}, corta(x.direccion)));
@@ -869,45 +879,46 @@
     quita.addEventListener('click', () => { W.olvidar(x.id); pintarNueva(); });
     return el('li', {}, abre, quita);
   }
+  /** The wallets that this browser has made. New ones are made in the app for phones; here too, on a phone that can, for
+   * whoever would rather not install anything. */
   function pintarNueva() {
-    const l = W.todas(), g = otraMas ? null : l[0];
-    $('nueva').hidden = !hayPasaporte;
+    const l = W.todas(), g = l[0];
     pintarArriba();
-    $('b-nueva').textContent = g ? `Open ${g.nombre && g.nombre !== 'Shield wallet' ? g.nombre : 'your wallet'} ${corta(g.direccion)}` : `Create a wallet with ${CON}`;
-    $('b-nueva').classList.toggle('secundario', (!g && carteras.size > 0) || !$('prestado').hidden);
-    $('nueva-t').textContent = g ? `With ${CON}. Its key is made again each time, and kept nowhere.` : 'A real one, in five seconds. Nothing to install and no words to write down: only your device can open it.';
-    $('b-ya-tengo').textContent = g ? 'Open another one' : 'I have one already';
-    $('b-ya-tengo').hidden = otraMas;
-    $('b-otra-mas').textContent = otraMas ? 'Never mind' : 'Make a new one';
-    $('b-otra-mas').hidden = !l.length;
-    $('f-nombre').hidden = !!g;
-    $('otras').hidden = !g || l.length < 2;
-    $('otras').replaceChildren(...(g ? l.slice(1).map(otra) : []));
+    $('nueva').hidden = !g;
+    if (g) {
+      $('b-nueva').textContent = `Open ${g.nombre && g.nombre !== 'Shield wallet' ? g.nombre : 'your wallet'} ${corta(g.direccion)}`;
+      $('b-nueva').classList.toggle('secundario', !$('prestado').hidden);
+      $('nueva-t').textContent = `With ${CON}. It was made in this browser, and its key is kept nowhere.`;
+    }
+    $('otras').hidden = l.length < 2;
+    $('otras').replaceChildren(...l.slice(1).map(otra));
+    $('aqui').hidden = !hayPasaporte;
+    $('b-hacer').hidden = !movil; // on a computer, what makes wallets is the app that its code leads to
+    $('b-hacer').textContent = `Make ${g ? 'another' : 'one'} in this browser, with ${CON}`;
   }
   const direccionDe = (clave) => L.conMayusculas(window.shieldEvm.direccion(clave));
-  /** The button at the top does whatever comes first here: the wallet made with a passkey, the one that this browser
-   * has, or the practice one. */
+  /** The button at the top: the wallet that this browser has, or the way to the app, where they are made. */
   function pintarArriba() {
-    const b = $('b-arriba'), [w] = carteras.values();
+    const b = $('b-arriba'), tiene = !!W.guardada();
     b.hidden = !!E.cadena || !!E.viene; // while the money of a trial is on its way, there is no other wallet to open
-    b.textContent = hayPasaporte ? (W.guardada() ? 'Open wallet' : 'Create wallet') : w ? 'Connect' : 'Practise';
-    E.arriba = hayPasaporte ? () => { otraMas = false; return nueva(); } : w ? () => conectar(w) : ensayar;
+    b.textContent = tiene ? 'Open wallet' : 'Get the app';
+    E.arriba = tiene ? () => nueva() : alApp;
   }
+  /** To the app for phones: its card, on this same page. */
+  const alApp = () => { $('get').scrollIntoView({ block: 'center', behavior: quieto ? 'auto' : 'smooth' }); $('get').focus({ preventScroll: true }); };
   /** What a wallet that has just been opened here is, to go in with it: its key is in this page, or in the phone. */
   const suya = (x) => ({ ...enBnb(x.direccion, { clave: x.clave, movil: x.movil }), propia: true });
-  /** Opens the wallet of this device, or makes it. With `mia`, one that its owner has and this browser doesn't know: they
-   * choose its passkey. With `agente`, its agent too, though nothing here says that it has one. */
-  async function nueva({ mia = false, agente = false } = {}) {
+  /** Opens the wallet of this device, or makes it. With `otra`, a new one. With `mia`, one that its owner has and this browser
+   * doesn't know: they choose its passkey. With `agente`, its agent too, though nothing here says that it has one. */
+  async function nueva({ mia = false, agente = false, otra: mas = false } = {}) {
     const b = $('b-nueva'), V = window.shieldPrivado;
     b.disabled = $('b-arriba').disabled = true;
     fallo('');
     try {
       await Promise.all([window.shieldMovil ? null : guion('evm.js'), guion('qr.js')]);
-      const g = otraMas ? null : W.guardada();
+      const g = mas ? null : W.guardada();
       // with an agent of its own, the same look at the phone opens both
-      const x = mia ? await W.abrir(direccionDe, { cualquiera: true }) : !g ? await W.crear(direccionDe, $('nombre').value) : (g.agente || agente) && V ? await V.abrir() : await W.abrir(direccionDe);
-      otraMas = false;
-      $('nombre').value = '';
+      const x = mia ? await W.abrir(direccionDe, { cualquiera: true }) : !g ? await W.crear(direccionDe, '') : (g.agente || agente) && V ? await V.abrir() : await W.abrir(direccionDe);
       if (mia && V) V.puedeTener();
       guardar(null);
       history.replaceState(null, '', location.pathname);
@@ -917,7 +928,6 @@
     } finally { b.disabled = $('b-arriba').disabled = false; pintarNueva(); }
   }
   $('b-nueva').addEventListener('click', () => nueva());
-  $('nombre').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('b-nueva').click(); } });
   // the name of the wallet that is open, in the menu under its address: the device's list of passkeys gets it too
   $('menu-nombre').addEventListener('input', () => { $('b-nombre').hidden = false; $('b-nombre').textContent = 'Save'; });
   $('f-renombrar').addEventListener('submit', (e) => {
@@ -929,7 +939,7 @@
     setTimeout(() => { $('b-nombre').hidden = true; }, 1600);
   });
   $('b-ya-tengo').addEventListener('click', () => nueva({ mia: true }));
-  $('b-otra-mas').addEventListener('click', () => { otraMas = !otraMas; fallo(''); pintarNueva(); if (otraMas) $('nombre').focus(); });
+  $('b-hacer').addEventListener('click', () => nueva({ otra: true }));
   $('b-arriba').addEventListener('click', () => E.arriba && E.arriba());
   $('b-propia').addEventListener('click', () => nueva());
   $('b-sigue').addEventListener('click', () => abrir('comprar', true));
@@ -1056,5 +1066,5 @@
   if (a) { $('direccion').value = a; mirar(a); }
   if (location.hash === '#practice') ensayar();
 
-  window.shieldUsar = { porOtroCamino: (f) => { via = f; }, cargado, elegir, permitir, alEscribir, suya, GAS, E, el, $, num, dos, usd, cto, corta, enlace, pausa, quieto, rpc, enBnb, irABnb, entrar, salir, leer, pintar, abrir, firmar, fallo, cuentas, guion, carteras, conPasaporte, direccionDe, CON, puedeLlave, nueva, pintarNueva, qr, copiar, nombre, enFrase, respaldo, semana };
+  window.shieldUsar = { porOtroCamino: (f) => { via = f; }, cargado, presta, elegir, permitir, alEscribir, suya, GAS, E, el, $, num, dos, usd, cto, corta, enlace, pausa, quieto, rpc, enBnb, irABnb, entrar, salir, leer, pintar, abrir, firmar, fallo, cuentas, guion, carteras, conPasaporte, alApp, direccionDe, CON, puedeLlave, nueva, pintarNueva, qr, copiar, nombre, enFrase, respaldo, semana };
 })();

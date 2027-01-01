@@ -9,13 +9,13 @@ import type { Cartera } from "../guardado";
 import { Boton, Cuidado, estilo, Pantalla, Pista, Tarjeta, Titulo } from "../piezas";
 import { color, hueco, radio } from "../tema";
 
-/** While the words are on the screen, nobody records it, and they aren't seen in the list of open apps. */
-function useNadieMira() {
+/** A picture of the words is its owner's to take: what it is worth is said at that moment. */
+function useFoto(): boolean {
+  const [foto, setFoto] = useState(false);
   useEffect(() => {
-    const calla = (f: () => Promise<unknown>) => { try { void f().catch(() => undefined); } catch { /* a phone that has no way to */ } };
-    calla(() => ScreenCapture.preventScreenCaptureAsync("shield"));
-    return () => calla(() => ScreenCapture.allowScreenCaptureAsync("shield"));
+    try { const s = ScreenCapture.addScreenshotListener(() => setFoto(true)); return () => s.remove(); } catch { return undefined; /* a phone that has no way to say it */ }
   }, []);
+  return foto;
 }
 /** Numbers under `n`, in no order. */
 const barajar = (l: number[]): number[] => { const a = [...l], r = getRandomBytes(a.length); for (let i = a.length - 1; i > 0; i--) { const j = r[i]! % (i + 1); [a[i], a[j]] = [a[j]!, a[i]!]; } return a; };
@@ -23,8 +23,7 @@ const barajar = (l: number[]): number[] => { const a = [...l], r = getRandomByte
 /** `nueva`: it has just been made, and they can be left for later. */
 export function Palabras({ cartera, nueva, listo }: { cartera: Cartera; nueva: boolean; listo: () => void }) {
   const { secreto, anotarApuntada } = useCartera();
-  const [palabras, setPalabras] = useState<string[] | null>(null), [pide, setPide] = useState(false), [mal, setMal] = useState("");
-  useNadieMira();
+  const [palabras, setPalabras] = useState<string[] | null>(null), [pide, setPide] = useState(false), [mal, setMal] = useState(""), foto = useFoto();
   const ver = async () => {
     setMal("");
     try { setPalabras((await secreto(cartera.id, "Show the words of your wallet")).palabras?.split(" ") ?? []); } catch (e) { if (!cancelado(e)) setMal(queDice(e)); }
@@ -39,7 +38,7 @@ export function Palabras({ cartera, nueva, listo }: { cartera: Cartera; nueva: b
       </>
     }>
       <Titulo>{nueva ? "Your wallet is made. These words are its key." : "The key of your wallet"}</Titulo>
-      <Pista style={{ marginBottom: hueco.l }}>Write them on paper, in their order. With them you open your wallet on any phone, in this app or in another one, and get your agent back too.</Pista>
+      <Pista style={{ marginBottom: hueco.l }}>Write them on paper, in their order. With them you open your wallet on any phone, in this app or in another one, and get your agent back too.{nueva ? " Then you will be asked for three of them, and you can come back to see them as often as you need." : ""}</Pista>
       <Tarjeta style={{ padding: hueco.m, marginBottom: hueco.l }}>
         <View style={propio.rejilla}>
           {(palabras ?? Array.from({ length: 12 }, () => "")).map((p, i) => (
@@ -50,7 +49,8 @@ export function Palabras({ cartera, nueva, listo }: { cartera: Cartera; nueva: b
           ))}
         </View>
       </Tarjeta>
-      {mal ? <Cuidado mal>{mal}</Cuidado> : <Cuidado>Whoever sees them has your money. No photos, no messages, no cloud. Nobody from Shield will ever ask you for them.</Cuidado>}
+      {mal ? <Cuidado mal>{mal}</Cuidado> : foto ? <Cuidado mal>You have taken a picture of them. It is in your photos, and perhaps in the cloud too: whoever sees it has your money. Write them on paper and delete it.</Cuidado>
+        : <Cuidado>Whoever sees them has your money. Paper is better than a picture. Nobody from Shield will ever ask you for them.</Cuidado>}
     </Pantalla>
   );
 }
@@ -65,7 +65,7 @@ function Comprobar({ palabras, atras, listo }: { palabras: string[]; atras: () =
     if (n + 1 < pide.length) { vibra.toque(); setN(n + 1); } else { vibra.bien(); listo(); }
   };
   return (
-    <Pantalla titulo={`${n + 1} of ${pide.length}`} atras={atras}>
+    <Pantalla titulo={`${n + 1} of ${pide.length}`} atras={atras} pie={<Boton dice="See the words again" clase="gris" alTocar={atras} />}>
       <Titulo>Which one is word {q.i + 1}?</Titulo>
       <Pista style={{ marginBottom: hueco.l }}>Look at your paper.</Pista>
       <View style={propio.rejilla}>
@@ -73,7 +73,7 @@ function Comprobar({ palabras, atras, listo }: { palabras: string[]; atras: () =
           <Pressable key={`${n}-${j}`} onPress={() => toca(j)} accessibilityRole="button" style={({ pressed }) => [propio.opcion, pressed ? { backgroundColor: color.mentaS, borderColor: color.mentaL } : null]}><Text style={propio.texto}>{palabras[j]}</Text></Pressable>
         ))}
       </View>
-      {mal ? <View style={{ marginTop: hueco.l }}><Cuidado mal>It isn't that one. Look at the paper again, or go back and see the words.</Cuidado></View> : null}
+      {mal ? <View style={{ marginTop: hueco.l }}><Cuidado mal>It isn't that one. Look at the paper again, or see the words once more.</Cuidado></View> : null}
     </Pantalla>
   );
 }

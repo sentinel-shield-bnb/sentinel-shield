@@ -53,7 +53,7 @@
   </nav>
   <div class="derecha">
     <a class="para-jurado" id="a-jurado" href="judges.html">Judges</a>
-    <button class="mi-wallet" id="b-arriba" type="button" hidden>Create wallet</button>
+    <button class="mi-wallet" id="b-arriba" type="button" hidden>Get the app</button>
     <details class="menu" id="menu" hidden>
       <summary class="mi-wallet abierta" id="dir"></summary>
       <div>
@@ -74,7 +74,7 @@
 <main class="usar app2" id="app">
   <div class="columna" id="cartera">
     <nav class="quien" id="quien" aria-label="Whose loan" hidden><a href="app.html" aria-current="page">My wallet</a><a href="console.html">Owner</a></nav>
-    <div id="entrar">
+    <div id="entrar" class="sin-mesa">
       <h1>Your loan, with a Shield</h1>
       <section class="carta puerta" id="puerta" aria-label="Your wallet">
         <div id="fin" hidden></div>
@@ -83,24 +83,19 @@
           <p class="letra" id="acciones-no" hidden></p>
           <button class="boton" type="button" id="b-prestado">Try it with $25 of ours</button>
           <p class="pista" id="prestado-t"></p>
-          <p class="pista" id="prestado-sin" hidden><button class="enlace" type="button" id="b-sin">Go on without it</button>, with a wallet that lives in this page. It only holds the gas.</p>
           <ol class="pasos firmas" id="abriendo" aria-live="polite"></ol>
           <div id="avance"></div>
         </div>
         <details id="suya" open>
-          <summary>Or with your own money</summary>
+          <summary>Or with a wallet that you have</summary>
           <div id="nueva" hidden>
-            <div class="campo-l" id="f-nombre" hidden>
-              <label for="nombre">Its name, if you like</label>
-              <input id="nombre" maxlength="32" placeholder="Shield wallet" autocomplete="off" autocorrect="off" spellcheck="false">
-            </div>
-            <button class="boton" type="button" id="b-nueva">Create a wallet with Face ID</button>
-            <p class="pista" id="nueva-t">A real one, in five seconds. Nothing to install and no words to write down: only your device can open it.</p>
+            <button class="boton" type="button" id="b-nueva">Open your wallet</button>
+            <p class="pista" id="nueva-t"></p>
             <ul class="otras" id="otras" aria-label="Your other wallets" hidden></ul>
-            <p class="pista dos-enlaces"><button class="enlace" type="button" id="b-ya-tengo">I have one already</button><button class="enlace" type="button" id="b-otra-mas" hidden>Make a new one</button></p>
           </div>
           <div class="par"><div class="carteras" id="carteras"></div><button class="boton secundario" type="button" id="b-ensayo">Practise first</button></div>
           <p class="pista" id="entrar-t"></p>
+          <p class="pista dos-enlaces" id="aqui" hidden><button class="enlace" type="button" id="b-hacer">Make one in this browser</button><button class="enlace" type="button" id="b-ya-tengo">I made one here before</button></p>
         </details>
         <details class="mirar">
           <summary>Or look at any loan</summary>
@@ -110,7 +105,18 @@
             <div class="dos-botones"><button class="boton secundario" type="submit">Look at it</button><button class="enlace" type="button" id="b-nuestro">See ours</button></div>
           </form>
         </details>
-        <noscript><p class="pista">The app runs in your browser, so this needs JavaScript.</p></noscript>
+        <noscript><p class="pista">This page runs in your browser, so it needs JavaScript.</p></noscript>
+      </section>
+      <section class="carta tienda" id="get" aria-labelledby="get-t" tabindex="-1">
+        <div>
+          <h2 id="get-t">With your own money, from your phone</h2>
+          <p class="pista">Shield is an app for iPhone and Android. Make a wallet in it, or bring the one you have with its words. Its key never leaves the phone.</p>
+          <p class="tiendas"><a class="boton" data-tienda="ios" hidden>Get it for iPhone</a><a class="boton" data-tienda="android" hidden>Get it for Android</a></p>
+          <p class="pista" data-tienda-no hidden>The links to get it did not load. Try again in a minute.</p>
+          <p class="pista" data-abre hidden>You have it already? <a href="shieldh10x://">Open the app</a></p>
+          <p class="letra">A test version, with real money: keep small amounts in it. <span data-tienda-de="ios" hidden>On the iPhone it comes through TestFlight, Apple's app for tests. </span><span data-tienda-de="android" hidden>On Android it is a file, and the phone asks whether you let it in.</span></p>
+        </div>
+        <figure class="qr-app" data-en-ordenador hidden><img src="qr-app.svg" alt="QR code that leads to Shield's app" width="150" height="150"><figcaption>Point your phone at it</figcaption></figure>
       </section>
       <ol class="camino">
         <li><b>Money</b><span>Put it in from an exchange, or as shielded ZEC. Nobody sees that it's yours.</span></li>
@@ -179,6 +185,18 @@
                 <button type="button" role="tab" id="pt-sale" aria-controls="pv-sale" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5"/><path d="m7 9.5 5-5 5 5"/><path d="M5 20h14"/></svg>Take out</button>
               </div>
               <div id="pv-entra" role="tabpanel" aria-labelledby="pt-entra">
+                <form id="f-ocultar" novalidate hidden>
+                  <div class="campo">
+                    <label for="oculto-n">Hide</label>
+                    <input id="oculto-n" class="n" inputmode="decimal" autocomplete="off">
+                    <span id="oculto-u">USDC</span>
+                  </div>
+                  <p class="pista" id="ocultar-t" aria-live="polite"></p>
+                  <button class="boton" type="submit" id="b-ocultar">Hide it</button>
+                </form>
+                <p class="suceso menor" id="pv-entrando" role="status" hidden></p>
+                <details id="pv-fuera" open>
+                <summary>Or bring it from somewhere else</summary>
                 <fieldset class="moneda"><legend class="sr">What to send</legend>
                   <label><input type="radio" name="de-que" value="usdc" checked>USDC</label>
                   <label><input type="radio" name="de-que" value="usdt">USDT</label>
@@ -194,6 +212,7 @@
                   </div>
                 </div>
                 <p class="pista" id="pv-espera" aria-live="polite"></p>
+                </details>
               </div>
               <form id="pv-manda" role="tabpanel" aria-labelledby="pt-manda" novalidate hidden>
                 <div class="campo">
@@ -361,7 +380,7 @@
 
 <footer class="pie">
   <p id="hora-ny"></p>
-  <p><a href="app.html">Your loan</a> · <a href="try.html">Try ours</a> · <a href="judges.html">For judges</a> · <a href="judges.html#why">Questions</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's phone</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
+  <p><a href="app.html">Your loan</a> · <a href="try.html">Try ours</a> · <a href="judges.html">For judges</a> · <a href="judges.html#why">Questions</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's phone</a> · <a href="privacy.html">Privacy</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
   <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
 </footer>
 </body>

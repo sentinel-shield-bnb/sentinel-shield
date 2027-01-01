@@ -2,7 +2,9 @@
 // only to what exists and load nothing from anyone else; and the installer that publishes them.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -94,7 +96,7 @@ test("the four steps: what is done stays on the tab, and the next one is what is
   const clase = () => ({ puestas: new Set(), toggle(c, si) { si ? this.puestas.add(c) : this.puestas.delete(c); } });
   const pasos = ["crash", "save", "rob", "check"].map((paso) => ({ dataset: { paso }, classList: clase() }));
   const window = { addEventListener() {} };
-  const document = { querySelectorAll: (q) => (q === "[data-paso]" ? pasos : enlaces), querySelector: () => null, getElementById: (id) => (id === "cuantas" ? texto : null) };
+  const document = { querySelectorAll: (q) => ({ "[data-paso]": pasos, "[data-tras]": enlaces })[q] ?? [], querySelector: () => null, getElementById: (id) => (id === "cuantas" ? texto : null) };
   const sessionStorage = { getItem: (k) => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, v) };
   const location = { hash: `#${"c".repeat(22)}` };
   new Function("window", "document", "sessionStorage", "location", leer("app.js"))(window, document, sessionStorage, location);
@@ -108,6 +110,50 @@ test("the four steps: what is done stays on the tab, and the next one is what is
   for (const p of ["crash", "save", "save"]) hecho(p);
   assert.deepEqual([enlaces[0].href, enlaces[0].textContent, texto.textContent], ["app.html", "Now with a loan of your own", "You have tried everything, and the loan is still standing."]);
   assert.ok(pasos.every((p) => p.classList.puestas.has("hecho")));
+});
+
+/** app.js in a browser of that kind, with the links that the server has: what is shown of the ways to the app. */
+async function tienda(agente, movil, extra = {}) {
+  const html = leer("app.html"), elementos = [...html.matchAll(/<(\w+)([^>]*\sdata-(?:tienda|tienda-no|tienda-de|abre|en-ordenador)(?:="[^"]*")?[^>]*)>/g)].map(([, , a]) => {
+    const puestas = new Set();
+    return { a, hidden: / hidden/.test(a), href: null, textContent: "", dataset: { tienda: /data-tienda="(\w+)"/.exec(a)?.[1], tiendaDe: /data-tienda-de="(\w+)"/.exec(a)?.[1] }, classList: { puestas, toggle: (c, si) => (si ? puestas.add(c) : puestas.delete(c)) } };
+  }), enlace = { href: "shieldh10x://" };
+  const de = (q) => (q === "[data-abre] a" ? [enlace] : elementos.filter((e) => new RegExp(`${q.slice(1, -1)}[ =>"]|${q.slice(1, -1)}$`).test(e.a)));
+  const document = { querySelectorAll: (q) => (/^\[data-(tienda|abre|en-)/.test(q) ? de(q) : []), querySelector: () => null, getElementById: () => null };
+  const fetch = async (u) => { assert.equal(u, "movil.json"); if (!movil) throw new Error("no connection"); return { ok: true, json: async () => movil }; };
+  new Function("window", "document", "sessionStorage", "localStorage", "location", "navigator", "fetch", leer("app.js"))({ addEventListener() {} }, document, { getItem: () => null, setItem() {} }, { getItem: () => null }, { hash: "" }, { userAgent: agente, maxTouchPoints: 0, platform: "", ...extra }, fetch);
+  await new Promise((ok) => setTimeout(ok, 5));
+  const ve = (q) => de(q).some((e) => !e.hidden);
+  return { ios: de("[data-tienda]").find((e) => e.dataset.tienda === "ios" && !e.hidden)?.href ?? null, android: de("[data-tienda]").find((e) => e.dataset.tienda === "android" && !e.hidden)?.href ?? null, abre: ve("[data-abre]") && enlace.href, codigo: ve("[data-en-ordenador]"), falta: de("[data-tienda-no]").filter((e) => !e.hidden).map((e) => e.textContent)[0] ?? null };
+}
+
+test("the way to the app: a phone is shown its own, and a computer both and a code for the phone", async () => {
+  const TODO = { ios: "https://testflight.apple.com/join/9Abgx3ck", android: "shield.apk" }, IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X)", ANDROID = "Mozilla/5.0 (Linux; Android 16; Pixel 10)", PC = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
+  assert.deepEqual(await tienda(IPHONE, TODO), { ios: TODO.ios, android: null, abre: "shieldh10x://", codigo: false, falta: null });
+  const a = await tienda(ANDROID, TODO);
+  assert.deepEqual([a.ios, a.android, a.codigo, a.falta], [null, "shield.apk", false, null]);
+  assert.match(a.abre, /^intent:\/\/open#Intent;scheme=shieldh10x;package=xyz\.h10xindex\.shield;S\.browser_fallback_url=https%3A%2F%2Fshield\.h10xindex\.xyz%2Fget;end$/, "whoever hasn't got it goes where it is");
+  assert.deepEqual(await tienda(PC, TODO), { ios: TODO.ios, android: "shield.apk", abre: false, codigo: true, falta: null });
+  // an iPad says that it is a Mac
+  assert.equal((await tienda("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", TODO, { maxTouchPoints: 5, platform: "MacIntel" })).codigo, false);
+  assert.equal((await tienda(ANDROID, { ios: TODO.ios })).falta, "The one for Android isn't out yet. The one for iPhone is.");
+  assert.deepEqual([await tienda(IPHONE, null), (await tienda(PC, {})).falta], [{ ios: null, android: null, abre: "shieldh10x://", codigo: false, falta: "" }, ""], "nothing is offered that leads nowhere");
+  // and nobody else's address, whatever the file says
+  assert.equal((await tienda(PC, { ios: "https://testflight.apple.com.example.org/join/x", android: "https://example.org/shield.apk" })).ios, null);
+});
+
+test("the installer knows where the app is, and keeps what has been said on the server", () => {
+  const sh = readFileSync(new URL("../../deploy/instalar_web.sh", import.meta.url), "utf8"), py = /movil\/tiendas\.json" "\$WEB\/movil\.json" <<'PY'\n([\s\S]*?)\nPY\n/.exec(sh)[1];
+  const dir = mkdtempSync(join(tmpdir(), "shield-movil-")), de = fileURLToPath(new URL("../../movil/tiendas.json", import.meta.url)), a = join(dir, "movil.json");
+  const poner = () => { execFileSync("python3", ["-I", "-", de, a], { input: py }); return JSON.parse(readFileSync(a, "utf8")); }, { ios } = JSON.parse(readFileSync(de, "utf8"));
+  assert.match(ios, /^https:\/\/testflight\.apple\.com\/join\/\w+$/);
+  assert.deepEqual(poner(), { ios }, "with nothing there");
+  writeFileSync(a, '{"android":"shield.apk"}');
+  assert.deepEqual(poner(), { ios, android: "shield.apk" });
+  writeFileSync(a, '{"ios":"https://testflight.apple.com/join/Other1"}');
+  assert.equal(poner().ios, "https://testflight.apple.com/join/Other1", "a newer link, of this server's");
+  writeFileSync(a, "half of a fi");
+  assert.deepEqual(poner(), { ios });
 });
 
 test("the site's sky and the watcher keep the same New York calendar", () => {
@@ -131,6 +177,8 @@ test("every page loads only this site's files, and links to pages and sections t
     assert.ok(!/style="/.test(html), `${p}: the site's Content-Security-Policy blocks style attributes`);
     for (const [, href] of html.matchAll(/<a[^>]*\shref="([^"]+)"/g)) {
       if (/^https:/.test(href)) continue;
+      // the one that opens the app in a phone: its scheme is in movil/app.json
+      if (href === `${JSON.parse(readFileSync(new URL("../movil/app.json", WEB), "utf8")).expo.scheme}://`) continue;
       const [pagina, ancla] = href.split("#");
       const destino = pagina === "" ? p : pagina === "./" ? "index.html" : pagina;
       assert.ok(ids[destino], `${p}: ${href}`);
@@ -174,7 +222,7 @@ test("the app offers an agent beside the loans that the enclave can defend, and 
   // read as text: the desk's module brings packages that nothing else here needs
   const mesa = readFileSync(new URL("../src/mesa.mjs", import.meta.url), "utf8"), lista = /ACCIONES_MESA = \[([\s\S]*?)\n\];/.exec(mesa)[1];
   const enclave = [...lista.matchAll(/nombre: "([^"]+)"[^}]*mercado: "(0x[0-9a-f]{64})"/g)].map((m) => [m[2], m[1]]);
-  const pagina = [...leer("privado.js").matchAll(/"(0x[0-9a-f]{64})": "([^"]+)"/g)].map((m) => [m[1], m[2]]);
+  const pagina = [...leer("lista.js").matchAll(/'(0x[0-9a-f]{64})': '([^']+)'/g)].map((m) => [m[1], m[2]]);
   assert.equal(enclave.length, 8);
   assert.deepEqual(pagina, enclave);
 });

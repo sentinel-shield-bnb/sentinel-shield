@@ -16,7 +16,7 @@ WEB=/srv/shield-web
 export EAS_NO_VCS=1
 fallo() { printf '\nFAILED: %s\n' "$*" >&2; exit 1; }
 paso() { printf '\n== %s\n' "$*"; }
-eas() { if command -v eas >/dev/null; then command eas "$@"; else npx --yes eas-cli@latest "$@"; fi; }
+eas() { if type -P eas >/dev/null; then command eas "$@"; else npx --yes eas-cli@latest "$@"; fi; }
 
 preparar() {
   command -v node >/dev/null || fallo "node is missing"

@@ -66,6 +66,7 @@ export function Ajustes({ version, atras, palabras, otra }: { version: string; a
       <Text style={propio.titulo}>About</Text>
       <Tarjeta style={propio.lista}>
         <Linea primera icono="compartir" dice="Source code" detalle="All of it, this app's too" alTocar={() => void Linking.openURL("https://github.com/sentinel-shield-bnb/sentinel-shield").catch(() => undefined)} />
+        <Linea icono="candado" dice="Privacy" detalle="What this app keeps, and what it asks the network" alTocar={() => void Linking.openURL("https://shield.h10xindex.xyz/privacy.html").catch(() => undefined)} />
         <Linea icono="papelera" dice={`Take ${actual.nombre} off this phone`} mal alTocar={() => void borrar()} />
       </Tarjeta>
       <Pista style={{ textAlign: "center", fontSize: 13, lineHeight: 19, marginTop: hueco.xl }}>Shield {version}, by H10X. The app keeps nothing about you anywhere but in this phone. It is new and nobody from outside has audited it: keep small amounts in it. Not financial advice.</Pista>

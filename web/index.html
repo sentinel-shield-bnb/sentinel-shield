@@ -47,7 +47,7 @@
   </nav>
   <div class="derecha">
     <a class="para-jurado" href="judges.html">Judges</a>
-    <a class="mi-wallet" href="app.html" data-wallet>Create wallet</a>
+    <a class="mi-wallet" href="app.html#get" data-wallet>Get the app</a>
   </div>
 </header>
 
@@ -57,8 +57,7 @@
       <p class="en-vivo">Live on BNB Chain, with real money</p>
       <h1>Everyone can see your loan. <span class="ancha">Nobody can see its Shield.</span></h1>
       <p class="lead">Borrow dollars against tokenized stocks on Lista. What defends the loan waits in a confidential NEAR Intents balance, and pays before anyone can take your shares.</p>
-      <p class="puertas"><a class="boton" href="app.html" data-wallet="largo" data-mesa="no">Create your wallet</a><a class="boton" href="app.html" data-mesa="si" hidden>Try it with $25 of ours</a><a class="boton secundario" href="try.html">Break ours</a></p>
-      <p class="en-el-movil" id="en-el-movil" hidden>On your phone, with your own money: <a data-en="ios" hidden>iPhone, by TestFlight</a> <a data-en="android" hidden>Android, the APK</a></p>
+      <p class="puertas"><a class="boton" href="app.html" data-mesa="si" hidden>Try it with $25 of ours</a><a class="boton" href="app.html#get" data-wallet="largo" data-mesa="no">Get the app</a><a class="boton secundario" href="app.html#get" data-wallet="largo" data-mesa="si" hidden>Get the app</a><a class="boton secundario" href="try.html" data-mesa="no">Break ours</a></p>
       <p class="nota" data-mesa="si" hidden>Real money, lent for half an hour, one visitor at a time. Nothing to pay, and nothing to install.</p>
     </div>
 
@@ -90,7 +89,19 @@
       <li><b>Loan</b><span>Buy a tokenized stock and borrow dollars against it on Lista. Everybody can see that part, and the price where it breaks.</span></li>
       <li><b>Shield</b><span>Your own agent watches the loan every minute. It pays part of it with the hidden money, before the price gets there.</span></li>
     </ol>
-    <p class="botones-y"><a class="boton" href="app.html" data-wallet="largo">Create your wallet</a><a class="boton secundario" href="app.html#practice">Practise with $1,000 that isn't real</a></p>
+    <p class="botones-y"><a class="boton secundario" href="app.html#practice">Practise with $1,000 that isn't real</a></p>
+  </section>
+
+  <section id="phone" class="en-mano" aria-labelledby="phone-t">
+    <div>
+      <h2 id="phone-t">All of it on your phone</h2>
+      <p class="intro">Shield is an app too, for your own money. Make a wallet in it, or bring yours with its words. The key never leaves the phone, which reads each transaction by itself and shows what it does before you sign.</p>
+      <p class="tiendas"><a class="boton" data-tienda="ios" hidden>Get it for iPhone</a><a class="boton" data-tienda="android" hidden>Get it for Android</a></p>
+      <p class="nota" data-tienda-no hidden>The links to get it did not load. Try again in a minute.</p>
+      <p class="nota" data-abre hidden>You have it already? <a href="shieldh10x://">Open the app</a></p>
+      <figure class="qr-app" data-en-ordenador hidden><img src="qr-app.svg" alt="QR code that leads to Shield's app" width="132" height="132"><figcaption>Point your phone at it. <span>A test version, with real money: keep small amounts in it.</span></figcaption></figure>
+    </div>
+    <img class="moviles" src="app-movil.png" alt="Two screens of the app: a wallet with most of its money hidden, and a loan with its Shield on" width="900" height="980" loading="lazy">
   </section>
 
   <section id="worst">
@@ -133,7 +144,7 @@
 </main>
 <footer class="pie">
   <p id="hora-ny"></p>
-  <p><a href="app.html">Your loan</a> · <a href="try.html">Try ours</a> · <a href="judges.html">For judges</a> · <a href="judges.html#why">Questions</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's phone</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
+  <p><a href="app.html">Your loan</a> · <a href="try.html">Try ours</a> · <a href="judges.html">For judges</a> · <a href="judges.html#why">Questions</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's phone</a> · <a href="privacy.html">Privacy</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
   <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
 </footer>
 </body>

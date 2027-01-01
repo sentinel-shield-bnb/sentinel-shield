@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>What Shield knows about you</title>
+<meta name="description" content="What Shield's app and website keep, what they ask to others and what they never see. Short, and the same for everybody.">
+<meta name="theme-color" content="#060807">
+<link rel="canonical" href="https://shield.h10xindex.xyz/privacy.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060807'/%3E%3Cpath d='M32 8 52 15v15c0 13-8.6 22.6-20 26-11.4-3.4-20-13-20-26V15z' fill='none' stroke='%23eef3ef' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m23 32 6.5 6.5L42 26' fill='none' stroke='%2366df9c' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preload" href="fuentes/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fuentes/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+<script src="cielo.js"></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="cab-sitio">
+  <a class="marca" href="./">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 54 14v16c0 14-9.4 24.4-22 28-12.6-3.6-22-14-22-28V14z" fill="#66df9c"/><path d="m21.5 31.5 7.5 7.5L43 25" fill="none" stroke="#060807" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Shield</span>
+  </a>
+  <nav class="partes" aria-label="Main">
+    <a href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="M10 20v-6h4v6"/></svg><span>Home</span></a>
+    <a href="app.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5V18a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1V9.5a1 1 0 0 0-1-1H5.5A1.5 1.5 0 0 1 4 7a2 2 0 0 1 2-2h11"/><path d="M16.5 14.2h.01"/></svg><span>My loan</span></a>
+    <a href="try.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></svg><span>Try ours</span></a>
+    <a href="verificar.html" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.4 8.2-8 9.5C7.4 20.2 4 17 4 12V6z"/><path d="m8.4 12 2.6 2.6 4.6-5"/></svg><span>Proof</span></a>
+  </nav>
+  <div class="derecha">
+    <a class="para-jurado" href="judges.html">Judges</a>
+    <a class="mi-wallet" href="app.html#get" data-wallet>Get the app</a>
+  </div>
+</header>
+<main class="texto-largo">
+  <section>
+    <h1>What Shield knows about you</h1>
+    <p class="lead">There is no account, no name and no email. The app and this website have no advertising, no analytics and nobody else's code watching.</p>
+  </section>
+  <section>
+    <h2>In your phone</h2>
+    <p>The app makes your wallet's key in the phone and keeps it in the system's own keychain, behind Face ID or your fingerprint. It isn't in any backup and it is never sent to us, or to anybody. Its twelve words are shown only when you ask for them.</p>
+    <p>The names of your wallets, and the list of what you have done, stay in the phone too. The camera is used to read the QR code of an address, and nothing that it sees is kept. Taking a wallet off the app erases its key.</p>
+  </section>
+  <section>
+    <h2>In BNB Chain</h2>
+    <p>Whatever a wallet signs is public for ever: what it swaps, what it borrows, and what it sends. To read your balances and send what you sign, the app and the website ask public nodes of BNB Chain, run by others, who can see an address and the network address that asks. With an agent of your own, those questions can go through Shield's enclave and the Nym mixnet instead.</p>
+  </section>
+  <section>
+    <h2>In your agent</h2>
+    <p>If you make one, it lives in <a href="enclave.html">an enclave</a>: a sealed machine that proves which code it runs. There it keeps your wallet's address, the public half of your passkey, the addresses that money came in by, its payments and how your loans are, because it needs them to defend you. What you and it say to each other is encrypted for that machine. With the published code, we can't read any of it: all that we see is how many people have an agent.</p>
+    <p>NEAR Intents holds the private balance. It knows how much there is and where it pays, and hides it from everybody else. You can erase everything about you from the enclave once your money is out, in «Take out».</p>
+  </section>
+  <section>
+    <h2>In our server</h2>
+    <p>This website is a set of files. The server that gives them doesn't know your wallet's address and keeps no record of visits. If you try Shield with money of ours, the enclave keeps the address that it was lent to and what happened with that loan, which is public in BNB Chain anyway.</p>
+  </section>
+  <section>
+    <h2>Who we are</h2>
+    <p>Shield is made by <a href="https://h10xindex.xyz">H10X</a>. The code is public, this page's and the app's: <a href="https://github.com/sentinel-shield-bnb/sentinel-shield" target="_blank" rel="noopener">read it</a>, or ask there whatever you want to know. Nobody under 18 should use it: it moves real money.</p>
+    <p class="nota">Since 1 January 2027. If something here changes, it will say what and when.</p>
+  </section>
+</main>
+<footer class="pie">
+  <p id="hora-ny"></p>
+  <p><a href="app.html">Your loan</a> · <a href="try.html">Try ours</a> · <a href="judges.html">For judges</a> · <a href="judges.html#why">Questions</a> · <a href="data.html">Prices</a> · <a href="panel.html">The owner's phone</a> · <a href="privacy.html">Privacy</a> · <a href="https://github.com/sentinel-shield-bnb/sentinel-shield">Source code</a></p>
+  <p>Built for the BNB Chain Privacy Hackathon by <a href="https://h10xindex.xyz">H10X</a>. Not financial advice.</p>
+</footer>
+</body>
+</html>

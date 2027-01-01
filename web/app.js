@@ -57,20 +57,38 @@
   const aqui = document.querySelector('.apartados [aria-current]');
   if (aqui) { const n = aqui.parentElement; n.scrollLeft = aqui.offsetLeft - n.offsetLeft - (n.clientWidth - aqui.offsetWidth) / 2; }
 
-  // the way into one's own wallet knows whether this device has made one (cartera.js)
+  // the way into one's own wallet: the one that this browser has made (cartera.js), or the app for phones
   const tiene = () => { try { return !!JSON.parse(localStorage.getItem('shield.pasaporte')).direccion; } catch (e) { return false; } };
-  for (const a of document.querySelectorAll('[data-wallet]')) if (tiene()) a.textContent = a.dataset.wallet === 'largo' ? 'Open your wallet' : 'Open wallet';
+  if (tiene()) for (const a of document.querySelectorAll('[data-wallet]')) { a.textContent = a.dataset.wallet === 'largo' ? 'Open your wallet' : 'Open wallet'; a.href = 'app.html'; }
 
   window.shieldApp = { hecho, hechos, siguiente, marcar, codigo: () => leer('shield.codigo') };
   marcar();
   window.addEventListener('pageshow', marcar);
 
-  // where to get the app for phones, when it is somewhere: movil/compilar.sh writes it
-  const movil = document.getElementById('en-el-movil');
-  if (movil) fetch('movil.json').then((r) => (r.ok ? r.json() : {})).then((x) => {
-    const va = { ios: /^https:\/\/testflight\.apple\.com\/join\/\w+$/, android: /^[\w.-]+\.apk$/ };
-    for (const a of movil.querySelectorAll('[data-en]')) if (va[a.dataset.en].test(x[a.dataset.en] || '')) { a.href = x[a.dataset.en]; a.hidden = movil.hidden = false; }
-  }).catch(() => {});
+  // where to get the app for phones: movil.json says it (deploy/instalar_web.sh, movil/compilar.sh). A phone is shown its
+  // own way and how to open the one that it has, and a computer both ways and a code to take one of them to a phone
+  const SO = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || '')) ? 'ios' : /Android/i.test(navigator.userAgent) ? 'android' : '';
+  const todos = (s) => document.querySelectorAll(s), ver = (s, si) => { for (const e of todos(s)) e.hidden = !si; };
+  if (todos('[data-tienda]').length) {
+    ver('[data-en-ordenador]', !SO);
+    ver('[data-abre]', !!SO);
+    // on Android, the link itself knows where to go if the app isn't there
+    if (SO === 'android') for (const a of todos('[data-abre] a')) a.href = 'intent://open#Intent;scheme=shieldh10x;package=xyz.h10xindex.shield;S.browser_fallback_url=https%3A%2F%2Fshield.h10xindex.xyz%2Fget;end';
+    const BIEN = { ios: /^https:\/\/testflight\.apple\.com\/join\/\w+$/, android: /^[\w.-]+\.apk$/ }, NOMBRE = { ios: 'iPhone', android: 'Android' };
+    fetch('movil.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((x) => {
+      const hay = Object.keys(BIEN).filter((k) => BIEN[k].test(x[k] || ''));
+      for (const a of todos('[data-tienda]')) {
+        const k = a.dataset.tienda;
+        a.hidden = !hay.includes(k) || (!!SO && SO !== k);
+        if (!a.hidden) a.href = x[k];
+        a.classList.toggle('secundario', !SO && hay.length > 1);
+      }
+      for (const a of todos('[data-tienda-de]')) a.hidden = !hay.includes(a.dataset.tiendaDe) || (!!SO && SO !== a.dataset.tiendaDe);
+      const falta = SO ? !hay.includes(SO) : !hay.length;
+      ver('[data-tienda-no]', falta);
+      if (falta && hay.length) for (const p of todos('[data-tienda-no]')) p.textContent = `The one for ${NOMBRE[SO]} isn't out yet. The one for ${NOMBRE[hay[0]]} is.`;
+    });
+  }
 
   // the app for phones (movil/): its rooms go over the dapp's, once all of it is here
   if (document.documentElement && document.documentElement.dataset.movil && document.getElementById('app')) document.addEventListener('DOMContentLoaded', () => { const g = document.createElement('script'); g.src = 'movil.js'; document.head.append(g); });

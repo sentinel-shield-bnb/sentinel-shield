@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
-import { Interface, Transaction, Wallet, getAddress, solidityPacked } from "ethers";
+import { AbiCoder, Interface, Transaction, Wallet, getAddress, solidityPacked } from "ethers";
 
 const ctx = { TextEncoder, TextDecoder, crypto: globalThis.crypto };
 vm.createContext(ctx);
@@ -77,6 +77,18 @@ test("the gas that a transaction is signed with: some to spare, and what there i
   assert.deepEqual({ ...g(690_000n, 700_000n * precio) }, { precioGas: precio, gas: 700_000n });
   for (const hay of [689_999n * precio, 0n, -1n]) assert.throws(() => g(690_000n, hay), /insufficient funds/);
   assert.match(L.porque(new Error("insufficient funds for gas")), /not enough BNB/);
+});
+
+test("of a share with several markets, the one that an agent can defend; and how much is left to lend in each", () => {
+  const TSLA = "0x2c5ae93255b92d59b25cafc9d735eb4c7f45bf5701b4eb71513aa6f1bb4d1a45", m = (symbol, loanSymbol, id, borrowedUsd) => ({ symbol, loanSymbol, id, borrowedUsd, decCollateral: 18, decLoan: 18 });
+  const l = Array.from(L.mercados({ markets: [m("TSLAB", "USDT", "0xa1", 9e9), m("TSLAB", "USDC", TSLA.toUpperCase().replace("0X", "0x"), 1), m("TSLAB", "USDC", "0xa2", 9e9), m("AAPLB", "USDT", "0xa3", 0)] }));
+  assert.deepEqual(l.map((x) => [x.symbol, x.loanSymbol, L.defiende(x)]), [["TSLAB", "USDC", true], ["AAPLB", "USDT", false]]);
+  const [q] = L.loQueQueda("0x8F73b65B4caAf64FBA2aF91cC5D4a2A1318E5D8C", [{ id: TSLA }]), mercado = (pone, piden) => ({ ok: true, data: new AbiCoder().encode(["uint128", "uint128", "uint128", "uint128", "uint128", "uint128"], [pone, 0n, piden, 0n, 0n, 0n]) });
+  assert.equal(q.data, new Interface(["function market(bytes32)"]).encodeFunctionData("market", [TSLA]));
+  assert.equal(L.queda(mercado(97_338n * E18, 87_312n * E18)), 10_026);
+  assert.equal(L.queda(mercado(0n, 0n)), 0, "Apple's, where nobody lends");
+  assert.equal(L.queda(mercado(E18, 2n * E18)), 0);
+  assert.equal(L.queda({ ok: false, data: "0x" }), null, "no answer isn't none");
 });
 
 test("one market per share, amounts as people type them, and what a loan would be", () => {

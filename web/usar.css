@@ -10,10 +10,15 @@
 .par { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 14px; }
 .par .carteras:empty { display: none; }
 #nueva[hidden] + .par { margin-top: 0; }
+/* the app for phones, among the ways in: after our money, and before it when there is none to lend */
+.tienda { display: grid; gap: 18px; scroll-margin: 84px; }
+.tienda:focus { outline: none; }
+.tienda h2 { margin: 0; font-size: 22px; letter-spacing: -0.02em; }
+.usar .tienda .boton { width: auto; flex: 1 1 200px; min-height: 54px; }
+#entrar.sin-mesa .tienda { order: -1; }
+#entrar.sin-mesa > h1 { order: -2; }
+@media (min-width: 620px) { .tienda:has(.qr-app:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } }
 .carteras { display: grid; gap: 8px; }
-#f-nombre { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; margin: 0 0 10px; }
-#f-nombre label { color: var(--tinta-2); font-size: 15px; }
-#f-nombre input { width: 100%; min-height: 46px; padding: 0 14px; border: 0; border-radius: var(--radius); background: var(--hondo); box-shadow: var(--filo); font-size: 16px; }
 .otras { display: grid; gap: 6px; margin: 14px 0 0; padding: 0; list-style: none; }
 .otras li { display: grid; grid-template-columns: minmax(0, 1fr) 44px; border-radius: var(--radius); background: var(--carta-2); box-shadow: var(--filo); }
 .otras button { min-height: 48px; padding: 0; border: 0; background: none; cursor: pointer; }
@@ -27,6 +32,8 @@
 #entrar .pista { margin: 10px 0 0; }
 #entrar-t:empty { display: none; }
 .usar .pista { min-height: 0; }
+/* while another share is being read, its rooms are there and nothing of the one before is */
+.leyendo #resumen dl, .leyendo #regla, .leyendo #cuarto-prestamo > :not(.sub), .leyendo #cuarto-escudo > *, .leyendo .registro dd { visibility: hidden; }
 #fallo { scroll-margin: 90px; }
 #prestado { margin-bottom: 14px; }
 #prestado .boton + .pista { margin-top: 12px; }
@@ -45,6 +52,8 @@
 .avance { height: 4px; margin: 14px 0 12px; border-radius: 2px; background: var(--raya); overflow: hidden; }
 .avance i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--luz); transition: width 0.5s linear; }
 #suya > summary { display: none; }
+/* without our money, what was a fold is the card itself, and its line the heading */
+#suya:not(.mirar) > summary { display: block; margin-bottom: 14px; color: var(--tinta); font-size: 19px; font-weight: 600; pointer-events: none; }
 #suya.mirar { margin: 16px 0; }
 #suya.mirar > summary { display: list-item; }
 #suya.mirar[open] > summary { margin-bottom: 14px; }
@@ -59,6 +68,12 @@
 .usar input.direccion { width: 100%; min-height: 48px; margin: 12px 0 10px; padding: 0 14px; border: 0; border-radius: var(--radius); background: var(--carta-2); box-shadow: var(--filo); font-family: var(--mono); font-size: 16px; }
 .mirar .dos-botones { grid-template-columns: 1fr auto; align-items: center; gap: 18px; }
 
+#f-ocultar { margin: 0 0 18px; }
+#f-ocultar .campo { margin-top: 0; }
+#pv-entrando { margin: 4px 0 16px; font-size: 18px; }
+#pv-fuera > summary { display: none; }
+#pv-fuera.mirar > summary { display: list-item; }
+#pv-fuera.mirar[open] > summary { margin-bottom: 14px; }
 .recibir { display: grid; gap: 14px; }
 .recibir .qr { display: block; width: 100%; max-width: 190px; margin: 0 auto; padding: 8px; border-radius: 10px; color: #000; background: #fff; }
 .recibir .pista b { color: var(--tinta); }

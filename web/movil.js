@@ -85,14 +85,15 @@
     leyendo = (async () => {
       await U.cargado;
       if (!K) K = U.suya({ direccion: mia(), movil: true });
-      const l = mercados(), monedas = ['BNB', 'USDC', 'USDT'], peek = (t) => ({ to: P.LISTA.priceOracle, data: A.llamada('peek(address)', t) });
+      const l = mercados(), dan = l.filter(L.defiende), monedas = ['BNB', 'USDC', 'USDT'], peek = (t) => ({ to: P.LISTA.priceOracle, data: A.llamada('peek(address)', t) });
       const [r, prestamos] = await Promise.all([
         K.varias([{ to: P.MULTICALL, data: A.llamada('getEthBalance(address)', mia()) }, L.saldo(L.DINERO.USDC.token, mia()), L.saldo(L.DINERO.USDT.token, mia()), ...monedas.map((s) => peek(token(s))),
-          ...l.map((m) => L.saldo(m.collateral, mia())), ...l.map((m) => peek(m.collateral))]),
+          ...l.map((m) => L.saldo(m.collateral, mia())), ...l.map((m) => peek(m.collateral)), ...L.loQueQueda(P.LISTA.moolah, dan)]),
         E.radar ? losPrestamos().catch(() => (T ? T.prestamos : null)) : [],
       ]);
       const precios = new Map(monedas.map((s, i) => [s, L.numero(uno(r[3 + i]), 8) || (s === 'BNB' ? 0 : 1)]));
       l.forEach((m, i) => { const p = L.numero(uno(r[6 + l.length + i]), 8); if (p) precios.set(m.symbol, p); });
+      dan.forEach((m, i) => { const x = L.queda(r[6 + 2 * l.length + i]); if (x !== null) E.quedan.set(m.id, x); });
       T = { monedas: { BNB: uno(r[0]), USDC: uno(r[1]), USDT: uno(r[2]) }, acciones: new Map(l.map((m, i) => [m.symbol, uno(r[6 + i])]).filter(([, x]) => x > 0n)), precios, prestamos: prestamos || [], sin: !prestamos };
       return T;
     })().finally(() => { leyendo = null; });
@@ -138,7 +139,7 @@
 
   // Lend
   const vLend = seccion('lend', cabeza(), el('div', { class: 'm-carta m-puede', id: 'm-puede' }), el('div', { id: 'm-prestamos' }),
-    titulo('Pick a stock', el('span', {}, 'Last 7 days')), el('div', { class: 'm-rejilla', id: 'm-acciones' }), el('div', { class: 'm-mas' }));
+    titulo('Borrow against', el('span', {}, 'Last 7 days')), el('div', { class: 'm-rejilla', id: 'm-acciones' }), el('div', { class: 'm-mas' }));
 
   // Swap
   const vSwap = seccion('swap', cabeza(),
@@ -265,7 +266,10 @@
     return buscando;
   }
   /** A share's screen: `paso` is what to do with it. */
+  let viendo = null;
   async function verAccion(s, paso) {
+    viendo = s;
+    if (!E.m || E.m.symbol !== s) $('app').classList.add('leyendo');
     ir('accion');
     try {
       await abrirMia();
@@ -302,7 +306,10 @@
     if (!vista) return;
     for (const x of document.querySelectorAll('.m-suyo')) x.textContent = M.cartera.nombre;
     if (vista === 'wallet') pintarWallet();
-    if (vista === 'lend') { pintarPuede(); pintarPrestamos(); pintarRejilla('m-acciones', (s) => verAccion(s)); }
+    if (vista === 'lend') {
+      pintarPuede(); pintarPrestamos(); pintarRejilla('m-acciones', (s) => verAccion(s), lasQuePrestan());
+      $('m-acciones').nextElementSibling.replaceChildren(el('p', { class: 'm-nota' }, 'These are the shares that somebody lends against on Lista today. Many more can be bought in Swap.'));
+    }
     if (vista === 'swap') { pintarCambio(); pintarRejilla('m-acciones2', (s) => { poner('a', s); window.scrollTo({ top: 0, behavior: 'smooth' }); }); }
     if (vista === 'monedas') pintarMonedas();
     if (vista === 'enviar') pintarEnvio();
@@ -341,10 +348,10 @@
   }
   /** What could be borrowed with the shares that are in the wallet: with room to spare, not up to Lista's limit. */
   function pintarPuede() {
-    const caja2 = $('m-puede'), l = T ? [...T.acciones.keys()].filter((s) => vale(s) >= 0.5) : [], lltv = (s) => Number((mercados().find((m) => m.symbol === s) || {}).lltv || 0) / 1e18;
+    const caja2 = $('m-puede'), dan = lasQuePrestan(), l = T ? [...T.acciones.keys()].filter((s) => vale(s) >= 0.5 && dan.includes(s)) : [], lltv = (s) => Number((mercados().find((m) => m.symbol === s) || {}).lltv || 0) / 1e18;
     const puede = l.reduce((s, x) => s + vale(x) * lltv(x) * 0.8, 0);
-    caja2.replaceChildren(...(puede >= 1 ? [el('p', {}, 'With your shares you can borrow'), el('output', {}, `${dos(puede)} USDC`), el('div', {}, montones(l), el('p', {}, 'without selling them, with room to spare'))]
-      : [el('p', {}, 'Tokenized shares'), el('output', { class: 'm-frase' }, 'Borrow against them without selling them'), el('div', {}, montones(['NVDAB', 'TSLAB', 'AAPLB', 'GOOGLB', 'AMZNB', 'METAB']), el('p', {}, 'Buy one below. A few dollars are enough'))]));
+    caja2.replaceChildren(...(puede >= 15 ? [el('p', {}, 'With your shares you can borrow'), el('output', {}, `${dos(puede)} USDC`), el('div', {}, montones(l), el('p', {}, 'without selling them, with room to spare'))]
+      : [el('p', {}, 'Tokenized shares'), el('output', { class: 'm-frase' }, 'Borrow against them without selling them'), el('div', {}, montones(lasQuePrestan()), el('p', {}, 'Lista lends from 15 dollars, so start with some 25'))]));
   }
   /** How far a share can fall before the loan is liquidated, from red to mint. */
   function barraDe(c) {
@@ -352,13 +359,18 @@
     return [el('div', { class: 'm-escala' }, (() => { const i = el('i', {}); i.style.left = `${donde}%`; return i; })()), el('p', { class: 'm-escala-t' }, el('span', {}, `Withstands a drop of ${c.caida.toFixed(1)}%`), el('b', { class: c.caida < 8 ? 'mal' : c.caida < 18 ? 'ojo' : '' }, c.caida < 8 ? 'Too close' : c.caida < 18 ? 'Keep an eye on it' : 'Looking good'))];
   }
   const vigilada = (x) => !!(V() && V().hay() && V().vigila && V().vigila(x.m.id));
+  /** An agent with nothing hidden watches a loan and can't do anything for it. */
+  function suEscudo(x) {
+    const si = vigilada(x), vacio = si && oculto() < 1;
+    return el('span', { class: `m-pastilla ${si && !vacio ? 'si' : ''}` }, svg('shield'), vacio ? 'Shield empty' : si ? 'Shield on' : 'No Shield');
+  }
   function pintarPrestamos() {
     const l = T ? T.prestamos : [];
     $('m-prestamos').replaceChildren(...(l.length ? [titulo('Your loans'), ...l.map((x) => {
-      const c = deCuentas(x), s = x.m.symbol, si = vigilada(x);
+      const c = deCuentas(x), s = x.m.symbol;
       return boton({ class: 'm-carta m-fila m-prestamo' }, () => verAccion(s, c.deuda ? 'pedir' : 'cerrar'),
         el('span', { class: 'm-carta-in' }, icono(s, 'g'), el('span', { class: 'm-medio' }, el('b', {}, c.deuda ? `You owe ${dos(num(x.deuda))} ${x.m.loanSymbol}` : `${cto(c.colateral)} ${letras(s)}`),
-          el('small', {}, c.deuda ? `${cto(c.colateral)} ${letras(s)} as collateral` : 'as collateral, no debt', c.deuda ? el('span', { class: `m-pastilla ${si ? 'si' : ''}` }, svg('shield'), si ? 'Shield on' : 'No Shield') : null)), svg('sigue', 'm-sigue')),
+          el('small', {}, c.deuda ? `${cto(c.colateral)} ${letras(s)} as collateral` : 'as collateral, no debt', c.deuda ? suEscudo(x) : null)), svg('sigue', 'm-sigue')),
         ...(c.deuda ? barraDe(c) : []));
     })] : []));
   }
@@ -367,10 +379,12 @@
   const PRIMERAS = ['NVDAB', 'AAPLB', 'MSFTB', 'GOOGLB', 'AMZNB', 'METAB', 'TSLAB', 'SPCXB', 'CRCLB', 'SPYB', 'QQQB', 'GLDB'];
   let todas = false;
   const lugar = (s) => { const i = PRIMERAS.indexOf(s); return i < 0 ? (E.series.has(s) ? 50 : 99) : i; };
+  /** Those that somebody lends against today: in Lend there are no others. */
+  const lasQuePrestan = () => mercados().filter(U.presta).map((m) => m.symbol).sort((a, b) => lugar(a) - lugar(b));
   const lasAcciones = () => mercados().map((m) => m.symbol).sort((a, b) => lugar(a) - lugar(b) || nombre(a).localeCompare(nombre(b)));
   const valeAccion = (s) => precio(s) || (E.series.get(s) ? E.series.get(s).at(-1)[1] : 0);
-  function pintarRejilla(en, alTocar) {
-    const l = lasAcciones(), ve = todas ? l : l.filter((s) => lugar(s) < 99), caja2 = $(en), firma = JSON.stringify([ve, T ? 1 : 0, ve.map((s) => Math.round(valeAccion(s) * 100))]);
+  function pintarRejilla(en, alTocar, l = lasAcciones()) {
+    const ve = todas ? l : l.filter((s) => lugar(s) < 99), caja2 = $(en), firma = JSON.stringify([ve, T ? 1 : 0, ve.map((s) => Math.round(valeAccion(s) * 100))]);
     if (caja2.dataset.firma === firma) return;
     caja2.dataset.firma = firma;
     caja2.replaceChildren(...(ve.length ? ve.map((s) => {
@@ -378,14 +392,14 @@
       return boton({ class: 'm-carta m-accion', 'aria-label': `${nombre(s)}, ${usd(valeAccion(s))}` }, () => alTocar(s), el('span', { class: 'm-quien' }, icono(s), el('span', {}, el('b', {}, nombre(s)), el('small', {}, letras(s)))), linea(serie), el('span', { class: 'm-precio' }, el('b', {}, valeAccion(s) ? usd(valeAccion(s)) : '…'), x === null ? null : porciento(x)));
     }) : [el('p', { class: 'm-vacia' }, E.radar ? '…' : 'The list of shares did not load. Try again in a minute.')]));
     const mas = caja2.nextElementSibling, quedan = l.length - ve.length;
-    mas.replaceChildren(...(quedan > 0 || todas ? [boton({ class: 'boton secundario' }, () => { todas = !todas; for (const y of ['m-acciones', 'm-acciones2']) delete $(y).dataset.firma; pintar(); }, todas ? 'Show fewer' : `Show ${quedan} more`)] : []));
+    mas.replaceChildren(...(quedan > 0 || todas ? [boton({ class: 'boton secundario' }, () => { todas = !todas; delete $('m-acciones2').dataset.firma; pintar(); }, todas ? 'Show fewer' : `Show ${quedan} more`)] : []));
   }
 
   // one share: its price and its week, over the dapp's forms
   function pintarAccion() {
-    const m = E.m, c = vAccion.querySelector('h1');
-    if (!m) return;
-    const s = m.symbol, serie = E.series.get(s), x = cambio(serie), p = (E.de && E.de.precio) || valeAccion(s), lim = E.de && E.de.deuda ? U.cuentas().limite : 0;
+    const c = vAccion.querySelector('h1'), s = viendo || (E.m && E.m.symbol), d = E.m && E.m.symbol === s ? E.de : null;
+    if (!s) return;
+    const serie = E.series.get(s), x = cambio(serie), p = (d && d.precio) || valeAccion(s), lim = d && d.deuda ? U.cuentas().limite : 0;
     c.replaceChildren(icono(s), nombre(s));
     const l = linea(serie, { w: 360, h: 110, limite: lim, clase: 'area grande' });
     $('m-valor').replaceChildren(el('output', {}, p ? usd(p) : '…'), el('p', {}, x === null ? null : porciento(x), el('span', {}, x === null ? s : `in 7 days · ${s}`)), l,
@@ -400,7 +414,7 @@
     caja2.replaceChildren(
       ...(hay ? [
         ...(l.length > 1 ? [el('div', { class: 'm-cuales' }, l.map((x) => { const b = boton({ class: 'm-cual' }, () => U.elegir(x.m.symbol).then(() => { U.abrir('defender'); pintar(); }).catch((e) => U.fallo(L.porque(e))), icono(x.m.symbol), nombre(x.m.symbol)); b.toggleAttribute('data-aqui', x.m.symbol === cual); return b; }))] : []),
-        ...l.filter((x) => x.m.symbol === cual).slice(0, 1).map((x) => { const c = deCuentas(x); return el('div', { class: 'm-carta m-prestamo' }, el('span', { class: 'm-carta-in' }, icono(x.m.symbol, 'g'), el('span', { class: 'm-medio' }, el('b', {}, `You owe ${dos(num(x.deuda))} ${x.m.loanSymbol}`), el('small', {}, `on ${cto(c.colateral)} ${letras(x.m.symbol)}`, el('span', { class: `m-pastilla ${vigilada(x) ? 'si' : ''}` }, svg('shield'), vigilada(x) ? 'Shield on' : 'No Shield')))), ...barraDe(c)); }),
+        ...l.filter((x) => x.m.symbol === cual).slice(0, 1).map((x) => { const c = deCuentas(x); return el('div', { class: 'm-carta m-prestamo' }, el('span', { class: 'm-carta-in' }, icono(x.m.symbol, 'g'), el('span', { class: 'm-medio' }, el('b', {}, `You owe ${dos(num(x.deuda))} ${x.m.loanSymbol}`), el('small', {}, `on ${cto(c.colateral)} ${letras(x.m.symbol)}`, suEscudo(x)))), ...barraDe(c)); }),
       ] : [
         el('div', { class: 'm-carta m-puede m-escudo' }, svg('shield'), el('output', { class: 'm-frase' }, 'Everybody can see where a loan breaks. Nobody can see what defends it.'), el('p', {}, 'Your agent watches the loan day and night, from inside a sealed machine. If its share falls too far, it pays part of the debt with hidden money, and nothing is sold.')),
         boton({ class: 'm-carta m-fila' }, () => ir('lend'), fila('ambar', 'lend', 'Start your own', 'Buy a share, borrow against it, and put Shield behind', 'm-c-empieza')),

@@ -23,6 +23,8 @@ let canal = null, yo = null, abierto = false, enclave = null, contrato = null;
 /** Whose this session is, if it is anybody's yet: the wallet that opened it. */
 let de = null;
 let panel = "entra", entra = "usdc", ocupado = false, eligio = false;
+/** What they have just hidden from this wallet, {n, t, habia}, until it lands: it has no business coming back to it. */
+let escondido = null;
 /** Why whoever has an agent can't talk to it now, in their words; null while nothing is wrong. */
 let sinEllo = null;
 const QUIZA = "If this wallet had an agent, it is still there.";
@@ -30,13 +32,7 @@ const NO_CONTESTA = "Your agent doesn't answer: its enclave may be restarting. T
 const mostrados = new Map(); // what each part shows now, so that it is only painted again when it changes
 
 // ----- agents for loans whose wallet isn't from here
-/** Lista's markets that an agent can stand behind, the enclave's (agente/src/mesa.mjs): each share's, in USDC. */
-const DEFIENDE = {
-  "0x2c5ae93255b92d59b25cafc9d735eb4c7f45bf5701b4eb71513aa6f1bb4d1a45": "Tesla", "0x0f0b5f3b7b57e54b0cc23cff602a83ae1eb6080a0c6d7fb58e9523888b0fc17a": "NVIDIA",
-  "0x7a65955ee178e358a5a28b5485be9d58ea6b2f8f3f211f961b8ce8fbf7d9728d": "Google", "0xb2417cd4f8b62a1a06f43efc0ec7f6c4c6cbe8db65b55717c066b29c96524006": "Meta",
-  "0x9986fc26a854d69991a695fadf6e6f93e49a39ea7d9528c7b12caf7a5da523da": "S&P 500", "0x3af25f66f76bd1024a1d5165bef8a49c30d7c6ef1a2292821551a3adf998e387": "Nasdaq 100",
-  "0xadaf17b1970910e49b5c0ec75fcea3ecd52e97de4ca90531b41e4c4cbaf60ba1": "Circle", "0xe52b068bb5b6225de1800b434bdd465246faea79352000acad88bdff312eab95": "SpaceX",
-};
+const { DEFIENDE } = L;
 /** Whether the agent that is open is that of the wallet that is open. */
 const suyo = () => !!(yo && de && E.cadena && de.toLowerCase() === E.cadena.quien.toLowerCase());
 /** Whether the wallet that is open was made somewhere else, or is only being looked at. Its agent has a passkey of its own. */
@@ -107,16 +103,20 @@ function enviarse(m) {
   const viejos = new Set(yo.pagos.map((x) => x.id));
   return pedir({ op: "mandar", ...m }).catch((e) => insiste(e, (r) => !!r.yo && r.yo.pagos.some((x) => !viejos.has(x.id))));
 }
+/** When there was last something to pay a loan with. */
+let conDinero = 0;
 function saber(r) {
   const antes = JSON.stringify(yo), vacia = tengo() < 1;
   yo = r.yo;
+  if (tengo() >= 1) conDinero = Date.now();
   if (!ajena()) W.anotarAgente(!!yo);
   else if (de && llaveDe(de) && (!yo || yo.wallet.toLowerCase() === de.toLowerCase()) && !!llaveDe(de).agente !== !!yo) anotarLlave(de, { ...llaveDe(de), agente: !!yo });
   if (JSON.stringify(yo) === antes) return;
   // the money they were waiting for has come: what comes next is sending some to the wallet
   if (vacia && tengo() >= 1 && panel === "entra") {
     // and behind the loan of a wallet that has one already, nothing: it is there
-    if (ajena() && E.pestana === "dinero" && !E.ocupado) { pintar(); U.abrir("defender"); } else ir("manda");
+    if ((ajena() || (E.de && E.de.deuda > 0)) && E.pestana === "dinero" && !E.ocupado) { pintar(); U.abrir("defender"); } else if (!escondido) ir("manda"); else pintar();
+    escondido = null;
   } else pintar();
   // a payment that has got here, or a rescue, have changed what BNB Chain says too
   const hechos = (x) => (x ? x.pagos.filter((y) => y.estado === "hecho").length + x.rescates.length : 0);
@@ -496,7 +496,7 @@ async function mandar(e) {
 }
 
 function pintarSale() {
-  const s = tengo(), d = E.de, enWallet = d ? num(d.dinero.USDC) + num(d.dinero.USDT) : 0, resta = d && (d.deuda > 0 || d.colateral > 0 || d.acciones > 0);
+  const s = tengo(), d = E.de, enWallet = deLaWallet(), resta = d && (d.deuda > 0 || d.colateral > 0 || d.acciones > 0);
   $("b-volver").hidden = !(enWallet >= 1) || !!resta || ajena();
   $("b-volver").textContent = `First, bring the ${usd(enWallet)} back`;
   $("b-volver").disabled = ocupado || E.ocupado;
@@ -546,23 +546,36 @@ async function sinFirmar(x, a) {
   if (a1 && a1.toLowerCase() !== a.toLowerCase()) throw new Error(`What you asked for before, to ${corta(a1)}, is still waiting to be signed. It is forgotten in some minutes: ask for this one then.`);
   return r;
 }
-/** What the wallet has, back to the private balance: the wallet signs it here, to an address of NEAR's that is only this
- * agent's. */
-async function volver() {
+/** The dollars of the wallet, whichever they are. */
+const deLaWallet = () => (E.de ? num(E.de.dinero.USDC) + num(E.de.dinero.USDT) : 0);
+/** What fits in the private balance: its rules let a hundred dollars through at once, and it is new. */
+const CABEN = 100;
+const cabe = () => Math.max(0, Math.floor(Math.min(deLaWallet(), CABEN - tengo()) * 100 + 1e-6) / 100);
+/** Money of the wallet, to the private balance: `n` dollars of it, or all. The wallet signs it here, to an address of NEAR's
+ * that is only this agent's. */
+async function esconder(n = Infinity) {
   if (ocupado || E.ocupado) return;
   const pasos = [];
+  let falta = n;
   try {
     for (const que of ["usdc", "usdt"]) {
-      const n = E.de.dinero[DE[que]];
-      if (num(n) < 0.5) continue;
+      const suyo = E.de.dinero[DE[que]], hay = num(suyo), x = Math.min(hay, falta);
+      if (x < 0.5) continue;
       await direccion(que);
       const d = suya(que);
       if (!d) return;
-      pasos.push({ t: `Send ${dos(num(n))} ${DE[que]} back to your private balance`, tx: () => ({ to: L.DINERO[DE[que]].token, data: A.llamada("transfer(address,uint256)", d.direccion, n) }) });
+      falta -= x;
+      // all of it is all of it, to the last decimal
+      pasos.push({ t: `Hide ${dos(x)} ${DE[que]}`, tx: () => ({ to: L.DINERO[DE[que]].token, data: A.llamada("transfer(address,uint256)", d.direccion, x > hay - 0.005 ? suyo : L.atomico(x.toFixed(2))) }) });
     }
-    if (pasos.length) { await U.firmar(pasos); pedir({ op: "estado" }).catch(() => {}); }
+    if (!pasos.length) return;
+    const van = Math.min(n, deLaWallet());
+    await U.firmar(pasos, () => { escondido = { n: van, t: Date.now(), habia: tengo() }; });
+    pedir({ op: "estado" }).catch(() => {});
+    pintar();
   } catch (e) { fallo(dice(e)); }
 }
+const volver = () => esconder();
 
 // ----- what it shows
 const hora = (iso) => new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
@@ -604,7 +617,29 @@ function pintar() {
   if (panel === "sale") pintarSale();
   pintarMovimientos();
 }
+/** What is in the wallet already, in sight, and one button to hide it. Bringing it from somewhere else comes after. */
+let escribio = false;
+function pintarOcultar() {
+  // what has been hidden takes a minute or two to be there, or longer if NEAR is slow: nobody waits for it in front of this
+  if (escondido && (tengo() > escondido.habia + 0.5 || Date.now() - escondido.t > 15 * 60_000)) escondido = null;
+  $("pv-entrando").hidden = !escondido;
+  if (escondido) $("pv-entrando").textContent = `${usd(escondido.n)} on their way in. A minute or two, and you can leave this screen.`;
+  const hay = E.cadena && !E.cadena.mira && !escondido ? cabe() : 0, en = $("oculto-n"), viene = yo.ingresos.some((d) => d.estado === "PROCESSING" || (d.visto && d.estado === "PENDING_DEPOSIT"));
+  const antes = $("pv-fuera").classList.contains("mirar"), pliega = hay >= 1 || !!escondido;
+  $("f-ocultar").hidden = hay < 1;
+  $("pv-fuera").classList.toggle("mirar", pliega);
+  if (antes !== pliega) $("pv-fuera").open = !pliega;
+  if (hay < 1) { escribio = false; return; }
+  const solo = num(E.de.dinero.USDC) < 0.5 ? "USDT" : num(E.de.dinero.USDT) < 0.5 ? "USDC" : "dollars";
+  $("oculto-u").textContent = solo;
+  if (!escribio && document.activeElement !== en) en.value = hay.toFixed(2);
+  const n = Number(en.value.replace(/,(?=\d{3}\b)/g, "").replace(",", ".")), b = $("b-ocultar"), mal = !(n >= 1) ? "At least one." : n > hay + 0.005 ? (deLaWallet() > hay + 0.005 ? `Up to ${dos(hay)}: this is new, and it holds ${CABEN} dollars at the most.` : `This wallet has ${dos(hay)}.`) : "";
+  $("ocultar-t").textContent = mal || (E.de.deuda ? "They are in this wallet, where everybody sees them. Hidden, they defend your loan." : "They are in this wallet, where everybody sees them. Once hidden, nobody knows how much there is, or when it pays.");
+  b.textContent = mal ? "Hide it" : `Hide ${dos(n)} ${solo}`;
+  b.disabled = !!mal || ocupado || E.ocupado || viene;
+}
 function pintarEntra() {
+  pintarOcultar();
   const d = suya(entra), zec = entra === "zec";
   for (const x of $("pv-entra").querySelectorAll("input")) x.checked = x.value === entra;
   si([entra, d && d.direccion, ocupado], "qr", () => {
@@ -615,7 +650,8 @@ function pintarEntra() {
     $("pv-donde").replaceChildren(...(zec
       ? ["Send ZEC here from a ", el("b", {}, "shielded balance"), ", in Zodl or another Zcash wallet. Not even Zcash says who sent it, and it lands as USDC."]
       : [`Send ${DE[entra]} here on `, el("b", {}, "BNB Smart Chain (BEP-20)"), ", from an exchange or another wallet. $40 is enough to try all of it. No more than $100: this is new."]));
-    $("pv-min").textContent = `${d.minimo ? `At least ${Number(d.minimo)} ${d.de}. ` : ""}One payment only, until ${new Intl.DateTimeFormat("en-US", { weekday: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(d.caduca))}.`;
+    const minimo = Math.ceil(Number(d.minimo) * (zec ? 1e4 : 100)) / (zec ? 1e4 : 100); // NEAR says it to the last decimal
+    $("pv-min").textContent = `${minimo > (zec ? 0.0001 : 0.01) ? `At least ${minimo} ${d.de}. ` : ""}One payment only, until ${new Intl.DateTimeFormat("en-US", { weekday: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(d.caduca))}.`;
   });
   if (d) $("pv-espera").textContent = "Nothing has come to it yet. This page looks every few seconds.";
 }
@@ -663,8 +699,14 @@ function defensa(caja) {
   const s = tengo(), h = aguanta();
   if (!x.vigilado) {
     return caja.replaceChildren(el("p", { class: "suceso" }, `Everyone can see that your loan breaks at ${usd(c.limite)}.`),
-      parrafo("Put your agent behind it. It pays from your private balance, to a vault that nobody can find beforehand, and only if ", U.enFrase(E.m), " comes close. ", s >= 1 ? `There are ${usd(s)} in it.` : "There is nothing in it yet: put some money in first."),
+      parrafo("Put your agent behind it. It pays from your private balance, to a vault that nobody can find beforehand, and only if ", U.enFrase(E.m), " comes close. ", s >= 1 ? `There are ${usd(s)} in it.` : "There is nothing in it yet."),
       boton("Defend it", () => vigilar(true)));
+  }
+  // an agent with nothing to pay with defends nothing, and the page says it first. Unless it has just spent all of it here
+  if (s < 1 && !(x.estado === "salvando" && Date.now() - conDinero < 5 * 60_000)) {
+    return caja.replaceChildren(...(ultima ? [salvada(ultima)] : []), el("p", { class: "suceso" }, "Your agent is watching, and it has nothing to pay with."),
+      parrafo(`Everyone sees your loan break at ${usd(c.limite)}, and right now that is where it breaks. `, el("b", {}, "Hide some money behind it"), ": with a few dollars it holds further down, and nobody knows how far."),
+      boton(deLaWallet() >= 1 ? `Hide the ${usd(cabe())} of this wallet` : "Hide some money", () => { U.abrir("dinero", true); ir("entra"); }), boton("Stop watching it", () => vigilar(false), "enlace"));
   }
   const mira = x.mirado ? `It looked ${Math.max(1, Math.round((Date.now() - Date.parse(x.mirado)) / 1000)) < 90 ? "less than a minute ago" : `at ${hora(x.mirado)}`}` : "It looks at it once a minute";
   if (x.estado === "salvando") return caja.replaceChildren(el("p", { class: "suceso" }, "It is close, and your agent is paying."), parrafo("From your private balance to a sealed vault, and from there to Lista. It takes a minute or two."));
@@ -672,8 +714,8 @@ function defensa(caja) {
     ...(ultima ? [salvada(ultima)] : [el("p", { class: "suceso" }, "Your agent is behind it, and nothing on BNB Chain says so.")]),
     parrafo(`Everyone sees it break at ${usd(c.limite)}. `, h.paga >= 0.5 ? el("b", {}, h.paga >= d.deuda ? "What is hidden could pay all of it back." : `With what is hidden, it holds down to ${usd(h.limite)}.`)
       // so close to the least that Lista lends, there is no paying a part of it
-      : s >= 1 && d.deuda < d.minimo + 0.5 ? el("span", { class: "alta" }, `Lista keeps no loan under ${usd(d.minimo)}, so the next time your agent has to pay all ${usd(d.deuda)} of it, and there are ${usd(s)} hidden. Put some more in, or pay it back.`)
-        : el("span", { class: "alta" }, "But there is nothing hidden to hold it: put some money in.")),
+      : d.deuda < d.minimo + 0.5 ? el("span", { class: "alta" }, `Lista keeps no loan under ${usd(d.minimo)}, so the next time your agent has to pay all ${usd(d.deuda)} of it, and there are ${usd(s)} hidden. Put some more in, or pay it back.`)
+        : el("span", { class: "alta" }, "What is hidden is too little to hold it: put some more in.")),
     parrafo(`${mira}, and it steps in some points before the limit. `, x.fallo ? el("span", { class: "alta" }, `Last time: ${x.fallo}.`) : ""),
     boton("Stop defending it", () => vigilar(false), "enlace"));
 }
@@ -700,6 +742,8 @@ $("pv-manda").addEventListener("submit", mandar);
 $("pv-manda").addEventListener("input", (e) => { if (e.target.id === "mando") eligio = true; pintarManda(); });
 $("pv-sale").addEventListener("submit", salir);
 $("b-volver").addEventListener("click", volver);
+$("f-ocultar").addEventListener("submit", (e) => { e.preventDefault(); if ($("b-ocultar").disabled) return; escribio = false; esconder(Number($("oculto-n").value.replace(/,(?=\d{3}\b)/g, "").replace(",", "."))); });
+$("oculto-n").addEventListener("input", () => { escribio = true; pintarOcultar(); });
 $("b-olvidar").addEventListener("click", olvidar);
 $("pv-nym").addEventListener("change", (e) => {
   try { localStorage.setItem(LUGAR, e.target.checked ? "si" : "no"); } catch { /* private browsing: it lasts as long as this page */ }
@@ -712,6 +756,8 @@ window.shieldPrivado = {
   abrir, cerrar, pintar, defensa, defendida, comprobada, volver,
   hay: suyo, abierto: () => abierto, oculto: tengo,
   haciendo: () => haciendo, oferta, yaTengo,
+  /** What could be hidden of the wallet that is open. */
+  cabe,
   /** Another wallet comes in: what was open of somebody else's is closed. */
   soloDe: (a) => { if (de && de.toLowerCase() !== a.toLowerCase()) cerrar(); else if (!haciendo) fallo(""); },
   /** Somebody has opened a wallet that this browser didn't know: whether it has an agent, only its enclave can say. */

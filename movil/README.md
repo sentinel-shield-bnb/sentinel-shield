@@ -14,7 +14,7 @@ Only letting Uniswap, PancakeSwap or Lista take the exact amount that is about t
 
 | | |
 |---|---|
-| The key | 12 words made in the phone, or 12 or 24 words or a private key brought from another wallet. `m/44'/60'/0'/0/0`, as MetaMask and Trust Wallet |
+| The key | 12 words made in the phone, that can be seen again until they have been written down and later behind Face ID, or 12 or 24 words or a private key brought from another wallet. `m/44'/60'/0'/0/0`, as MetaMask and Trust Wallet |
 | Where it is | the system's keychain, only on that phone, behind Face ID or a finger |
 | The agent's owner | a passkey that comes out of the wallet's key, so the same words bring the agent back (`src/nucleo/pasaporte.ts`) |
 | Cryptography | `@noble/curves`, `@noble/hashes`, `@scure/bip32`, `@scure/bip39` |
@@ -27,4 +27,4 @@ What it doesn't have yet: notices with the app closed, other networks, and an au
 
 ## Building it
 
-With Expo (EAS): `bash compilar.sh android` and `bash compilar.sh ios`.
+With Expo (EAS): `bash compilar.sh android` and `bash compilar.sh ios`. [Where to get it](https://shield.h10xindex.xyz/get).

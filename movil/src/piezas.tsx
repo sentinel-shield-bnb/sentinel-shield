@@ -1,6 +1,6 @@
 // The pieces that all the app's own screens are made of.
-import React from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle, type ViewStyle } from "react-native";
+import React, { useEffect, useRef } from "react";
+import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { vibra } from "./ayudas";
@@ -18,7 +18,10 @@ export function Fondo({ children }: { children?: React.ReactNode }) {
 
 /** A screen of the app's own: with a way back, a title and what fits, which can be scrolled. */
 export function Pantalla({ titulo, atras, children, pie }: { titulo?: string; atras?: () => void; children: React.ReactNode; pie?: React.ReactNode }) {
-  const m = useSafeAreaInsets();
+  const m = useSafeAreaInsets(), vuelve = useRef(atras);
+  vuelve.current = atras;
+  // Android's button does what the arrow does. Without an arrow there is nowhere to go back to
+  useEffect(() => { const s = BackHandler.addEventListener("hardwareBackPress", () => { vuelve.current?.(); return !!vuelve.current; }); return () => s.remove(); }, []);
   return (
     <Fondo>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>

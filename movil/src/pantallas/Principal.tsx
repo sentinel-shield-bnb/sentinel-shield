@@ -1,7 +1,7 @@
 // The app itself: Shield's site, with this phone's wallet. The page shows and asks; what it asks for is looked at here
 // (nucleo/puente.ts), read (nucleo/lectura.ts), shown (HojaFirma.tsx) and signed by the phone. It never gets the key.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, Keyboard, Linking, Platform, Share, StyleSheet, View } from "react-native";
+import { ActivityIndicator, BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, Share, StyleSheet, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { ShouldStartLoadRequest, WebViewOpenWindowEvent } from "react-native-webview/lib/WebViewTypes";
 import * as Clipboard from "expo-clipboard";
@@ -16,6 +16,7 @@ import { leer } from "../nucleo/lectura.ts";
 import { valorDe, type Valor } from "../nucleo/nodo.ts";
 import { retoDeSesion } from "../nucleo/pasaporte.ts";
 import { adonde, delSitio, entender, respuesta, suceso, type Mensaje } from "../nucleo/puente.ts";
+import { ANDROID, IPHONE } from "../nucleo/ventana.ts";
 import { Boton, Fondo, Pista, Titulo } from "../piezas";
 import { color, hueco } from "../tema";
 import { Escaner } from "./Escaner";
@@ -123,19 +124,20 @@ export function Principal({ version, ajustes, palabras }: { version: string; aju
 
   return (
     <View style={{ flex: 1, backgroundColor: color.fondo }}>
-      <WebView<{}>
-        key={vez} ref={web} source={{ uri: INICIO }} style={{ flex: 1, backgroundColor: color.fondo }}
-        applicationNameForUserAgent={`ShieldApp/${version}`} originWhitelist={TODAS}
-        onMessage={alLlegar} onShouldStartLoadWithRequest={alIr} onOpenWindow={enOtra}
-        onNavigationStateChange={(s) => { donde.current = s.url; puedeAtras.current = s.canGoBack; if (s.loading) deApp.current = false; }}
-        onLoadEnd={() => setLista1(true)}
-        onError={({ nativeEvent }) => setFalla(nativeEvent.description || "No connection.")}
-        onHttpError={({ nativeEvent }) => { if (nativeEvent.statusCode >= 500 && delSitio(nativeEvent.url)) setFalla(`The site answers ${nativeEvent.statusCode}.`); }}
-        onContentProcessDidTerminate={otraVez} onRenderProcessGone={otraVez}
-        contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} allowsBackForwardNavigationGestures bounces overScrollMode="never"
-        allowsInlineMediaPlayback allowsLinkPreview={false} dataDetectorTypes="none" decelerationRate="normal" keyboardDisplayRequiresUserAction={false} hideKeyboardAccessoryView={false}
-        allowFileAccess={false} mixedContentMode="never" setBuiltInZoomControls={false} textZoom={100} webviewDebuggingEnabled={__DEV__}
-      />
+      {/* on Android nothing makes room for the keyboard by itself: what is being written would be under it */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS === "android"}>
+        <WebView<{}>
+          key={vez} ref={web} source={{ uri: INICIO }} style={{ flex: 1, backgroundColor: color.fondo }}
+          applicationNameForUserAgent={`ShieldApp/${version}`} originWhitelist={TODAS}
+          onMessage={alLlegar} onShouldStartLoadWithRequest={alIr} onOpenWindow={enOtra}
+          onNavigationStateChange={(s) => { donde.current = s.url; puedeAtras.current = s.canGoBack; }}
+          onLoadStart={() => { deApp.current = false; }} onLoadEnd={() => setLista1(true)}
+          onError={({ nativeEvent }) => setFalla(nativeEvent.description || "No connection.")}
+          onHttpError={({ nativeEvent }) => { if (nativeEvent.statusCode >= 500 && delSitio(nativeEvent.url)) setFalla(`The site answers ${nativeEvent.statusCode}.`); }}
+          onContentProcessDidTerminate={otraVez} onRenderProcessGone={otraVez}
+          webviewDebuggingEnabled={__DEV__} {...(Platform.OS === "ios" ? IPHONE : ANDROID)}
+        />
+      </KeyboardAvoidingView>
       {!lista1 && !falla ? <View style={StyleSheet.absoluteFill} pointerEvents="none"><Fondo><View style={propio.medio}><Marca lado={78} /><ActivityIndicator color={color.menta} style={{ marginTop: hueco.xl }} /></View></Fondo></View> : null}
       {falla ? (
         <View style={StyleSheet.absoluteFill}>

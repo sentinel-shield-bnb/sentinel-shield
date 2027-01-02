@@ -1,6 +1,6 @@
 // The app, locked: over everything else, which stays as it was.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, StyleSheet, Text, View } from "react-native";
+import { AppState, BackHandler, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cancelado, queDice } from "../ayudas";
 import { SinLlave, useCartera } from "../cartera";
@@ -23,6 +23,8 @@ export function Cerrada({ traer }: { traer: () => void }) {
     const s = AppState.addEventListener("change", (e) => { if (e === "active") { s.remove(); void pedir(); } });
     return () => s.remove();
   }, [pedir]);
+  // the page that is under it doesn't get Android's button: from here, one leaves
+  useEffect(() => { const s = BackHandler.addEventListener("hardwareBackPress", () => { BackHandler.exitApp(); return true; }); return () => s.remove(); }, []);
   return (
     <View style={StyleSheet.absoluteFill}>
       <Fondo>

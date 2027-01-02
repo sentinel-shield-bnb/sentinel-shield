@@ -1,6 +1,6 @@
 {
   "name": "shield-movil",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Shield for iPhone and Android: a wallet of BNB Chain around Shield's site, with its keys in the phone.",
   "license": "Apache-2.0",
@@ -24,8 +24,10 @@
     "expo-haptics": "~58.0.8",
     "expo-linear-gradient": "~58.0.4",
     "expo-local-authentication": "~58.0.3",
+    "expo-navigation-bar": "~58.0.4",
     "expo-screen-capture": "58.0.6",
     "expo-secure-store": "~58.0.3",
+    "expo-splash-screen": "~58.0.14",
     "expo-status-bar": "~58.0.5",
     "expo-system-ui": "~58.0.7",
     "react": "19.3.0",

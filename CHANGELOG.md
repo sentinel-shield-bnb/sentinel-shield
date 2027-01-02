@@ -2,6 +2,21 @@
 
 What changed in each version of Shield.
 
+## 0.31.6 (2 Jan 2027)
+
+- The app for Android has made its first wallet and its first agent on a real phone, with a fingerprint.
+- Nothing in the app says «Face ID» on a phone that hasn't got it.
+- The enclave goes on with 0.30.0: nothing in this version runs there.
+
+## 0.31.5 (2 Jan 2027)
+
+The app for Android, tried for the first time on a real phone. It closed.
+
+- **The app no longer closes on Android when its wallet opens.** It gave Android's web view two settings of the iPhone, a word where its code takes a number and another where it takes a list. Now each phone has [its own](movil/src/nucleo/ventana.ts), and a test compares them with the types that the library's own code takes.
+- Android's button goes back from the settings and from the words, and not in the page that is under them. On the locked screen, it leaves the app.
+- The keyboard no longer covers what is being written on Android, the bar at the bottom is of the app's colour, and the app opens on black and not on white.
+- This is version 1.0.1 of the app. The one for iPhone, 1.0.0, had none of this, and doesn't change.
+
 ## 0.31.4 (2 Jan 2027)
 
 What a real visit from a phone taught us.

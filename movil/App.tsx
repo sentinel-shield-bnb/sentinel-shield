@@ -1,6 +1,7 @@
 // Shield, for iPhone and Android.
 import React, { useEffect, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
+import { NavigationBar } from "expo-navigation-bar";
 import { StatusBar } from "expo-status-bar";
 import Constants from "expo-constants";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -45,5 +46,5 @@ function Raiz() {
 }
 
 export default function App() {
-  return <SafeAreaProvider><StatusBar style="light" /><CarteraProvider><Raiz /></CarteraProvider></SafeAreaProvider>;
+  return <SafeAreaProvider><StatusBar style="light" /><NavigationBar style="light" /><CarteraProvider><Raiz /></CarteraProvider></SafeAreaProvider>;
 }

@@ -73,7 +73,7 @@ async function objetivo() {
   const venus = leerJson(join(RAIZ, "agente", "contratos", "Venus.json"));
   if (pedido === "venus" || [venus.moolah, venus.fabrica].some((a) => a.toLowerCase() === pedido?.toLowerCase())) {
     const l = [["VenusAdapter", venus.moolah], ["ShieldVaultFactory", venus.fabrica]];
-    for (const [nombre, dir] of l) if ((await rpc("eth_getCode", [dir, "latest"])) === "0x") throw new Error(`${nombre} isn't on this chain yet: the enclave puts it there by itself, once, when it starts with 0.31.4`);
+    for (const [nombre, dir] of l) if ((await rpc("eth_getCode", [dir, "latest"])) === "0x") throw new Error(`${nombre} isn't on this chain yet: the enclave puts it there by itself, once, when it starts with 0.31.6`);
     bien(`the contract that speaks to Venus, ${corta(venus.moolah)}, and the factory of its vaults, ${corta(venus.fabrica)}`);
     return l.map(([nombre, dir]) => ({ nombre, dir, args: venus.argumentos[nombre] }));
   }

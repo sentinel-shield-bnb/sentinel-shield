@@ -95,7 +95,7 @@ export function cantidadAdelanto(p, { cantidad = null } = {}, azar = 0.5, decima
   if (x > tope) x = tope;
   return (x / centimo) * centimo;
 }
-const VERSION = "0.31.4";
+const VERSION = "0.31.6";
 
 /** What a debt may grow by until its payment gets there, at most: 0.002 %, ten minutes at 100 % a year. */
 export const crece = (deuda, decimales) => deuda / 50_000n + 10n ** BigInt(Math.max(0, decimales - 6));

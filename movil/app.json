@@ -3,7 +3,7 @@
     "name": "Shield",
     "slug": "shield-h10x",
     "scheme": "shieldh10x",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/icono.png",
     "userInterfaceStyle": "dark",
@@ -33,7 +33,9 @@
     "plugins": [
       ["expo-secure-store", { "faceIDPermission": "Shield uses Face ID to protect your wallet's key." }],
       ["expo-local-authentication", { "faceIDPermission": "Shield uses Face ID to open the app and to protect your wallet's key." }],
-      ["expo-camera", { "cameraPermission": "Shield uses the camera only to read the QR code of an address.", "recordAudioAndroid": false }]
+      ["expo-camera", { "cameraPermission": "Shield uses the camera only to read the QR code of an address.", "recordAudioAndroid": false }],
+      ["expo-navigation-bar", { "enforceContrast": false, "style": "light" }],
+      ["expo-splash-screen", { "backgroundColor": "#060807", "image": "./assets/arranque.png", "imageWidth": 120 }]
     ],
     "extra": {}
   }

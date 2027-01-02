@@ -2,6 +2,11 @@
 
 What changed in each version of Shield.
 
+## 0.31.3 (2 Jan 2027)
+
+- The README says that we have used AI as help in this project, and for what.
+- The enclave goes on with 0.30.0: nothing in this version runs there.
+
 ## 0.31.2 (2 Jan 2027)
 
 The first rescue that a fall set off.

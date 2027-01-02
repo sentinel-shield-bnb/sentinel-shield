@@ -60,7 +60,7 @@ test("a real rescue and the contracts hold, with nothing installed", async () =>
   assert.equal(codigo, 0, texto);
   assert.match(texto, /The rescues: 1 on BNB Chain mainnet/);
   assert.match(texto, /ok {2}27 Dec 2026 {3}9\.07 USDC {2}.*with ZEC.*0x04fD…330C {2}11 checks/);
-  assert.match(texto, /15 checks passed, and none failed\./);
+  assert.match(texto, /17 checks passed, and none failed\./);
   const una = await correr(["--vault", real.loan.vault]);
   assert.equal(una.codigo, 0, una.texto);
   for (const t of ["The seal commits to the rules", "NEAR's log holds the payment", "It came from a confidential balance", "The decision came before the payment", "The decision follows the sealed rules", "ZEC nobody had seen was sold for it", "BNB Chain shows the payment", "The same transaction repaid the loan"]) assert.ok(una.texto.includes(`ok  ${t}`), t);

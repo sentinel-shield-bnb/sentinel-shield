@@ -28,6 +28,8 @@ const { shieldComprobar: C, shieldAbi: A, shieldNear: N, shieldTee: T, shieldDca
 const FACTORY = "0x93C4565eBB6996BC030525E4a87787A46AdDefED";
 const CONTRACTS = [
   ["ShieldVaultFactory", FACTORY, "src/ShieldVaultFactory.sol"],
+  ["VenusAdapter", "0x1a312C86a6B325FB0951934B3fEcD3a20221CC7a", "src/VenusAdapter.sol"],
+  ["ShieldVaultFactory, for loans on Venus", "0x9Ef929eb6e644D0771271987884d89c3a7e0553D", "src/ShieldVaultFactory.sol"],
   ["TrialDesk", "0x822256090d049d25142412e931E600D9ddd08507", "src/ShieldTrial.sol"],
   ["TrialAccount", "0xd70483235fb68268bdad20d34144e0f9d244d2dc", "src/ShieldTrial.sol"],
 ];

@@ -56,7 +56,11 @@ What happens on Lista is simpler. The price falls while you are asleep: of its 2
 
 ## 5. Has it saved a loan from a real fall?
 
-Not yet. Every rescue so far was set off on purpose: we borrowed more, somebody pressed the button, or a visitor took a loan of our money too far. The payments, the vaults and the debts are real. The fright was ours.
+Once, on Saturday 2 January 2027. Nobody had borrowed more, and nobody pressed anything. NVIDIA's token had lost 2.8 % since noon of the day before, our loan crossed its line, and a minute later Shield had paid back 2.07 USDC and told its owner's phone. [The transactions](EVIDENCE.md#on-mainnet), and [the proof](https://shield.h10xindex.xyz/verificar.html#vault=0x0C688632129A7a1640F4A358446F111DCf5dF7DF).
+
+It wasn't about to be liquidated: it owed 53 % of what its shares are worth, and Lista lets them be taken at 75 %. Shield doesn't wait for that. Outside New York's regular hours it counts on a further fall, and pays before it comes.
+
+All the others were set off on purpose: we borrowed more, somebody pressed the button, or a visitor took a loan of our money too far. In every one of them the payments, the vaults and the debts are real.
 
 What it would have done in the falls that there have been is [the study](PROBLEM.md#5-it-has-happened-182-times): with a fifth of the debt put aside, 124 of 139 loans would still have been open a week later.
 

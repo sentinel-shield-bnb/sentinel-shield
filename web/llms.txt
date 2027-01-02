@@ -21,7 +21,7 @@ Each person has an agent of their own on NEAR Intents, owned by a passkey and ru
 
 With nothing to install, no key and no wallet: `git clone https://github.com/sentinel-shield-bnb/sentinel-shield && cd sentinel-shield && node verify.mjs` (Node 20 or later). It holds every rescue, the contracts, the enclave and its ERC-8004 ID against BNB Chain, NEAR's transparency log, Sourcify and Intel, and ends with 1 if something is wrong. `--all` tells every check in full, and `--rob` asks for 1 USDC of the reserve, for real, to see NEAR Intents refuse it.
 
-Every rescue so far was set off on purpose, by us or by whoever pressed the button. No share has fallen far enough yet since 19 December 2026.
+On Saturday 2 January 2027 a fall of NVIDIA's price set off a rescue for the first time: nobody had touched the loan, and Shield paid back 2.07 USDC by itself, long before Lista's limit. All the others were set off on purpose, by us or by whoever pressed the button.
 
 ## For judges
 

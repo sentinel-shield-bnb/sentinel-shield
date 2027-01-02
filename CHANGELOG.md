@@ -2,6 +2,15 @@
 
 What changed in each version of Shield.
 
+## 0.31.2 (2 Jan 2027)
+
+The first rescue that a fall set off.
+
+- **On Saturday 2 January, at 06:53 UTC, Shield paid by itself and for real.** Nobody had borrowed more and nobody had pressed anything: NVIDIA's token was falling, our loan crossed its sealed line, and a minute later 2.07 USDC of it were paid. [What happened, with its transactions](docs/EVIDENCE.md#on-mainnet). The documents and the website said that every rescue had been set off on purpose, and they don't any more: [question 5](docs/QUESTIONS.md#5-has-it-saved-a-loan-from-a-real-fall) says which one wasn't, and that the loan was still far from Lista's limit.
+- The home page's two loans at the edge, one with Shield and one with nothing, are gone, with `deploy/gemelos.sh`. They were there for a test that we were going to set up on Monday 4 January. The price did it first, and nobody had prepared it.
+- `node verify.mjs` goes through the two contracts of the loans on Venus too. Their source is verified on BscScan and Sourcify, and the README says so.
+- The enclave goes on with 0.30.0: nothing in this version runs there.
+
 ## 0.31.1 (1 Jan 2027)
 
 - The app is for iPhone and for Android, and the website says both wherever it offers it, a phone's own first. It showed each phone only its own. While one of them isn't out, its button says «soon».

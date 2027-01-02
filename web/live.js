@@ -119,12 +119,16 @@
     // the enclave's clock and this one may differ: a running rescue starts counting from where it is
     const llevaba = Date.now() - Date.parse(run.asked);
     const inicio = Date.now() - (llevaba > 0 && llevaba < 600_000 ? llevaba : 0);
-    const reloj = el('p', { class: 'reloj', role: 'timer', 'aria-live': 'off' }, '0:00');
-    pintar(titulo(ajeno ? 'Another one is running' : 'Your rescue is running'), reloj, letra(ajeno ? 'One at a time. This page follows it, and then it’s your turn.' : 'You can leave this page: it goes on without you.'));
-    const tic = setInterval(() => {
-      const s = Math.max(0, Math.round((Date.now() - inicio) / 1000));
-      reloj.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    }, 500);
+    const reloj = el('p', { class: 'reloj', role: 'timer', 'aria-live': 'off' }), quedan = window.shieldCuentaAtras({ tope: 150, pagado: 30 }, inicio);
+    const dice = letra(ajeno ? 'One at a time. This page follows it, and then it’s your turn.' : 'It usually takes less. You can leave this page: it goes on without you.');
+    pintar(titulo(ajeno ? 'Another one is running' : 'Your rescue is running'), reloj, dice);
+    const pone = () => {
+      const q = quedan.lee();
+      reloj.textContent = `${Math.floor(q / 60)}:${String(q % 60).padStart(2, '0')}`;
+      if (!q) dice.textContent = 'Any moment now. It goes on by itself.';
+    };
+    pone();
+    const tic = setInterval(pone, 250);
     let fallos = 0;
     let ultimo = run;
     try {
@@ -135,6 +139,7 @@
         try {
           const x = await enCurso();
           if (x && x.id === run.id) ultimo = x;
+          if (ultimo.state === 'paid') quedan.pagado();
           fallos = 0;
         } catch (e) {
           fallos += 1;

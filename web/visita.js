@@ -132,7 +132,7 @@
 
   // ----- 2. too far, and saved
   const ciudad = window.shieldCiudad({ lienzo: $('ciudad'), raya: $('r-limite'), dice: (l) => `Your loan breaks at ${usd(l)}` });
-  let series = null, fase = '', desde = 0;
+  let series = null, fase = '', desde = 0, quedan = null;
   const semana = async () => (series = series || fetch('datos/shield.json', { cache: 'no-store' }).then((r) => r.json()).then((d) => new Map((d.stocks || []).map((x) => [x.symbol, (x.series || []).filter((y) => y[1] != null)]))).catch(() => new Map()));
   let linea = 0, viaje = 0;
   /** The line goes to its new place in sight of everybody. */
@@ -205,15 +205,17 @@
       $('rescate').replaceChildren(...t.map((x, i) => el('li', { class: n > i ? 'si' : i === Math.max(0, n) ? 'ahora' : null }, el('strong', {}, x), el('span', {}, n > i ? 'Done' : ''))));
     };
     const caida = V.d.caida;
-    decir('Hands off', `If ${p.enFrase} falls ${Math.max(0, caida).toFixed(1)}%, you lose the shares. There is nothing for you to press.`, 'Waiting for Shield', { apagado: true, secundario: true, nota: p.real ? 'It takes between one and two minutes. Leave this page open.' : '' });
+    decir('Hands off', `If ${p.enFrase} falls ${Math.max(0, caida).toFixed(1)}%, you lose the shares. There is nothing for you to press.`, 'Waiting for Shield', { apagado: true, secundario: true, nota: p.real ? 'It usually takes less. Leave this page open.' : '' });
     pinta(null);
-    numeros(V.d, 'Time since', '0:00');
+    quedan = window.shieldCuentaAtras(p.real ? { tope: 120, pagado: 30 } : { tope: 10, pagado: 3 }, desde);
+    numeros(V.d, 'Time left, at most', mmss(quedan.lee()));
     $('c-debe').className = 'mal';
     let vez = 0;
     while (V.p === p && fase === 'espera') {
       const r = (await p.preguntar()).rescue;
       if (fase !== 'espera' || V.p !== p) return;
       pinta(r);
+      if (r && r.state === 'paid') quedan.pagado();
       if (r && r.state === 'done') { V.tardo = (Date.now() - desde) / 1000; return salvada(); }
       if (r && r.state === 'failed') return mal("Shield couldn't do it this time", 'Our own loan goes first, and it may have needed the reserve. The money was ours, so it costs you nothing.');
       if (++vez % 6 === 0) {
@@ -224,7 +226,7 @@
       await pausa(p.real ? 1500 : 400);
     }
   }
-  setInterval(() => { if (fase === 'espera') $('c-vale').textContent = mmss((Date.now() - desde) / 1000); }, 500);
+  setInterval(() => { if (fase !== 'espera' || !quedan) return; const s = quedan.lee(); $('c-vale').textContent = mmss(s); $('c-que').textContent = s > 0 ? 'Time left, at most' : 'Any moment now'; }, 250);
   function mal(t, l) { fase = 'mal'; $('rescate').replaceChildren(); $('c-debe').className = ''; decir(t, l, 'Now rob us'); devolver(); }
   async function salvada() {
     const p = V.p, r = p.prueba().rescue;
@@ -253,8 +255,8 @@
   // ----- 4. the checks (verificar.js)
   const DE = { sello: [/seal commits/i, /address comes from that seal/i], pago: [/log holds the payment/i, /confidential balance/i], rescate: [/created in the rescue/i, /repaid the loan/i] };
   let mirada = null, buscando = 0;
-  async function comprobarUno(x, vault) {
-    mirada = x.vault;
+  async function comprobarUno(x, vault, cual, falta) {
+    mirada = cual;
     const caja = $('resultado');
     for (const l of $('tres').children) l.className = '';
     const ve = () => {
@@ -268,7 +270,7 @@
     try {
       const r = await window.shieldVerificar.comprobar(x, vault, caja);
       ve();
-      $('n-de').replaceChildren(`of ${r.bien + r.mal + r.sin} checks`, el('br'), r.mal ? 'passed' : r.sin ? 'made so far' : 'passed');
+      $('n-de').replaceChildren(falta && !r.mal ? 'checks' : `of ${r.bien + r.mal + r.sin} checks`, el('br'), r.mal ? 'passed' : falta ? 'passed so far' : r.sin ? 'made so far' : 'passed');
     } catch (e) { $('l4').textContent = 'The proof of that one is not complete yet. The page of every rescue has them all.'; } finally { o.disconnect(); }
   }
   async function entrar4() {
@@ -283,9 +285,11 @@
       if (!x) { $('l4').textContent = 'The list of rescues did not load. Try again in a minute.'; return; }
       $('tres-3').textContent = suyo ? 'It paid your loan, and nothing else' : 'It paid the loan, and nothing else';
       $('l4').textContent = suyo ? 'Your browser is going through your own rescue, with no help from our server.' : `${V.vault ? 'The proof of yours takes a minute or two to be published, and it will come here by itself. Meanwhile, this is' : 'Your browser is going through'} the last rescue of our own loan: ${dos(x.lastRescue.repaid)} ${x.lastRescue.asset}, with no help from our server.`;
-      if (mirada !== x.vault) await comprobarUno(x, vault);
-      if (suyo) $('l4').textContent = 'Your browser has just gone through your own rescue, with no help from our server.';
-      if (V.vault && !suyo && V.paso === 4) buscando = setTimeout(busca, 7000);
+      // a payment gets into NEAR's log later than the rescue. The rest doesn't wait for it, and it is checked as soon as it is there
+      const falta = Boolean(suyo) && !suyo.lastRescue.proof, cual = `${x.vault} ${x.lastRescue.proof || ''}`;
+      if (mirada !== cual) await comprobarUno(x, vault, cual, falta);
+      if (suyo) $('l4').textContent = falta ? 'Your browser has just gone through your own rescue. NEAR’s public log takes up to ten minutes, and that check will come here by itself.' : 'Your browser has just gone through your own rescue, with no help from our server.';
+      if (V.vault && (!suyo || falta) && V.paso === 4) buscando = setTimeout(busca, 7000);
     };
     busca().catch(() => {});
   }

@@ -115,6 +115,25 @@ test("the visit's four steps: what is done stays on the tab, and a page that doe
   for (const p of ["borrow", "danger", "rob", "check"]) assert.ok(cual[p] && leer("judges.html").includes(`id="paso-${cual[p]}"`), p);
 });
 
+test("the clock of whoever waits goes down, goes down quicker once NEAR has paid, and stops at zero", () => {
+  let t = 0;
+  const window = { addEventListener() {} }, document = { querySelectorAll: () => [], querySelector: () => null, getElementById: () => null };
+  new Function("window", "document", "sessionStorage", "location", "navigator", leer("app.js"))(window, document, { getItem: () => null, setItem() {} }, { hash: "", pathname: "/", search: "" }, { userAgent: "" });
+  const c = window.shieldCuentaAtras({ tope: 120, pagado: 30 }, 0, () => t), visto = [];
+  for (; t <= 130_000; t += 250) {
+    if (t >= 65_000) c.pagado();
+    visto.push(c.lee());
+  }
+  assert.equal(visto[0], 120);
+  assert.equal(visto[4 * 60], 60);
+  assert.ok(visto.every((x, i) => !i || (x <= visto[i - 1] && visto[i - 1] - x <= 2)), "it never goes up, and never jumps");
+  assert.equal(visto[4 * 70], 25, "five seconds after the payment, twenty-five are left");
+  assert.deepEqual([visto[4 * 95], visto.at(-1)], [0, 0]);
+  // whoever comes back to a rescue that was on its way starts from where it is
+  t = 50_000;
+  assert.equal(window.shieldCuentaAtras({ tope: 150, pagado: 30 }, 0, () => t).lee(), 100);
+});
+
 /** app.js in a browser of that kind, with the links that the server has: what is shown of the ways to the app. */
 async function tienda(agente, movil, extra = {}) {
   const html = leer("app.html"), elementos = [...html.matchAll(/<(\w+)([^>]*\sdata-(?:tienda|tienda-no|tienda-de|abre|en-ordenador)(?:="[^"]*")?[^>]*)>/g)].map(([, , a]) => {

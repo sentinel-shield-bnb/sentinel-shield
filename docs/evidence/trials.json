@@ -119,6 +119,36 @@
    "strategy": "{\"v\":1,\"caida\":0,\"disparo\":2.5,\"objetivo\":5}",
    "trial": 4,
    "vault": "0xBD4CCB741F885A67cd760D75eD5353298C9f81f4"
+  },
+  {
+   "borrower": "0xD7f90B6acF04B581fa7Dbaf7EbC1f58222fC71eA",
+   "factory": "0x93C4565eBB6996BC030525E4a87787A46AdDefED",
+   "lastRescue": {
+    "asset": "USDC",
+    "at": "2027-01-02T09:25:42.616Z",
+    "collateral": null,
+    "debtAfter": "19.473631453388076966",
+    "debtBefore": "20.490000923651546031",
+    "nearOperation": "op_OBHBB5RE9QCzGsRxYbAOFoNO_mPy6LAoxJ0sgYYRMJs",
+    "orderedBy": null,
+    "paid": "1.016369470263469065",
+    "paymentTx": "0xed16e8b4ea99191df6ae8bdfe3844b1081244b50febe336c6a4b27b5863a4453",
+    "prefunded": null,
+    "proof": "recibo-op_OBHBB5RE9QCzGsRxYbAOFoNO_mPy6LAoxJ0sgYYRMJs.json",
+    "repaid": "1.016369470263469065",
+    "rescueTx": "0xb84d1d1a87f2e39d098169fe0cbdce95f65484f38bbae0c31a1d16301507905e",
+    "submission": "private"
+   },
+   "market": "0x9986fc26a854d69991a695fadf6e6f93e49a39ea7d9528c7b12caf7a5da523da",
+   "nonce": "0xf53a2348c67b2bb328a1c39dfa8ba1f6108b70fc96e8cdf429fa766c1241636c",
+   "owner": "0xFcC4343f766Af57a157BCe775631eaC1736a3b38",
+   "pair": "SPYB/USDC",
+   "revealTx": "0xb84d1d1a87f2e39d098169fe0cbdce95f65484f38bbae0c31a1d16301507905e",
+   "revealedAt": "2027-01-02T09:25:42.615Z",
+   "seal": "0xb1a97958123d0842c444e951d6000edb7f395d84114546baa2f040f96a4a656e",
+   "strategy": "{\"v\":1,\"caida\":0,\"disparo\":2.5,\"objetivo\":5}",
+   "trial": 5,
+   "vault": "0x33A819b4d52960Aeebcb87698F06f1BF2a51bd75"
   }
  ]
 }

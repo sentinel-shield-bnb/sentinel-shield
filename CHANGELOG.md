@@ -2,6 +2,15 @@
 
 What changed in each version of Shield.
 
+## 0.31.4 (2 Jan 2027)
+
+What a real visit from a phone taught us.
+
+- **Whoever waits for a rescue sees the time that is left, and not the time that has gone by.** It starts at two minutes in the visit, and at two and a half with the button. Once NEAR Intents has paid, half a minute is left at the most. It stops at zero, and what it took is still said at the end.
+- **The last check of the visit arrives by itself.** NEAR's receipt comes out some minutes after the rescue. The page said «5 of 5» and left one line with no tick for good. Now it says which one is missing, and checks it as soon as it is there.
+- The fifth visit is in the documents: [what happened, with its transactions](docs/EVIDENCE.md#on-mainnet).
+- The enclave goes on with 0.30.0: nothing in this version runs there.
+
 ## 0.31.3 (2 Jan 2027)
 
 - The README says that we have used AI as help in this project, and for what.

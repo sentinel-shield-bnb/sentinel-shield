@@ -51,6 +51,15 @@
   const tiene = () => { try { return !!JSON.parse(localStorage.getItem('shield.pasaporte')).direccion; } catch (e) { return false; } };
   if (tiene()) for (const a of document.querySelectorAll('[data-wallet]')) { a.textContent = a.dataset.wallet === 'largo' ? 'Open your wallet' : 'Open wallet'; a.href = 'app.html'; }
 
+  /**
+   * The clock of whoever waits for a rescue, in seconds, downwards: from what it can take (`tope`), and from `pagado` at the
+   * most once NEAR Intents has paid, which is most of it. That jump goes down quickly and not at once. It stops at zero.
+   */
+  window.shieldCuentaAtras = ({ tope, pagado }, desde = Date.now(), ahora = Date.now) => {
+    let fin = desde + tope * 1000, ve = Infinity;
+    const falta = () => Math.max(0, Math.ceil((fin - ahora()) / 1000));
+    return { pagado: () => { fin = Math.min(fin, ahora() + pagado * 1000); pagado = Infinity; }, lee: () => (ve = ve === Infinity ? falta() : Math.min(ve, Math.max(falta(), ve - 2))) };
+  };
   window.shieldApp = { hecho, hechos, siguiente, marcar, codigo: () => leer('shield.codigo') };
   marcar();
   window.addEventListener('pageshow', marcar);
